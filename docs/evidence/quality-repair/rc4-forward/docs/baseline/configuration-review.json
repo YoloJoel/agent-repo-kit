@@ -1,0 +1,99 @@
+{
+  "reviewer": "Codex",
+  "schema": "spec-driven",
+  "yaml_parser": "PyYAML 6.0.3",
+  "syntax_parse": "PASS",
+  "parsed_keys": [
+    "schema",
+    "context",
+    "rules"
+  ],
+  "content_review": "Reviewed project-specific purpose, effective edge macros, separate relay/rotate/migration boundaries, current specs and engineering authority paths; rules require observable scenarios, stable IDs, Baseline provenance, design when warranted, actual verification and native sync. Rule sources are the installed engineering-standard; no pre-existing human conventions were replaced.",
+  "native_openspec_setup": "NOT_RUN: openspec absent from PATH; no package/network runner used.",
+  "native_schema_validation": "NOT_RUN: native CLI absent; local PyYAML confirms syntax only.",
+  "artifact_rule_review": [
+    {
+      "entry": "OpenSpec",
+      "rule": "new-concurrency-data-model-interface",
+      "absent_design_codes": [
+        "required-design"
+      ],
+      "present_design_codes": [],
+      "same_gate": "local ark.project_obligations; no entry-specific bypass"
+    },
+    {
+      "entry": "Superpowers",
+      "rule": "new-concurrency-data-model-interface",
+      "absent_design_codes": [
+        "required-design"
+      ],
+      "present_design_codes": [],
+      "same_gate": "local ark.project_obligations; no entry-specific bypass"
+    },
+    {
+      "entry": "direct request",
+      "rule": "new-concurrency-data-model-interface",
+      "absent_design_codes": [
+        "required-design"
+      ],
+      "present_design_codes": [],
+      "same_gate": "local ark.project_obligations; no entry-specific bypass"
+    }
+  ],
+  "hook_loading": "CONFIGURATION_ONLY / NOT_VERIFIED: .codex/hooks.json present, current runtime offers no live hook trust attestation.",
+  "hosted_ci": "NOT_REQUESTED; none created",
+  "artifact_rule_review_history": [
+    [
+      {
+        "entry": "OpenSpec",
+        "rule": "new-concurrency-data-model-interface",
+        "absent_design_codes": [
+          "rule-source-unreviewed",
+          "rule-source-unreviewed",
+          "rule-source-unreviewed",
+          "required-design"
+        ],
+        "present_design_codes": [
+          "rule-source-unreviewed",
+          "rule-source-unreviewed",
+          "rule-source-unreviewed"
+        ],
+        "same_gate": "local ark.project_obligations; no entry-specific bypass"
+      },
+      {
+        "entry": "Superpowers",
+        "rule": "new-concurrency-data-model-interface",
+        "absent_design_codes": [
+          "rule-source-unreviewed",
+          "rule-source-unreviewed",
+          "rule-source-unreviewed",
+          "required-design"
+        ],
+        "present_design_codes": [
+          "rule-source-unreviewed",
+          "rule-source-unreviewed",
+          "rule-source-unreviewed"
+        ],
+        "same_gate": "local ark.project_obligations; no entry-specific bypass"
+      },
+      {
+        "entry": "direct request",
+        "rule": "new-concurrency-data-model-interface",
+        "absent_design_codes": [
+          "rule-source-unreviewed",
+          "rule-source-unreviewed",
+          "rule-source-unreviewed",
+          "required-design"
+        ],
+        "present_design_codes": [
+          "rule-source-unreviewed",
+          "rule-source-unreviewed",
+          "rule-source-unreviewed"
+        ],
+        "same_gate": "local ark.project_obligations; no entry-specific bypass"
+      }
+    ]
+  ],
+  "codex_cli": "0.172.0-alpha.2",
+  "manual_hook_command": "python3 hack/ai/ark.py hook session --agent codex: exit 0; .ai/hook-command-evidence.json contains argv/cwd/stdout/stderr. Manual invocation is not host loading/trust evidence."
+}

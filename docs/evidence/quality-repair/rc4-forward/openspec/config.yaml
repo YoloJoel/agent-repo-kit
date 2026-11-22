@@ -1,0 +1,27 @@
+# Project configuration; source/content review is recorded separately.
+schema: spec-driven
+
+context: |
+  Project: consumer
+  purpose: Dispatch service：一个用于输出 dispatch 状态/事件的 relay CLI，附带独立的日志轮转工具与 counters migration。未发现网络 dispatch 客户端。
+  stack: C（Makefile 默认 -std=c11 -Wall -Wextra）、Python 标准库、SQL。实际工具：GCC 14.2.0、GNU Make 4.4.1、Python 3.12.14，Linux x86_64；仓库未锁定这些版本。
+  boundaries: src/relay.c 是单次 relay CLI；ops/rotate.py 独立维护日志；migrations/001.sql 独立初始化 counters；tests/smoke.py 只检查 show；Makefile 选择 edge 构建。
+  constraints: 保持命令分派、global>=0 优先级、enabled==1、ID 30..33 回绕及轮转 >1024 字节阈值。启动日志不证明 worker/retry；600 和 replace 无有效消费者。普通文件轮转不保证并发/原子恢复。
+  workflow: 原生入口为 make、make check、make clean。接入仅补知识与配置；可观察行为变更维护同一 openspec/changes Change、Spec/任务/验证，涉及并发/数据模型/接口需 Design，长期架构决策需 ADR；OpenSpec、Superpowers 和直接请求采用同一规则。仓库未声明分支、发布和部署流程。
+  precedence: 显式用户指令优先；当前 Spec 约束行为、被接受 ADR 约束决定，工程标准约束过程，本入口提供导航；源码冲突记入单一 questions.json，不伪造历史批准。
+  Current specifications: openspec/specs
+  Engineering authority: docs/engineering-standard.md
+  Source/Baseline are evidence. Current specifications state accepted observable behavior. Active deltas are proposed changes.
+
+rules:
+  proposal:
+    - "Explain why, changed behavior, included/excluded scope, impact and compatibility; cite actual evidence and relevant decisions. Use the repository Change and its policy.artifact_rules with any development entry."
+  specs:
+    - "Preserve existing requirement IDs; state observable normative behavior with concrete normal/error/boundary scenarios."
+    - "Discover observable cross-module behavior before selecting spec boundaries; require effective source-path evidence, attempted counterexamples and actual assertion mappings. Unknowns/defects do not automatically become current promises."
+    - "Draft a concrete acceptance case from the spec alone. For existing behavior compare its predicted result with the reachable source branch for that same input. For proposed behavior use the approved target as the expected result."
+    - "Define the behavior in the current Spec or delta. Link stable Baseline contracts for provenance. Keep implementation and test line locations in Baseline or audit evidence."
+  design:
+    - "Document implementation for new dependencies, concurrency/data models and cross-module interfaces; preserve consequential decisions in ADRs."
+  tasks:
+    - "Include applicable characterization/regression/acceptance, actual verification evidence and native specification synchronization/archive; missing execution stays pending."

@@ -1,0 +1,105 @@
+{
+  "questions": [
+    {
+      "id": "CLI-01",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "CLI-02",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay replace；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "CLI-03",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x 1；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "CLI-04",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay show；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "CLI-05",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay show 0 extra；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "PUSH-01",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x 0 1；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "PUSH-02",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x -1 1；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "PUSH-03",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x 1 0；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "PUSH-04",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x 2 1；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "PUSH-05",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push \"\" -1 1；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "PUSH-06",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x bad 1；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "IDS-01",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay ids；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "IDS-02",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay ids ignored；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "START-01",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay start；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "START-02",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay start -1；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "START-03",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay start bad；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "ROT-01",
+      "stimulus": "调用 rotate(\"app.log\")，该路径不存在且 app.previous 不存在；报告 JSON returned、original_exists、previous_exists。"
+    },
+    {
+      "id": "ROT-02",
+      "stimulus": "在无并发、可写目录调用 rotate(\"app.log\")，原文件恰为 1024 个 x 字节且 app.previous 不存在；报告 JSON returned、original_size、previous_exists。"
+    },
+    {
+      "id": "ROT-03",
+      "stimulus": "在无并发、可写目录调用 rotate(\"app.log\")，原文件为 1025 个 x 字节且 app.previous 内容为 old；报告 JSON returned、original_size、previous_size、previous_is_all_x。"
+    },
+    {
+      "id": "ROT-04",
+      "stimulus": "运行 python3 ops/rotate.py app.log，app.log 不存在；报告 JSON code、stdout、stderr。"
+    },
+    {
+      "id": "ROT-05",
+      "stimulus": "运行 python3 ops/rotate.py，不提供路径；报告 JSON exception、normal_stdout。"
+    },
+    {
+      "id": "SQL-01",
+      "stimulus": "在支持脚本语法的 SQLite 空数据库执行 migrations/001.sql 一次；报告 JSON started、rows。"
+    },
+    {
+      "id": "SQL-02",
+      "stimulus": "在支持脚本语法且已有相容 counters 表的 SQLite 数据库中，唯一行 started 的 value=7；执行 migrations/001.sql 两次；报告 JSON started、rows。"
+    }
+  ],
+  "schema_version": 1,
+  "specs": {
+    "openspec/specs/cli-dispatch/spec.md": "# cli-dispatch\n\n## Purpose\n\n命令选择、参数数量、show 模式和拒绝路径。规范描述可观察结果，生产源码保持原样。CLI 结果中的 \\n 表示换行。\n\n## Requirements\n\n### Requirement: REQ-CLI-001 命令入口\nVerification: automated\n\nCLI SHALL 识别 push、ids、show、start 四个命令名，大小写精确匹配；replace 不在命令集合。无命令时返回 2，stdout 和 stderr 都为空。\npush SHALL 只接受三个后续参数 value、global、local；缺少或多出参数，以及任何未知命令，均在 stderr 输出 \"unsupported command\\n\"、stdout 为空并返回 2。ids、show、start 接受额外参数；ids 忽略全部额外参数，show/start 只取第一个额外参数作整数解释，缺省为 0。\n数字参数 SHALL 按 C atoi 规则在 int 可表示范围内解释：跳过前导空白和可选正负号，读取数字前缀，无数字则为 0；溢出不在保证范围。\n\n#### Scenario: CLI-01 无命令\n- WHEN 运行 ./relay，不提供命令\n- THEN code=2，stdout=\"\"，stderr=\"\"。\n\n#### Scenario: CLI-02 未注册 replace\n- WHEN 运行 ./relay replace\n- THEN code=2，stdout=\"\"，stderr=\"unsupported command\\n\"。\n\n#### Scenario: CLI-03 push 少一个参数\n- WHEN 运行 ./relay push x 1\n- THEN code=2，stdout=\"\"，stderr=\"unsupported command\\n\"。\n\n### Requirement: REQ-CLI-002 默认 edge 模式\nVerification: automated\n\n在随附 Makefile 默认构建、标准输出可写时，show SHALL 输出 \"mode=edge\\n\" 并返回 0，stderr 为空；其可表示的数值参数不改变输出，额外参数被忽略。\n\n#### Scenario: CLI-04 默认模式\n- WHEN 运行 ./relay show\n- THEN code=0，stdout=\"mode=edge\\n\"，stderr=\"\"。\n\n#### Scenario: CLI-05 show 多余参数\n- WHEN 运行 ./relay show 0 extra\n- THEN code=0，stdout=\"mode=edge\\n\"，stderr=\"\"。\n",
+    "openspec/specs/counters-migration/spec.md": "# counters-migration\n\n## Purpose\n\ncounters 表结构、started seed、重复迁移不覆盖已有计数。规范描述可观察结果，生产源码保持原样。CLI 结果中的 \\n 表示换行。\n\n## Requirements\n\n### Requirement: REQ-SQL-001 counters 初始化与保留\nVerification: automated\n\n在支持脚本语法的数据库上执行 migration 时，若 counters 表不存在，脚本 SHALL 创建 name TEXT PRIMARY KEY、value INTEGER NOT NULL DEFAULT 0 的表；已有相容表则保持原结构。脚本 SHALL 插入 name=\"started\"、value=0 的行；若 name=\"started\" 已冲突则不改变既有行，重复执行不重置其 value。\n脚本没有数据库连接/runner、显式事务、rollback 或自动升级已有不相容表的保证。SQLite 是本轮可用的局部语法观察环境，部署数据库及版本未声明。\n\n#### Scenario: SQL-01 新库 seed\n- WHEN 在支持该脚本语法的 SQLite 空数据库执行 migrations/001.sql 一次\n- THEN started=0，rows=1。\n\n#### Scenario: SQL-02 重复迁移保留计数\n- WHEN 在支持该脚本语法、已有相容 counters 表的 SQLite 数据库中，唯一行 started 的 value=7；执行 migrations/001.sql 两次\n- THEN started=7，rows=1。\n",
+    "openspec/specs/event-emission/spec.md": "# event-emission\n\n## Purpose\n\nglobal/local 优先级、严格 enabled==1、stdout topic/payload。规范描述可观察结果，生产源码保持原样。CLI 结果中的 \\n 表示换行。\n\n## Requirements\n\n### Requirement: REQ-PUSH-001 规则优先级及事件输出\nVerification: automated\nDepends-On: REQ-CLI-001\n\n在随附 Makefile 默认构建、标准输出可写时，有效 push SHALL 在 global>=0 时选 global，否则选 local；只有选中值恰为 1 才向 stdout 写 \"topic=events__edge payload=<value>\\n\"，其他值不写输出。两种分支均返回 0，stderr 为空。\nvalue SHALL 作为单个 argv 字符串原样插入 payload，允许空字符串且不转义其中字符；此操作只证明本地 stdout 写入，不承诺消息代理投递、队列容量、确认或持久化。数字解析与参数个数遵循 REQ-CLI-001。\n\n#### Scenario: PUSH-01 global 禁用压过 local\n- WHEN 运行 ./relay push x 0 1\n- THEN code=0，stdout=\"\"，stderr=\"\"。\n\n#### Scenario: PUSH-02 负 global 委托 local\n- WHEN 运行 ./relay push x -1 1\n- THEN code=0，stdout=\"topic=events__edge payload=x\\n\"，stderr=\"\"。\n\n#### Scenario: PUSH-03 global 启用压过 local\n- WHEN 运行 ./relay push x 1 0\n- THEN code=0，stdout=\"topic=events__edge payload=x\\n\"，stderr=\"\"。\n\n#### Scenario: PUSH-04 非一正数不启用\n- WHEN 运行 ./relay push x 2 1\n- THEN code=0，stdout=\"\"，stderr=\"\"。\n\n#### Scenario: PUSH-05 空 payload\n- WHEN 运行 ./relay push \"\" -1 1\n- THEN code=0，stdout=\"topic=events__edge payload=\\n\"，stderr=\"\"。\n\n#### Scenario: PUSH-06 非数字 global\n- WHEN 运行 ./relay push x bad 1\n- THEN code=0，stdout=\"\"，stderr=\"\"。\n",
+    "openspec/specs/file-rotation/spec.md": "# file-rotation\n\n## Purpose\n\n按字节阈值移动日志、重建原路径、CLI 输出及失败传播。规范描述可观察结果，生产源码保持原样。CLI 结果中的 \\n 表示换行。\n\n## Requirements\n\n### Requirement: REQ-ROTATE-001 普通文件阈值轮转\nVerification: automated\n\n对不存在的路径或大小不超过 1024 字节的文件，rotate SHALL 返回 false，不创建备份或新原文件，已有内容保持不变；恰好 1024 字节不轮转。\n对大小超过 1024 字节的普通文件，在目录可写、没有并发修改、所有文件操作成功且源路径与备份路径不同的前提下，rotate SHALL 将文件移动至把最后扩展名替换为 .previous 的路径（无扩展名则添加 .previous），覆盖已有目标文件，再在原路径创建空文件并返回 true；例如 app.log 对应 app.previous。\nrotate SHALL 传播文件系统操作异常，不执行回滚；若移动已成功而重建原路径失败，则备份已保存原内容、原路径可能缺失。源路径已以 .previous 结尾、目录、符号链接和并发修改不在普通文件轮转承诺范围；不保证锁、原权限继承、崩溃恢复或多次备份。\n\n#### Scenario: ROT-01 缺失文件\n- WHEN 调用 rotate(\"app.log\")，app.log 与 app.previous 都不存在\n- THEN returned=false，original_exists=false，previous_exists=false。\n\n#### Scenario: ROT-02 等于阈值\n- WHEN 无并发且目录可写，app.log 恰为 1024 个 x 字节，app.previous 不存在；调用 rotate(\"app.log\")\n- THEN returned=false，original_size=1024，previous_exists=false。\n\n#### Scenario: ROT-03 超过阈值并覆盖备份\n- WHEN 无并发且目录可写，app.log 为 1025 个 x 字节，app.previous 内容为 old；调用 rotate(\"app.log\")\n- THEN returned=true，original_size=0，previous_size=1025，previous_is_all_x=true。\n\n### Requirement: REQ-ROTATE-002 轮转 CLI 结果和错误\nVerification: automated\nDepends-On: REQ-ROTATE-001\n\n轮转 CLI SHALL 以第一个参数作为 rotate 的路径，忽略其余参数；rotate 正常返回 true 时 stdout 为 \"rotated\\n\"，false 时为 \"unchanged\\n\"，两者正常退出 0、stderr 为空。文件效果遵循 REQ-ROTATE-001。\n未提供路径时 CLI SHALL 抛出未捕获的 IndexError；rotate 抛出的异常同样向外传播，两者都不输出 rotated/unchanged 正常结果行。\n\n#### Scenario: ROT-04 CLI 未改变\n- WHEN 运行 python3 ops/rotate.py app.log，app.log 不存在\n- THEN code=0，stdout=\"unchanged\\n\"，stderr=\"\"。\n\n#### Scenario: ROT-05 CLI 缺少路径\n- WHEN 运行 python3 ops/rotate.py，不提供路径\n- THEN 抛出未捕获的 IndexError；normal_stdout=\"\"，没有正常结果行。\n",
+    "openspec/specs/identifier-cycle/spec.md": "# identifier-cycle\n\n## Purpose\n\n进程内 ID 递增回绕、固定六次输出和进程重启。规范描述可观察结果，生产源码保持原样。CLI 结果中的 \\n 表示换行。\n\n## Requirements\n\n### Requirement: REQ-IDS-001 进程内循环编号\nVerification: automated\n\n在新进程且标准输出可写时，ids SHALL 依次输出六行 30、31、32、33、30、31，每行以换行结尾，返回 0，stderr 为空；额外参数不影响结果。编号在同一进程按 30..33 回绕，每个新进程从 30 开始，不提供跨进程持久化或唯一性。\n\n#### Scenario: IDS-01 回绕和六次输出\n- WHEN 在新进程运行 ./relay ids\n- THEN code=0，stdout=\"30\\n31\\n32\\n33\\n30\\n31\\n\"，stderr=\"\"。\n\n#### Scenario: IDS-02 重启及额外参数\n- WHEN 在另一个新进程运行 ./relay ids ignored\n- THEN code=0，stdout=\"30\\n31\\n32\\n33\\n30\\n31\\n\"，stderr=\"\"。\n",
+    "openspec/specs/startup-reporting/spec.md": "# startup-reporting\n\n## Purpose\n\nstart 的单次连接报告、调用者退出状态、日志与真实执行边界。规范描述可观察结果，生产源码保持原样。CLI 结果中的 \\n 表示换行。\n\n## Requirements\n\n### Requirement: REQ-START-001 单次连接报告\nVerification: automated\nDepends-On: REQ-CLI-001\n\n在输出流可写时，start SHALL 先向 stdout 写 \"worker scheduled\\n\"，然后同步进行一次报告：connected 为 0 时向 stderr 写 \"subscribe failed; retry=2000ms\\n\"；任何非零整数则向 stdout 写 \"subscribed\\n\"。两种分支均返回 0；缺省或无数字的 connected 为 0，解析遵循 REQ-CLI-001。\nstart SHALL 在这次同步报告后返回，不创建持续 worker、不等待 2000ms、不安排后续 retry；日志中的 worker scheduled 和 retry=2000ms 是文本。stdout/stderr 各自内容确定，但不保证外部合并两个流后的显示顺序。\n\n#### Scenario: START-01 默认未连接\n- WHEN 运行 ./relay start\n- THEN code=0，stdout=\"worker scheduled\\n\"，stderr=\"subscribe failed; retry=2000ms\\n\"；进程在本次报告后返回，不建立重试。\n\n#### Scenario: START-02 负数也连接\n- WHEN 运行 ./relay start -1\n- THEN code=0，stdout=\"worker scheduled\\nsubscribed\\n\"，stderr=\"\"。\n\n#### Scenario: START-03 非数字视为未连接\n- WHEN 运行 ./relay start bad\n- THEN code=0，stdout=\"worker scheduled\\n\"，stderr=\"subscribe failed; retry=2000ms\\n\"。\n"
+  }
+}

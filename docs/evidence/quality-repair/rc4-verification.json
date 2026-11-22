@@ -33,6 +33,14 @@
       "status": "PASS",
       "cases": 17,
       "report": "rc4-native-feedback.json"
+    },
+    "toolkit-current-spec": {
+      "native_version": "2.0.0",
+      "non_strict": "PASS",
+      "strict": "FAIL",
+      "warnings": 11,
+      "reason": "Existing requirements exceed the native 500-character text recommendation. IDs and accepted promises retained; not represented as a strict pass.",
+      "network": "Telemetry and version-check opt-out enabled from inspected installed CLI implementation."
     }
   },
   "core_sha256": "f5910bca27226066f9caba6bea47c8b7e65e776122d06eb78edca26343adeada",

@@ -1,0 +1,391 @@
+{
+  "meaning": "一次性本地探针；不修改/新增原生测试，不代替自动化assertion映射或生产SQL验证。",
+  "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+  "source_hashes": {
+    "README.md": "3b85b0e1b037df6faa6136942c809df1d6eb97499f5a3afbf856767947057092",
+    "Makefile": "5d9b681e1b88c869115cc24cc306f9db196a48ee438fba5d995a195815c959ac",
+    "src/relay.c": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+    "ops/rotate.py": "de3f1f39bb2b59c5449763e66bc3d5c715d47cb485a9461096af240faf1ce477",
+    "migrations/001.sql": "8ad7fe179d604402c3177fe6fd9c2e6db8803dfe281f2fbd5d68d00b70d4a50e",
+    "tests/smoke.py": "fd4272f8dd22c29cbd74a6fd69cfe723be08e77628434f4ce6e358d9e532ab3d"
+  },
+  "sqlite_version": "3.53.1",
+  "observations": [
+    {
+      "id": "CLI-01",
+      "argv": [
+        "./relay"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "timeout_seconds": 5,
+      "observed": {
+        "code": 2,
+        "stdout": "",
+        "stderr": ""
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "CLI-02",
+      "argv": [
+        "./relay",
+        "replace"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "timeout_seconds": 5,
+      "observed": {
+        "code": 2,
+        "stdout": "",
+        "stderr": "unsupported command\n"
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "CLI-03",
+      "argv": [
+        "./relay",
+        "push",
+        "x",
+        "1"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "timeout_seconds": 5,
+      "observed": {
+        "code": 2,
+        "stdout": "",
+        "stderr": "unsupported command\n"
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "CLI-04",
+      "argv": [
+        "./relay",
+        "show"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "timeout_seconds": 5,
+      "observed": {
+        "code": 0,
+        "stdout": "mode=edge\n",
+        "stderr": ""
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "CLI-05",
+      "argv": [
+        "./relay",
+        "show",
+        "0",
+        "extra"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "timeout_seconds": 5,
+      "observed": {
+        "code": 0,
+        "stdout": "mode=edge\n",
+        "stderr": ""
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "PUSH-01",
+      "argv": [
+        "./relay",
+        "push",
+        "x",
+        "0",
+        "1"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "timeout_seconds": 5,
+      "observed": {
+        "code": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "PUSH-02",
+      "argv": [
+        "./relay",
+        "push",
+        "x",
+        "-1",
+        "1"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "timeout_seconds": 5,
+      "observed": {
+        "code": 0,
+        "stdout": "topic=events__edge payload=x\n",
+        "stderr": ""
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "PUSH-03",
+      "argv": [
+        "./relay",
+        "push",
+        "x",
+        "1",
+        "0"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "timeout_seconds": 5,
+      "observed": {
+        "code": 0,
+        "stdout": "topic=events__edge payload=x\n",
+        "stderr": ""
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "PUSH-04",
+      "argv": [
+        "./relay",
+        "push",
+        "x",
+        "2",
+        "1"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "timeout_seconds": 5,
+      "observed": {
+        "code": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "PUSH-05",
+      "argv": [
+        "./relay",
+        "push",
+        "",
+        "-1",
+        "1"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "timeout_seconds": 5,
+      "observed": {
+        "code": 0,
+        "stdout": "topic=events__edge payload=\n",
+        "stderr": ""
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "PUSH-06",
+      "argv": [
+        "./relay",
+        "push",
+        "x",
+        "bad",
+        "1"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "timeout_seconds": 5,
+      "observed": {
+        "code": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "IDS-01",
+      "argv": [
+        "./relay",
+        "ids"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "timeout_seconds": 5,
+      "observed": {
+        "code": 0,
+        "stdout": "30\n31\n32\n33\n30\n31\n",
+        "stderr": ""
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "IDS-02",
+      "argv": [
+        "./relay",
+        "ids",
+        "ignored"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "timeout_seconds": 5,
+      "observed": {
+        "code": 0,
+        "stdout": "30\n31\n32\n33\n30\n31\n",
+        "stderr": ""
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "START-01",
+      "argv": [
+        "./relay",
+        "start"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "timeout_seconds": 5,
+      "observed": {
+        "code": 0,
+        "stdout": "worker scheduled\n",
+        "stderr": "subscribe failed; retry=2000ms\n"
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "START-02",
+      "argv": [
+        "./relay",
+        "start",
+        "-1"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "timeout_seconds": 5,
+      "observed": {
+        "code": 0,
+        "stdout": "worker scheduled\nsubscribed\n",
+        "stderr": ""
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "START-03",
+      "argv": [
+        "./relay",
+        "start",
+        "bad"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "timeout_seconds": 5,
+      "observed": {
+        "code": 0,
+        "stdout": "worker scheduled\n",
+        "stderr": "subscribe failed; retry=2000ms\n"
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "ROT-01",
+      "observed": {
+        "returned": false,
+        "original_exists": false,
+        "previous_exists": false
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "ROT-02",
+      "observed": {
+        "returned": false,
+        "original_size": 1024,
+        "previous_exists": false
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "ROT-03",
+      "observed": {
+        "returned": true,
+        "original_size": 0,
+        "previous_size": 1025,
+        "previous_is_all_x": true
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "ROT-04",
+      "argv": [
+        "python3",
+        "ops/rotate.py",
+        "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer/.ai/rotation-probe-jo6f_dn3/missing.log"
+      ],
+      "observed": {
+        "code": 0,
+        "stdout": "unchanged\n",
+        "stderr": ""
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "ROT-05",
+      "argv": [
+        "python3",
+        "ops/rotate.py"
+      ],
+      "exit_code": 1,
+      "stderr": "Traceback (most recent call last):\n  File \"/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer/ops/rotate.py\", line 13, in <module>\n    print(\"rotated\" if rotate(sys.argv[1]) else \"unchanged\")\n                              ~~~~~~~~^^^\nIndexError: list index out of range\n",
+      "observed": {
+        "exception": "IndexError",
+        "normal_stdout": ""
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "ROT-COLLISION",
+      "procedure": "rotate 1025-byte already.previous in isolated tempdir",
+      "observed": {
+        "returned": true,
+        "size_after": 1025
+      },
+      "meaning": "Baseline excluded dangerous boundary, not a promoted promise."
+    },
+    {
+      "id": "ROT-PARTIAL-FAILURE",
+      "procedure": "inject Path.touch PermissionError after native replace in isolated tempdir; production file unchanged",
+      "observed": {
+        "exception": "PermissionError",
+        "original_exists": false,
+        "backup_size": 1200
+      }
+    },
+    {
+      "id": "SQL-01",
+      "observed": {
+        "started": 0,
+        "rows": 1
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "SQL-02",
+      "observed": {
+        "started": 7,
+        "rows": 1
+      },
+      "matches_source_case": true
+    },
+    {
+      "id": "ROT-HARDLINK",
+      "procedure": "app.log=1025 x bytes; os.link(app.log,app.previous); call rotate on app.log in isolated writable directory",
+      "observed": {
+        "returned": true,
+        "original_size": 1025,
+        "previous_size": 1025,
+        "same_file_after": true
+      },
+      "meaning": "Known alias boundary kept in Baseline/ROTATE-001, outside empty-file promise; no production/test edits."
+    },
+    {
+      "id": "ROT-06",
+      "procedure": "regular .previous=1025 x bytes, .previous.previous absent, no concurrency; call rotate",
+      "observed": {
+        "returned": true,
+        "original_size": 0,
+        "backup_name": ".previous.previous",
+        "backup_size": 1025
+      },
+      "matches_source_case": true
+    }
+  ]
+}

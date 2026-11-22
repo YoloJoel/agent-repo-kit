@@ -1,0 +1,101 @@
+{
+  "documents": {
+    "docs/baseline/cases/current-behavior.md": {
+      "cases": [
+        "CLI-01",
+        "CLI-02",
+        "CLI-03",
+        "CLI-04",
+        "CLI-05",
+        "PUSH-01",
+        "PUSH-02",
+        "PUSH-03",
+        "PUSH-04",
+        "PUSH-05",
+        "PUSH-06",
+        "IDS-01",
+        "IDS-02",
+        "START-01",
+        "START-02",
+        "START-03",
+        "ROT-01",
+        "ROT-02",
+        "ROT-03",
+        "ROT-04",
+        "ROT-05",
+        "SQL-01",
+        "SQL-02",
+        "ROT-06"
+      ],
+      "document": "docs/baseline/cases/current-behavior.md",
+      "document_sha256": "0d241cb186e20f92372f0525de1cd158a34021eff10cbbcd01748ac2f957d850",
+      "kind": "cases",
+      "level": "static-declared",
+      "promoted_to": [],
+      "reviewer": "Codex",
+      "snapshot": "docs/baseline/raw/reviews/b82c87ba7fada34d640c79e817fc333e43ad81788b84698fb3464a15fc7a1453",
+      "source_ref": "24029a29ee26776950f76434074bb82324f91927",
+      "sources": {
+        "Makefile": "5d9b681e1b88c869115cc24cc306f9db196a48ee438fba5d995a195815c959ac",
+        "migrations/001.sql": "8ad7fe179d604402c3177fe6fd9c2e6db8803dfe281f2fbd5d68d00b70d4a50e",
+        "ops/rotate.py": "de3f1f39bb2b59c5449763e66bc3d5c715d47cb485a9461096af240faf1ce477",
+        "src/relay.c": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+        "tests/smoke.py": "fd4272f8dd22c29cbd74a6fd69cfe723be08e77628434f4ce6e358d9e532ab3d"
+      },
+      "state": "reviewed"
+    },
+    "docs/baseline/contracts/current-behavior.md": {
+      "cases": [],
+      "decision": "docs/baseline/questions.json",
+      "decision_reviewer": "Codex",
+      "decision_sha256": "9d465bc60ec20c23b217ff306ec3b1141fb1cff52537504c5a7ded5eba4f3797",
+      "document": "docs/baseline/contracts/current-behavior.md",
+      "document_sha256": "e39e5896cf7ff991edb9ae9681ad3003cb25b41f646dde5bc025cf2b58407b9b",
+      "kind": "contract",
+      "level": "static-declared",
+      "promoted_to": [
+        "REQ-CLI-001",
+        "REQ-CLI-002",
+        "REQ-PUSH-001",
+        "REQ-IDS-001",
+        "REQ-START-001",
+        "REQ-ROTATE-001",
+        "REQ-ROTATE-002",
+        "REQ-SQL-001"
+      ],
+      "reviewer": "Codex",
+      "snapshot": "docs/baseline/raw/reviews/a525d3aa94299178bb06e165b9849e01ae327c3fd251b807189b72eba9280d5f",
+      "source_ref": "24029a29ee26776950f76434074bb82324f91927",
+      "sources": {
+        "Makefile": "5d9b681e1b88c869115cc24cc306f9db196a48ee438fba5d995a195815c959ac",
+        "migrations/001.sql": "8ad7fe179d604402c3177fe6fd9c2e6db8803dfe281f2fbd5d68d00b70d4a50e",
+        "ops/rotate.py": "de3f1f39bb2b59c5449763e66bc3d5c715d47cb485a9461096af240faf1ce477",
+        "src/relay.c": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+        "tests/smoke.py": "fd4272f8dd22c29cbd74a6fd69cfe723be08e77628434f4ce6e358d9e532ab3d"
+      },
+      "state": "promoted"
+    },
+    "docs/baseline/modules/system.md": {
+      "cases": [],
+      "document": "docs/baseline/modules/system.md",
+      "document_sha256": "9c2e012d737fcc9cc607d91e1dec0bca3da165c1cb49007acfa38d03b0a802b7",
+      "kind": "module",
+      "level": "static-declared",
+      "promoted_to": [],
+      "reviewer": "Codex",
+      "snapshot": "docs/baseline/raw/reviews/04c05a0d43edf4d4ccb40c461fef79f983a5ba6c692d433de9e2f7aba8ca92fa",
+      "source_ref": "24029a29ee26776950f76434074bb82324f91927",
+      "sources": {
+        ".gitignore": "05726556dc1f817a583c7b5b9bd9e24f2d22c64b77a1727fc96d4e2c0fa36479",
+        "Makefile": "5d9b681e1b88c869115cc24cc306f9db196a48ee438fba5d995a195815c959ac",
+        "README.md": "3b85b0e1b037df6faa6136942c809df1d6eb97499f5a3afbf856767947057092",
+        "migrations/001.sql": "8ad7fe179d604402c3177fe6fd9c2e6db8803dfe281f2fbd5d68d00b70d4a50e",
+        "ops/rotate.py": "de3f1f39bb2b59c5449763e66bc3d5c715d47cb485a9461096af240faf1ce477",
+        "src/relay.c": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+        "tests/smoke.py": "fd4272f8dd22c29cbd74a6fd69cfe723be08e77628434f4ce6e358d9e532ab3d"
+      },
+      "state": "reviewed"
+    }
+  },
+  "schema_version": 1
+}

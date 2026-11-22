@@ -1,0 +1,64 @@
+{
+  "procedure": "正确原生binary→仅编译产物的mode宏改为wrong→同一原生smoke失败→make -B恢复→同一smoke通过；源文件和测试从未编辑。",
+  "runs": [
+    {
+      "argv": [
+        "python3",
+        "tests/smoke.py"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "cc",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-DEDGE_MODE=1",
+        "-DEDGE_MODE_STRING=\"wrong\"",
+        "src/relay.c",
+        "-o",
+        "relay"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "src/relay.c:8:20: warning: ‘outbound_command’ defined but not used [-Wunused-variable]\n    8 | static const char *outbound_command = \"replace\";\n      |                    ^~~~~~~~~~~~~~~~\n"
+    },
+    {
+      "argv": [
+        "python3",
+        "tests/smoke.py"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "exit_code": 1,
+      "stdout": "",
+      "stderr": "Traceback (most recent call last):\n  File \"/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer/tests/smoke.py\", line 4, in <module>\n    assert r.stdout == \"mode=edge\\n\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+    },
+    {
+      "argv": [
+        "make",
+        "-B"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "exit_code": 0,
+      "stdout": "cc -std=c11 -Wall -Wextra -DEDGE_MODE=1 -DEDGE_MODE_STRING='\"edge\"' src/relay.c -o relay\n",
+      "stderr": "src/relay.c:8:20: warning: ‘outbound_command’ defined but not used [-Wunused-variable]\n    8 | static const char *outbound_command = \"replace\";\n      |                    ^~~~~~~~~~~~~~~~\n"
+    },
+    {
+      "argv": [
+        "python3",
+        "tests/smoke.py"
+      ],
+      "cwd": "/workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ],
+  "tested_scope": "show stdout mode assertion only",
+  "production_diff": ""
+}

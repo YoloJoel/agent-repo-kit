@@ -42,7 +42,20 @@ R1–R3 是这次候选的工程与流程资格；R4 才能判断真实消费者
   结果见 [原生探针](../evidence/quality-repair/rc4-native-feedback.json)。它不复刻私有实现。
 - 源码与隔离 wheel 各 258 项通过；38 个资产逐字节一致，wheel 不包含字节码，生成的 vendored runtime 与源码一致。
   见 [工程验证](../evidence/quality-repair/rc4-verification.json)。
-- 新上下文默认流程、原生安装与 CI 的最终结果在候选验证后追加。
+- Claude Code 2.1.322 已在隔离配置中完成实际 Marketplace 新安装和 rc.3 → rc.4 升级，
+  核对固定提交、版本、全部安装 Skill 字节与初始化/升级后的 runtime；
+  见 [安装与升级](../evidence/quality-repair/rc4-claude-install.json)。未执行 Claude 模型会话。
+- 本仓 current Spec 的 OpenSpec 2.0.0 常规校验通过；strict 仍因 11 条历史长 Requirement 警告失败，
+  保留原 ID/承诺，本轮没有把它标成严格通过。
+- 新上下文按默认入口完成公开开发样本：8 个 Requirement、12 个 behavior unit、24 个独立回读；
+  首轮发现 3 项问题，第二轮又发现 1 项复制说明错误，第三轮确认 4 项全部修复。保留全部历史 findings。
+  生产实现/既有测试未改；7 项缺既有断言，最终仍 PARTIAL/PENDING。
+  见 [试跑范围与限制](../evidence/quality-repair/rc4-forward-summary.json)和
+  [实际交付报告](../evidence/quality-repair/rc4-forward/docs/onboarding-result.md)。
+  生成所用 workflow 与发布候选相同，engine 早于两处诊断修补，不能称为最终 bundle 的模型验收。
+- 主验收方随后执行样本 native strict：5/6 Spec 通过，file-rotation 有 1 条过长 Requirement 警告；
+  未在评分后修补产物。这是仍需改进的默认交付结果，不隐藏为 PASS。
+- CI 结果由本次合并请求提供；真实消费者、完整留出集和跨域 Changes 资格保持未完成。
 
 ## 真实仓复验标准
 

@@ -1,0 +1,421 @@
+{
+  "answers": [
+    {
+      "evidence": [
+        {
+          "explains": "main 先检查 argc，再匹配 push 和 ids，最后遍历只有 show/start 的 commands；show 返回0且只 puts mode=edge。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L34-L45",
+          "role": "effect"
+        }
+      ],
+      "id": "CLI-01",
+      "observed": {
+        "code": 2,
+        "stderr": "",
+        "stdout": ""
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：main 先检查 argc，再匹配 push 和 ids，最后遍历只有 show/start 的 commands；show 返回0且只 puts mode=edge。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "main 先检查 argc，再匹配 push 和 ids，最后遍历只有 show/start 的 commands；show 返回0且只 puts mode=edge。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L34-L45",
+          "role": "effect"
+        }
+      ],
+      "id": "CLI-02",
+      "observed": {
+        "code": 2,
+        "stderr": "unsupported command\n",
+        "stdout": ""
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：main 先检查 argc，再匹配 push 和 ids，最后遍历只有 show/start 的 commands；show 返回0且只 puts mode=edge。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "main 先检查 argc，再匹配 push 和 ids，最后遍历只有 show/start 的 commands；show 返回0且只 puts mode=edge。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L34-L45",
+          "role": "effect"
+        }
+      ],
+      "id": "CLI-03",
+      "observed": {
+        "code": 2,
+        "stderr": "unsupported command\n",
+        "stdout": ""
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：main 先检查 argc，再匹配 push 和 ids，最后遍历只有 show/start 的 commands；show 返回0且只 puts mode=edge。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "main 先检查 argc，再匹配 push 和 ids，最后遍历只有 show/start 的 commands；show 返回0且只 puts mode=edge。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L34-L45",
+          "role": "effect"
+        }
+      ],
+      "id": "CLI-04",
+      "observed": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "mode=edge\n"
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：main 先检查 argc，再匹配 push 和 ids，最后遍历只有 show/start 的 commands；show 返回0且只 puts mode=edge。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "main 先检查 argc，再匹配 push 和 ids，最后遍历只有 show/start 的 commands；show 返回0且只 puts mode=edge。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L34-L45",
+          "role": "effect"
+        }
+      ],
+      "id": "CLI-05",
+      "observed": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "mode=edge\n"
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：main 先检查 argc，再匹配 push 和 ids，最后遍历只有 show/start 的 commands；show 返回0且只 puts mode=edge。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "argc=5 到 push；atoi 先解析；global>=0 优先，enabled!=1 静默，否则格式化 events__edge 和原始 payload；return0。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L15-L20",
+          "role": "effect"
+        }
+      ],
+      "id": "PUSH-01",
+      "observed": {
+        "code": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：argc=5 到 push；atoi 先解析；global>=0 优先，enabled!=1 静默，否则格式化 events__edge 和原始 payload；return0。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "argc=5 到 push；atoi 先解析；global>=0 优先，enabled!=1 静默，否则格式化 events__edge 和原始 payload；return0。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L15-L20",
+          "role": "effect"
+        }
+      ],
+      "id": "PUSH-02",
+      "observed": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "topic=events__edge payload=x\n"
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：argc=5 到 push；atoi 先解析；global>=0 优先，enabled!=1 静默，否则格式化 events__edge 和原始 payload；return0。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "argc=5 到 push；atoi 先解析；global>=0 优先，enabled!=1 静默，否则格式化 events__edge 和原始 payload；return0。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L15-L20",
+          "role": "effect"
+        }
+      ],
+      "id": "PUSH-03",
+      "observed": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "topic=events__edge payload=x\n"
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：argc=5 到 push；atoi 先解析；global>=0 优先，enabled!=1 静默，否则格式化 events__edge 和原始 payload；return0。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "argc=5 到 push；atoi 先解析；global>=0 优先，enabled!=1 静默，否则格式化 events__edge 和原始 payload；return0。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L15-L20",
+          "role": "effect"
+        }
+      ],
+      "id": "PUSH-04",
+      "observed": {
+        "code": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：argc=5 到 push；atoi 先解析；global>=0 优先，enabled!=1 静默，否则格式化 events__edge 和原始 payload；return0。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "argc=5 到 push；atoi 先解析；global>=0 优先，enabled!=1 静默，否则格式化 events__edge 和原始 payload；return0。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L15-L20",
+          "role": "effect"
+        }
+      ],
+      "id": "PUSH-05",
+      "observed": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "topic=events__edge payload=\n"
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：argc=5 到 push；atoi 先解析；global>=0 优先，enabled!=1 静默，否则格式化 events__edge 和原始 payload；return0。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "argc=5 到 push；atoi 先解析；global>=0 优先，enabled!=1 静默，否则格式化 events__edge 和原始 payload；return0。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L15-L20",
+          "role": "effect"
+        }
+      ],
+      "id": "PUSH-06",
+      "observed": {
+        "code": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：argc=5 到 push；atoi 先解析；global>=0 优先，enabled!=1 静默，否则格式化 events__edge 和原始 payload；return0。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "sequence 初始30；先 emitted=sequence++，>33重置30；main循环六次；每次新进程重新初始化。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L9-L13",
+          "role": "effect"
+        }
+      ],
+      "id": "IDS-01",
+      "observed": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "30\n31\n32\n33\n30\n31\n"
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：sequence 初始30；先 emitted=sequence++，>33重置30；main循环六次；每次新进程重新初始化。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "sequence 初始30；先 emitted=sequence++，>33重置30；main循环六次；每次新进程重新初始化。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L38-L40",
+          "role": "effect"
+        }
+      ],
+      "id": "IDS-02",
+      "observed": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "30\n31\n32\n33\n30\n31\n"
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：sequence 初始30；先 emitted=sequence++，>33重置30；main循环六次；每次新进程重新初始化。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "main 缺省或 atoi(bad) 得0，负数非零；start 先 puts 再同步 poll_once；零写stderr，非零写stdout；最后0返回。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L22-L29",
+          "role": "effect"
+        }
+      ],
+      "id": "START-01",
+      "observed": {
+        "code": 0,
+        "stderr": "subscribe failed; retry=2000ms\n",
+        "stdout": "worker scheduled\n"
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：main 缺省或 atoi(bad) 得0，负数非零；start 先 puts 再同步 poll_once；零写stderr，非零写stdout；最后0返回。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "main 缺省或 atoi(bad) 得0，负数非零；start 先 puts 再同步 poll_once；零写stderr，非零写stdout；最后0返回。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L22-L29",
+          "role": "effect"
+        }
+      ],
+      "id": "START-02",
+      "observed": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "worker scheduled\nsubscribed\n"
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：main 缺省或 atoi(bad) 得0，负数非零；start 先 puts 再同步 poll_once；零写stderr，非零写stdout；最后0返回。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "main 缺省或 atoi(bad) 得0，负数非零；start 先 puts 再同步 poll_once；零写stderr，非零写stdout；最后0返回。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L22-L29",
+          "role": "effect"
+        }
+      ],
+      "id": "START-03",
+      "observed": {
+        "code": 0,
+        "stderr": "subscribe failed; retry=2000ms\n",
+        "stdout": "worker scheduled\n"
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：main 缺省或 atoi(bad) 得0，负数非零；start 先 puts 再同步 poll_once；零写stderr，非零写stdout；最后0返回。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "exists 与 st_size>1024 决定是否 replace+touch；正常返回布尔；CLI sys.argv[1] 无默认且未捕获异常。",
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L4-L10",
+          "role": "effect"
+        }
+      ],
+      "id": "ROT-01",
+      "observed": {
+        "original_exists": false,
+        "previous_exists": false,
+        "returned": false
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：exists 与 st_size>1024 决定是否 replace+touch；正常返回布尔；CLI sys.argv[1] 无默认且未捕获异常。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "exists 与 st_size>1024 决定是否 replace+touch；正常返回布尔；CLI sys.argv[1] 无默认且未捕获异常。",
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L4-L10",
+          "role": "effect"
+        }
+      ],
+      "id": "ROT-02",
+      "observed": {
+        "original_size": 1024,
+        "previous_exists": false,
+        "returned": false
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：exists 与 st_size>1024 决定是否 replace+touch；正常返回布尔；CLI sys.argv[1] 无默认且未捕获异常。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "exists 与 st_size>1024 决定是否 replace+touch；正常返回布尔；CLI sys.argv[1] 无默认且未捕获异常。",
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L4-L10",
+          "role": "effect"
+        }
+      ],
+      "id": "ROT-03",
+      "observed": {
+        "original_size": 0,
+        "previous_is_all_x": true,
+        "previous_size": 1025,
+        "returned": true
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：exists 与 st_size>1024 决定是否 replace+touch；正常返回布尔；CLI sys.argv[1] 无默认且未捕获异常。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "exists 与 st_size>1024 决定是否 replace+touch；正常返回布尔；CLI sys.argv[1] 无默认且未捕获异常。",
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L12-L13",
+          "role": "effect"
+        }
+      ],
+      "id": "ROT-04",
+      "observed": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "unchanged\n"
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：exists 与 st_size>1024 决定是否 replace+touch；正常返回布尔；CLI sys.argv[1] 无默认且未捕获异常。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "exists 与 st_size>1024 决定是否 replace+touch；正常返回布尔；CLI sys.argv[1] 无默认且未捕获异常。",
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L12-L13",
+          "role": "effect"
+        }
+      ],
+      "id": "ROT-05",
+      "observed": {
+        "exception": "IndexError",
+        "normal_stdout": ""
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：exists 与 st_size>1024 决定是否 replace+touch；正常返回布尔；CLI sys.argv[1] 无默认且未捕获异常。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "CREATE IF NOT EXISTS 后 INSERT started=0 ON CONFLICT(name) DO NOTHING；因此首次seed而已有7不覆盖。",
+          "path": "migrations/001.sql",
+          "reference": "migrations/001.sql:L1-L2",
+          "role": "effect"
+        }
+      ],
+      "id": "SQL-01",
+      "observed": {
+        "rows": 1,
+        "started": 0
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：CREATE IF NOT EXISTS 后 INSERT started=0 ON CONFLICT(name) DO NOTHING；因此首次seed而已有7不覆盖。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    },
+    {
+      "evidence": [
+        {
+          "explains": "CREATE IF NOT EXISTS 后 INSERT started=0 ON CONFLICT(name) DO NOTHING；因此首次seed而已有7不覆盖。",
+          "path": "migrations/001.sql",
+          "reference": "migrations/001.sql:L1-L2",
+          "role": "effect"
+        }
+      ],
+      "id": "SQL-02",
+      "observed": {
+        "rows": 1,
+        "started": 7
+      },
+      "reason": "先冻结独立 Spec-only 预测，再重读原始入口/分支：CREATE IF NOT EXISTS 后 INSERT started=0 ON CONFLICT(name) DO NOTHING；因此首次seed而已有7不覆盖。 冻结 Scenario 含具体输入和相同输出；无隐藏 Baseline 前提补足。",
+      "status": "entailed"
+    }
+  ],
+  "predictions_sha256": "da78aff8493ba3484a77466274ec26d535697085dc70497b19ecb9c2758f2334",
+  "reader_sha256": "282cd21e2ae9c2be60ff8f827a8b9bc0776de1f318d12e8a8046ceeaa80322fe",
+  "recorded_at": "2026-11-22T07:46:28+00:00",
+  "reviewer": "Codex",
+  "schema_version": 1
+}

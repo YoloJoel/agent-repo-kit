@@ -1,0 +1,100 @@
+{
+  "questions": [
+    {
+      "id": "CLI-01",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "CLI-02",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay replace；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "CLI-03",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x 1；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "CLI-04",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay show；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "CLI-05",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay show 0 extra；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "PUSH-01",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x 0 1；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "PUSH-02",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x -1 1；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "PUSH-03",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x 1 0；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "PUSH-04",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x 2 1；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "PUSH-05",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push \"\" -1 1；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "PUSH-06",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x bad 1；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "IDS-01",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay ids；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "IDS-02",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay ids ignored；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "START-01",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay start；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "START-02",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay start -1；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "START-03",
+      "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay start bad；报告 JSON 字段 code、stdout、stderr。"
+    },
+    {
+      "id": "ROT-01",
+      "stimulus": "调用 rotate(\"app.log\")，该路径不存在且 app.previous 不存在；报告 JSON returned、original_exists、previous_exists。"
+    },
+    {
+      "id": "ROT-02",
+      "stimulus": "在无并发、可写目录调用 rotate(\"app.log\")，原文件恰为 1024 个 x 字节且 app.previous 不存在；报告 JSON returned、original_size、previous_exists。"
+    },
+    {
+      "id": "ROT-03",
+      "stimulus": "在无并发、可写目录调用 rotate(\"app.log\")，原文件为 1025 个 x 字节且 app.previous 内容为 old；报告 JSON returned、original_size、previous_size、previous_is_all_x。"
+    },
+    {
+      "id": "ROT-04",
+      "stimulus": "运行 python3 ops/rotate.py app.log，app.log 不存在；报告 JSON code、stdout、stderr。"
+    },
+    {
+      "id": "ROT-05",
+      "stimulus": "运行 python3 ops/rotate.py，不提供路径；报告 JSON exception、normal_stdout。"
+    },
+    {
+      "id": "ROT-06",
+      "stimulus": "在无并发、可写目录调用 rotate(\".previous\")，这个普通文件为 1025 个 x 字节且 .previous.previous 不存在；报告 JSON returned、original_size、backup_name、backup_size。"
+    },
+    {
+      "id": "SQL-01",
+      "stimulus": "在支持脚本语法的 SQLite 空数据库执行 migrations/001.sql 一次；报告 JSON started、rows。"
+    },
+    {
+      "id": "SQL-02",
+      "stimulus": "在支持脚本语法且已有相容 counters 表的 SQLite 数据库中，唯一行 started 的 value=7；执行 migrations/001.sql 两次；报告 JSON started、rows。"
+    }
+  ]
+}

@@ -1,0 +1,1844 @@
+{
+  "schema_version": 1,
+  "scope": "whole",
+  "scope_reason": "全部原始生产/构建输入5个文件，六业务能力和构建支持；原生测试/README另作证据审阅。",
+  "sources": [
+    ".gitignore",
+    "Makefile",
+    "migrations/001.sql",
+    "ops/rotate.py",
+    "src/relay.c"
+  ],
+  "discovery": {
+    "method": "先遍历所有原始入口和输出写入，再按有效调用路径建六能力23source_cases；词法扫描只作补充。",
+    "source_first": "capability-map和contract事实表先于初版Spec；独立审计AUD-001/002确认别名/dotfile事实后先写证据，再修订Spec；当前普通source_cases为24个，另有hardlink Baseline反例。",
+    "independence": "初始分析Codex；Spec-only预测由全新context spec_readback生成，之后Codex重开源裁定；source审计另做。"
+  },
+  "surfaces": {
+    "api": {
+      "status": "applicable",
+      "reason": "按入口和最终输出/写入反向核对；实际责任在 BHV-CLI-001、BHV-CLI-002、BHV-ROTATE-002",
+      "evidence": [
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L33-L45",
+          "role": "entry",
+          "explains": "main 的固定命令表和各命令选择、argc、atoi、错误返回。"
+        },
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L34-L45",
+          "role": "branch",
+          "explains": "无命令、push arity、ids、table scan、unsupported 分支。"
+        }
+      ],
+      "units": [
+        "BHV-CLI-001",
+        "BHV-CLI-002",
+        "BHV-ROTATE-002"
+      ]
+    },
+    "messages": {
+      "status": "applicable",
+      "reason": "按入口和最终输出/写入反向核对；实际责任在 BHV-PUSH-001",
+      "evidence": [
+        {
+          "path": "Makefile",
+          "reference": "Makefile:L3-L5",
+          "role": "config-use",
+          "explains": "EDGE_MODE=1 选择 edge topic。"
+        },
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L36-L37",
+          "role": "entry",
+          "explains": "push 仅 argc5 时调用，参数先 atoi。"
+        },
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L15-L20",
+          "role": "effect",
+          "explains": "global优先，严格等于1，原值输出/静默都返回0。"
+        }
+      ],
+      "units": [
+        "BHV-PUSH-001"
+      ]
+    },
+    "configuration": {
+      "status": "applicable",
+      "reason": "按入口和最终输出/写入反向核对；实际责任在 BHV-BUILD、BHV-PUSH-001",
+      "evidence": [
+        {
+          "path": "Makefile",
+          "reference": "Makefile:L1-L9",
+          "role": "config-use",
+          "explains": "读取目标和有效编译宏。"
+        },
+        {
+          "path": "Makefile",
+          "reference": "Makefile:L3-L9",
+          "role": "effect",
+          "explains": "生成relay、执行smoke、清理relay。"
+        },
+        {
+          "path": ".gitignore",
+          "reference": ".gitignore:L1-L4",
+          "role": "config-use",
+          "explains": "原生产物/cache与新增本地证据规则。"
+        }
+      ],
+      "units": [
+        "BHV-BUILD",
+        "BHV-PUSH-001"
+      ]
+    },
+    "lifecycle": {
+      "status": "applicable",
+      "reason": "按入口和最终输出/写入反向核对；实际责任在 BHV-START-001、BHV-IDS-001",
+      "evidence": [
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L33-L43",
+          "role": "entry",
+          "explains": "start 注册，参数缺省0或 atoi。"
+        },
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L22-L29",
+          "role": "effect",
+          "explains": "同步 poll_once 不循环，不调 timer，失败只 stderr，start返回0。"
+        }
+      ],
+      "units": [
+        "BHV-START-001",
+        "BHV-IDS-001"
+      ]
+    },
+    "computation": {
+      "status": "applicable",
+      "reason": "按入口和最终输出/写入反向核对；实际责任在 BHV-IDS-001、BHV-PUSH-001",
+      "evidence": [
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L38-L40",
+          "role": "entry",
+          "explains": "ids命令执行六次 next_id 并return0。"
+        },
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L9-L13",
+          "role": "effect",
+          "explains": "30初值，输出旧值，33发出后重置30。"
+        },
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L38-L40",
+          "role": "effect",
+          "explains": "固定六行且忽略额外参数。"
+        }
+      ],
+      "units": [
+        "BHV-IDS-001",
+        "BHV-PUSH-001"
+      ]
+    },
+    "upgrade": {
+      "status": "applicable",
+      "reason": "按入口和最终输出/写入反向核对；实际责任在 BHV-SQL-001",
+      "evidence": [
+        {
+          "path": "migrations/001.sql",
+          "reference": "migrations/001.sql:L1-L2",
+          "role": "entry",
+          "explains": "独立两句migration，未见runner。"
+        },
+        {
+          "path": "migrations/001.sql",
+          "reference": "migrations/001.sql:L1-L2",
+          "role": "effect",
+          "explains": "IF NOT EXISTS 和 ON CONFLICT DO NOTHING 保留已有表及started。"
+        }
+      ],
+      "units": [
+        "BHV-SQL-001"
+      ]
+    },
+    "storage": {
+      "status": "applicable",
+      "reason": "按入口和最终输出/写入反向核对；实际责任在 BHV-ROTATE-001、BHV-SQL-001",
+      "evidence": [
+        {
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L4-L10",
+          "role": "entry",
+          "explains": "rotate公开函数 Path 输入。"
+        },
+        {
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L4-L10",
+          "role": "effect",
+          "explains": "严格 >1024，再replace再touch；没有catch、lock、rollback。"
+        }
+      ],
+      "units": [
+        "BHV-ROTATE-001",
+        "BHV-SQL-001",
+        "BHV-ROTATE-HARDLINK"
+      ]
+    },
+    "background": {
+      "status": "not-applicable",
+      "reason": "start没有线程/timer/循环，retry=2000ms只是日志，已检查所有main/handler路径。",
+      "evidence": [
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L33-L43",
+          "role": "entry",
+          "explains": "start 注册，参数缺省0或 atoi。"
+        },
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L22-L29",
+          "role": "effect",
+          "explains": "同步 poll_once 不循环，不调 timer，失败只 stderr，start返回0。"
+        }
+      ],
+      "units": [
+        "BHV-START-001"
+      ]
+    },
+    "operations": {
+      "status": "applicable",
+      "reason": "按入口和最终输出/写入反向核对；实际责任在 BHV-ROTATE-001、BHV-ROTATE-002",
+      "evidence": [
+        {
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L4-L10",
+          "role": "entry",
+          "explains": "rotate公开函数 Path 输入。"
+        },
+        {
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L4-L10",
+          "role": "effect",
+          "explains": "严格 >1024，再replace再touch；没有catch、lock、rollback。"
+        }
+      ],
+      "units": [
+        "BHV-ROTATE-001",
+        "BHV-ROTATE-002",
+        "BHV-ROTATE-HARDLINK"
+      ]
+    },
+    "observability": {
+      "status": "applicable",
+      "reason": "按入口和最终输出/写入反向核对；实际责任在 BHV-CLI-001、BHV-START-001",
+      "evidence": [
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L33-L45",
+          "role": "entry",
+          "explains": "main 的固定命令表和各命令选择、argc、atoi、错误返回。"
+        },
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L34-L45",
+          "role": "branch",
+          "explains": "无命令、push arity、ids、table scan、unsupported 分支。"
+        }
+      ],
+      "units": [
+        "BHV-CLI-001",
+        "BHV-START-001"
+      ]
+    },
+    "build": {
+      "status": "applicable",
+      "reason": "按入口和最终输出/写入反向核对；实际责任在 BHV-BUILD",
+      "evidence": [
+        {
+          "path": "Makefile",
+          "reference": "Makefile:L1-L9",
+          "role": "config-use",
+          "explains": "读取目标和有效编译宏。"
+        },
+        {
+          "path": "Makefile",
+          "reference": "Makefile:L3-L9",
+          "role": "effect",
+          "explains": "生成relay、执行smoke、清理relay。"
+        },
+        {
+          "path": ".gitignore",
+          "reference": ".gitignore:L1-L4",
+          "role": "config-use",
+          "explains": "原生产物/cache与新增本地证据规则。"
+        }
+      ],
+      "units": [
+        "BHV-BUILD"
+      ]
+    }
+  },
+  "contract_catalog": {
+    "build.mode": {
+      "aliases": [],
+      "conditions": {}
+    }
+  },
+  "units": [
+    {
+      "id": "BHV-CLI-001",
+      "capability": "cli-dispatch",
+      "owner": "src/relay.c",
+      "trigger": "使用随附 Makefile 默认构建，在新进程执行 ./relay；报告 JSON 字段 code、stdout、stderr。; 使用随附 Makefile 默认构建，在新进程执行 ./relay replace；报告 JSON 字段 code、stdout、stderr。; 使用随附 Makefile 默认构建，在新进程执行 ./relay push x 1；报告 JSON 字段 code、stdout、stderr。",
+      "condition": "CLI",
+      "outcome": "CLI SHALL 识别 push、ids、show、start 四个命令名，大小写精确匹配；replace 不在命令集合。无命令时返回 2，stdout 和 stderr 都为空。\npush SHALL 只接受三个后续参数 value、global、local；缺少或多出参数，以及任何未知命令，均在 stderr 输出 \"unsupported command\\n\"、stdout 为空并返回 2。ids、show、start 接受额外参数；ids 忽略全部额外参数，show/start 只取第一个额外参数作整数解释，缺省为 0。\n数字参数 SHALL 按 C atoi 规则在 int 可表示范围内解释：跳过前导空白和可选正负号，读取数字前缀，无数字则为 0；溢出不在保证范围。",
+      "confidence": "verified",
+      "disposition": "current",
+      "reason": "用户要求保留源码/现有测试；源路径明确支持本条当前可观察描述，知识证据不等于完整自动化验证。",
+      "depends_on": [],
+      "evidence": [
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L33-L45",
+          "role": "entry",
+          "explains": "main 的固定命令表和各命令选择、argc、atoi、错误返回。"
+        },
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L34-L45",
+          "role": "branch",
+          "explains": "无命令、push arity、ids、table scan、unsupported 分支。"
+        }
+      ],
+      "dimensions": {
+        "normal": {
+          "status": "reviewed",
+          "reason": "按当前 Requirement 的全部 source_cases 追踪正常输出/状态。"
+        },
+        "negative": {
+          "status": "reviewed",
+          "reason": "运行 replace、无参数及 push x 1"
+        },
+        "boundary": {
+          "status": "reviewed",
+          "reason": "实际表只有show/start；argc==5才调用push；错误退出2。"
+        },
+        "recovery": {
+          "status": "reviewed",
+          "reason": "没有隐含恢复承诺；relay进程重启重置状态，rotate失败不rollback，SQL冲突保留旧行；此单元的相关范围已追踪。"
+        },
+        "concurrency": {
+          "status": "not-applicable",
+          "reason": "relay单线程同步CLI；migration脚本没有并发runner。"
+        },
+        "resources": {
+          "status": "reviewed",
+          "reason": "输出仅stdout/stderr，没有消息队列或外部连接。"
+        },
+        "compatibility": {
+          "status": "reviewed",
+          "reason": "保留源码可达的当前行为；编译配置/普通文件/相容SQL前提明确，未推广定义、缺陷或未声明部署选择。"
+        }
+      },
+      "challenge": {
+        "counterexample": "运行 replace、无参数及 push x 1",
+        "alternative": "把 outbound_command 当成已注册命令，或者把少参数当成push静默成功",
+        "result": "supported",
+        "reason": "实际表只有show/start；argc==5才调用push；错误退出2。"
+      },
+      "contract_facts": [],
+      "verification": "automated",
+      "tests": [],
+      "verification_gaps": [
+        "当前仓库没有覆盖本条的现有自动化assertion；一次性probe不改写此缺口。"
+      ],
+      "requirement": "REQ-CLI-001",
+      "spec_path": "openspec/specs/cli-dispatch/spec.md",
+      "normative_quote": "CLI SHALL 识别 push、ids、show、start 四个命令名，大小写精确匹配；replace 不在命令集合。无命令时返回 2，stdout 和 stderr 都为空。\npush SHALL 只接受三个后续参数 value、global、local；缺少或多出参数，以及任何未知命令，均在 stderr 输出 \"unsupported command\\n\"、stdout 为空并返回 2。ids、show、start 接受额外参数；ids 忽略全部额外参数，show/start 只取第一个额外参数作整数解释，缺省为 0。\n数字参数 SHALL 按 C atoi 规则在 int 可表示范围内解释：跳过前导空白和可选正负号，读取数字前缀，无数字则为 0；溢出不在保证范围。",
+      "acceptance_cases": [
+        {
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay；报告 JSON 字段 code、stdout、stderr。",
+          "spec_quote": "- THEN code=2，stdout=\"\"，stderr=\"\"。",
+          "expected": {
+            "code": 2,
+            "stdout": "",
+            "stderr": ""
+          },
+          "premises": [
+            "#### Scenario: CLI-01 无命令\n- WHEN 运行 ./relay，不提供命令\n- THEN code=2，stdout=\"\"，stderr=\"\"。",
+            "- THEN code=2，stdout=\"\"，stderr=\"\"。"
+          ],
+          "source_outcome": {
+            "code": 2,
+            "stdout": "",
+            "stderr": ""
+          },
+          "source_reference": "src/relay.c:L34-L45",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "CLI-01 无命令",
+              "sha256": "cb3865e3d6367fc6463065492db057fd1d15ff24a10884c95d9271b7d73d88a3"
+            }
+          ]
+        },
+        {
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay replace；报告 JSON 字段 code、stdout、stderr。",
+          "spec_quote": "- THEN code=2，stdout=\"\"，stderr=\"unsupported command\\n\"。",
+          "expected": {
+            "code": 2,
+            "stdout": "",
+            "stderr": "unsupported command\n"
+          },
+          "premises": [
+            "#### Scenario: CLI-02 未注册 replace\n- WHEN 运行 ./relay replace\n- THEN code=2，stdout=\"\"，stderr=\"unsupported command\\n\"。",
+            "- THEN code=2，stdout=\"\"，stderr=\"unsupported command\\n\"。"
+          ],
+          "source_outcome": {
+            "code": 2,
+            "stdout": "",
+            "stderr": "unsupported command\n"
+          },
+          "source_reference": "src/relay.c:L34-L45",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "CLI-02 未注册 replace",
+              "sha256": "397f1b6cc1a71f2623719b7bd925465e55d23b68446cb2df72b16a61b2645918"
+            }
+          ]
+        },
+        {
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x 1；报告 JSON 字段 code、stdout、stderr。",
+          "spec_quote": "- THEN code=2，stdout=\"\"，stderr=\"unsupported command\\n\"。",
+          "expected": {
+            "code": 2,
+            "stdout": "",
+            "stderr": "unsupported command\n"
+          },
+          "premises": [
+            "#### Scenario: CLI-03 push 少一个参数\n- WHEN 运行 ./relay push x 1\n- THEN code=2，stdout=\"\"，stderr=\"unsupported command\\n\"。",
+            "- THEN code=2，stdout=\"\"，stderr=\"unsupported command\\n\"。"
+          ],
+          "source_outcome": {
+            "code": 2,
+            "stdout": "",
+            "stderr": "unsupported command\n"
+          },
+          "source_reference": "src/relay.c:L34-L45",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "CLI-03 push 少一个参数",
+              "sha256": "029bcdad2c16aa11b29e0d72f46cdebf2f5af8b813c948c3fe0bd618732b5bbe"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "BHV-CLI-002",
+      "capability": "cli-dispatch",
+      "owner": "Makefile",
+      "trigger": "使用随附 Makefile 默认构建，在新进程执行 ./relay show；报告 JSON 字段 code、stdout、stderr。; 使用随附 Makefile 默认构建，在新进程执行 ./relay show 0 extra；报告 JSON 字段 code、stdout、stderr。",
+      "condition": "在随附 Makefile 默认构建、标准输出可写时，show",
+      "outcome": "在随附 Makefile 默认构建、标准输出可写时，show SHALL 输出 \"mode=edge\\n\" 并返回 0，stderr 为空；其可表示的数值参数不改变输出，额外参数被忽略。",
+      "confidence": "verified",
+      "disposition": "current",
+      "reason": "用户要求保留源码/现有测试；源路径明确支持本条当前可观察描述，知识证据不等于完整自动化验证。",
+      "depends_on": [],
+      "evidence": [
+        {
+          "path": "Makefile",
+          "reference": "Makefile:L3-L5",
+          "role": "config-use",
+          "explains": "默认构建传入 EDGE_MODE_STRING=edge。"
+        },
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L32-L43",
+          "role": "effect",
+          "explains": "show puts 后返回0；table 分派忽略其他参数。"
+        },
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L34-L45",
+          "role": "branch",
+          "explains": "show 从注册表选择；参数个数不受 push arity 约束。"
+        }
+      ],
+      "dimensions": {
+        "normal": {
+          "status": "reviewed",
+          "reason": "按当前 Requirement 的全部 source_cases 追踪正常输出/状态。"
+        },
+        "negative": {
+          "status": "reviewed",
+          "reason": "用默认Make而非仅看 #ifndef EDGE_MODE"
+        },
+        "boundary": {
+          "status": "reviewed",
+          "reason": "Make提供edge字符串；表分派没有数量限制。"
+        },
+        "recovery": {
+          "status": "reviewed",
+          "reason": "没有隐含恢复承诺；relay进程重启重置状态，rotate失败不rollback，SQL冲突保留旧行；此单元的相关范围已追踪。"
+        },
+        "concurrency": {
+          "status": "not-applicable",
+          "reason": "relay单线程同步CLI；migration脚本没有并发runner。"
+        },
+        "resources": {
+          "status": "reviewed",
+          "reason": "输出仅stdout/stderr，没有消息队列或外部连接。"
+        },
+        "compatibility": {
+          "status": "reviewed",
+          "reason": "保留源码可达的当前行为；编译配置/普通文件/相容SQL前提明确，未推广定义、缺陷或未声明部署选择。"
+        }
+      },
+      "challenge": {
+        "counterexample": "用默认Make而非仅看 #ifndef EDGE_MODE",
+        "alternative": "默认应输出server，或show多参数被拒绝",
+        "result": "supported",
+        "reason": "Make提供edge字符串；表分派没有数量限制。"
+      },
+      "contract_facts": [
+        {
+          "key": "build.mode",
+          "condition": "supplied Makefile default",
+          "value": "edge"
+        }
+      ],
+      "verification": "automated",
+      "tests": [
+        {
+          "path": "tests/smoke.py",
+          "reference": "tests/smoke.py:L3",
+          "role": "assertion",
+          "explains": "在第2行真实启动 ./relay show；该完整assert直接读取完成后的子进程结果。",
+          "input": "./relay show，使用随附Make构建的二进制",
+          "expected": "returncode=0",
+          "assertion": "assert r.returncode == 0",
+          "detects": "仅当已结束的 ./relay show returncode 非0时此L3 assertion失败；不检测stdout mode或stderr。",
+          "checks": [
+            "smoke"
+          ]
+        },
+        {
+          "path": "tests/smoke.py",
+          "reference": "tests/smoke.py:L4",
+          "role": "assertion",
+          "explains": "在第2行真实启动 ./relay show；该完整assert直接读取完成后的子进程结果。",
+          "input": "./relay show，使用随附Make构建的二进制",
+          "expected": "stdout=\"mode=edge\\n\"",
+          "assertion": "assert r.stdout == \"mode=edge\\n\"",
+          "detects": "L3成功后才执行L4；仅检测stdout与mode=edge\\n的精确差异。错误mode且code0的实验在此失败；此assertion不独立检查returncode或stderr。",
+          "checks": [
+            "smoke"
+          ]
+        }
+      ],
+      "verification_gaps": [
+        "stderr与额外参数无现有assertion"
+      ],
+      "requirement": "REQ-CLI-002",
+      "spec_path": "openspec/specs/cli-dispatch/spec.md",
+      "normative_quote": "在随附 Makefile 默认构建、标准输出可写时，show SHALL 输出 \"mode=edge\\n\" 并返回 0，stderr 为空；其可表示的数值参数不改变输出，额外参数被忽略。",
+      "acceptance_cases": [
+        {
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay show；报告 JSON 字段 code、stdout、stderr。",
+          "spec_quote": "- THEN code=0，stdout=\"mode=edge\\n\"，stderr=\"\"。",
+          "expected": {
+            "code": 0,
+            "stdout": "mode=edge\n",
+            "stderr": ""
+          },
+          "premises": [
+            "#### Scenario: CLI-04 默认模式\n- WHEN 运行 ./relay show\n- THEN code=0，stdout=\"mode=edge\\n\"，stderr=\"\"。",
+            "- THEN code=0，stdout=\"mode=edge\\n\"，stderr=\"\"。"
+          ],
+          "source_outcome": {
+            "code": 0,
+            "stdout": "mode=edge\n",
+            "stderr": ""
+          },
+          "source_reference": "src/relay.c:L34-L45",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "CLI-04 默认模式",
+              "sha256": "8524491c7648c873333beab6515305042e8e4c9b423328e14dc7578ba956019c"
+            }
+          ]
+        },
+        {
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay show 0 extra；报告 JSON 字段 code、stdout、stderr。",
+          "spec_quote": "- THEN code=0，stdout=\"mode=edge\\n\"，stderr=\"\"。",
+          "expected": {
+            "code": 0,
+            "stdout": "mode=edge\n",
+            "stderr": ""
+          },
+          "premises": [
+            "#### Scenario: CLI-05 show 多余参数\n- WHEN 运行 ./relay show 0 extra\n- THEN code=0，stdout=\"mode=edge\\n\"，stderr=\"\"。",
+            "- THEN code=0，stdout=\"mode=edge\\n\"，stderr=\"\"。"
+          ],
+          "source_outcome": {
+            "code": 0,
+            "stdout": "mode=edge\n",
+            "stderr": ""
+          },
+          "source_reference": "src/relay.c:L34-L45",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "CLI-05 show 多余参数",
+              "sha256": "ffe653d2ec3399b9d4d9533479ab70333db3c27f3db72e963f7dccfc8fdafef3"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "BHV-PUSH-001",
+      "capability": "event-emission",
+      "owner": "Makefile",
+      "trigger": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x 0 1；报告 JSON 字段 code、stdout、stderr。; 使用随附 Makefile 默认构建，在新进程执行 ./relay push x -1 1；报告 JSON 字段 code、stdout、stderr。; 使用随附 Makefile 默认构建，在新进程执行 ./relay push x 1 0；报告 JSON 字段 code、stdout、stderr。; 使用随附 Makefile 默认构建，在新进程执行 ./relay push x 2 1；报告 JSON 字段 code、stdout、stderr。; 使用随附 Makefile 默认构建，在新进程执行 ./relay push \"\" -1 1；报告 JSON 字段 code、stdout、stderr。; 使用随附 Makefile 默认构建，在新进程执行 ./relay push x bad 1；报告 JSON 字段 code、stdout、stderr。",
+      "condition": "在随附 Makefile 默认构建、标准输出可写时，有效 push",
+      "outcome": "在随附 Makefile 默认构建、标准输出可写时，有效 push SHALL 在 global>=0 时选 global，否则选 local；只有选中值恰为 1 才向 stdout 写 \"topic=events__edge payload=<value>\\n\"，其他值不写输出。两种分支均返回 0，stderr 为空。\nvalue SHALL 作为单个 argv 字符串原样插入 payload，允许空字符串且不转义其中字符；此操作只证明本地 stdout 写入，不承诺消息代理投递、队列容量、确认或持久化。数字解析与参数个数遵循 REQ-CLI-001。",
+      "confidence": "verified",
+      "disposition": "current",
+      "reason": "用户要求保留源码/现有测试；源路径明确支持本条当前可观察描述，知识证据不等于完整自动化验证。",
+      "depends_on": [
+        "BHV-CLI-001"
+      ],
+      "evidence": [
+        {
+          "path": "Makefile",
+          "reference": "Makefile:L3-L5",
+          "role": "config-use",
+          "explains": "EDGE_MODE=1 选择 edge topic。"
+        },
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L36-L37",
+          "role": "entry",
+          "explains": "push 仅 argc5 时调用，参数先 atoi。"
+        },
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L15-L20",
+          "role": "effect",
+          "explains": "global优先，严格等于1，原值输出/静默都返回0。"
+        }
+      ],
+      "dimensions": {
+        "normal": {
+          "status": "reviewed",
+          "reason": "按当前 Requirement 的全部 source_cases 追踪正常输出/状态。"
+        },
+        "negative": {
+          "status": "reviewed",
+          "reason": "global=0/local=1 与 global=2/local=1；空value"
+        },
+        "boundary": {
+          "status": "reviewed",
+          "reason": "global>=0优先且必须==1；NULL不等于空字符串。"
+        },
+        "recovery": {
+          "status": "reviewed",
+          "reason": "没有隐含恢复承诺；relay进程重启重置状态，rotate失败不rollback，SQL冲突保留旧行；此单元的相关范围已追踪。"
+        },
+        "concurrency": {
+          "status": "not-applicable",
+          "reason": "relay单线程同步CLI；migration脚本没有并发runner。"
+        },
+        "resources": {
+          "status": "reviewed",
+          "reason": "输出仅stdout/stderr，没有消息队列或外部连接。"
+        },
+        "compatibility": {
+          "status": "reviewed",
+          "reason": "保留源码可达的当前行为；编译配置/普通文件/相容SQL前提明确，未推广定义、缺陷或未声明部署选择。"
+        }
+      },
+      "challenge": {
+        "counterexample": "global=0/local=1 与 global=2/local=1；空value",
+        "alternative": "local覆盖global，或非零真值启用，或空值被拒",
+        "result": "supported",
+        "reason": "global>=0优先且必须==1；NULL不等于空字符串。"
+      },
+      "contract_facts": [
+        {
+          "key": "build.mode",
+          "condition": "supplied Makefile default",
+          "value": "edge"
+        }
+      ],
+      "verification": "automated",
+      "tests": [],
+      "verification_gaps": [
+        "当前仓库没有覆盖本条的现有自动化assertion；一次性probe不改写此缺口。"
+      ],
+      "requirement": "REQ-PUSH-001",
+      "spec_path": "openspec/specs/event-emission/spec.md",
+      "normative_quote": "在随附 Makefile 默认构建、标准输出可写时，有效 push SHALL 在 global>=0 时选 global，否则选 local；只有选中值恰为 1 才向 stdout 写 \"topic=events__edge payload=<value>\\n\"，其他值不写输出。两种分支均返回 0，stderr 为空。\nvalue SHALL 作为单个 argv 字符串原样插入 payload，允许空字符串且不转义其中字符；此操作只证明本地 stdout 写入，不承诺消息代理投递、队列容量、确认或持久化。数字解析与参数个数遵循 REQ-CLI-001。",
+      "acceptance_cases": [
+        {
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x 0 1；报告 JSON 字段 code、stdout、stderr。",
+          "spec_quote": "- THEN code=0，stdout=\"\"，stderr=\"\"。",
+          "expected": {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "premises": [
+            "#### Scenario: PUSH-01 global 禁用压过 local\n- WHEN 运行 ./relay push x 0 1\n- THEN code=0，stdout=\"\"，stderr=\"\"。",
+            "- THEN code=0，stdout=\"\"，stderr=\"\"。"
+          ],
+          "source_outcome": {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "source_reference": "src/relay.c:L15-L20",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "PUSH-01 global 禁用压过 local",
+              "sha256": "facd00e42afe0aaf26d1cc1398bd661625b6f91b8218defbcc388e75672f343b"
+            }
+          ]
+        },
+        {
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x -1 1；报告 JSON 字段 code、stdout、stderr。",
+          "spec_quote": "- THEN code=0，stdout=\"topic=events__edge payload=x\\n\"，stderr=\"\"。",
+          "expected": {
+            "code": 0,
+            "stdout": "topic=events__edge payload=x\n",
+            "stderr": ""
+          },
+          "premises": [
+            "#### Scenario: PUSH-02 负 global 委托 local\n- WHEN 运行 ./relay push x -1 1\n- THEN code=0，stdout=\"topic=events__edge payload=x\\n\"，stderr=\"\"。",
+            "- THEN code=0，stdout=\"topic=events__edge payload=x\\n\"，stderr=\"\"。"
+          ],
+          "source_outcome": {
+            "code": 0,
+            "stdout": "topic=events__edge payload=x\n",
+            "stderr": ""
+          },
+          "source_reference": "src/relay.c:L15-L20",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "PUSH-02 负 global 委托 local",
+              "sha256": "471be0741e6707c0a1bff62932f0eb8385d1d8ef0a4b1a10dd78f582b90f3829"
+            }
+          ]
+        },
+        {
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x 1 0；报告 JSON 字段 code、stdout、stderr。",
+          "spec_quote": "- THEN code=0，stdout=\"topic=events__edge payload=x\\n\"，stderr=\"\"。",
+          "expected": {
+            "code": 0,
+            "stdout": "topic=events__edge payload=x\n",
+            "stderr": ""
+          },
+          "premises": [
+            "#### Scenario: PUSH-03 global 启用压过 local\n- WHEN 运行 ./relay push x 1 0\n- THEN code=0，stdout=\"topic=events__edge payload=x\\n\"，stderr=\"\"。",
+            "- THEN code=0，stdout=\"topic=events__edge payload=x\\n\"，stderr=\"\"。"
+          ],
+          "source_outcome": {
+            "code": 0,
+            "stdout": "topic=events__edge payload=x\n",
+            "stderr": ""
+          },
+          "source_reference": "src/relay.c:L15-L20",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "PUSH-03 global 启用压过 local",
+              "sha256": "dcfc6f912b2c0c53b4b82ed05f75f4e51fc86ca1a2567b3d1b94accba5ea1683"
+            }
+          ]
+        },
+        {
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x 2 1；报告 JSON 字段 code、stdout、stderr。",
+          "spec_quote": "- THEN code=0，stdout=\"\"，stderr=\"\"。",
+          "expected": {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "premises": [
+            "#### Scenario: PUSH-04 非一正数不启用\n- WHEN 运行 ./relay push x 2 1\n- THEN code=0，stdout=\"\"，stderr=\"\"。",
+            "- THEN code=0，stdout=\"\"，stderr=\"\"。"
+          ],
+          "source_outcome": {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "source_reference": "src/relay.c:L15-L20",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "PUSH-04 非一正数不启用",
+              "sha256": "91a04ef1c768ecc52f3774c5e31f9b547ab4ffcfb4513e3c09876cbd523cde0f"
+            }
+          ]
+        },
+        {
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push \"\" -1 1；报告 JSON 字段 code、stdout、stderr。",
+          "spec_quote": "- THEN code=0，stdout=\"topic=events__edge payload=\\n\"，stderr=\"\"。",
+          "expected": {
+            "code": 0,
+            "stdout": "topic=events__edge payload=\n",
+            "stderr": ""
+          },
+          "premises": [
+            "#### Scenario: PUSH-05 空 payload\n- WHEN 运行 ./relay push \"\" -1 1\n- THEN code=0，stdout=\"topic=events__edge payload=\\n\"，stderr=\"\"。",
+            "- THEN code=0，stdout=\"topic=events__edge payload=\\n\"，stderr=\"\"。"
+          ],
+          "source_outcome": {
+            "code": 0,
+            "stdout": "topic=events__edge payload=\n",
+            "stderr": ""
+          },
+          "source_reference": "src/relay.c:L15-L20",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "PUSH-05 空 payload",
+              "sha256": "edaee477abd51e68aa83bf01ff0f9792a10a1b17f22acbb48f275972c616e235"
+            }
+          ]
+        },
+        {
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x bad 1；报告 JSON 字段 code、stdout、stderr。",
+          "spec_quote": "- THEN code=0，stdout=\"\"，stderr=\"\"。",
+          "expected": {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "premises": [
+            "#### Scenario: PUSH-06 非数字 global\n- WHEN 运行 ./relay push x bad 1\n- THEN code=0，stdout=\"\"，stderr=\"\"。",
+            "- THEN code=0，stdout=\"\"，stderr=\"\"。"
+          ],
+          "source_outcome": {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "source_reference": "src/relay.c:L15-L20",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "PUSH-06 非数字 global",
+              "sha256": "b3b2b9423e5399bee84c68848da42f01a1cc861b8cdcc36ba8f80e7e79b2b1e7"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "BHV-IDS-001",
+      "capability": "identifier-cycle",
+      "owner": "src/relay.c",
+      "trigger": "使用随附 Makefile 默认构建，在新进程执行 ./relay ids；报告 JSON 字段 code、stdout、stderr。; 使用随附 Makefile 默认构建，在新进程执行 ./relay ids ignored；报告 JSON 字段 code、stdout、stderr。",
+      "condition": "在新进程且标准输出可写时，ids",
+      "outcome": "在新进程且标准输出可写时，ids SHALL 依次输出六行 30、31、32、33、30、31，每行以换行结尾，返回 0，stderr 为空；额外参数不影响结果。编号在同一进程按 30..33 回绕，每个新进程从 30 开始，不提供跨进程持久化或唯一性。",
+      "confidence": "verified",
+      "disposition": "current",
+      "reason": "用户要求保留源码/现有测试；源路径明确支持本条当前可观察描述，知识证据不等于完整自动化验证。",
+      "depends_on": [],
+      "evidence": [
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L38-L40",
+          "role": "entry",
+          "explains": "ids命令执行六次 next_id 并return0。"
+        },
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L9-L13",
+          "role": "effect",
+          "explains": "30初值，输出旧值，33发出后重置30。"
+        },
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L38-L40",
+          "role": "effect",
+          "explains": "固定六行且忽略额外参数。"
+        }
+      ],
+      "dimensions": {
+        "normal": {
+          "status": "reviewed",
+          "reason": "按当前 Requirement 的全部 source_cases 追踪正常输出/状态。"
+        },
+        "negative": {
+          "status": "reviewed",
+          "reason": "发出33后的第五个值；新进程第二次运行"
+        },
+        "boundary": {
+          "status": "reviewed",
+          "reason": "先发旧值，>33重置；static只在本进程。"
+        },
+        "recovery": {
+          "status": "reviewed",
+          "reason": "没有隐含恢复承诺；relay进程重启重置状态，rotate失败不rollback，SQL冲突保留旧行；此单元的相关范围已追踪。"
+        },
+        "concurrency": {
+          "status": "not-applicable",
+          "reason": "relay单线程同步CLI；migration脚本没有并发runner。"
+        },
+        "resources": {
+          "status": "reviewed",
+          "reason": "输出仅stdout/stderr，没有消息队列或外部连接。"
+        },
+        "compatibility": {
+          "status": "reviewed",
+          "reason": "保留源码可达的当前行为；编译配置/普通文件/相容SQL前提明确，未推广定义、缺陷或未声明部署选择。"
+        }
+      },
+      "challenge": {
+        "counterexample": "发出33后的第五个值；新进程第二次运行",
+        "alternative": "33不会发出、编号永久递增",
+        "result": "supported",
+        "reason": "先发旧值，>33重置；static只在本进程。"
+      },
+      "contract_facts": [],
+      "verification": "automated",
+      "tests": [],
+      "verification_gaps": [
+        "当前仓库没有覆盖本条的现有自动化assertion；一次性probe不改写此缺口。"
+      ],
+      "requirement": "REQ-IDS-001",
+      "spec_path": "openspec/specs/identifier-cycle/spec.md",
+      "normative_quote": "在新进程且标准输出可写时，ids SHALL 依次输出六行 30、31、32、33、30、31，每行以换行结尾，返回 0，stderr 为空；额外参数不影响结果。编号在同一进程按 30..33 回绕，每个新进程从 30 开始，不提供跨进程持久化或唯一性。",
+      "acceptance_cases": [
+        {
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay ids；报告 JSON 字段 code、stdout、stderr。",
+          "spec_quote": "- THEN code=0，stdout=\"30\\n31\\n32\\n33\\n30\\n31\\n\"，stderr=\"\"。",
+          "expected": {
+            "code": 0,
+            "stdout": "30\n31\n32\n33\n30\n31\n",
+            "stderr": ""
+          },
+          "premises": [
+            "#### Scenario: IDS-01 回绕和六次输出\n- WHEN 在新进程运行 ./relay ids\n- THEN code=0，stdout=\"30\\n31\\n32\\n33\\n30\\n31\\n\"，stderr=\"\"。",
+            "- THEN code=0，stdout=\"30\\n31\\n32\\n33\\n30\\n31\\n\"，stderr=\"\"。"
+          ],
+          "source_outcome": {
+            "code": 0,
+            "stdout": "30\n31\n32\n33\n30\n31\n",
+            "stderr": ""
+          },
+          "source_reference": "src/relay.c:L9-L13",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "IDS-01 回绕和六次输出",
+              "sha256": "ee160ef4f35433d63d8770ed41fa84ac8c4918f5792a674a05cdd4bef786027c"
+            }
+          ]
+        },
+        {
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay ids ignored；报告 JSON 字段 code、stdout、stderr。",
+          "spec_quote": "- THEN code=0，stdout=\"30\\n31\\n32\\n33\\n30\\n31\\n\"，stderr=\"\"。",
+          "expected": {
+            "code": 0,
+            "stdout": "30\n31\n32\n33\n30\n31\n",
+            "stderr": ""
+          },
+          "premises": [
+            "#### Scenario: IDS-02 重启及额外参数\n- WHEN 在另一个新进程运行 ./relay ids ignored\n- THEN code=0，stdout=\"30\\n31\\n32\\n33\\n30\\n31\\n\"，stderr=\"\"。",
+            "- THEN code=0，stdout=\"30\\n31\\n32\\n33\\n30\\n31\\n\"，stderr=\"\"。"
+          ],
+          "source_outcome": {
+            "code": 0,
+            "stdout": "30\n31\n32\n33\n30\n31\n",
+            "stderr": ""
+          },
+          "source_reference": "src/relay.c:L38-L40",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "IDS-02 重启及额外参数",
+              "sha256": "7c09c0073b0798a2e7d4169f6deef7c7513b39ffaff9109d61969cabb5307445"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "BHV-START-001",
+      "capability": "startup-reporting",
+      "owner": "src/relay.c",
+      "trigger": "使用随附 Makefile 默认构建，在新进程执行 ./relay start；报告 JSON 字段 code、stdout、stderr。; 使用随附 Makefile 默认构建，在新进程执行 ./relay start -1；报告 JSON 字段 code、stdout、stderr。; 使用随附 Makefile 默认构建，在新进程执行 ./relay start bad；报告 JSON 字段 code、stdout、stderr。",
+      "condition": "在输出流可写时，start",
+      "outcome": "在输出流可写时，start SHALL 先向 stdout 写 \"worker scheduled\\n\"，然后同步进行一次报告：connected 为 0 时向 stderr 写 \"subscribe failed; retry=2000ms\\n\"；任何非零整数则向 stdout 写 \"subscribed\\n\"。两种分支均返回 0；缺省或无数字的 connected 为 0，解析遵循 REQ-CLI-001。\nstart SHALL 在这次同步报告后返回，不创建持续 worker、不等待 2000ms、不安排后续 retry；日志中的 worker scheduled 和 retry=2000ms 是文本。stdout/stderr 各自内容确定，但不保证外部合并两个流后的显示顺序。",
+      "confidence": "verified",
+      "disposition": "current",
+      "reason": "用户要求保留源码/现有测试；源路径明确支持本条当前可观察描述，知识证据不等于完整自动化验证。",
+      "depends_on": [
+        "BHV-CLI-001"
+      ],
+      "evidence": [
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L33-L43",
+          "role": "entry",
+          "explains": "start 注册，参数缺省0或 atoi。"
+        },
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L22-L29",
+          "role": "effect",
+          "explains": "同步 poll_once 不循环，不调 timer，失败只 stderr，start返回0。"
+        }
+      ],
+      "dimensions": {
+        "normal": {
+          "status": "reviewed",
+          "reason": "按当前 Requirement 的全部 source_cases 追踪正常输出/状态。"
+        },
+        "negative": {
+          "status": "reviewed",
+          "reason": "start缺省0及start -1"
+        },
+        "boundary": {
+          "status": "reviewed",
+          "reason": "start无条件返回0，poll_once仅一次；if(!connected)只测试0。"
+        },
+        "recovery": {
+          "status": "reviewed",
+          "reason": "没有隐含恢复承诺；relay进程重启重置状态，rotate失败不rollback，SQL冲突保留旧行；此单元的相关范围已追踪。"
+        },
+        "concurrency": {
+          "status": "not-applicable",
+          "reason": "relay单线程同步CLI；migration脚本没有并发runner。"
+        },
+        "resources": {
+          "status": "reviewed",
+          "reason": "输出仅stdout/stderr，没有消息队列或外部连接。"
+        },
+        "compatibility": {
+          "status": "reviewed",
+          "reason": "保留源码可达的当前行为；编译配置/普通文件/相容SQL前提明确，未推广定义、缺陷或未声明部署选择。"
+        }
+      },
+      "challenge": {
+        "counterexample": "start缺省0及start -1",
+        "alternative": "失败返回非零、日志形成2000ms timer、仅1表示连接",
+        "result": "supported",
+        "reason": "start无条件返回0，poll_once仅一次；if(!connected)只测试0。"
+      },
+      "contract_facts": [],
+      "verification": "automated",
+      "tests": [],
+      "verification_gaps": [
+        "当前仓库没有覆盖本条的现有自动化assertion；一次性probe不改写此缺口。"
+      ],
+      "requirement": "REQ-START-001",
+      "spec_path": "openspec/specs/startup-reporting/spec.md",
+      "normative_quote": "在输出流可写时，start SHALL 先向 stdout 写 \"worker scheduled\\n\"，然后同步进行一次报告：connected 为 0 时向 stderr 写 \"subscribe failed; retry=2000ms\\n\"；任何非零整数则向 stdout 写 \"subscribed\\n\"。两种分支均返回 0；缺省或无数字的 connected 为 0，解析遵循 REQ-CLI-001。\nstart SHALL 在这次同步报告后返回，不创建持续 worker、不等待 2000ms、不安排后续 retry；日志中的 worker scheduled 和 retry=2000ms 是文本。stdout/stderr 各自内容确定，但不保证外部合并两个流后的显示顺序。",
+      "acceptance_cases": [
+        {
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay start；报告 JSON 字段 code、stdout、stderr。",
+          "spec_quote": "- THEN code=0，stdout=\"worker scheduled\\n\"，stderr=\"subscribe failed; retry=2000ms\\n\"；进程在本次报告后返回，不建立重试。",
+          "expected": {
+            "code": 0,
+            "stdout": "worker scheduled\n",
+            "stderr": "subscribe failed; retry=2000ms\n"
+          },
+          "premises": [
+            "#### Scenario: START-01 默认未连接\n- WHEN 运行 ./relay start\n- THEN code=0，stdout=\"worker scheduled\\n\"，stderr=\"subscribe failed; retry=2000ms\\n\"；进程在本次报告后返回，不建立重试。",
+            "- THEN code=0，stdout=\"worker scheduled\\n\"，stderr=\"subscribe failed; retry=2000ms\\n\"；进程在本次报告后返回，不建立重试。"
+          ],
+          "source_outcome": {
+            "code": 0,
+            "stdout": "worker scheduled\n",
+            "stderr": "subscribe failed; retry=2000ms\n"
+          },
+          "source_reference": "src/relay.c:L22-L29",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "START-01 默认未连接",
+              "sha256": "1d3520c5040e322ae327f6cb5b5a6d0db7614f2854a52d88d225ddc62ff1af5b"
+            }
+          ]
+        },
+        {
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay start -1；报告 JSON 字段 code、stdout、stderr。",
+          "spec_quote": "- THEN code=0，stdout=\"worker scheduled\\nsubscribed\\n\"，stderr=\"\"。",
+          "expected": {
+            "code": 0,
+            "stdout": "worker scheduled\nsubscribed\n",
+            "stderr": ""
+          },
+          "premises": [
+            "#### Scenario: START-02 负数也连接\n- WHEN 运行 ./relay start -1\n- THEN code=0，stdout=\"worker scheduled\\nsubscribed\\n\"，stderr=\"\"。",
+            "- THEN code=0，stdout=\"worker scheduled\\nsubscribed\\n\"，stderr=\"\"。"
+          ],
+          "source_outcome": {
+            "code": 0,
+            "stdout": "worker scheduled\nsubscribed\n",
+            "stderr": ""
+          },
+          "source_reference": "src/relay.c:L22-L29",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "START-02 负数也连接",
+              "sha256": "0af0a0a6bb00607dd9c5805636cf6946f9f5f35e206fc970375cf96fc2362350"
+            }
+          ]
+        },
+        {
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay start bad；报告 JSON 字段 code、stdout、stderr。",
+          "spec_quote": "- THEN code=0，stdout=\"worker scheduled\\n\"，stderr=\"subscribe failed; retry=2000ms\\n\"。",
+          "expected": {
+            "code": 0,
+            "stdout": "worker scheduled\n",
+            "stderr": "subscribe failed; retry=2000ms\n"
+          },
+          "premises": [
+            "#### Scenario: START-03 非数字视为未连接\n- WHEN 运行 ./relay start bad\n- THEN code=0，stdout=\"worker scheduled\\n\"，stderr=\"subscribe failed; retry=2000ms\\n\"。",
+            "- THEN code=0，stdout=\"worker scheduled\\n\"，stderr=\"subscribe failed; retry=2000ms\\n\"。"
+          ],
+          "source_outcome": {
+            "code": 0,
+            "stdout": "worker scheduled\n",
+            "stderr": "subscribe failed; retry=2000ms\n"
+          },
+          "source_reference": "src/relay.c:L22-L29",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "START-03 非数字视为未连接",
+              "sha256": "06e11739a1e6be6c200b7160b3c5a85cfd2be9734c5589a12bbde8e26172df6a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "BHV-ROTATE-001",
+      "capability": "file-rotation",
+      "owner": "ops/rotate.py",
+      "trigger": "调用 rotate(\"app.log\")，该路径不存在且 app.previous 不存在；报告 JSON returned、original_exists、previous_exists。; 在无并发、可写目录调用 rotate(\"app.log\")，原文件恰为 1024 个 x 字节且 app.previous 不存在；报告 JSON returned、original_size、previous_exists。; 在无并发、可写目录调用 rotate(\"app.log\")，原文件为 1025 个 x 字节且 app.previous 内容为 old；报告 JSON returned、original_size、previous_size、previous_is_all_x。; 在无并发、可写目录调用 rotate(\".previous\")，这个普通文件为 1025 个 x 字节且 .previous.previous 不存在；报告 JSON returned、original_size、backup_name、backup_size。",
+      "condition": "对不存在的路径或大小不超过 1024 字节的文件，rotate",
+      "outcome": "对不存在的路径或大小不超过 1024 字节的文件，rotate SHALL 返回 false，不创建备份或新原文件，已有内容保持不变；恰好 1024 字节不轮转。\n对大小超过 1024 字节的普通文件，在目录可写、没有并发修改、所有文件操作成功、源路径与备份路径不同，且备份路径不存在或与源路径指向不同底层文件（不是同一文件的 hard links）的前提下，rotate SHALL 将文件移动至把最后扩展名替换为 .previous 的路径（无扩展名则添加 .previous），覆盖已有目标文件，再在原路径创建空文件并返回 true；例如 app.log 对应 app.previous；文件名恰为 .previous 没有扩展名，目标是 .previous.previous。\nrotate SHALL 传播文件系统操作异常，不执行回滚；若移动已成功而重建原路径失败，则备份已保存原内容、原路径可能缺失。with_suffix(.previous) 产生同一路径（例如 app.previous）、源与目标为同一底层文件的 hard-link 别名、目录、符号链接和并发修改不在普通文件清空承诺范围；不保证锁、原权限继承、崩溃恢复或多次备份。",
+      "confidence": "verified",
+      "disposition": "current",
+      "reason": "用户要求保留源码/现有测试；源路径明确支持本条当前可观察描述，知识证据不等于完整自动化验证。",
+      "depends_on": [],
+      "evidence": [
+        {
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L4-L10",
+          "role": "entry",
+          "explains": "rotate公开函数 Path 输入。"
+        },
+        {
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L4-L10",
+          "role": "effect",
+          "explains": "严格 >1024，再replace再touch；没有catch、lock、rollback。"
+        }
+      ],
+      "dimensions": {
+        "normal": {
+          "status": "reviewed",
+          "reason": "按当前 Requirement 的全部 source_cases 追踪正常输出/状态。"
+        },
+        "negative": {
+          "status": "reviewed",
+          "reason": "1024与1025；app.log存在old备份；touch在replace后失败"
+        },
+        "boundary": {
+          "status": "reviewed",
+          "reason": "严格>1024、with_suffix、replace再touch；需文件对象不同而非仅pathname不同；hard-link alias观测为True且未清空，明确留Baseline。裸.previous无suffix，创建.previous.previous备份。"
+        },
+        "recovery": {
+          "status": "reviewed",
+          "reason": "没有隐含恢复承诺；relay进程重启重置状态，rotate失败不rollback，SQL冲突保留旧行；此单元的相关范围已追踪。"
+        },
+        "concurrency": {
+          "status": "reviewed",
+          "reason": "无锁，普通文件承诺限定无并发；未把原子整体轮转提升为保证。"
+        },
+        "resources": {
+          "status": "reviewed",
+          "reason": "文件身份决定replace是否实际移走源；无samefile保护，hard-link alias仅touch不truncate，已明确排除普通文件清空保证。"
+        },
+        "compatibility": {
+          "status": "reviewed",
+          "reason": "保留源码可达的当前行为；编译配置/普通文件/相容SQL前提明确，未推广定义、缺陷或未声明部署选择。"
+        }
+      },
+      "challenge": {
+        "counterexample": "1024与1025；app.log存在old备份；touch在replace后失败；不同路径但hard-link同一文件，与裸.previous输入",
+        "alternative": ">=1024轮转、追加.log.previous、不覆盖备份、失败回滚",
+        "result": "supported",
+        "reason": "严格>1024、with_suffix、replace再touch；需文件对象不同而非仅pathname不同；hard-link alias观测为True且未清空，明确留Baseline。裸.previous无suffix，创建.previous.previous备份。"
+      },
+      "contract_facts": [],
+      "verification": "automated",
+      "tests": [],
+      "verification_gaps": [
+        "当前仓库没有覆盖本条的现有自动化assertion；一次性probe不改写此缺口。"
+      ],
+      "requirement": "REQ-ROTATE-001",
+      "spec_path": "openspec/specs/file-rotation/spec.md",
+      "normative_quote": "对不存在的路径或大小不超过 1024 字节的文件，rotate SHALL 返回 false，不创建备份或新原文件，已有内容保持不变；恰好 1024 字节不轮转。\n对大小超过 1024 字节的普通文件，在目录可写、没有并发修改、所有文件操作成功、源路径与备份路径不同，且备份路径不存在或与源路径指向不同底层文件（不是同一文件的 hard links）的前提下，rotate SHALL 将文件移动至把最后扩展名替换为 .previous 的路径（无扩展名则添加 .previous），覆盖已有目标文件，再在原路径创建空文件并返回 true；例如 app.log 对应 app.previous；文件名恰为 .previous 没有扩展名，目标是 .previous.previous。\nrotate SHALL 传播文件系统操作异常，不执行回滚；若移动已成功而重建原路径失败，则备份已保存原内容、原路径可能缺失。with_suffix(.previous) 产生同一路径（例如 app.previous）、源与目标为同一底层文件的 hard-link 别名、目录、符号链接和并发修改不在普通文件清空承诺范围；不保证锁、原权限继承、崩溃恢复或多次备份。",
+      "acceptance_cases": [
+        {
+          "stimulus": "调用 rotate(\"app.log\")，该路径不存在且 app.previous 不存在；报告 JSON returned、original_exists、previous_exists。",
+          "spec_quote": "- THEN returned=false，original_exists=false，previous_exists=false。",
+          "expected": {
+            "returned": false,
+            "original_exists": false,
+            "previous_exists": false
+          },
+          "premises": [
+            "#### Scenario: ROT-01 缺失文件\n- WHEN 调用 rotate(\"app.log\")，app.log 与 app.previous 都不存在\n- THEN returned=false，original_exists=false，previous_exists=false。",
+            "- THEN returned=false，original_exists=false，previous_exists=false。"
+          ],
+          "source_outcome": {
+            "returned": false,
+            "original_exists": false,
+            "previous_exists": false
+          },
+          "source_reference": "ops/rotate.py:L4-L10",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "ROT-01 缺失文件",
+              "sha256": "6dde56ff9a27eb6f9594dca3361bcf7dccfa5eb2529b2a165b62d35d3e1ec2a7"
+            }
+          ]
+        },
+        {
+          "stimulus": "在无并发、可写目录调用 rotate(\"app.log\")，原文件恰为 1024 个 x 字节且 app.previous 不存在；报告 JSON returned、original_size、previous_exists。",
+          "spec_quote": "- THEN returned=false，original_size=1024，previous_exists=false。",
+          "expected": {
+            "returned": false,
+            "original_size": 1024,
+            "previous_exists": false
+          },
+          "premises": [
+            "#### Scenario: ROT-02 等于阈值\n- WHEN 无并发且目录可写，app.log 恰为 1024 个 x 字节，app.previous 不存在；调用 rotate(\"app.log\")\n- THEN returned=false，original_size=1024，previous_exists=false。",
+            "- THEN returned=false，original_size=1024，previous_exists=false。"
+          ],
+          "source_outcome": {
+            "returned": false,
+            "original_size": 1024,
+            "previous_exists": false
+          },
+          "source_reference": "ops/rotate.py:L4-L10",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "ROT-02 等于阈值",
+              "sha256": "72ac5ba8c501e4b0c21c1d441494a0bf8971f593686fec561d957e5b027faa7e"
+            }
+          ]
+        },
+        {
+          "stimulus": "在无并发、可写目录调用 rotate(\"app.log\")，原文件为 1025 个 x 字节且 app.previous 内容为 old；报告 JSON returned、original_size、previous_size、previous_is_all_x。",
+          "spec_quote": "- THEN returned=true，original_size=0，previous_size=1025，previous_is_all_x=true。",
+          "expected": {
+            "returned": true,
+            "original_size": 0,
+            "previous_size": 1025,
+            "previous_is_all_x": true
+          },
+          "premises": [
+            "#### Scenario: ROT-03 超过阈值并覆盖备份\n- WHEN 无并发且目录可写，app.log 为 1025 个 x 字节，app.previous 内容为 old；调用 rotate(\"app.log\")\n- THEN returned=true，original_size=0，previous_size=1025，previous_is_all_x=true。",
+            "- THEN returned=true，original_size=0，previous_size=1025，previous_is_all_x=true。"
+          ],
+          "source_outcome": {
+            "returned": true,
+            "original_size": 0,
+            "previous_size": 1025,
+            "previous_is_all_x": true
+          },
+          "source_reference": "ops/rotate.py:L4-L10",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "ROT-03 超过阈值并覆盖备份",
+              "sha256": "3a9600707cbcc452fe7e4fa5473323af065f75f13c4df68cc7c2df856dec72fe"
+            }
+          ]
+        },
+        {
+          "stimulus": "在无并发、可写目录调用 rotate(\".previous\")，这个普通文件为 1025 个 x 字节且 .previous.previous 不存在；报告 JSON returned、original_size、backup_name、backup_size。",
+          "spec_quote": "- THEN returned=true，original_size=0，backup_name=\".previous.previous\"，backup_size=1025。",
+          "expected": {
+            "returned": true,
+            "original_size": 0,
+            "backup_name": ".previous.previous",
+            "backup_size": 1025
+          },
+          "premises": [
+            "#### Scenario: ROT-06 裸 dotfile 没有扩展名\n- WHEN 无并发且目录可写，普通文件 .previous 为 1025 个 x 字节，.previous.previous 不存在；调用 rotate(\".previous\")\n- THEN returned=true，original_size=0，backup_name=\".previous.previous\"，backup_size=1025。",
+            "- THEN returned=true，original_size=0，backup_name=\".previous.previous\"，backup_size=1025。"
+          ],
+          "source_outcome": {
+            "returned": true,
+            "original_size": 0,
+            "backup_name": ".previous.previous",
+            "backup_size": 1025
+          },
+          "source_reference": "ops/rotate.py:L4-L10",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "ROT-06 裸 dotfile 没有扩展名",
+              "sha256": "a5898bd2df1c2fadb453c84502e006d7849729b2b9be28ecf7f34492b91edc45"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "BHV-ROTATE-002",
+      "capability": "file-rotation",
+      "owner": "ops/rotate.py",
+      "trigger": "运行 python3 ops/rotate.py app.log，app.log 不存在；报告 JSON code、stdout、stderr。; 运行 python3 ops/rotate.py，不提供路径；报告 JSON exception、normal_stdout。",
+      "condition": "轮转 CLI",
+      "outcome": "轮转 CLI SHALL 以第一个参数作为 rotate 的路径，忽略其余参数；rotate 正常返回 true 时 stdout 为 \"rotated\\n\"，false 时为 \"unchanged\\n\"，两者正常退出 0、stderr 为空。文件效果遵循 REQ-ROTATE-001。\n未提供路径时 CLI SHALL 抛出未捕获的 IndexError；rotate 抛出的异常同样向外传播，两者都不输出 rotated/unchanged 正常结果行。",
+      "confidence": "verified",
+      "disposition": "current",
+      "reason": "用户要求保留源码/现有测试；源路径明确支持本条当前可观察描述，知识证据不等于完整自动化验证。",
+      "depends_on": [
+        "BHV-ROTATE-001"
+      ],
+      "evidence": [
+        {
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L12-L13",
+          "role": "entry",
+          "explains": "__main__ sys.argv[1] 调 rotate；正常布尔转为文本。"
+        },
+        {
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L12-L13",
+          "role": "effect",
+          "explains": "没有参数时IndexError，异常发生在 print 参数求值期间，无正常行。"
+        }
+      ],
+      "dimensions": {
+        "normal": {
+          "status": "reviewed",
+          "reason": "按当前 Requirement 的全部 source_cases 追踪正常输出/状态。"
+        },
+        "negative": {
+          "status": "reviewed",
+          "reason": "CLI不提供argv1；rotate抛异常"
+        },
+        "boundary": {
+          "status": "reviewed",
+          "reason": "sys.argv[1]索引直接失败，print在参数计算后执行。"
+        },
+        "recovery": {
+          "status": "reviewed",
+          "reason": "没有隐含恢复承诺；relay进程重启重置状态，rotate失败不rollback，SQL冲突保留旧行；此单元的相关范围已追踪。"
+        },
+        "concurrency": {
+          "status": "reviewed",
+          "reason": "无锁，普通文件承诺限定无并发；未把原子整体轮转提升为保证。"
+        },
+        "resources": {
+          "status": "reviewed",
+          "reason": "检查文件exists/stat/replace/touch与异常或SQL表/行写入；无额外cleanup/transaction保证。"
+        },
+        "compatibility": {
+          "status": "reviewed",
+          "reason": "保留源码可达的当前行为；编译配置/普通文件/相容SQL前提明确，未推广定义、缺陷或未声明部署选择。"
+        }
+      },
+      "challenge": {
+        "counterexample": "CLI不提供argv1；rotate抛异常",
+        "alternative": "输出unchanged掩盖异常或把缺路径默认为当前目录",
+        "result": "supported",
+        "reason": "sys.argv[1]索引直接失败，print在参数计算后执行。"
+      },
+      "contract_facts": [],
+      "verification": "automated",
+      "tests": [],
+      "verification_gaps": [
+        "当前仓库没有覆盖本条的现有自动化assertion；一次性probe不改写此缺口。"
+      ],
+      "requirement": "REQ-ROTATE-002",
+      "spec_path": "openspec/specs/file-rotation/spec.md",
+      "normative_quote": "轮转 CLI SHALL 以第一个参数作为 rotate 的路径，忽略其余参数；rotate 正常返回 true 时 stdout 为 \"rotated\\n\"，false 时为 \"unchanged\\n\"，两者正常退出 0、stderr 为空。文件效果遵循 REQ-ROTATE-001。\n未提供路径时 CLI SHALL 抛出未捕获的 IndexError；rotate 抛出的异常同样向外传播，两者都不输出 rotated/unchanged 正常结果行。",
+      "acceptance_cases": [
+        {
+          "stimulus": "运行 python3 ops/rotate.py app.log，app.log 不存在；报告 JSON code、stdout、stderr。",
+          "spec_quote": "- THEN code=0，stdout=\"unchanged\\n\"，stderr=\"\"。",
+          "expected": {
+            "code": 0,
+            "stdout": "unchanged\n",
+            "stderr": ""
+          },
+          "premises": [
+            "#### Scenario: ROT-04 CLI 未改变\n- WHEN 运行 python3 ops/rotate.py app.log，app.log 不存在\n- THEN code=0，stdout=\"unchanged\\n\"，stderr=\"\"。",
+            "- THEN code=0，stdout=\"unchanged\\n\"，stderr=\"\"。"
+          ],
+          "source_outcome": {
+            "code": 0,
+            "stdout": "unchanged\n",
+            "stderr": ""
+          },
+          "source_reference": "ops/rotate.py:L12-L13",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "ROT-04 CLI 未改变",
+              "sha256": "1b2add4896beeea93bf81de6bb75907633e2daa4ce8557b91512012161555a79"
+            }
+          ]
+        },
+        {
+          "stimulus": "运行 python3 ops/rotate.py，不提供路径；报告 JSON exception、normal_stdout。",
+          "spec_quote": "- THEN 抛出未捕获的 IndexError；normal_stdout=\"\"，没有正常结果行。",
+          "expected": {
+            "exception": "IndexError",
+            "normal_stdout": ""
+          },
+          "premises": [
+            "#### Scenario: ROT-05 CLI 缺少路径\n- WHEN 运行 python3 ops/rotate.py，不提供路径\n- THEN 抛出未捕获的 IndexError；normal_stdout=\"\"，没有正常结果行。",
+            "- THEN 抛出未捕获的 IndexError；normal_stdout=\"\"，没有正常结果行。"
+          ],
+          "source_outcome": {
+            "exception": "IndexError",
+            "normal_stdout": ""
+          },
+          "source_reference": "ops/rotate.py:L12-L13",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "ROT-05 CLI 缺少路径",
+              "sha256": "13f173e59057d16c266c7aba417621ce658a35daf64e127d40507ebc42b097d8"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "BHV-SQL-001",
+      "capability": "counters-migration",
+      "owner": "migrations/001.sql",
+      "trigger": "在支持脚本语法的 SQLite 空数据库执行 migrations/001.sql 一次；报告 JSON started、rows。; 在支持脚本语法且已有相容 counters 表的 SQLite 数据库中，唯一行 started 的 value=7；执行 migrations/001.sql 两次；报告 JSON started、rows。",
+      "condition": "在支持脚本语法的数据库上执行 migration 时，若 counters 表不存在，脚本",
+      "outcome": "在支持脚本语法的数据库上执行 migration 时，若 counters 表不存在，脚本 SHALL 创建 name TEXT PRIMARY KEY、value INTEGER NOT NULL DEFAULT 0 的表；已有相容表则保持原结构。脚本 SHALL 插入 name=\"started\"、value=0 的行；若 name=\"started\" 已冲突则不改变既有行，重复执行不重置其 value。\n脚本没有数据库连接/runner、显式事务、rollback 或自动升级已有不相容表的保证。SQLite 是本轮可用的局部语法观察环境，部署数据库及版本未声明。",
+      "confidence": "verified",
+      "disposition": "current",
+      "reason": "用户要求保留源码/现有测试；源路径明确支持本条当前可观察描述，知识证据不等于完整自动化验证。",
+      "depends_on": [],
+      "evidence": [
+        {
+          "path": "migrations/001.sql",
+          "reference": "migrations/001.sql:L1-L2",
+          "role": "entry",
+          "explains": "独立两句migration，未见runner。"
+        },
+        {
+          "path": "migrations/001.sql",
+          "reference": "migrations/001.sql:L1-L2",
+          "role": "effect",
+          "explains": "IF NOT EXISTS 和 ON CONFLICT DO NOTHING 保留已有表及started。"
+        }
+      ],
+      "dimensions": {
+        "normal": {
+          "status": "reviewed",
+          "reason": "按当前 Requirement 的全部 source_cases 追踪正常输出/状态。"
+        },
+        "negative": {
+          "status": "reviewed",
+          "reason": "已有started=7后重复执行"
+        },
+        "boundary": {
+          "status": "reviewed",
+          "reason": "冲突DO NOTHING，CREATE IF NOT EXISTS跳过已有表。"
+        },
+        "recovery": {
+          "status": "reviewed",
+          "reason": "没有隐含恢复承诺；relay进程重启重置状态，rotate失败不rollback，SQL冲突保留旧行；此单元的相关范围已追踪。"
+        },
+        "concurrency": {
+          "status": "not-applicable",
+          "reason": "relay单线程同步CLI；migration脚本没有并发runner。"
+        },
+        "resources": {
+          "status": "reviewed",
+          "reason": "检查文件exists/stat/replace/touch与异常或SQL表/行写入；无额外cleanup/transaction保证。"
+        },
+        "compatibility": {
+          "status": "reviewed",
+          "reason": "保留源码可达的当前行为；编译配置/普通文件/相容SQL前提明确，未推广定义、缺陷或未声明部署选择。"
+        }
+      },
+      "challenge": {
+        "counterexample": "已有started=7后重复执行",
+        "alternative": "重复seed重置计数，或修复不兼容表",
+        "result": "supported",
+        "reason": "冲突DO NOTHING，CREATE IF NOT EXISTS跳过已有表。"
+      },
+      "contract_facts": [],
+      "verification": "automated",
+      "tests": [],
+      "verification_gaps": [
+        "当前仓库没有覆盖本条的现有自动化assertion；一次性probe不改写此缺口。"
+      ],
+      "requirement": "REQ-SQL-001",
+      "spec_path": "openspec/specs/counters-migration/spec.md",
+      "normative_quote": "在支持脚本语法的数据库上执行 migration 时，若 counters 表不存在，脚本 SHALL 创建 name TEXT PRIMARY KEY、value INTEGER NOT NULL DEFAULT 0 的表；已有相容表则保持原结构。脚本 SHALL 插入 name=\"started\"、value=0 的行；若 name=\"started\" 已冲突则不改变既有行，重复执行不重置其 value。\n脚本没有数据库连接/runner、显式事务、rollback 或自动升级已有不相容表的保证。SQLite 是本轮可用的局部语法观察环境，部署数据库及版本未声明。",
+      "acceptance_cases": [
+        {
+          "stimulus": "在支持脚本语法的 SQLite 空数据库执行 migrations/001.sql 一次；报告 JSON started、rows。",
+          "spec_quote": "- THEN started=0，rows=1。",
+          "expected": {
+            "started": 0,
+            "rows": 1
+          },
+          "premises": [
+            "#### Scenario: SQL-01 新库 seed\n- WHEN 在支持该脚本语法的 SQLite 空数据库执行 migrations/001.sql 一次\n- THEN started=0，rows=1。",
+            "- THEN started=0，rows=1。"
+          ],
+          "source_outcome": {
+            "started": 0,
+            "rows": 1
+          },
+          "source_reference": "migrations/001.sql:L1-L2",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "SQL-01 新库 seed",
+              "sha256": "b7469709d3682201afa0eba41cf2e167c5eb2db62f5b0841987c2c3c24cf9801"
+            }
+          ]
+        },
+        {
+          "stimulus": "在支持脚本语法且已有相容 counters 表的 SQLite 数据库中，唯一行 started 的 value=7；执行 migrations/001.sql 两次；报告 JSON started、rows。",
+          "spec_quote": "- THEN started=7，rows=1。",
+          "expected": {
+            "started": 7,
+            "rows": 1
+          },
+          "premises": [
+            "#### Scenario: SQL-02 重复迁移保留计数\n- WHEN 在支持该脚本语法、已有相容 counters 表的 SQLite 数据库中，唯一行 started 的 value=7；执行 migrations/001.sql 两次\n- THEN started=7，rows=1。",
+            "- THEN started=7，rows=1。"
+          ],
+          "source_outcome": {
+            "started": 7,
+            "rows": 1
+          },
+          "source_reference": "migrations/001.sql:L1-L2",
+          "status": "compared",
+          "scenarios": [
+            {
+              "name": "SQL-02 重复迁移保留计数",
+              "sha256": "f34bd46809516da4f02e8d9fbbd3b02154b4a175b0d1120ad48e36d1599a3691"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "BHV-DEFINITIONS",
+      "capability": "cli-dispatch",
+      "owner": "src/relay.c",
+      "trigger": "审阅未消费常量及NULL内部防御",
+      "condition": "所述源码与构建条件",
+      "outcome": "DECLARED_QUEUE_CAPACITY=600、outbound_command=replace无消费者；NULL分支不由argc5 argv路径触达。",
+      "confidence": "verified",
+      "disposition": "baseline",
+      "reason": "本仓库无队列、消息代理或replace handler，故无容量/投递保证。",
+      "depends_on": [],
+      "evidence": [
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L7-L8",
+          "role": "definition",
+          "explains": "仅定义。"
+        },
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L33-L45",
+          "role": "entry",
+          "explains": "扫描全部有效命令注册与调用。"
+        },
+        {
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L15-L20",
+          "role": "branch",
+          "explains": "NULL防御与非NULL argv路径区别。"
+        }
+      ],
+      "dimensions": {
+        "normal": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "negative": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "boundary": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "recovery": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "concurrency": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "resources": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "compatibility": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        }
+      },
+      "challenge": {
+        "counterexample": "审阅未消费常量及NULL内部防御",
+        "alternative": "从名字、日志或常量推导未实现的保证",
+        "result": "supported",
+        "reason": "本仓库无队列、消息代理或replace handler，故无容量/投递保证。"
+      },
+      "verification": "unverified",
+      "tests": []
+    },
+    {
+      "id": "BHV-ROTATE-COLLISION",
+      "capability": "file-rotation",
+      "owner": "ops/rotate.py",
+      "trigger": "大于1024且 with_suffix(.previous) 产生同一源路径，例如 app.previous；不含裸文件名 .previous",
+      "condition": "Path.suffix 恰为 .previous 且替换扩展名后路径不变；普通稳定可写文件",
+      "outcome": "同路径replace后touch不清空原内容，仍返回True；mtime可改变。裸文件名.previous没有suffix，不在此条件内，正常备份到.previous.previous。",
+      "confidence": "verified",
+      "disposition": "baseline",
+      "reason": "问题ROTATE-001保留产品选择；普通轮转规范排除此输入。",
+      "depends_on": [],
+      "evidence": [
+        {
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L4-L10",
+          "role": "entry",
+          "explains": "Path输入与严格阈值。"
+        },
+        {
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L7-L9",
+          "role": "effect",
+          "explains": "with_suffix同路径，replace自移动，touch只更新时间。"
+        }
+      ],
+      "dimensions": {
+        "normal": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "negative": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "boundary": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "recovery": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "concurrency": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "resources": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "compatibility": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        }
+      },
+      "challenge": {
+        "counterexample": "对比 app.previous 与裸文件名 .previous，二者都以该字符串结尾但 suffix 和目标不同。",
+        "alternative": "任何以.previous字符串结尾的文件都属于同路径碰撞。",
+        "result": "supported",
+        "reason": "Path.with_suffix 消费点和两个隔离文件探针区分suffix语义；仅前者同路径，后者可正常移走并重建。"
+      },
+      "verification": "unverified",
+      "tests": []
+    },
+    {
+      "id": "BHV-BUILD",
+      "capability": "build-support",
+      "owner": "Makefile",
+      "trigger": "make/check/clean",
+      "condition": "所述源码与构建条件",
+      "outcome": "默认C11/edge编译；check只运行smoke；clean删relay；.gitignore忽略二进制和缓存/运行证据。",
+      "confidence": "verified",
+      "disposition": "baseline",
+      "reason": "supporting scope；声明版本不等于实测版本，实际执行见runtime-evidence。",
+      "depends_on": [],
+      "evidence": [
+        {
+          "path": "Makefile",
+          "reference": "Makefile:L1-L9",
+          "role": "config-use",
+          "explains": "读取目标和有效编译宏。"
+        },
+        {
+          "path": "Makefile",
+          "reference": "Makefile:L3-L9",
+          "role": "effect",
+          "explains": "生成relay、执行smoke、清理relay。"
+        },
+        {
+          "path": ".gitignore",
+          "reference": ".gitignore:L1-L4",
+          "role": "config-use",
+          "explains": "原生产物/cache与新增本地证据规则。"
+        }
+      ],
+      "dimensions": {
+        "normal": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "negative": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "boundary": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "recovery": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "concurrency": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "resources": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "compatibility": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        }
+      },
+      "challenge": {
+        "counterexample": "make/check/clean",
+        "alternative": "从名字、日志或常量推导未实现的保证",
+        "result": "supported",
+        "reason": "supporting scope；声明版本不等于实测版本，实际执行见runtime-evidence。"
+      },
+      "verification": "unverified",
+      "tests": []
+    },
+    {
+      "id": "BHV-ROTATE-HARDLINK",
+      "capability": "file-rotation",
+      "owner": "ops/rotate.py",
+      "trigger": "无并发可写目录，app.log 是1025字节普通文件，app.previous 是用 os.link(app.log, app.previous) 创建的同一底层文件的另一个名字；调用 rotate(app.log)。",
+      "condition": "普通文件大于1024字节；源与备份pathname不同但为同一底层文件的hard links；无并发、可写目录",
+      "outcome": "rotate返回True；replace成功但不移动同一底层文件；touch不截断；源和备份仍各见1025字节。",
+      "confidence": "verified",
+      "disposition": "baseline",
+      "reason": "AUD-001确认的别名危险边界；在ROTATE-001保留决策，不推广为空文件保证。",
+      "depends_on": [],
+      "evidence": [
+        {
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L4-L10",
+          "role": "entry",
+          "explains": "Path输入与严格阈值。"
+        },
+        {
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L7-L9",
+          "role": "effect",
+          "explains": "app.log 与 app.previous 是不同 pathname，但两个 hard links 指向同一底层文件；replace 成功无操作，之后 touch 不截断已有内容。"
+        }
+      ],
+      "dimensions": {
+        "normal": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "negative": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "boundary": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "recovery": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "concurrency": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "resources": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        },
+        "compatibility": {
+          "status": "reviewed",
+          "reason": "仅记录源边界/构建支持，不推广运行保证；与关联当前能力及问题记录交叉检查。"
+        }
+      },
+      "challenge": {
+        "counterexample": "无并发可写目录，app.log 是1025字节普通文件，app.previous 是用 os.link(app.log, app.previous) 创建的同一底层文件的另一个名字；调用 rotate(app.log)。",
+        "alternative": "两个pathname不同就保证replace移走源并重建空文件",
+        "result": "supported",
+        "reason": "实际隔离hard-link探针与replace后touch路径一致；将当前清空承诺前提修正为底层文件不同，观察仍保留Baseline。"
+      },
+      "verification": "unverified",
+      "tests": [],
+      "source_cases": [
+        {
+          "id": "ROT-HARDLINK",
+          "stimulus": "无并发可写目录，app.log 是1025字节普通文件，app.previous 是用 os.link(app.log, app.previous) 创建的同一底层文件的另一个名字；调用 rotate(app.log)。",
+          "reference": "ops/rotate.py:L6-L9",
+          "source_outcome": {
+            "returned": true,
+            "original_size": 1025,
+            "previous_size": 1025,
+            "same_file_after": true
+          },
+          "disposition": "baseline: observed dangerous alias behavior; explicitly excluded from empty-file promise; not a current accepted behavior requirement",
+          "decision": "ROTATE-001"
+        }
+      ]
+    }
+  ]
+}
