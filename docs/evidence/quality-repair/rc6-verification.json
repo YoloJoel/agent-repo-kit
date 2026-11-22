@@ -1,0 +1,56 @@
+{
+  "version": "0.4.0-rc.6",
+  "date": "2026-11-22",
+  "payload_commit": "a85351bcdca9ed2bc46715b4a68aa2a6904d7119",
+  "core_sha256": "e11514f1508a54d460023729776e12bd0b02514304bab725504384f210eff598",
+  "checks": {
+    "source": {
+      "status": "PASS",
+      "tests": 281,
+      "seconds": 57.116,
+      "log_sha256": "5e48a767348baf8545af8666f65755b8cdf6fc78d454dc5335d5b5e76b64d6a2",
+      "negative_control_note": "FAIL JSON after unittest OK is emitted by intentional negative controls."
+    },
+    "installed-wheel": {
+      "status": "PASS",
+      "tests": 281,
+      "seconds": 56.771,
+      "log_sha256": "5adfa8cfa7d9d0bb9d26820f5a312577cabbce89f17ad17357c0fe36c1a19bd9",
+      "negative_control_note": "FAIL JSON after unittest OK is emitted by intentional negative controls."
+    },
+    "wheel-parity": {
+      "status": "PASS",
+      "assets": 38,
+      "bytecode_files": 0,
+      "sha256": "e41244494b43688ddcae3676789ccaf849c0b1c4bdfb9d30c9bedd3a996d214d"
+    },
+    "current-specs": {
+      "status": "PASS",
+      "tool": "OpenSpec 2.0.0",
+      "strict": true,
+      "summary": {
+        "totals": {
+          "items": 1,
+          "passed": 1,
+          "failed": 0
+        },
+        "byType": {
+          "spec": {
+            "items": 1,
+            "passed": 1,
+            "failed": 0
+          }
+        }
+      },
+      "issues": []
+    },
+    "forward-bundle-parity": {
+      "status": "PASS",
+      "distributed_files": 20,
+      "engine_sha256": "e11514f1508a54d460023729776e12bd0b02514304bab725504384f210eff598",
+      "interpreter_caches_excluded": true
+    }
+  },
+  "private_consumer_retest": "NOT_RUN",
+  "product_quality": "NOT_ESTABLISHED"
+}
