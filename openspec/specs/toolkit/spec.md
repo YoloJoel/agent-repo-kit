@@ -7,6 +7,54 @@ semantic work; the CLI owns deterministic scaffolding, references, checks and ev
 
 ## Requirements
 
+### Requirement: Derive support tables from current behavior evidence (REQ-BEHAVIOR-VIEW-001)
+
+Verification: automated
+
+The toolkit SHALL derive new contract/case views from current reviewed behavior declarations without inferring callers, preservation approval or case execution. Views SHALL retain typed observations, role-specific evidence and actual unit-level mappings. Canonical changes SHALL reopen view freshness. Refresh SHALL preserve native documents, human block edits, surrounding prose and immutable history.
+
+#### Scenario: Change a canonical observation
+- WHEN an inventory changes after its support view was generated
+- THEN current checks identify the stale view and regeneration requires current behavior review
+- AND missing assertions remain gaps after the table is regenerated
+
+#### Scenario: Preserve human and native content
+- WHEN an output has no complete managed block or its block contains human edits
+- THEN a write preserves the document and reports the conflict
+- WHEN an unchanged managed block is refreshed
+- THEN surrounding human prose is retained
+
+#### Scenario: Display unit-level assertions honestly
+- WHEN a unit has an assertion and several static compared cases
+- THEN the view shows the unit mapping separately and does not claim every case executed or passed
+
+### Requirement: Reuse evidence without inventing review (REQ-EVIDENCE-AUTHORING-001)
+
+Verification: automated
+
+Evidence authoring SHALL support exact named anchors without local overrides or chained references. Frozen readback binding SHALL require explicit unit/question/Scenario associations, complete cited Scenario content and a shared decisive source anchor. Helpers SHALL preserve hand-authored cases and old snapshots; their success cannot establish semantic review or test execution.
+
+#### Scenario: Different observations share source lines
+- WHEN evidence is compacted
+- THEN only identical anchors share a catalog entry, different explanations remain distinct, and subsequent edits invalidate review currency
+
+#### Scenario: Reuse an adjudicated prediction
+- WHEN a current source-agreeing readback is bound to explicitly selected Scenarios
+- THEN typed observations, source provenance and actual Scenario hashes are copied without retyping answers
+- AND stale rounds, incomplete premises, forged copied answers and missing decisive anchors cannot close review
+
+### Requirement: Report recoverable onboarding progress (REQ-ONBOARDING-PROGRESS-001)
+
+Verification: automated
+
+Onboarding SHALL deduplicate identical findings and distinguish verification debt from Spec authoring work. A recorded next-work observation SHALL retain its input/finding fingerprint and identify repeated unchanged observations without waiving findings, declaring a timeout failure or claiming progress. The default next-work query SHALL remain read-only.
+
+#### Scenario: Repeated checks without source or evidence work
+- WHEN three recorded observations have the same inputs and findings
+- THEN the report advises completing a concrete task or checkpointing its actual blocker and retains the original completion status
+- WHEN inputs subsequently change
+- THEN the consecutive-unchanged count resets
+
 ### Requirement: Install through native plugin or Skill distribution (REQ-NATIVE-001)
 
 Verification: automated and native-tool checks
@@ -209,12 +257,11 @@ The toolkit SHALL validate applicable current/delta scenarios, identities, refer
 
 Verification: automated
 
-Changes to established behavior SHALL have actual pre-change characterization bound to
-source, plan, fixtures, command definitions and environment. Delivery SHALL rerun required
-preserved regression and intended target checks separately. Missing original environments,
-stale fixtures and partial required execution SHALL NOT yield delivery PASS. Initially new
-repositories SHALL acquire baseline obligations as business code is committed/delivered.
-JSON replay normalization SHALL be explicit and preserve visible business differences.
+Changes SHALL bind executed pre-change characterization to source, plan, fixtures, commands and environment. Delivery SHALL rerun required preserved regression and intended target checks separately; missing original environments, stale fixtures or partial execution cannot yield PASS. New repositories SHALL acquire baseline obligations as business code is committed or delivered.
+
+#### Scenario: Normalize JSON replay
+- WHEN replay normalizes captured JSON
+- THEN normalization is explicit and preserves observable business differences
 
 #### Scenario: Positive target passes while retained failure behavior breaks
 
@@ -226,12 +273,11 @@ JSON replay normalization SHALL be explicit and preserve visible business differ
 
 Verification: automated and native startup exercise
 
-Context SHALL associate actual diffs with native work without requiring activation, keep
-overlap ambiguous and avoid full builds/inventory on startup. Local checks SHALL persist
-honest phase/command execution results and protect history against HEAD without CI. Native
-paused checkpoints SHALL preserve the selected workflow. Optional Git checks SHALL preserve
-custom hooks and work without hosted services. Runtime support SHALL distinguish actual
-startup execution, protocol tests, native trust and unverified model-conversation behavior.
+Context SHALL associate diffs with native work without activation, retain ambiguous overlaps and avoid full builds or inventory on startup. Local checks SHALL persist actual phase/command outcomes and protect history against HEAD without CI. Paused checkpoints SHALL preserve the selected native workflow; optional Git checks SHALL preserve custom hooks and work without hosted services.
+
+#### Scenario: Report runtime support
+- WHEN reporting runtime qualification
+- THEN actual startup execution, protocol tests, native trust and unverified model-conversation behavior remain separate claims
 
 #### Scenario: Pause directly developed native work
 
@@ -243,12 +289,11 @@ startup execution, protocol tests, native trust and unverified model-conversatio
 
 Verification: automated and real-repository qualification
 
-First initialization SHALL support existing asset mappings before scaffold creation, preserve
-native ledgers/report formats and avoid adding incompatible generic documents to established
-ADR directories. Machine evidence SHALL support a mapped immutable location. Explicit legacy
-upgrade SHALL retire only unmodified owned copies, preserve customization/history and restore
-its own deleted/written files on failure. Release claims SHALL be bounded by actual native,
-real-repository and platform evidence.
+Initialization SHALL map existing assets before scaffolding, preserve native ledgers/report formats and avoid incompatible generic ADR documents. Machine evidence SHALL support a mapped immutable location. Explicit legacy upgrade SHALL retire only unmodified owned copies, preserve customization/history and restore its own deleted/written files on failure.
+
+#### Scenario: Qualify a release
+- WHEN publishing release support claims
+- THEN each claim is bounded by actual native-tool, real-repository and platform evidence
 
 #### Scenario: Initialize a repository with a dated native raw-evidence schema
 
@@ -260,12 +305,7 @@ real-repository and platform evidence.
 
 Verification: automated
 
-Local verification SHALL conservatively include unknown non-document inputs, configuration,
-build files and resources. Runtime-read document paths SHALL be configurable. All effective
-requirements SHALL retain applicable test references or required delivery-check mappings,
-including during changes with no delta. A mapping SHALL NOT downgrade a declared manual or
-external verification type. Affected current knowledge SHALL be rechecked after source or
-document changes before full delivery; explicit retirement SHALL preserve historical evidence.
+Verification SHALL include unknown non-document inputs, configuration, build files and resources, with configurable runtime-read document paths. All effective requirements SHALL retain test references or required delivery-check mappings, even without a delta; mappings cannot downgrade manual/external declarations. Changed current knowledge SHALL be rechecked before full delivery, and explicit retirement SHALL preserve history.
 
 #### Scenario: Modify a configuration file outside the former suffix list
 
@@ -288,12 +328,7 @@ document changes before full delivery; explicit retirement SHALL preserve histor
 
 Verification: automated
 
-Default existing-code onboarding SHALL continue from source-backed Baseline contracts to
-current observable behavior specifications at the mapped path, without an extra user prompt.
-It SHALL preserve existing requirement identities, record evidence and preservation reasoning,
-and keep defects, conflicts and unknowns separate from accepted promises. The handoff check
-SHALL distinguish specification linkage from missing verification and actual test execution.
-An explicit analysis-only scope SHALL be honored and reported as excluding specification.
+Default onboarding SHALL continue from source-backed Baseline contracts to current observable Specs at the mapped path without another prompt. It SHALL preserve requirement IDs, record evidence and preservation reasoning, and separate defects/conflicts/unknowns from accepted promises. Handoff SHALL distinguish linkage, missing verification and actual execution. Explicit analysis-only scope SHALL exclude specification and report that boundary.
 
 #### Scenario: Ungoverned existing repository
 - WHEN baseline-repo is invoked without extra parameters
@@ -320,15 +355,12 @@ An explicit analysis-only scope SHALL be honored and reported as excluding speci
 
 Verification: automated
 
-Default Baseline/spec onboarding SHALL reopen source after drafting to derive a fresh branch
-and flow coverage checklist, check source-to-artifact omissions and artifact-to-source truth,
-record findings, correct or dispose them with evidence, and reopen source for post-fix recheck.
-Reports SHALL distinguish actual same-agent separate review from independent review, retain
-first-pass finding IDs and keep new unreviewed issues open. Declared audit evidence SHALL be
-bound to source/artifact/report bytes and missing/stale/open audits SHALL remain PENDING.
-Structural checks SHALL NOT be represented as proof of rereading or semantic correctness.
-Accepted conflicts SHALL NOT be silently overwritten and repeated unresolved work SHALL
-checkpoint rather than loop indefinitely.
+Default onboarding SHALL reopen source after drafting, rebuild branch/flow coverage, check omissions and unsupported claims, record issues before edits and reopen source after fixes. Audit declarations SHALL bind source/artifact/report bytes; missing, stale or open audits remain PENDING. Accepted conflicts SHALL retain their disposition, and unresolved repeated work SHALL checkpoint rather than loop.
+
+#### Scenario: Report the actual review boundary
+- WHEN a source audit records its passes
+- THEN it distinguishes same-agent separate review from independent review, retains first-pass finding IDs and keeps new unreviewed issues open
+- AND structural checks are not presented as proof of rereading or semantic correctness
 
 #### Scenario: First draft contains unsupported claims or omitted branches
 - WHEN generated Baseline/spec artifacts are ready
@@ -352,17 +384,18 @@ checkpoint rather than loop indefinitely.
 
 Verification: automated
 
-Onboarding SHALL produce a project-specific entrance covering purpose/stack, actual constraints,
-asset navigation, source/runtime boundaries, confirmed commands, development workflow and
-authority. It SHALL preserve human/native rules and avoid a second outline or a full build
-manifest dump. Major business/supporting capabilities SHALL be mapped from actual production
-source/config/build scope; uninspected or excluded business scope SHALL remain partial.
-Current specs SHALL state independently understandable observable input/rule/output/error and
-side-effect contracts with concrete scenarios; Baseline citations SHALL be provenance rather
-than substitutes for normative details. Essential delegated owners SHALL already exist.
-Current quality status SHALL include entry, whole-scope coverage, specs and actual audit
-declarations, and SHALL NOT infer semantic completeness or business-test execution from
-counts, format PASS, compilation or a historical initialization snapshot.
+Onboarding SHALL produce a project-specific entrance, source-derived whole-scope capability map and independently understandable observable Specs with concrete Scenarios. Human/native rules SHALL be preserved. Uninspected or excluded business scope SHALL remain partial; Baseline citations cannot substitute for normative details and delegated current owners must exist.
+
+#### Scenario: Curate the project entrance
+- WHEN onboarding establishes the project entrance
+- THEN it covers purpose/stack, constraints, asset navigation, source/runtime boundaries, confirmed commands, development workflow and authority
+- AND it avoids a second outline or full build-manifest dump
+
+#### Scenario: Declare actual quality and behavior scope
+- WHEN reporting current onboarding quality
+- THEN the report includes entry, whole-scope production/config/build capabilities, Specs and actual audit declarations
+- AND current Specs determine observable inputs, rules, outputs, errors and side effects
+- AND counts, format PASS, compilation or historical initialization do not establish semantic completeness or business-test execution
 
 #### Scenario: Many build manifests
 - WHEN a repository has dozens of module build files
@@ -391,20 +424,16 @@ counts, format PASS, compilation or a historical initialization snapshot.
 
 Verification: manual
 
-A bare initialize-repo or baseline-repo invocation SHALL target all first-party existing
-behavior in the repository, including relevant supporting configuration and build inputs.
-The executing Agent SHALL choose and continue batches without asking the user to select a
-vertical slice or approve routine continuation. Checkpoints SHALL preserve remaining scope;
-completion of one batch SHALL NOT imply whole-repository completion. Explicit user limits
-SHALL take priority; real blockers SHALL remain visible while independent work continues.
+A bare initialization or baseline invocation SHALL cover all first-party behavior and relevant configuration/build inputs. The Agent SHALL continue batches without routine scope or continuation prompts, preserve remaining scope in checkpoints and distinguish batch from whole completion. Explicit user limits SHALL take priority, while real blockers remain visible and independent work continues.
 
-Before writing specifications, the Agent SHALL resolve existing policy and current-spec
-authority from actual repository rules/content. It SHALL preserve authoritative mappings and
-IDs, otherwise use the OpenSpec layout. It SHALL NOT ask a routine doc/specs-versus-OpenSpec
-question or treat target designs as current promises. It SHALL automatically initialize missing
-native setup with a compatible installed CLI's supported noninteractive options when doing so
-preserves existing human/mapped assets. Unavailable/unsafe native setup SHALL be NOT_RUN and
-SHALL NOT prevent source-backed file-based specification authoring or trigger package installation.
+#### Scenario: Resolve current authority before drafting
+- WHEN preparing to author current specifications
+- THEN the Agent reads actual rules/content, preserves authoritative paths and IDs, and otherwise uses OpenSpec layout
+- AND it does not ask a routine doc/specs-versus-OpenSpec question or treat target designs as current promises
+
+#### Scenario: Native setup is unavailable or unsafe
+- WHEN a compatible installed CLI cannot safely initialize missing native setup noninteractively
+- THEN native setup remains NOT_RUN, source-backed file authoring continues and package installation is not triggered
 
 #### Scenario: Several business capabilities
 - WHEN a bare invocation starts in an existing repository with several business capabilities
@@ -432,22 +461,20 @@ SHALL NOT prevent source-backed file-based specification authoring or trigger pa
 
 Verification: automated
 
-When OpenSpec is applicable, onboarding SHALL generate or reconcile real schema/context/artifact
-rules from source-backed project facts and established authority. It SHALL preserve native/human
-schema, rules, comments and edited configuration, distinguish generation from actual content review,
-and report native CLI reading/validation separately. Bounded guards and review hashes SHALL NOT
-be presented as a general YAML/schema parser or semantic certification.
+Onboarding SHALL reconcile applicable OpenSpec schema/context/rules with source-backed facts while preserving human/native content. It SHALL check current contracts independently of the registry, refresh Baseline navigation and re-evaluate final structure/declarations after edits. Final records SHALL bind actual inputs; later or concurrent input changes prevent current completion.
 
-Current contract files, native contract declarations and current-spec contract references SHALL be
-checked independently of the knowledge registry. An unregistered referenced contract SHALL block
-current specification/whole-scope completion and remain in expected source-audit artifact scope.
-Baseline navigation SHALL reflect actual registered/current/retired/stale knowledge and preserve
-native prose; missing test mappings SHALL remain explicit non-PASS with no inferred execution.
+#### Scenario: Review generated configuration honestly
+- WHEN configuration is generated or reconciled
+- THEN schema, rules, comments and human edits are preserved, generation is distinguished from actual content review, and native CLI reading/validation is reported separately
+- AND bounded guards/review hashes are not described as general YAML/schema parsing or semantic certification
 
-Final onboarding SHALL re-evaluate structure and declarations after final asset/audit edits and bind
-the result to actual source/configuration/test/registry/audit inputs. Later input changes SHALL make
-that record stale; input changes during the check SHALL prevent a complete result. An empty-spec
-structure PASS SHALL declare its limited scope and SHALL NOT claim completed semantic onboarding.
+#### Scenario: Preserve non-PASS verification and limited structure
+- WHEN tests/check mappings are missing or the Spec tree is empty
+- THEN missing mappings remain non-PASS without inferred execution, and empty-spec structure PASS declares limited scope without claiming semantic onboarding
+
+#### Scenario: Inputs change during the final check
+- WHEN source, configuration, tests, registry or audit inputs change while final onboarding is being evaluated
+- THEN the final result cannot be complete
 
 #### Scenario: Empty or framework/language-only config
 - WHEN a project has no substantive context or applicable artifact rules
@@ -481,9 +508,21 @@ structure PASS SHALL declare its limited scope and SHALL NOT claim completed sem
 
 
 ### Requirement: REQ-BEHAVIOR-QUALITY-001 Behavior evidence and candidate review
+
 Verification: automated
-The toolkit SHALL require source-derived observable behavior review for existing-repository onboarding separately from file/capability coverage. It SHALL retain unknown/inferred/defect observations without promoting them to new current promises, check explicit source-path/branch/effect obligations and all declared normative clauses, attempted counterexamples, canonical same-condition contract conflicts and actual assertion/check mappings. Coverage SHALL be labeled as the declared discovered inventory, with runtime execution assessed separately.
-The toolkit SHALL bind behavior reviews to actual source/spec/test/policy inputs, preserve immutable snapshots and verification-change/removal dispositions, expose declared transitive impact and detect new unmapped sources. It SHALL apply affected review conditions consistently to local/CI/direct delivery and toolkit close. A two-pass source/target/assertion candidate review MAY support intentional native deltas without declaring current baseline synchronized; actual tests and native archive remain separate obligations.
+
+Existing-code onboarding SHALL require source-derived behavior review separately from file coverage. Reviews SHALL bind source/Spec/test/policy inputs, retain immutable snapshots and verification-change/removal dispositions, and expose declared transitive impact and new unmapped sources. The same affected-review conditions SHALL apply to local, CI, direct delivery and toolkit close.
+
+#### Scenario: Review source-derived claims
+- WHEN a behavior unit is reviewed
+- THEN source-path/branch/effect obligations, every declared normative clause, attempted counterexamples, canonical same-condition conflicts and actual assertion/check mappings are assessed
+- AND unknown/inferred/defect observations are retained without becoming new current promises
+- AND coverage describes the declared discovered inventory, with execution assessed separately
+
+#### Scenario: Review an intentional native delta
+- WHEN a two-pass source/target/assertion candidate review supports intentional changes
+- THEN it may support delivery without declaring the current baseline synchronized
+- AND actual tests and native archive remain separate obligations
 
 #### Scenario: Directory coverage and comment-only tests
 - WHEN file/capability maps and REQ comments exist but observable-unit, effective-path, clause or assertion evidence is absent
@@ -541,25 +580,21 @@ The toolkit SHALL bind behavior reviews to actual source/spec/test/policy inputs
 - AND fenced examples, external URLs and raw historical evidence SHALL not be treated as current local destinations
 
 ### Requirement: REQ-SOURCE-FACTS-001 Current clauses follow decisive source observations
+
 Verification: manual
 
-The onboarding workflow SHALL complete each behavior batch through source observations,
-current clauses, assertion review and source recheck. Before drafting a new current clause,
-the reviewer SHALL record trigger/condition, actual outcome/side effects and decisive effective
-path evidence for the same input domain in existing Baseline/contract records. Literal sets, validation limits, safety,
-timing, precedence and lifecycle claims SHALL use their actual registration, enforcement,
-trigger or override path as applicable. Unknown observations and defects SHALL retain their
-explicit disposition. Existing accepted source/spec conflicts SHALL retain their decision history.
+Onboarding SHALL complete each behavior batch through source facts, current clauses, assertion review and source recheck. Reviewers SHALL freeze concrete Spec-derived predictions before comparing effective source outcomes for the same stimuli. Different outcomes fail review; unclear or ungrounded cases remain pending. Older inventories SHALL remain readable without acquiring new review evidence.
 
-The reviewer SHALL assess each clause/scenario's actual test stimulus, reached branch and
-observed assertion. Missing or unrelated assertions SHALL remain verification gaps, with actual
-test execution reported separately. The runtime SHALL continue to label declaration consistency
-and currency within their actual scope.
+#### Scenario: Establish a fact before drafting
+- WHEN a reviewer prepares a new current clause
+- THEN existing Baseline/contract records retain the trigger/condition, actual outcome/side effects and decisive effective path for the same input domain
+- AND literal sets, validation limits, safety, timing, precedence and lifecycle claims use actual registration, enforcement, trigger or override paths as applicable
+- AND unknowns/defects keep explicit dispositions while accepted source/Spec conflicts retain decision history
 
-The reviewer SHALL derive concrete acceptance predictions from the current Spec before comparing
-them to the effective source outcomes for the same stimuli. The behavior review SHALL flag
-differing declared outcomes, retain unclear or ungrounded cases as pending, and continue to
-read older inventories without awarding the new review from old records.
+#### Scenario: Assess assertion relevance separately from execution
+- WHEN reviewing each clause and Scenario
+- THEN the reviewer checks the actual test stimulus, reached branch and observed assertion
+- AND missing or unrelated assertions remain verification gaps, actual execution is reported separately, and runtime declarations retain their consistency/currency scope
 
 #### Scenario: A valid reference accompanies an incorrect expected result
 - GIVEN the cited requirement and source anchors exist and unrelated tests pass

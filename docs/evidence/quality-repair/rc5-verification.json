@@ -1,0 +1,78 @@
+{
+  "version": "0.4.0-rc.5",
+  "date": "2026-11-22",
+  "payload_commit": "07c568ded0f6413bbed6c7464efee7cde05c06a4",
+  "core_sha256": "ded78319aa1ee7eae03a9c7005f249cd2bf8bfeae255ce021c3f66617c3cc2c5",
+  "private_consumer_retest": "NOT_RUN",
+  "product_quality": "NOT_ESTABLISHED",
+  "checks": {
+    "source": {
+      "status": "PASS",
+      "tests": 272,
+      "seconds": 57.108,
+      "log_sha256": "64a5e2429773aff169398f7ea15cbeb6090c6d590bee0b14f75bbdb71177fb15",
+      "note": "FAIL JSON after unittest OK is emitted by intentional negative controls."
+    },
+    "installed-wheel": {
+      "status": "PASS",
+      "tests": 272,
+      "seconds": 55.611,
+      "log_sha256": "1e3a3d7f946642b37678ccc06b370233f247637b26eea014e8615beccb3c8b94",
+      "note": "FAIL JSON after unittest OK is emitted by intentional negative controls."
+    },
+    "wheel-parity": {
+      "status": "PASS",
+      "asset_files": 38,
+      "bytecode_files": 0,
+      "wheel_sha256": "bf880171427ea510addf13c9d8345d99f419a90c30958ad8c3e47d68b60b559d"
+    },
+    "toolkit-current-spec": {
+      "status": "PASS",
+      "native_version": "2.0.0",
+      "strict": true,
+      "native_result": {
+        "items": [
+          {
+            "id": "toolkit",
+            "type": "spec",
+            "valid": true,
+            "issues": [],
+            "durationMs": 13
+          }
+        ],
+        "summary": {
+          "totals": {
+            "items": 1,
+            "passed": 1,
+            "failed": 0
+          },
+          "byType": {
+            "spec": {
+              "items": 1,
+              "passed": 1,
+              "failed": 0
+            }
+          }
+        },
+        "version": "1.0",
+        "root": {
+          "path": "/workspace/scratch/138e8eef1446/agent-repo-kit-audit",
+          "source": "nearest"
+        }
+      },
+      "old_ids_retained": 23,
+      "old_scenarios_unchanged": 58,
+      "prior_long_preambles_reorganized": 11
+    },
+    "trial-bundle-parity": {
+      "status": "PASS",
+      "files": 21,
+      "engine_sha256": "ded78319aa1ee7eae03a9c7005f249cd2bf8bfeae255ce021c3f66617c3cc2c5"
+    },
+    "toolkit-ark-self-validation": {
+      "status": "NOT_CONFIGURED",
+      "command_status": "FAIL",
+      "reason": "This producer checkout has no consumer .ai/policy.json; ark spec validate cannot run here. Actual native OpenSpec strict result is recorded separately."
+    }
+  }
+}

@@ -11,7 +11,8 @@
    not an OS sandbox. Record unavoidable context leakage in the audit/quality trial.
 3. The reader writes `{"answers":[{"id":"...","status":"predicted","expected":false,
    "premises":[{"path":"openspec/specs/.../spec.md","quote":"exact deciding text"}]}]}`.
-   Quote the deciding WHEN/precondition and the outcome; citing an output word is insufficient.
+   Quote the complete selected Scenario content, including multiline conditions and tables, plus
+   deciding clauses from its owning requirement; citing an output word is insufficient.
    If multiple outputs satisfy the Spec, use `status: ambiguous` and describe `missing` instead
    of guessing. Freeze with `baseline readback-predict --id ... --document ... --reviewer ...`.
 4. Reopen source and trace the same stimulus to the actual observable endpoint. Record answers
@@ -24,7 +25,19 @@
    round is active, so old stale rounds neither disappear nor permanently block a new completed one.
    Missing source-case questions, missing predictions and unresolved judgments stay pending.
 
-For behavior-inventory acceptance_cases, retain `premises` as exact strings in that requirement
+After a completed current round, avoid retyping acceptance answers and hashes. In each current
+unit, explicitly select questions and actual Scenario names:
+`"readback_bindings": [{"question":"Q-ID", "scenarios":["Actual Scenario name"]}]`.
+Run `baseline behavior-bind-readback --document <inventory> --id <round-id>`.
+It materializes acceptance_cases from frozen predictions/judgments and the actual Scenario bytes.
+The unit and judge must share a decisive branch/effect anchor; if more than one matches, select
+`source_reference` explicitly in that binding. Review the question-to-unit association yourself.
+Incomplete Scenario premises, stale rounds or non-entailed answers cannot be bound. Existing
+hand-authored cases are preserved and require deliberate migration; the helper will not overwrite
+them. Its PASS means copied evidence only; run behavior-record after actual unit review. Frozen
+record edits invalidate the binding. Old inventories and manually recorded cases remain supported.
+
+For manually recorded behavior-inventory acceptance_cases, retain `premises` as exact strings in that requirement
 and bind each covered Scenario with `{name, sha256}` from the complete Scenario block (trimmed,
 UTF-8 SHA256). `spec_scenarios` is the reference implementation; changing WHEN/THEN/table content
 invalidates the binding. These links prevent stale/omitted reviews; they do not mechanically

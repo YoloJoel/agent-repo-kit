@@ -41,6 +41,35 @@ and verification method/status. Cover meaningful success, error and boundary bra
 Reuse existing tests. Derive missing characterization fixtures before altering behavior.
 A written case is a plan until its actual check has run on an identified version.
 
+For new contract/case tables, derive the repeated fields from the current reviewed behavior
+inventory rather than writing another copy. After behavior-record, use:
+
+```text
+baseline behavior-view --document <inventory.json> --kind contract --output <baseline>/contracts/<name>.md --write
+baseline behavior-view --document <inventory.json> --kind cases --output <baseline>/cases/<name>.md --write
+```
+
+Omit --write to preview; repeated --unit selects an explicit subset, otherwise every unit is
+included. The helper copies declared owners, actual role-specific anchors, outcomes, challenges,
+dispositions and unit-level assertion mappings. It never infers extra callers, grants preservation
+approval or says a case executed. Create the contract after recording the source/Spec slice;
+create or refresh cases after freezing and binding readback. Missing assertions remain gaps.
+Review these views against source, then register them normally. They do not replace useful
+module/architecture explanations, current Specs or the existing decision ledger.
+
+The managed block is checked against its canonical inventory. Changed facts require actual
+re-review and regeneration; surrounding human prose remains intact. Unmanaged documents and
+human edits inside a block are preserved, not silently overwritten. For existing native tables,
+deliberately reconcile their schema/content or link a new derived view without duplicating
+contradictory current facts. Do not copy mutable checker/audit/execution statuses into static
+contracts; link the actual result record and report its inputs/scope separately.
+
+A compound result can contain both an intentional property and a known deviation from accepted
+rules. Split their disposition: preserve only the established properties in current promises,
+retain the deviation with source evidence and its unresolved compatibility choice, and keep
+the same boundary in Scenarios, decision records and Baseline. A generic 'preserve all rows'
+label cannot approve a known conflict or override human authority.
+
 ## Coverage, decisions and promotion
 
 Distinguish file inventory, explained modules, observed contracts, behavior cases, static

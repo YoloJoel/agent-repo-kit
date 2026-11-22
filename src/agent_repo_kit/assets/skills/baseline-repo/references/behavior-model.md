@@ -58,6 +58,12 @@ ledger. Keep existing IDs; new behavior IDs only identify discovery rows. Schema
 - `units`: id, capability, owner, trigger, condition, outcome, confidence, disposition, reason,
   depends_on (other behavior IDs), evidence, dimensions, challenge, contract_facts, verification, tests.
 - Every evidence anchor: path, reference (`path:Lx-Ly`), role, explains. Cite each chain component.
+  To reuse an identical observation, define optional `evidence_catalog: {"name": <complete anchor>}`
+  and use `{"ref":"name"}` in unit evidence/tests or surface evidence. A ref cannot override fields
+  or chain to another ref. Different explanations at the same source line remain distinct anchors.
+  `baseline behavior-compact --document <inventory> --write` factors exact duplicates only; omit
+  `--write` to preview. It does not refresh review, infer facts or execute tests. Behavior snapshots
+  retain the expanded evidence and original authored catalog; edits still reopen affected review.
 - Every dimension: status reviewed/not-applicable/unknown and concrete reason. Split significant
   alternatives into rows/scenarios rather than labeling a whole module reviewed.
 - Current unit: requirement (existing authoritative ID/title), spec_path, normative_quote (actual

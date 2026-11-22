@@ -49,6 +49,11 @@ Baseline hidden. Requirement/scenario counts alone are not acceptance. Compilati
 checks do not count as business tests. init-report.json is a historical initialization snapshot;
 current summaries cite the actual phase/run/time/scope and PENDING gaps. An absent Change
 directory during source-baseline authoring is not itself an error; do not create empty artifacts.
+Before the final readback/audit freeze, run the compatible installed native Spec validator's
+strict mode. Preserve IDs and decisive conditions when fixing warnings. An unavailable native
+validator is NOT_RUN; it neither certifies nor prevents accessible source-backed authoring.
+Use baseline next --record to retain progress. Repeated unchanged checks cannot close findings;
+finish accessible tasks and checkpoint concrete blockers without calling partial work complete.
 
 Require source-derived behavior inventory (baseline-repo behavior-model.md), per-clause
 branch/effect/counterexample evidence, cross-spec contract consistency and actual assertion
