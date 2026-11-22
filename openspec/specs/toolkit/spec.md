@@ -7,6 +7,27 @@ semantic work; the CLI owns deterministic scaffolding, references, checks and ev
 
 ## Requirements
 
+### Requirement: Derive support tables from current behavior evidence (REQ-BEHAVIOR-VIEW-001)
+
+Verification: automated
+
+The toolkit SHALL derive new contract/case views from current reviewed behavior declarations without inferring callers, preservation approval or case execution. Views SHALL retain typed observations, role-specific evidence and actual unit-level mappings. Canonical changes SHALL reopen view freshness. Refresh SHALL preserve native documents, human block edits, surrounding prose and immutable history.
+
+#### Scenario: Change a canonical observation
+- WHEN an inventory changes after its support view was generated
+- THEN current checks identify the stale view and regeneration requires current behavior review
+- AND missing assertions remain gaps after the table is regenerated
+
+#### Scenario: Preserve human and native content
+- WHEN an output has no complete managed block or its block contains human edits
+- THEN a write preserves the document and reports the conflict
+- WHEN an unchanged managed block is refreshed
+- THEN surrounding human prose is retained
+
+#### Scenario: Display unit-level assertions honestly
+- WHEN a unit has an assertion and several static compared cases
+- THEN the view shows the unit mapping separately and does not claim every case executed or passed
+
 ### Requirement: Reuse evidence without inventing review (REQ-EVIDENCE-AUTHORING-001)
 
 Verification: automated

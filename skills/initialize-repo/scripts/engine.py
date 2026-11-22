@@ -12,6 +12,7 @@ from bisect import bisect_left, bisect_right
 import contextlib
 import fnmatch
 import hashlib
+import html
 import io
 import json
 import os
@@ -30,7 +31,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from urllib.parse import unquote
 
-VERSION = "0.4.0-rc.5"
+VERSION = "0.4.0-rc.6"
 ASSETS = Path(__file__).parent / "assets"
 POLICY = ".ai/policy.json"
 MANIFEST = ".ai/manifest.json"
@@ -819,6 +820,7 @@ def baseline_inventory(root, p):
 
 
 def source_reference_valid(text, relative, content):
+    text = html.unescape(text)
     try:
         lines = len(content.decode("utf-8").splitlines()) if b"\0" not in content else 0
     except UnicodeError:
@@ -987,7 +989,7 @@ def baseline_audit_record(root, p, report, files, artifacts, reviewer):
             if not all(isinstance(finding.get(key), str) and finding[key].strip() for key in ("issue", "evidence")):
                 raise KitError("Findings need an actual issue and source evidence")
             if not any(source_reference_valid(finding["evidence"], name, safe(root, name).read_bytes()) for name in files):
-                raise KitError("Finding evidence must reference actual scoped source")
+                raise KitError(f"Audit pass {index + 1}, finding {identity}: Finding evidence must reference actual scoped source; got {finding['evidence']!r}. Use complete repository-relative paths from the selected source scope.")
             if finding.get("status") not in {"open", "fixed", "rejected"}:
                 raise KitError("Finding status must be open, fixed or rejected")
             if index == 0 and finding["status"] != "open":
@@ -1310,6 +1312,119 @@ def behavior_bind_readback(root, p, document, identity):
     atomic(safe(root, document), dump(data))
     return {"status": "PASS", "document": document, "units": changed_units, "cases": count,
             "meaning": "Copied frozen observations and bindings only; review unit associations and record behavior evidence separately."}
+
+
+BEHAVIOR_VIEW_START = "<!-- ARK:BEHAVIOR-VIEW "
+BEHAVIOR_VIEW_END = "<!-- /ARK:BEHAVIOR-VIEW -->"
+BEHAVIOR_VIEW_PATTERN = re.compile(r"(?ms)^<!-- ARK:BEHAVIOR-VIEW (\{[^\n]*\}) -->\n(.*?)^<!-- /ARK:BEHAVIOR-VIEW -->")
+
+
+def behavior_view_block(p, data, document, kind, identities):
+    """Render declared fields only. Never infer callers, approvals or case-level execution."""
+    if kind not in {"contract", "cases"} or not isinstance(identities, list) or any(not isinstance(i, str) for i in identities):
+        raise KitError("Behavior views need contract/cases kind and explicit unit IDs (or an empty list for all units)")
+    data = behavior_expand(data)
+    available = {u["id"]: u for u in data["units"]}
+    if len(set(identities)) != len(identities) or not set(identities).issubset(available):
+        raise KitError("Behavior view selection has duplicate or missing units; preserve the actual scope")
+    units = [u for u in data["units"] if not identities or u["id"] in identities]
+    if not units: raise KitError("A behavior view needs actual declared units")
+    def cell(value):
+        value = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, sort_keys=True)
+        return html.escape(value).replace("|", "&#124;").replace("\n", "<br>").replace("`", "&#96;").replace("*", "&#42;").replace("_", "&#95;") or "—"
+    def table(headers, rows):
+        return ["| " + " | ".join(headers) + " |", "| " + " | ".join("---" for _ in headers) + " |"] + [
+            "| " + " | ".join(cell(value) for value in row) + " |" for row in rows] + [""]
+    def heading(role, default):
+        return p.get("knowledge_sections", {}).get(kind, {}).get(role, default)
+    lines = ["",
+             "Derived view of declared behavior evidence. Edit the inventory and re-review affected inputs before refreshing; do not hand-edit this block.", "",
+             heading("evidence" if kind == "contract" else "scope", "## Source version and evidence" if kind == "contract" else "## Scope and source"), "",
+             "Inventory: " + cell(document) + ". Unit evidence below preserves actual roles and observations; no additional caller relationships are inferred.", ""]
+    lines += table(["Unit", "Role", "Reference", "Observation"],
+                   [[u["id"], e["role"], e["reference"], e["explains"]] for u in units for e in u.get("evidence", [])])
+    if kind == "contract":
+        lines += [heading("interface", "## Inputs and outputs"), ""]
+        lines += table(["Unit", "Owner", "Trigger", "Condition", "Observed outcome", "Current requirement"],
+                       [[u["id"], u["owner"], u["trigger"], u["condition"], u["outcome"], u.get("requirement") or "No current promise"] for u in units])
+        lines += [heading("failure", "## Timing and failure"), ""]
+        lines += table(["Unit", "Counterexample", "Alternative", "Review result", "Reason"],
+                       [[u["id"], u["challenge"]["counterexample"], u["challenge"]["alternative"], u["challenge"]["result"], u["challenge"]["reason"]] for u in units])
+        lines += table(["Unit", "Canonical fact", "Effective condition", "Typed value"],
+                       [[u["id"], f["key"], f["condition"], json.dumps(f["value"], ensure_ascii=False, sort_keys=True)] for u in units for f in u.get("contract_facts", [])])
+        lines += [heading("promotion", "## Compatibility and promotion"), "",
+                  "Preservation choices remain in the existing decision ledger. This view records dispositions, not new owner approval or execution status.", ""]
+        lines += table(["Unit", "Disposition", "Confidence", "Reason", "Requirement"],
+                       [[u["id"], u["disposition"], u["confidence"], u["reason"], u.get("requirement") or "No current promise"] for u in units])
+    else:
+        lines += [heading("cases", "## Cases"), "",
+                  "Predictions and source observations are static comparisons. Unit-level assertion mappings below do not establish that every listed case executed or passed.", ""]
+        rows = []
+        for u in units:
+            for index, case in enumerate(u.get("acceptance_cases", []), 1):
+                provenance = case.get("readback") if isinstance(case.get("readback"), dict) else {}
+                case_id = "CASE-0" + digest(dump([u["id"], provenance.get("question") or case["stimulus"]]).encode())[:16]
+                rows.append([case_id, u["condition"], case["stimulus"],
+                             json.dumps(case.get("expected", "Unknown"), ensure_ascii=False, sort_keys=True),
+                             case.get("source_reference") or "Missing decisive source", "Execution not assessed here",
+                             json.dumps(case.get("source_outcome", "Unknown"), ensure_ascii=False, sort_keys=True), case.get("status", "unreviewed"), u["id"]])
+        lines += table(["ID", "Preconditions", "Input/action", "Spec prediction", "Evidence", "Verification", "Source observation", "Comparison", "Unit"], rows)
+        missing = [u["id"] for u in units if not u.get("acceptance_cases")]
+        if missing: lines += ["Units without compared cases: " + cell(", ".join(missing)), ""]
+    lines += ["### Unit-level assertion mappings", "",
+              "These are declarations about mapped assertions. Check exact case relevance and current command evidence separately; missing mappings remain gaps.", ""]
+    lines += table(["Unit", "Assertion reference", "Input", "Expected", "Required checks"],
+                   [[u["id"], t["reference"], t["input"], t["expected"], ", ".join(t["checks"])] for u in units for t in u.get("tests", [])])
+    gaps = [u["id"] for u in units if not u.get("tests")]
+    if gaps: lines += ["No automated assertion mapped for: " + cell(", ".join(gaps)), ""]
+    body = "\n".join(lines) + "\n"
+    metadata = json.dumps({"document": document, "kind": kind, "units": identities, "body_sha256": digest(body.encode())},
+                          ensure_ascii=True, sort_keys=True).replace("<", "\\u003c").replace(">", "\\u003e")
+    return BEHAVIOR_VIEW_START + metadata + " -->\n" + body + BEHAVIOR_VIEW_END
+
+
+def behavior_view(root, p, document, output, kind, identities=None, write=False):
+    path = safe(root, output)
+    if not under(output, p["paths"]["baseline"]) or path.suffix != ".md" or under(output, evidence_root(p)) or under(output, p["paths"]["baseline"] + "/raw"):
+        raise KitError("Write derived views only to current Baseline Markdown; preserve source, Specs and immutable snapshots")
+    record, data = behavior_data(root, p)
+    state = behavior_status(root, p)
+    if record.get("document") != document or state["status"] == "FAIL" or any(f["code"] in {"behavior-evidence-stale", "behavior-evidence-invalid", "behavior-inventory-missing"} for f in state["findings"]):
+        raise KitError("Review and record the current behavior inventory before deriving its views; missing assertions may remain explicit gaps")
+    block = behavior_view_block(p, data, document, kind, identities or [])
+    old = path.read_text(encoding="utf-8") if path.exists() else ""
+    structured = markdown_structure(old)
+    matches = list(BEHAVIOR_VIEW_PATTERN.finditer(structured))
+    if write and old and (len(matches) != 1 or structured.count(BEHAVIOR_VIEW_START) != 1 or structured.count(BEHAVIOR_VIEW_END) != 1):
+        raise KitError("Existing human/native document preserved: select a new derived-view path or deliberately migrate its content; no unmanaged table is overwritten")
+    if write and matches:
+        metadata = json.loads(matches[0].group(1))
+        if digest(matches[0].group(2).encode()) != metadata.get("body_sha256"):
+            raise KitError("Human edits inside the derived block preserved; reconcile them into the inventory or outside the block before refreshing")
+    updated = old[:matches[0].start()] + block + old[matches[0].end():] if len(matches) == 1 else "# Derived behavior " + kind + "\n\n" + block + "\n"
+    if write: atomic(path, updated)
+    return {"status": "PASS", "document": output, "written": write, "view": None if write else updated,
+            "meaning": "Derived declaration view only. Register and source-audit this artifact; existing verification gaps, human decisions and execution requirements are unchanged."}
+
+
+def behavior_view_findings(root, p, documents):
+    findings = []
+    for name in sorted(documents):
+        path = safe(root, name)
+        if not path.is_file(): continue
+        text = markdown_structure(path.read_text(encoding="utf-8"))
+        if BEHAVIOR_VIEW_START not in text and BEHAVIOR_VIEW_END not in text: continue
+        try:
+            matches = list(BEHAVIOR_VIEW_PATTERN.finditer(text))
+            if len(matches) != 1 or text.count(BEHAVIOR_VIEW_START) != 1 or text.count(BEHAVIOR_VIEW_END) != 1:
+                raise KitError("Keep one complete derived-view block")
+            match = matches[0]
+            metadata = json.loads(match.group(1))
+            expected = behavior_view_block(p, read_json(safe(root, metadata["document"])), metadata["document"], metadata["kind"], metadata["units"])
+            if match.group(0) != expected: raise KitError("Derived content differs from its inventory; review changed evidence then refresh the view")
+        except (KitError, KeyError, TypeError, ValueError) as exc:
+            findings.append({"status": "PENDING", "code": "behavior-view-stale", "path": name, "message": str(exc)})
+    return findings
 
 
 def discovery_scan(root, p):
@@ -2422,7 +2537,7 @@ def knowledge_link_findings(root, p):
             if not exists:
                 findings.append({"status": "PENDING", "code": "knowledge-broken-link", "path": name,
                                  "target": target, "message": "Current navigation/evidence points to a missing or unsafe local destination; preserve historical snapshots and repair the current reference."})
-    return findings
+    return findings + behavior_view_findings(root, p, documents - obsolete)
 
 
 def source_case_status(root, p, map_record, coverage, behaviors):
@@ -4307,6 +4422,12 @@ def parser():
     bind = baseline.add_parser("behavior-bind-readback")
     bind.add_argument("--document", required=True)
     bind.add_argument("--id", required=True)
+    view = baseline.add_parser("behavior-view")
+    view.add_argument("--document", required=True)
+    view.add_argument("--output", required=True)
+    view.add_argument("--kind", choices=["contract", "cases"], required=True)
+    view.add_argument("--unit", action="append", default=[])
+    view.add_argument("--write", action="store_true")
     baseline.add_parser("behavior-status")
     candidate = baseline.add_parser("behavior-change-record")
     candidate.add_argument("--change", required=True)
@@ -4513,6 +4634,8 @@ def main(argv=None):
                         result = behavior_compact(root, p, args.document, args.write)
                     elif args.operation == "behavior-bind-readback":
                         result = behavior_bind_readback(root, p, args.document, args.id)
+                    elif args.operation == "behavior-view":
+                        result = behavior_view(root, p, args.document, args.output, args.kind, args.unit, args.write)
                     elif args.operation == "behavior-status":
                         result = behavior_status(root, p)
                     elif args.operation == "behavior-change-record":

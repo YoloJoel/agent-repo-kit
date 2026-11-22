@@ -1,5 +1,11 @@
 # 行为质量协议与迁移
 
+rc.6 新增 `baseline behavior-view --document <inventory> --output <baseline>/<view>.md
+--kind contract|cases [--unit <ID>] [--write]`。它要求当前已记录的行为审阅，允许显式验证缺口；
+仅派生已声明字段，不批准保留范围或证明执行。新建支撑表使用该视图；原生/人工表保持原状，
+迁移需实际审阅。管理区外人工内容保留，管理区内人工编辑不能被刷新覆盖。清单变化使视图
+失效，刷新不能替代语义复查。检查忽略代码围栏中的示例和历史 raw 资产。
+
 rc.5 增加可选 `evidence_catalog` 和 `readback_bindings`，保留 schema 1 行内证据/手写 case。
 `baseline behavior-compact --document <inventory> [--write]` 只合并完整内容相同的锚点。
 `baseline behavior-bind-readback --document <inventory> --id <round>` 从当前完整冻结回读

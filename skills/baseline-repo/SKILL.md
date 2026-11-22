@@ -32,7 +32,12 @@ not an independent conclusion about the code.
 3. **Write each fact once, then connect the documents.** Read `references/specification.md` and
    `references/analysis.md`. Use the verified fact set to write current clauses and Scenarios,
    cohesive contracts/cases and useful module explanations. Put deciding conditions in the Spec.
-   Register/review actual Baseline documents and record the behavior inventory. Link shared facts
+   Record the behavior inventory after actual review; unresolved cases/assertions stay pending.
+   For newly authored contracts/cases, use `baseline behavior-view` as described in analysis.md
+   to derive their tables from this inventory. Refresh the cases view after frozen readback binding.
+   Review/register the resulting documents; do not copy caller lists, preservation labels or
+   execution status into every row. Preserve existing native/human documents during migration.
+   Link shared facts
    through canonical keys and current requirements. If native prose repeats a fact, locate and
    update every current occurrence in modules/contracts/cases/specs; a corrected defect note does
    not repair an older contradictory contract. Preserve historical raw snapshots.
