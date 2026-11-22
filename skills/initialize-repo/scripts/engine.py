@@ -31,7 +31,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from urllib.parse import unquote
 
-VERSION = "0.4.0-rc.7"
+VERSION = "0.4.0-rc.8"
 ASSETS = Path(__file__).parent / "assets"
 POLICY = ".ai/policy.json"
 MANIFEST = ".ai/manifest.json"
@@ -1019,14 +1019,42 @@ def baseline_audit_record(root, p, report, files, artifacts, reviewer):
     return baseline_audit_status(root, p, report)
 
 
+def archived_audit_report(root, p, item):
+    """Locate an unchanged audit moved by native archive, without rebasing its evidence."""
+    changes = safe(root, p["paths"]["changes"])
+    original = safe(root, item["report"])
+    try:
+        parts = original.relative_to(changes).parts
+    except ValueError:
+        return None
+    if len(parts) < 2 or parts[0] == "archive" or (changes / parts[0]).exists():
+        return None
+    archive = changes / "archive"
+    matches = [path for path in archive.iterdir() if path.is_dir()
+               and re.fullmatch(r"\d{4}-\d{2}-\d{2}-" + re.escape(parts[0]), path.name)] if archive.is_dir() else []
+    if len(matches) != 1 or not any((matches[0] / name).is_file() for name in ("proposal.md", "ark.json")):
+        return None
+    moved = safe(root, matches[0].joinpath(*parts[1:]).relative_to(root).as_posix())
+    if moved.is_file() and digest(moved.read_bytes()) == item["inputs"].get(item["report"]):
+        return moved.relative_to(root).as_posix()
+    return None
+
+
 def baseline_audit_status(root, p, report=None):
     ledger = read_json(safe(root, p["paths"]["baseline"] + "/audits.json"), {"reports": {}})
     records = [item for name, item in ledger["reports"].items() if report is None or name == report]
-    findings, rounds = [], []
-    if not records:
-        findings.append({"status": "PENDING", "code": "source-audit-missing", "message": "Run the source-first audit and post-fix source recheck; structural checks do not replace them."})
+    findings, rounds, current, historical = [], [], [], []
     for item in records:
-        source_report = read_json(safe(root, item["report"]), {})
+        archived = archived_audit_report(root, p, item)
+        if archived and not item["open_findings"]:
+            historical.append({**item, "archived_report": archived, "status": "HISTORICAL",
+                               "meaning": "Closed native Change audit retained as history; it does not establish current baseline freshness."})
+            if report is not None:
+                findings.append({"status": "PENDING", "code": "source-audit-historical", "path": item["report"],
+                                 "archived_report": archived, "message": "This closed audit belongs to an archived Change; review current inputs for a current audit."})
+            continue
+        current.append(item)
+        source_report = read_json(safe(root, archived or item["report"]), {})
         previous_open = set()
         for number, review_pass in enumerate(source_report.get("passes", []), 1):
             open_ids = {finding["id"] for finding in review_pass.get("findings", []) if finding.get("status") == "open"}
@@ -1042,7 +1070,9 @@ def baseline_audit_status(root, p, report=None):
         if item["open_findings"]:
             findings.append({"status": "PENDING", "code": "source-audit-open", "path": item["report"], "ids": item["open_findings"],
                              "message": "Unresolved source-audit findings remain; do not claim audit closure."})
-    return {"status": overall(findings, []), "findings": findings, "reports": records, "rounds": rounds,
+    if not current and not findings:
+        findings.append({"status": "PENDING", "code": "source-audit-missing", "message": "Run the source-first audit and post-fix source recheck; structural checks and historical Change audits do not replace a current audit."})
+    return {"status": overall(findings, []), "findings": findings, "reports": current, "historical_reports": historical, "rounds": rounds,
             "meaning": "Checks declared source-first/recheck coverage, dispositions and freshness; cannot prove rereading occurred or certify semantic correctness/zero defects."}
 
 

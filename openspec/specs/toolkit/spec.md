@@ -395,6 +395,15 @@ Default onboarding SHALL reopen source after drafting, rebuild branch/flow cover
 - WHEN reviewed source, artifacts or report changes after recording
 - THEN audit status is PENDING until relevant source review is refreshed
 
+#### Scenario: Closed audit moved by native archive
+- WHEN a closed audit's active Change is absent and one native dated archive contains its unchanged report
+- THEN audit status exposes that record as historical with its archive path without modifying the ledger or snapshots
+- AND it neither invalidates a fresh current audit nor substitutes for one; explicit historical selection remains PENDING
+
+#### Scenario: Archive cannot conceal unresolved or damaged evidence
+- WHEN an archived audit has open findings, its report is missing or changed, the archive is ambiguous, or an active Change reuses the identity
+- THEN the original record remains pending and does not silently become historical
+
 #### Scenario: Unresolved conflict or second-pass discovery
 - WHEN an accepted spec conflicts with source or a new unreviewed issue appears
 - THEN it remains explicitly unresolved rather than being silently closed for PASS

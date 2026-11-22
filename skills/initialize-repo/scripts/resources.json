@@ -1,5 +1,5 @@
 {
-  "engine_sha256": "93cec10a04733893bdcdc996b29dc75f98f9fac2acb3dab83bac16ca052ec13f",
+  "engine_sha256": "b96597e4dd578f955dc72fdbcb7a8b737ff81ebbbf5305c253984f94278d9832",
   "files": {
     "agents.md": "# AGENTS.md — AI engineering entry\n\nUse the user's language. This is the project entrance; detailed procedures belong in the engineering standard.\n\n## 1. Project and stack\n{{PURPOSE}}\n\n{{STACK}}\n\n## 2. Architecture constraints\n{{CONSTRAINTS}}\n\n## 3. Asset navigation\n{{ASSETS}}\n\n## 4. Source boundaries\n{{BOUNDARIES}}\n\n## 5. Project commands\n{{COMMANDS}}\n\n## 6. Development workflow\n{{WORKFLOW}}\n\n## 7. Rule precedence\n{{PRECEDENCE}}\n",
     "change.schema.json": "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"title\": \"Agent Repo Kit scoped change metadata v1\",\n  \"type\": \"object\",\n  \"required\": [\"schema_version\", \"id\", \"kind\", \"scope\", \"requirements\", \"state\"],\n  \"properties\": {\n    \"schema_version\": {\"const\": 1},\n    \"id\": {\"type\": \"string\", \"pattern\": \"^[a-z0-9]+(?:-[a-z0-9]+)*$\"},\n    \"kind\": {\"enum\": [\"feature\", \"fix\", \"refactor\", \"maintenance\", \"docs\"]},\n    \"scope\": {\"type\": \"array\", \"minItems\": 1, \"items\": {\"type\": \"string\", \"minLength\": 1}},\n    \"requirements\": {\"type\": \"array\", \"uniqueItems\": true, \"items\": {\"type\": \"string\", \"pattern\": \"^REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*$\"}},\n    \"removed_requirements\": {\"type\": \"array\", \"items\": {\"type\": \"string\"}, \"description\": \"Must be a subset of affected requirements; retired IDs must be absent from current specs.\"},\n    \"state\": {\"enum\": [\"draft\", \"ready\", \"implementing\", \"verifying\", \"blocked\", \"complete\"]},\n    \"created_at\": {\"type\": \"string\"}\n  }\n}\n",
@@ -42,5 +42,5 @@
   },
   "resources_sha256": "91b4add0807b93b8a576236c068ab4a7c1a2448273166d07d91f13f5f43bb269",
   "schema_version": 1,
-  "version": "0.4.0-rc.7"
+  "version": "0.4.0-rc.8"
 }
