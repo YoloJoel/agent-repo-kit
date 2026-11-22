@@ -7,6 +7,33 @@ semantic work; the CLI owns deterministic scaffolding, references, checks and ev
 
 ## Requirements
 
+### Requirement: Validate recorded readback stages before using their evidence (REQ-READBACK-INTEGRITY-001)
+
+Verification: automated
+
+The toolkit SHALL validate recorded prediction and judgment envelopes, exact frozen question coverage, actual Spec quotations, declared reader identity and input bindings before reporting a completed round or copying its evidence. New rounds SHALL record stage receipts atomically and keep drafts separate from reserved records. Valid legacy records SHALL remain readable. These checks SHALL NOT claim semantic truth, cryptographic authentication or enforced context isolation.
+
+#### Scenario: A raw reader draft occupies the reserved prediction path
+- WHEN predictions.json contains raw answers without a valid recorded envelope
+- THEN source adjudication rejects it and status remains PENDING without claiming frozen predictions
+- AND the original draft is preserved
+
+#### Scenario: A recorded stage changes or loses its receipt
+- WHEN a new-format stage or its receipt no longer matches its frozen binding
+- THEN status remains PENDING and it cannot close behavior review
+- AND a genuine recorded source contradiction remains FAIL when its evidence is intact
+
+#### Scenario: One current round passes while another responsibility is unasked
+- WHEN a current round has complete entailed judgments but the whole capability map includes other unasked source cases
+- THEN its explicitly selected valid cases can be bound without expiring their evidence
+- AND whole-scope readback and onboarding remain PENDING for the missing questions
+- AND subsequent frozen source or Spec changes still expire the round
+
+#### Scenario: Unsupported Verification metadata is found before freezing
+- WHEN an actual Verification declaration uses an unsupported value
+- THEN readback-open rejects it before creating a round or replacing the active round
+- AND code examples and legacy Specs without a Verification declaration do not trigger this preflight
+
 ### Requirement: Recognize bounded executable evidence and setup markers (REQ-CHECK-RECOGNITION-001)
 
 Verification: automated

@@ -1,5 +1,12 @@
 # Freeze predictions before source adjudication
 
+Before the final round, complete the accessible draft across the declared responsibility map and
+confirm source/test roots, required check mappings, Verification modes and native strict format.
+Use automated, manual or external Verification; a source audit is evidence, not a fourth mode.
+Keep genuine assertion/execution gaps and failed required checks. These checks reduce avoidable
+input changes; they do not require semantic readiness or justify downgrading a verification mode.
+Challenge source locally while drafting; a new reader session after each small batch is optional.
+
 1. Create questions containing only `id` and concrete `stimulus`, including every recorded
    source_case and a case for each material Scenario/alternative. Write `{"questions":[...]}`.
    Run `baseline readback-open --id <round-id> --document <questions.json> --reviewer <examiner>`.
@@ -9,21 +16,35 @@
    Baseline link lines). Do not show source outcomes, tests, evidence or earlier answers. Inspect
    referenced current requirements as part of the frozen input. This is a process boundary,
    not an OS sandbox. Record unavoidable context leakage in the audit/quality trial.
-3. The reader writes `{"answers":[{"id":"...","status":"predicted","expected":false,
+3. Write the reader's draft to the returned `prediction_draft` path, never the reserved
+   `predictions.json`. The reader writes `{"answers":[{"id":"...","status":"predicted","expected":false,
    "premises":[{"path":"openspec/specs/.../spec.md","quote":"exact deciding text"}]}]}`.
    Quote the complete selected Scenario content, including multiline conditions and tables, plus
    deciding clauses from its owning requirement; citing an output word is insufficient.
    If multiple outputs satisfy the Spec, use `status: ambiguous` and describe `missing` instead
-   of guessing. Freeze with `baseline readback-predict --id ... --document ... --reviewer ...`.
+   of guessing. Freeze with `baseline readback-predict --id ... --document <prediction_draft> --reviewer ...`.
+   The command records the complete validated envelope and receipt together. A raw draft at a
+   reserved path is not a frozen prediction; preserve it and start a new round if that collision
+   occurred. Do not fabricate recording metadata or retroactively claim an answer was frozen.
 4. Reopen source and trace the same stimulus to the actual observable endpoint. Record answers
    with id, status (entailed/ambiguous/contradicted/source-unknown), reason, observed typed output,
    and evidence anchors (path/reference/role/explains). An entailed judgment requires BOTH a
    sufficient textual rule and source agreement. A correct guess is still ambiguous. Use
-   `baseline readback-judge --id ... --document ... --reviewer ...`.
+   the returned `judgment_draft` path and
+   `baseline readback-judge --id ... --document <judgment_draft> --reviewer ...`.
 5. Inspect `baseline readback-status`. A stage cannot be overwritten. If the Spec/source changes,
    open a new round after repairing it. Old rounds remain available with `--id`; the newest opened
    round is active, so old stale rounds neither disappear nor permanently block a new completed one.
    Missing source-case questions, missing predictions and unresolved judgments stay pending.
+   New records require valid stage receipts bound to the complete opening manifest, reader input
+   and recorded answers; valid legacy envelopes remain readable. These checks
+   validate consistency and claimed order, not signatures or isolation from a writer with full access.
+   All frozen source/Spec changes currently expire a round, even when a change appears unrelated.
+   Opening a replacement round does not itself require a second model session: if reader.json is
+   byte-identical, the prior answer document can be recorded with the actual original reader
+   identity. Retain its origin, original recording time and reason for reuse in the audit; the new
+   record's time is the resubmission time. Re-adjudicate against current source. Changed reader
+   inputs need new predictions, and leaked/unrecorded drafts cannot establish prior independence.
 
 After a completed current round, avoid retyping acceptance answers and hashes. In each current
 unit, explicitly select questions and actual Scenario names:
@@ -36,6 +57,9 @@ Incomplete Scenario premises, stale rounds or non-entailed answers cannot be bou
 hand-authored cases are preserved and require deliberate migration; the helper will not overwrite
 them. Its PASS means copied evidence only; run behavior-record after actual unit review. Frozen
 record edits invalidate the binding. Old inventories and manually recorded cases remain supported.
+The selected round must be current and PASS. Other unasked source cases keep whole-scope status
+PENDING without invalidating that round's valid local bindings. A successful local binding never
+closes those missing cases or establishes completion of the repository.
 
 For manually recorded behavior-inventory acceptance_cases, retain `premises` as exact strings in that requirement
 and bind each covered Scenario with `{name, sha256}` from the complete Scenario block (trimmed,

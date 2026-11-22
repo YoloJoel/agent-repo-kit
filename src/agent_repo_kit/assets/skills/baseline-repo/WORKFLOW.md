@@ -41,21 +41,20 @@ not an independent conclusion about the code.
    through canonical keys and current requirements. If native prose repeats a fact, locate and
    update every current occurrence in modules/contracts/cases/specs; a corrected defect note does
    not repair an older contradictory contract. Preserve historical raw snapshots.
-4. **Challenge the completed slice before moving to the next.** Reopen source independently of
+4. **Challenge each draft against source, then continue the breadth pass.** Reopen source independently of
    the draft's headings and seek competing outcomes for registrations, overlaps, thresholds,
-   empty/absent values, ignored returns and worker failures. Read `references/readback.md`: freeze
-   the candidate; a fresh reader receives only current Specs and stimuli, commits predictions,
-   then source adjudication follows. Use a fresh context when the host supports one. Withhold
-   source answers, expected errors and the author's rationale; otherwise label same-agent review
-   explicitly. Wrong/ambiguous predictions stay findings even when all structural checks pass.
-   Fix unsupported drafts, re-open affected paths and re-read changed scenarios in a new round.
+   empty/absent values, ignored returns and worker failures. Correct unsupported drafts and record
+   unresolved findings. This local source challenge does not require freezing another reader round
+   after every capability. Build the complete question set as you go; do the final Spec-only
+   readback after the scope's draft, policy and format are stable. Early readback can resolve a
+   particular uncertainty, but must not repeatedly postpone the remaining accessible capabilities.
 5. **Continue every pending capability.** A missing toolchain or unavailable device is an execution
    blocker, not a reason to abandon accessible static analysis of other responsibilities. Reconcile
    each batch against the whole map and all eleven behavior surfaces. Work pending unblocked rows
    automatically; preserve concrete inaccessible variants and their remaining local obligations.
    Use the existing single decision ledger for genuine unresolved product choices. Record actual
    preservation reasoning before `baseline promote`; do not invent owner approval or promote bugs.
-6. **Audit the complete current delivery, not just corrected Specs.** Read
+6. **Stabilize and audit the complete current delivery.** Read
    `references/source-audit.md` and `references/artifact-quality.md`. Perform an actual source-first
    pass, record errors before edits, then a separate source recheck after fixes. Carry finding IDs
    forward and continue when a recheck reveals actionable errors. Check all current Baseline
@@ -74,7 +73,15 @@ not an independent conclusion about the code.
    Unavailable runs stay NOT_RUN/PENDING with concrete requirements and environment conditions.
    Do not downgrade required checks or Verification modes to get PASS. Build/test mapping is not
    execution; historical execution must be bound to its actual inputs and environment.
-8. **Refresh the final entry and report exact scope.** Reconcile AGENTS/project-entry/OpenSpec
+8. **Freeze the complete candidate and challenge its predictions.** Read `references/readback.md`.
+   Set actual source/test roots, check mappings and supported Verification metadata before freezing.
+   Give a fresh reader only current Specs and the accumulated stimuli; record predictions before
+   source adjudication. Withhold source answers, expected errors and the author's rationale. Use a
+   separate context when available; otherwise label same-agent review explicitly. Wrong/ambiguous
+   predictions remain findings despite structural PASS. Repair actionable errors, recheck source,
+   and open a new round only when its frozen inputs need to change. An unchanged status command
+   or an unnecessary reader session does not advance coverage. Keep uncovered obligations visible.
+9. **Refresh the final entry and report exact scope.** Reconcile AGENTS/project-entry/OpenSpec
    configuration using initialize-repo guidance. Refresh `baseline index-refresh` before final
    audit registration; include edited navigation and native prose in that audit. Run baseline
    status/validate/spec-status/coverage-status/behavior-status and `onboarding-status --record`.

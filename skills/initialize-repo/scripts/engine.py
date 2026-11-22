@@ -31,7 +31,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from urllib.parse import unquote
 
-VERSION = "0.4.0-rc.8"
+VERSION = "0.4.0-rc.9"
 ASSETS = Path(__file__).parent / "assets"
 POLICY = ".ai/policy.json"
 MANIFEST = ".ai/manifest.json"
@@ -1280,7 +1280,7 @@ def behavior_compact(root, p, document, write=False):
 def behavior_bind_readback(root, p, document, identity):
     """Materialize explicitly selected, already adjudicated cases; do not generate answers."""
     status = readback_status(root, p, identity)
-    if status["status"] != "PASS": raise KitError("Bind a complete current readback, not missing, stale or unresolved predictions")
+    if not readback_round_valid(status, identity): raise KitError("Bind a complete current readback, not missing, stale or unresolved predictions")
     directory = readback_directory(root, p, identity)
     reader = read_json(directory / "reader.json")
     predictions = read_json(directory / "predictions.json")
@@ -1588,6 +1588,89 @@ def readback_directory(root, p, identity):
     return safe(root, p["paths"]["baseline"] + "/readbacks/" + identity)
 
 
+def readback_answers(reader, rows):
+    questions = reader.get("questions", [])
+    if (not isinstance(questions, list) or not questions
+            or any(not isinstance(q, dict) or not isinstance(q.get("id"), str) for q in questions)
+            or len({q["id"] for q in questions}) != len(questions)
+            or not isinstance(rows, list)
+            or any(not isinstance(row, dict) or not isinstance(row.get("id"), str) for row in rows)
+            or len(rows) != len(questions) or {row["id"] for row in rows} != {q["id"] for q in questions}):
+        raise KitError("Account for every frozen question exactly once, including ambiguous answers")
+    return rows
+
+
+def readback_prediction_rows(reader, rows):
+    for row in readback_answers(reader, rows):
+        if row.get("status") == "ambiguous":
+            if not isinstance(row.get("missing"), str) or not row["missing"].strip():
+                raise KitError("Describe the missing deciding premise")
+            continue
+        quotes = row.get("premises", [])
+        if row.get("status") != "predicted" or "expected" not in row or not isinstance(quotes, list) or not quotes:
+            raise KitError("Prediction needs typed expected output and exact Spec-only premises")
+        if any(not isinstance(q, dict) or not isinstance(q.get("path"), str)
+               or q["path"] not in reader.get("specs", {}) or not isinstance(q.get("quote"), str)
+               or not q["quote"].strip() or q["quote"] not in reader["specs"][q["path"]] for q in quotes):
+            raise KitError("Every prediction premise must occur in a frozen current Spec")
+
+
+def readback_judgment_rows(root, reader, rows, prediction, check_sources=True):
+    predicted = {row["id"]: row for row in prediction["answers"]}
+    for row in readback_answers(reader, rows):
+        if row.get("status") not in {"entailed", "ambiguous", "contradicted", "source-unknown"} or not isinstance(row.get("reason"), str) or not row["reason"].strip():
+            raise KitError("Adjudicate textual entailment separately from source agreement, with a reason")
+        evidence = row.get("evidence", [])
+        if row["status"] != "source-unknown" and (not isinstance(evidence, list) or not evidence
+                or any(not isinstance(anchor, dict) for anchor in evidence)
+                or check_sources and not all(behavior_anchor(root, anchor) for anchor in evidence)):
+            raise KitError("Judgments need actual source evidence")
+        before = predicted[row["id"]]
+        if row["status"] == "entailed" and (before.get("status") != "predicted" or "observed" not in row or dump(before["expected"]) != dump(row["observed"])):
+            raise KitError("An ambiguous or contradicted prediction cannot be adjudicated entailed")
+
+
+def readback_stage(root, directory, opened, reader, judge=False, check_sources=False):
+    """Validate recorded evidence, not merely the presence of a reader's draft."""
+    name = "judgment" if judge else "predictions"
+    path = directory / (name + ".json")
+    record = read_json(path)
+    version = opened.get("schema_version")
+    if (opened.get("id") != directory.name or version not in {1, 2}
+            or not isinstance(record, dict) or record.get("schema_version") != version
+            or any(not isinstance(record.get(k), str) or not record[k].strip() for k in ("reviewer", "recorded_at", "reader_sha256"))
+            or record["reader_sha256"] != opened.get("reader_sha256")
+            or digest((directory / "reader.json").read_bytes()) != opened.get("reader_sha256")):
+        raise KitError(f"Invalid recorded {name} envelope or frozen reader binding; a draft is not a recorded stage")
+    if version == 2:
+        receipt = read_json(directory / (name + "-receipt.json"), {})
+        expected = {"schema_version": 1, "id": opened["id"], "stage": name,
+                    "open_sha256": digest((directory / "open.json").read_bytes()),
+                    "reader_sha256": opened["reader_sha256"], "record_sha256": digest(path.read_bytes()),
+                    "reviewer": record["reviewer"], "recorded_at": record["recorded_at"]}
+        if receipt != expected:
+            raise KitError(f"Missing or changed {name} receipt; preserve the original stage and open a new round")
+    if not judge:
+        if opened.get("mode") not in {"same-agent-separate-pass", "separate-context-attested"}:
+            raise KitError("Invalid recorded readback mode")
+        if opened["mode"] == "separate-context-attested" and record["reviewer"] == opened.get("examiner"):
+            raise KitError("Separate-context readback needs a distinct actual reader identity")
+        readback_prediction_rows(reader, record.get("answers"))
+        return record
+    prediction = readback_stage(root, directory, opened, reader)
+    if record.get("predictions_sha256") != digest((directory / "predictions.json").read_bytes()):
+        raise KitError("Judgment does not bind the recorded prediction")
+    if version == 2 and record.get("prediction_receipt_sha256") != digest((directory / "predictions-receipt.json").read_bytes()):
+        raise KitError("Judgment does not bind the prediction receipt")
+    readback_judgment_rows(root, reader, record.get("answers"), prediction, check_sources)
+    return record
+
+
+def readback_round_valid(status, identity):
+    """Local evidence validity does not close unasked whole-repository source cases."""
+    return any(run["id"] == identity and run["status"] == "PASS" for run in status.get("runs", []))
+
+
 def readback_open(root, p, identity, document, reviewer, mode="same-agent-separate-pass"):
     directory = readback_directory(root, p, identity)
     if directory.exists():
@@ -1603,58 +1686,58 @@ def readback_open(root, p, identity, document, reviewer, mode="same-agent-separa
     specs = {path: re.sub(r"(?m)^Baseline:.*\n?", "", safe(root, path).read_text(encoding="utf-8")) for path in spec_hashes(root, p)}
     if not specs:
         raise KitError("Freeze actual current specifications before readback")
+    for path, text in specs.items():
+        for declaration in re.finditer(r"(?im)^Verification:[ \t]*([^\r\n]*)$", markdown_structure(text, comments=True)):
+            if not re.match(r"(automated|manual|external)\b", declaration.group(1), re.I):
+                raise KitError(f"{path}: use automated, manual or external Verification before freezing readback")
     reader = {"schema_version": 1, "questions": questions, "specs": specs}
-    record = {"schema_version": 1, "id": identity, "created_at": now(), "examiner": reviewer,
+    record = {"schema_version": 2, "id": identity, "created_at": now(), "examiner": reviewer,
               "mode": mode, "specs": spec_hashes(root, p), "sources": capability_sources(root, p),
               "reader_sha256": digest(dump(reader).encode())}
     base = directory.relative_to(root).as_posix()
     transact(root, {base + "/open.json": dump(record), base + "/reader.json": dump(reader),
                     ".ai/readback-active.json": dump({"id": identity})})
-    return {"status": "PENDING", "id": identity, "next": "Give only reader.json to the reader, then freeze predictions before revealing source outcomes.", "reader": base + "/reader.json"}
+    return {"status": "PENDING", "id": identity, "next": "Give only reader.json to the reader; write the answer draft to prediction-draft.json, then record it before revealing source outcomes.",
+            "reader": base + "/reader.json", "prediction_draft": base + "/prediction-draft.json",
+            "judgment_draft": base + "/judgment-draft.json"}
 
 
 def readback_record(root, p, identity, document, reviewer, judge=False):
     directory = readback_directory(root, p, identity)
     opened = read_json(directory / "open.json")
+    if opened.get("id") != identity or opened.get("schema_version") not in {1, 2}:
+        raise KitError("Invalid frozen readback identity or schema")
     reader = read_json(directory / "reader.json")
-    if digest(dump(reader).encode()) != opened["reader_sha256"]:
+    if digest((directory / "reader.json").read_bytes()) != opened["reader_sha256"]:
         raise KitError("Frozen reader input changed")
     if opened["specs"] != spec_hashes(root, p) or opened["sources"] != capability_sources(root, p):
         raise KitError("Source or Spec changed; preserve this round and open a new readback")
     name = "judgment.json" if judge else "predictions.json"
-    if (directory / name).exists():
-        raise KitError("A frozen readback stage cannot be overwritten")
+    if (directory / name).exists() or (directory / (name[:-5] + "-receipt.json")).exists():
+        draft = "judgment-draft.json" if judge else "prediction-draft.json"
+        raise KitError(f"A frozen readback stage cannot be overwritten. Use {draft} for reader/reviewer drafts; preserve an existing recorded stage.")
     if not reviewer.strip(): raise KitError("Identify the actual reader/reviewer")
     data = read_json(safe(root, document))
     rows = data.get("answers")
-    if (not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows)
-            or len(rows) != len(reader["questions"]) or {row.get("id") for row in rows} != {q["id"] for q in reader["questions"]}):
-        raise KitError("Account for every frozen question exactly once, including ambiguous answers")
-    previous = read_json(directory / "predictions.json") if judge else None
+    readback_answers(reader, rows)
+    previous = readback_stage(root, directory, opened, reader) if judge else None
     if opened["mode"] == "separate-context-attested" and not judge and reviewer == opened["examiner"]:
         raise KitError("Separate-context readback needs a distinct reader identity; identity alone does not prove isolation")
-    for row in rows:
-        if judge:
-            prediction = next(item for item in previous["answers"] if item["id"] == row["id"])
-            if row.get("status") not in {"entailed", "ambiguous", "contradicted", "source-unknown"} or not row.get("reason"):
-                raise KitError("Adjudicate textual entailment separately from source agreement, with a reason")
-            evidence = row.get("evidence", [])
-            if row["status"] != "source-unknown" and (not evidence or not all(behavior_anchor(root, anchor) for anchor in evidence)):
-                raise KitError("Judgments need actual source evidence")
-            if row["status"] == "entailed" and (prediction.get("status") != "predicted" or "observed" not in row or dump(prediction["expected"]) != dump(row["observed"])):
-                raise KitError("An ambiguous or contradicted prediction cannot be adjudicated entailed")
-        else:
-            if row.get("status") == "ambiguous":
-                if not row.get("missing"): raise KitError("Describe the missing deciding premise")
-                continue
-            quotes = row.get("premises", [])
-            if row.get("status") != "predicted" or "expected" not in row or not isinstance(quotes, list) or not quotes:
-                raise KitError("Prediction needs typed expected output and exact Spec-only premises")
-            if any(not isinstance(q, dict) or q.get("path") not in reader["specs"] or not q.get("quote") or q["quote"] not in reader["specs"][q["path"]] for q in quotes):
-                raise KitError("Every prediction premise must occur in a frozen current Spec")
-    record = {"schema_version": 1, "reviewer": reviewer, "recorded_at": now(), "reader_sha256": opened["reader_sha256"], "answers": rows}
+    if judge: readback_judgment_rows(root, reader, rows, previous)
+    else: readback_prediction_rows(reader, rows)
+    record = {"schema_version": opened["schema_version"], "reviewer": reviewer, "recorded_at": now(), "reader_sha256": opened["reader_sha256"], "answers": rows}
     if judge: record["predictions_sha256"] = digest((directory / "predictions.json").read_bytes())
-    atomic(directory / name, dump(record))
+    if judge and opened["schema_version"] == 2:
+        record["prediction_receipt_sha256"] = digest((directory / "predictions-receipt.json").read_bytes())
+    base = directory.relative_to(root).as_posix()
+    writes = {base + "/" + name: dump(record)}
+    if opened["schema_version"] == 2:
+        stage = "judgment" if judge else "predictions"
+        writes[base + "/" + stage + "-receipt.json"] = dump({"schema_version": 1, "id": opened["id"], "stage": stage,
+            "open_sha256": digest((directory / "open.json").read_bytes()),
+            "reader_sha256": opened["reader_sha256"], "record_sha256": digest(dump(record).encode()),
+            "reviewer": reviewer, "recorded_at": record["recorded_at"]})
+    transact(root, writes)
     return readback_status(root, p, identity)
 
 
@@ -1665,11 +1748,21 @@ def readback_status(root, p, identity=None):
     runs, findings = [], []
     for directory in directories:
         opened = read_json(directory / "open.json")
-        prediction = read_json(directory / "predictions.json", {})
-        judgment = read_json(directory / "judgment.json", {})
+        prediction, judgment, invalid = {}, {}, None
+        reader = read_json(directory / "reader.json")
+        current = opened["specs"] == spec_hashes(root, p) and opened["sources"] == capability_sources(root, p)
+        try:
+            if (directory / "predictions.json").exists():
+                prediction = readback_stage(root, directory, opened, reader)
+            if (directory / "judgment.json").exists():
+                judgment = readback_stage(root, directory, opened, reader, True, check_sources=current)
+        except (KitError, KeyError, TypeError, ValueError) as exc:
+            invalid = str(exc)
         state = "PASS"
         reason = "All frozen questions have source-agreeing, reviewer-adjudicated premises."
-        if opened["specs"] != spec_hashes(root, p) or opened["sources"] != capability_sources(root, p):
+        if invalid:
+            state, reason = "PENDING", "Invalid recorded readback stage: " + invalid
+        elif not current:
             state, reason = "PENDING", "Frozen source/Spec inputs are no longer current."
         elif (not judgment or not prediction or judgment.get("predictions_sha256") != digest((directory / "predictions.json").read_bytes())
               or opened["reader_sha256"] != digest((directory / "reader.json").read_bytes())):
@@ -1678,7 +1771,7 @@ def readback_status(root, p, identity=None):
             state, reason = "FAIL", "A frozen prediction contradicts the source."
         elif any(row["status"] != "entailed" for row in judgment["answers"]):
             state, reason = "PENDING", "Some questions lack sufficient Spec premises or source evidence."
-        runs.append({"id": opened["id"], "status": state, "mode": opened["mode"], "reason": reason,
+        runs.append({"id": directory.name, "status": state, "mode": opened.get("mode"), "reason": reason,
                      "questions": len(read_json(directory / "reader.json")["questions"]),
                      "prediction_frozen": bool(prediction), "adjudicated": bool(judgment)})
     active_runs = [run for run in runs if run["id"] == active_id]
@@ -2051,7 +2144,7 @@ def behavior_inventory_findings(root, p, data):
                         bound_names = {s["name"] for s in case["scenarios"]}
                         bound_lines = {line.strip() for s in spec_scenarios(spec["raw"]) if s["name"] in bound_names
                                        for line in s["body"].splitlines()[1:] if line.strip()}
-                        if (state["status"] != "PASS" or provenance["judgment_sha256"] != digest((directory / "judgment.json").read_bytes())
+                        if (not readback_round_valid(state, round_id) or provenance["judgment_sha256"] != digest((directory / "judgment.json").read_bytes())
                                 or case["stimulus"] != question["stimulus"] or dump(case["expected"]) != dump(prediction["expected"])
                                 or dump(case["source_outcome"]) != dump(answer["observed"])
                                 or not bound_lines or not bound_lines.issubset(frozen_lines)
@@ -3661,23 +3754,38 @@ def change_findings(root, p, change, phase, changed=None):
     return findings
 
 
-def markdown_structure(text):
-    """Mask fenced examples without moving source locations."""
-    lines, fence = [], None
-    for line in text.splitlines(keepends=True):
-        match = re.match(r"^\s*(\x60{3,}|~{3,})", line)
-        if match:
-            marker = match.group(1)[0]
-            if fence is None:
-                fence = marker
-            elif fence == marker:
-                fence = None
-            lines.append("".join("\n" if char == "\n" else " " for char in line))
-        elif fence:
-            lines.append("".join("\n" if char == "\n" else " " for char in line))
+def markdown_structure(text, comments=False):
+    """Mask fenced examples; optionally comments/inline code for metadata preflight."""
+    pattern = r"(?P<fence>^ {0,3}(?P<marker>\x60{3,}|~{3,})(?P<info>[^\r\n]*)(?:\r?\n|$))"
+    if comments:
+        pattern += r"|(?P<comment>(?<!\\)<!--)|(?P<inline>(?<![\\`])`+(?!`))"
+    token = re.compile(pattern, re.M)
+    chunks, offset = [], 0
+    while match := token.search(text, offset):
+        start, end = match.span()
+        if match.group("fence"):
+            marker, info = match.group("marker"), match.group("info")
+            if marker[0] == "`" and "`" in info:
+                chunks.append(text[offset:end])
+                offset = end
+                continue
+            closing = re.compile(r"^ {0,3}" + re.escape(marker[0]) + "{" + str(len(marker)) + r",}[ \t]*(?:\r?\n|$)", re.M).search(text, end)
+            end = closing.end() if closing else len(text)
+        elif match.group("comment"):
+            closing = text.find("-->", end)
+            end = closing + 3 if closing >= 0 else len(text)
         else:
-            lines.append(line)
-    return "".join(lines)
+            closing = re.compile(r"(?<!`)`{" + str(len(match.group("inline"))) + r"}(?!`)").search(text, end)
+            if not closing:
+                chunks.append(text[offset:end])
+                offset = end
+                continue
+            end = closing.end()
+        chunks.append(text[offset:start])
+        chunks.append("".join(char if char in "\r\n" else " " for char in text[start:end]))
+        offset = end
+    chunks.append(text[offset:])
+    return "".join(chunks)
 
 
 def markdown_prose(text):
