@@ -1,0 +1,890 @@
+{
+  "review_mode": "independent-reviewer",
+  "reviewer": "Codex-fresh-source-auditor",
+  "created_at": "2026-11-22T07:51:47.940546+00:00",
+  "scope": "Only /workspace/scratch/138e8eef1446/tmp/rc4-forward/consumer; seven original source/build/test/documentation inputs, twenty-four requested current artifacts, and permitted local audit guidance. No parent/sibling/toolkit implementation inspected.",
+  "passes": [
+    {
+      "kind": "source-first",
+      "sources": [
+        {
+          "path": "src/relay.c",
+          "evidence": "src/relay.c:L1-L46",
+          "checked": "Independently read the complete translation unit before generated knowledge: main checks argc<2; exact push/argc==5 calls push; ids emits six values; table contains only show/start; unsupported inputs write stderr and return 2. Traced atoi, global>=0 precedence, enabled==1, raw payload, EDGE_MODE topic, null defense unreachable from valid argv, 30..33 process-local cycle, show string macro, synchronous startup zero/nonzero branch, no worker/timer/retry/queue/transport and unused 600/replace definitions.",
+          "sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8"
+        },
+        {
+          "path": "ops/rotate.py",
+          "evidence": "ops/rotate.py:L1-L13",
+          "checked": "Independently traced Path conversion, exists short circuit, stat.st_size>1024, with_suffix(.previous), replace then touch then True, False no-op, uncaught filesystem exceptions and partial failure, CLI argv[1]/extra arguments/IndexError and boolean output. Challenged path identity and suffix classification with isolated ordinary-file probes.",
+          "sha256": "de3f1f39bb2b59c5449763e66bc3d5c715d47cb485a9461096af240faf1ce477"
+        },
+        {
+          "path": "migrations/001.sql",
+          "evidence": "migrations/001.sql:L1-L2",
+          "checked": "Read CREATE TABLE IF NOT EXISTS and name TEXT PRIMARY KEY/value INTEGER NOT NULL DEFAULT 0; INSERT started=0 ON CONFLICT(name) DO NOTHING preserves existing counts. No engine, runner, explicit transaction or incompatible-schema repair is declared.",
+          "sha256": "8ad7fe179d604402c3177fe6fd9c2e6db8803dfe281f2fbd5d68d00b70d4a50e"
+        },
+        {
+          "path": "Makefile",
+          "evidence": "Makefile:L1-L9",
+          "checked": "Read CC/CFLAGS defaults, all/relay dependency, effective EDGE_MODE=1 and EDGE_MODE_STRING=edge command, check dependency and exact python3 tests/smoke.py command, clean deletion of relay. Distinguished effective supplied build from C fallback and override possibilities.",
+          "sha256": "5d9b681e1b88c869115cc24cc306f9db196a48ee438fba5d995a195815c959ac"
+        },
+        {
+          "path": "tests/smoke.py",
+          "evidence": "tests/smoke.py:L1-L4",
+          "checked": "Read actual subprocess stimulus ./relay show and each assertion separately. L3 observes only returncode==0; L4 observes only exact stdout mode=edge newline after L3 succeeds. Neither asserts stderr, extra arguments, other commands, filesystem effects or SQL state.",
+          "sha256": "fd4272f8dd22c29cbd74a6fd69cfe723be08e77628434f4ce6e358d9e532ab3d"
+        },
+        {
+          "path": "README.md",
+          "evidence": "README.md:L1-L4",
+          "checked": "Read original Dispatch service identity, make and make check entry commands, separate operations utility and migration description; no deployment/database/runtime integration promises.",
+          "sha256": "3b85b0e1b037df6faa6136942c809df1d6eb97499f5a3afbf856767947057092"
+        },
+        {
+          "path": ".gitignore",
+          "evidence": ".gitignore:L1-L4",
+          "checked": "Read relay binary and __pycache__ ignores plus onboarding runtime evidence ignore; treated these as supporting configuration rather than product behavior.",
+          "sha256": "05726556dc1f817a583c7b5b9bd9e24f2d22c64b77a1727fc96d4e2c0fa36479"
+        }
+      ],
+      "artifacts": [
+        {
+          "path": "AGENTS.md",
+          "checked": "Checked project-specific purpose, C/Python/SQL stack, actual boundaries and native commands, edge and precedence constraints, architecture/navigation, authority hierarchy and disclosed tool/test/deployment gaps against all seven original inputs. Project entrance is useful and not merely a tooling list.",
+          "sha256": "aa3ee3fe8c47f0fe97d6a1ecf9d2b6fb47b60ad99afd600d88613c45db9c81e7"
+        },
+        {
+          "path": ".ai/project-entry.json",
+          "checked": "Compared purpose/stack/boundaries/constraints/workflow/precedence and source references with source and AGENTS; no network client, worker or retry guarantee is invented. Missing SQL engine, stderr assertions and live hook evidence are explicit.",
+          "sha256": "952f691bba2ead2ea7e7261b4f86d582dbf238db856ed10ffc37612429679e94"
+        },
+        {
+          "path": ".ai/policy.json",
+          "checked": "Checked whole-root source scope, production inputs not excluded, tests mapping, required make and Python smoke commands, only REQ-CLI-002 mapped to smoke, installed-asset exclusions, semantic artifact rules and advisory hook claim. Mapping is not evidence for complete REQ-CLI-002 assertions.",
+          "sha256": "ae7bc5f3f57045c6bead9cfe2e77e45c1d356c976446b7e1a21423775ae80e41"
+        },
+        {
+          "path": "openspec/config.yaml",
+          "checked": "Read project context and all rules; independently parsed YAML with PyYAML 6.0.3, obtaining schema/context/rules and spec-driven. Checked source facts, references and source-versus-current-spec distinction; native openspec was absent from PATH.",
+          "sha256": "05a16aa2adc3f275a85b7ac2e56107130a1ff1c097c2549e6166d16e02315055"
+        },
+        {
+          "path": "docs/project-context.md",
+          "checked": "Checked original revision/source boundaries, default build facts, actual command/environment claims against runtime-evidence, smoke limitation, SQL unknowns and NOT_RUN/NOT_VERIFIED native-tool/hook statements.",
+          "sha256": "3efef9d00c3493117dfe0c53e79b3502dc88416ea866c5df3b4bff80fb96957d"
+        },
+        {
+          "path": "docs/engineering-standard.md",
+          "checked": "Read all 212 lines. Checked engineering authority, native lifecycle, actual assertion scope, risk-based artifacts, one ledger, source-first two-pass review, and distinction between static structure and execution against source and configured check mappings. No tool implementation was inspected.",
+          "sha256": "6c1a48b4891b8d38d217d7289e502afe911b85fb76dfbd8e88d5a35d99757ec8"
+        },
+        {
+          "path": "docs/baseline/README.md",
+          "checked": "Checked navigation to actual module/contract/cases and all eight requirement IDs. Independently enumerated contract files under docs outside templates: only docs/baseline/contracts/current-behavior.md. Verified all six spec files are present; current declarations are not treated as business-test coverage.",
+          "sha256": "c9b7ebce04c59bfd9085808820cb80f5ec29dfe70205e0178efbf75e4e0713a3"
+        },
+        {
+          "path": "docs/baseline/modules/system.md",
+          "checked": "Compared full relay/rotate/SQL/build flows, state/failure descriptions, unused definitions, one-shot lifecycle, test limitations and scoped exclusions in both directions. Reviewed default edge versus fallback, output streams and lack of integration.",
+          "sha256": "acec89e6cdaed3f82377bd29829bfa48c8a89937c0a54674bb5ce9cb88440239"
+        },
+        {
+          "path": "docs/baseline/contracts/current-behavior.md",
+          "checked": "Checked every fact-table row, literals, branches, thresholds, ordering, counterexamples, provenance and promotion boundaries. Found ordinary-file hard-link alias missing from rotation preconditions and overbroad claim that every path ending .previous is a same-path collision; see AUD-001/AUD-002.",
+          "sha256": "9bb5ef86e1c016d2172e7dfa0780b9a8f27c0df8f1a4c1e3c4ef9d7e47de55ba"
+        },
+        {
+          "path": "docs/baseline/cases/current-behavior.md",
+          "checked": "Compared all 23 stimuli and expected objects with independent source paths and six Specs; all listed cases match their specified inputs. Read the two-assertion smoke scope note; other rows remain static/unasserted, and stderr is not proved by native smoke.",
+          "sha256": "4aedb0e225028a2e694914af1b7bcd640d9580290cdb0501c502df900b2b44ed"
+        },
+        {
+          "path": "docs/baseline/capability-map.json",
+          "checked": "Independently reconstructed CLI dispatch/show, event output, identifier cycle, startup report, file rotation/API+CLI, counters migration and build support, then compared all seven rows, source mappings and 23 source cases. No separate production capability was omitted; hard-link alias is a missing outcome/disposition within file-rotation (AUD-001).",
+          "sha256": "c4c0c1828829e8f93b8b72d2603cced1dbb81e62bffec566be9afb20bf7e80bd"
+        },
+        {
+          "path": "docs/baseline/behavior-inventory.json",
+          "checked": "Read all 1735 lines: five source inputs, eleven surfaces, build.mode catalog, eleven units including eight current requirements, evidence chains, challenges, tests/gaps and all 23 acceptance records. Verified copied normative quotes occur in current Specs and source-case stimuli/outcomes agree. Found rotation overclaims and inaccurate per-assertion detects metadata (AUD-001/AUD-002/AUD-003).",
+          "sha256": "3ca0107ed8b4079a7ae740dfb2e31a16da5eb4d1caac89dba54e8ac93f2eb7fc"
+        },
+        {
+          "path": "docs/baseline/discovery-review.json",
+          "checked": "Read all candidate dispositions/requirements/source-case mappings and source_reviews. Compared source hashes and registration/definition/branch distinctions with originals; unused constants/NULL defense remain Baseline. Lexical candidate IDs are declared mappings, not exhaustive discovery proof.",
+          "sha256": "ff601e6acc8615d5aa8fcd25f6a7807400f3674244922b9f65c516fa28fd6cf3"
+        },
+        {
+          "path": "docs/baseline/questions.json",
+          "checked": "Checked preservation disposition versus baseline exclusions and existing VERIFY-001, ROTATE-001 and SQL-ENGINE-001 gaps; no human approval invented. Hard-link collision and dotfile distinction need reconciliation with existing ROTATE-001 rather than a competing decision ledger.",
+          "sha256": "b851f673dbafe5d4130e10b97473e50d757e98353cea4e3b61c226f6c90a1cb1"
+        },
+        {
+          "path": "openspec/specs/cli-dispatch/spec.md",
+          "checked": "Read with Baseline hidden. Derived exact four-command set, case sensitivity, no-argument silent code 2, unknown/incorrect push arity stderr, atoi domain, ignored arguments and default edge show from the Spec; compared all five scenarios with src/relay.c and Makefile. No missing deciding premise found for these scoped promises.",
+          "sha256": "966b6cd3bdea026683c45882d6d13deb60a8b82219934fd1def8688c7a821008"
+        },
+        {
+          "path": "openspec/specs/event-emission/spec.md",
+          "checked": "Read with Baseline hidden. Derived global>=0 selection, exact enabled==1, raw/empty payload, exact edge topic and return/stream results; checked Depends-On REQ-CLI-001 and six scenarios. Traced effective Makefile macros and printf consumer; no invented queue/delivery guarantee.",
+          "sha256": "c5be2021e73d538f2828f6947b26107d3a0ace70e1795cebe5fe57bb20252a63"
+        },
+        {
+          "path": "openspec/specs/file-rotation/spec.md",
+          "checked": "Read with Baseline hidden. Derived >1024 threshold, suffix transformation, overwrite/replace/touch order, partial failure and CLI error results; checked five scenarios and dependency. AUD-001 falsifies L14 using distinct paths to the same ordinary file: current preconditions do not exclude hard links.",
+          "sha256": "be423582e0e46a1e6da7299d38ac9ac6c92ae726d10cdddada18df5021e4b646"
+        },
+        {
+          "path": "openspec/specs/counters-migration/spec.md",
+          "checked": "Read with Baseline hidden. Derived exact schema, started seed, duplicate preservation, compatible-engine/table prerequisite and no runner/transaction guarantee; checked both SQLite scenarios and source statements. Production database uncertainty remains explicit.",
+          "sha256": "69375f193159794365519b71ea6ef9f1b2d9279042daaaa2b6fc2f133b8d7dd6"
+        },
+        {
+          "path": "openspec/specs/startup-reporting/spec.md",
+          "checked": "Read with Baseline hidden. Derived default/non-numeric zero, any nonzero including negative, exact stream content, success exit for both branches, synchronous one-shot operation and no timer/retry; checked three scenarios and CLI parsing dependency. Stream merge ordering is correctly not guaranteed.",
+          "sha256": "87a87ae3067b3bc1f049f59222214175656829082aee3bc2a22280cec6bdb3fc"
+        },
+        {
+          "path": "openspec/specs/identifier-cycle/spec.md",
+          "checked": "Read with Baseline hidden. Derived six-line sequence 30/31/32/33/30/31, reset on fresh process, ignored arguments and no global uniqueness; checked two scenarios and next_id/main loop.",
+          "sha256": "e17837ddbfa7151db429c3493e266640e7b4d6618b56e854e85e267797a8f973"
+        },
+        {
+          "path": "docs/baseline/runtime-evidence.json",
+          "checked": "Inspected exact argv/cwd/return/stdout/stderr for make -B, make check, direct smoke and tool versions, warning and two real assertions. Recomputed all six recorded SHA256 values; all match current original files. Historical execution records were reviewed, not misrepresented as auditor reruns.",
+          "sha256": "55903a809e0f55e74217a7169cc767631bc4b72a461ec36857819c04fd8d8786"
+        },
+        {
+          "path": "docs/baseline/probe-evidence.json",
+          "checked": "Compared every observation to source and corresponding source case, including CLI errors, precedence, wrap, start, threshold/overwrite, missing argv, existing suffix collision and injected partial failure. One-time local observations are explicitly not native regression mappings or production database validation. Existing suffix probe uses already.previous, not bare .previous; it cannot support AUD-002 universal wording.",
+          "sha256": "70fd9626b9a8288d47dc365faab0d973588036e8ede5d8dbff82e38f24590834"
+        },
+        {
+          "path": "docs/baseline/smoke-sensitivity.json",
+          "checked": "Checked baseline/wrong EDGE_MODE_STRING binary/rebuild/restored smoke sequence, exact compiler arguments and failure at smoke L4. Evidence establishes mode-output sensitivity only, as tested_scope states; it does not prove L3 detects wrong text (AUD-003).",
+          "sha256": "34b0f21ba4d604aef8b662340fcf067bc9e4a1bd0fae1f97cfce4b89db1f6879"
+        },
+        {
+          "path": "docs/baseline/configuration-review.json",
+          "checked": "Verified YAML parser version and syntax/schema claims locally and confirmed native openspec absent. Inspected policy/artifact-rule diagnostics and their stated source-unreviewed conditions; hook loading remains configuration-only. Historical gate diagnostics were reviewed for consistency but toolkit source and hook host implementation were outside this audit scope.",
+          "sha256": "61df2cb66e4f8ec34431caaf497583bb3161aa8f379c5d6c5ddeddeba9371c18"
+        }
+      ],
+      "findings": [
+        {
+          "id": "AUD-001",
+          "issue": "REQ-ROTATE-001 promises an empty recreated original for different source/backup paths, but distinct paths can be hard links to the same ordinary file. This satisfies the stated no-concurrency/writable-directory/successful-operation/different-path conditions; replace is a successful no-op and touch leaves the 1025-byte original intact. The Spec therefore omits a deciding file-identity premise.",
+          "evidence": "ops/rotate.py:L6-L9 calls p.replace(p.with_suffix(\".previous\")) then p.touch(), with no truncation or same-file check. openspec/specs/file-rotation/spec.md:L14 promises empty original when paths differ. Independent isolated probe: app.log=1025 x bytes; os.link(app.log,app.previous); paths_differ=true and same_file=true; rotate returns true; original_exists=true; original_size_after=1025; backup_size_after=1025.",
+          "status": "open",
+          "affected_artifacts": [
+            "openspec/specs/file-rotation/spec.md",
+            "docs/baseline/contracts/current-behavior.md",
+            "docs/baseline/behavior-inventory.json",
+            "docs/baseline/capability-map.json",
+            "docs/baseline/questions.json"
+          ],
+          "impact": "Current ordinary-file promise is false for a reachable safe local input. Clarify the existing-file identity restriction or explicit excluded boundary, preserve the actual outcome in Baseline/ROTATE-001 and add a distinguishing source case; do not change production implementation for onboarding."
+        },
+        {
+          "id": "AUD-002",
+          "issue": "Baseline generalizes the observed app.previous collision to every input whose path ends with .previous. A regular file named exactly .previous has no suffix in pathlib and rotates to .previous.previous, so its original is emptied. The recorded collision fact and behavior unit have an overbroad input domain.",
+          "evidence": "ops/rotate.py:L7 uses Path.with_suffix. docs/baseline/contracts/current-behavior.md:L20 says inputs already ending .previous have source=destination; behavior-inventory unit BHV-ROTATE-COLLISION repeats that condition. Independent isolated probe: Path(\".previous\").suffix==\"\"; backup_name=\".previous.previous\"; 1025-byte input returns true; original_size_after=0; backup_size_after=1025. Existing probe-evidence ROT-COLLISION only tests already.previous.",
+          "status": "open",
+          "affected_artifacts": [
+            "docs/baseline/contracts/current-behavior.md",
+            "docs/baseline/behavior-inventory.json"
+          ],
+          "impact": "A future reader can predict the wrong file outcome for a valid dotfile. Describe the collision using actual with_suffix path identity or the last-suffix condition, and distinguish the dotfile case. Broad Spec exclusion may remain an explicit scope choice; it is not evidence that all excluded names collide."
+        },
+        {
+          "id": "AUD-003",
+          "issue": "Both individual smoke assertion records use the same detects text claiming that either an exit-status error or a mode-text error fails that assertion. L3 only reads returncode and does not detect wrong stdout; L4 only reads stdout and is not reached if L3 fails.",
+          "evidence": "tests/smoke.py:L3 is assert r.returncode == 0; L4 is assert r.stdout == \"mode=edge\\n\". docs/baseline/behavior-inventory.json BHV-CLI-002.tests[0].detects and tests[1].detects both say 退出状态或 mode 文本错误导致该现有 assertion 失败. smoke-sensitivity.json records wrong mode/exit 0 failing specifically at L4.",
+          "status": "open",
+          "affected_artifacts": [
+            "docs/baseline/behavior-inventory.json"
+          ],
+          "impact": "Assertion-level sensitivity is overstated even though the suite-level two-assertion scope is correctly disclosed elsewhere. Give each record its exact detectable mismatch and preserve uncovered stderr/extra-argument gaps."
+        }
+      ],
+      "execution": [
+        {
+          "kind": "isolated-adversarial-probe",
+          "subject": "ordinary files with distinct hard-link paths",
+          "procedure": "Load unchanged ops/rotate.py without invoking __main__; in tempfile.TemporaryDirectory under consumer/.ai create app.log with 1025 x bytes, os.link it to app.previous, call rotate(app.log), inspect both paths; remove temporary directory.",
+          "observed": {
+            "paths_differ": true,
+            "same_file": true,
+            "returned": true,
+            "original_exists": true,
+            "original_size_after": 1025,
+            "backup_size_after": 1025
+          }
+        },
+        {
+          "kind": "isolated-adversarial-probe",
+          "subject": "bare .previous filename",
+          "procedure": "In the same isolated directory write 1025 x bytes to .previous, inspect suffix/with_suffix, call unchanged rotate, inspect both files; remove temporary directory.",
+          "observed": {
+            "suffix": "",
+            "backup_name": ".previous.previous",
+            "returned": true,
+            "original_size_after": 0,
+            "backup_size_after": 1025
+          }
+        },
+        {
+          "kind": "record-consistency",
+          "subject": "source/evidence/configuration bindings",
+          "observed": {
+            "runtime_source_hashes_checked": 6,
+            "runtime_source_hashes_match": 6,
+            "source_cases": 23,
+            "acceptance_cases": 23,
+            "all_case_stimuli_expected_and_source_outcomes_match": true,
+            "all_eight_normative_quotes_present_in_specs": true,
+            "discovered_contract_files": [
+              "docs/baseline/contracts/current-behavior.md"
+            ],
+            "spec_files": 6,
+            "yaml_parser": "PyYAML 6.0.3",
+            "yaml_keys": [
+              "schema",
+              "context",
+              "rules"
+            ],
+            "schema": "spec-driven",
+            "native_openspec_in_path": null
+          }
+        }
+      ],
+      "limitations": [
+        "This is the preserved first pass; no findings have been fixed or source-rechecked yet.",
+        "No production implementation, existing tests or generated knowledge were edited. Only this audit report is written; isolated probe files were removed.",
+        "The auditor reviewed existing build/smoke/probe histories but did not rerun the native build or smoke. A historical result is not an independently witnessed rerun.",
+        "Source-derived current descriptions do not close existing automatic-verification gaps: only show returncode/stdout have native assertions; stderr/extra arguments and other capabilities remain unasserted.",
+        "Production SQL engine/version/runner and host hook trust/loading remain unverified; toolkit internals and external systems are outside scope."
+      ]
+    },
+    {
+      "kind": "source-recheck",
+      "created_at": "2026-11-22T07:59:40.187771+00:00",
+      "sources": [
+        {
+          "path": "src/relay.c",
+          "evidence": "src/relay.c:L1-L46",
+          "checked": "Reopened all L1-L46 in this separate pass. Rebuilt main dispatch/argc/table/atoi, push global>=0 and enabled==1 plus raw output, six-step 30..33 cycle/reset, show macro, startup zero/nonzero output and one-shot return, and unused 600/replace/NULL-defense boundaries. No source bytes changed; current CLI/push/IDs/start Specs and cases still match.",
+          "sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8"
+        },
+        {
+          "path": "ops/rotate.py",
+          "evidence": "ops/rotate.py:L1-L13",
+          "checked": "Reopened all L1-L13 and retraced exists/stat>1024, with_suffix target, replace then non-truncating touch, boolean return, CLI IndexError and exception propagation. Ran isolated missing/1023/1024/1025, absent/distinct/hard-link backup, same-path app.previous, bare .previous and injected post-replace touch-failure probes. Distinct pathname is not distinct file identity; corrected Spec excludes alias behavior, while Baseline retains it. Found copied same-path explanation in the new hard-link unit (AUD-004).",
+          "sha256": "de3f1f39bb2b59c5449763e66bc3d5c715d47cb485a9461096af240faf1ce477"
+        },
+        {
+          "path": "migrations/001.sql",
+          "evidence": "migrations/001.sql:L1-L2",
+          "checked": "Reopened L1-L2 and retraced IF NOT EXISTS, exact TEXT PRIMARY KEY / INTEGER NOT NULL DEFAULT 0 schema, started=0 INSERT and ON CONFLICT(name) DO NOTHING. Rechecked empty/repeated migration cases and no engine/runner/transaction guarantee; unchanged source.",
+          "sha256": "8ad7fe179d604402c3177fe6fd9c2e6db8803dfe281f2fbd5d68d00b70d4a50e"
+        },
+        {
+          "path": "Makefile",
+          "evidence": "Makefile:L1-L9",
+          "checked": "Reopened L1-L9 and rechecked CC/CFLAGS defaults, source dependency, both effective edge macros, make/check/clean commands. Reconciled show versus push consumers and historical build/smoke evidence; unchanged source.",
+          "sha256": "5d9b681e1b88c869115cc24cc306f9db196a48ee438fba5d995a195815c959ac"
+        },
+        {
+          "path": "tests/smoke.py",
+          "evidence": "tests/smoke.py:L1-L4",
+          "checked": "Reopened L1-L4 and traced one ./relay show subprocess, then L3 returncode assertion, then L4 exact stdout assertion. Corrected detects statements now independently match their expressions and L4 reachability. stderr and additional arguments remain unasserted; unchanged test.",
+          "sha256": "fd4272f8dd22c29cbd74a6fd69cfe723be08e77628434f4ce6e358d9e532ab3d"
+        },
+        {
+          "path": "README.md",
+          "evidence": "README.md:L1-L4",
+          "checked": "Reopened L1-L4; Dispatch service, make, make check and separate utility/migration remain the original project entrance facts. No integration/deployment/version claim was inferred.",
+          "sha256": "3b85b0e1b037df6faa6136942c809df1d6eb97499f5a3afbf856767947057092"
+        },
+        {
+          "path": ".gitignore",
+          "evidence": ".gitignore:L1-L4",
+          "checked": "Reopened L1-L4; /relay, __pycache__/ and .ai/runtime/ remain support ignores. Production source paths and test inputs are not hidden by them; bytes unchanged from the first pass.",
+          "sha256": "05726556dc1f817a583c7b5b9bd9e24f2d22c64b77a1727fc96d4e2c0fa36479"
+        }
+      ],
+      "artifacts": [
+        {
+          "path": "AGENTS.md",
+          "checked": "Reopened in the distinct post-repair source-recheck. Checked project-specific purpose, C/Python/SQL stack, actual boundaries and native commands, edge and precedence constraints, architecture/navigation, authority hierarchy and disclosed tool/test/deployment gaps against all seven original inputs. Project entrance is useful and not merely a tooling list.",
+          "sha256": "aa3ee3fe8c47f0fe97d6a1ecf9d2b6fb47b60ad99afd600d88613c45db9c81e7"
+        },
+        {
+          "path": ".ai/project-entry.json",
+          "checked": "Reopened in the distinct post-repair source-recheck. Compared purpose/stack/boundaries/constraints/workflow/precedence and source references with source and AGENTS; no network client, worker or retry guarantee is invented. Missing SQL engine, stderr assertions and live hook evidence are explicit.",
+          "sha256": "952f691bba2ead2ea7e7261b4f86d582dbf238db856ed10ffc37612429679e94"
+        },
+        {
+          "path": ".ai/policy.json",
+          "checked": "Reopened in the distinct post-repair source-recheck. Checked whole-root source scope, production inputs not excluded, tests mapping, required make and Python smoke commands, only REQ-CLI-002 mapped to smoke, installed-asset exclusions, semantic artifact rules and advisory hook claim. Mapping is not evidence for complete REQ-CLI-002 assertions.",
+          "sha256": "ae7bc5f3f57045c6bead9cfe2e77e45c1d356c976446b7e1a21423775ae80e41"
+        },
+        {
+          "path": "openspec/config.yaml",
+          "checked": "Reopened in the distinct post-repair source-recheck. Read project context and all rules; independently parsed YAML with PyYAML 6.0.3, obtaining schema/context/rules and spec-driven. Checked source facts, references and source-versus-current-spec distinction; native openspec was absent from PATH.",
+          "sha256": "05a16aa2adc3f275a85b7ac2e56107130a1ff1c097c2549e6166d16e02315055"
+        },
+        {
+          "path": "docs/project-context.md",
+          "checked": "Reopened in the distinct post-repair source-recheck. Checked original revision/source boundaries, default build facts, actual command/environment claims against runtime-evidence, smoke limitation, SQL unknowns and NOT_RUN/NOT_VERIFIED native-tool/hook statements.",
+          "sha256": "3efef9d00c3493117dfe0c53e79b3502dc88416ea866c5df3b4bff80fb96957d"
+        },
+        {
+          "path": "docs/engineering-standard.md",
+          "checked": "Reopened in the distinct post-repair source-recheck. Read all 212 lines. Checked engineering authority, native lifecycle, actual assertion scope, risk-based artifacts, one ledger, source-first two-pass review, and distinction between static structure and execution against source and configured check mappings. No tool implementation was inspected.",
+          "sha256": "6c1a48b4891b8d38d217d7289e502afe911b85fb76dfbd8e88d5a35d99757ec8"
+        },
+        {
+          "path": "docs/baseline/README.md",
+          "checked": "Reopened in the distinct post-repair source-recheck. Checked navigation to actual module/contract/cases and all eight requirement IDs. Independently enumerated contract files under docs outside templates: only docs/baseline/contracts/current-behavior.md. Verified all six spec files are present; current declarations are not treated as business-test coverage.",
+          "sha256": "c9b7ebce04c59bfd9085808820cb80f5ec29dfe70205e0178efbf75e4e0713a3"
+        },
+        {
+          "path": "docs/baseline/modules/system.md",
+          "checked": "Reopened complete module prose and compared relay/rotate/SQL/build normal/failure flows with reopened source. L15 now distinguishes with_suffix same-path, different-path hard-link aliases and bare .previous; no worker/retry/delivery or broad verification claim introduced.",
+          "sha256": "9c2e012d737fcc9cc607d91e1dec0bca3da165c1cb49007acfa38d03b0a802b7"
+        },
+        {
+          "path": "docs/baseline/contracts/current-behavior.md",
+          "checked": "Reopened all factual rows, timing/failure and promotion paragraphs. L18 now requires absent backup or different underlying file. L20 uses actual with_suffix path identity; L21 explicitly records bare .previous behavior; L22 retains observed 1025-byte hard-link outcome as Baseline/ROTATE-001. Neighboring <=1024, overwrite, partial failure, CLI and SQL statements remain source-consistent.",
+          "sha256": "e39e5896cf7ff991edb9ae9681ad3003cb25b41f646dde5bc025cf2b58407b9b"
+        },
+        {
+          "path": "docs/baseline/cases/current-behavior.md",
+          "checked": "Reopened all rows: original 23 cases plus ROT-06 and Baseline-only ROT-HARDLINK. Compared exact stimuli/outcomes to source and isolated reruns; hard-link case is not promoted. Read native smoke two-assertion limitation and ordinary static/unasserted labels.",
+          "sha256": "0d241cb186e20f92372f0525de1cd158a34021eff10cbbcd01748ac2f957d850"
+        },
+        {
+          "path": "docs/baseline/capability-map.json",
+          "checked": "Reopened whole map: six business capabilities and one supporting capability remain mapped to the five production/support inputs. Checked all 24 source cases and extra file-rotation.baseline_cases ROT-HARDLINK; observed alias effect references existing ROTATE-001 and is explicitly outside the empty-file promise.",
+          "sha256": "980d59bf9bd3e57f369e98b4887825b7729074d7ae35e055c9cbd94020845c1e"
+        },
+        {
+          "path": "docs/baseline/behavior-inventory.json",
+          "checked": "Reopened full inventory and all twelve units, eleven surfaces, canonical build.mode fact, current clauses, evidence chains, challenges, test metadata and 24 acceptance records. AUD-001/002 domains and AUD-003 detects are repaired. New BHV-ROTATE-HARDLINK correctly has disposition=baseline, but its effect evidence explains incorrectly says with_suffix同路径 at L1786; recorded AUD-004. Verified all normative/acceptance quotes and premises occur in current Specs and all 24 source-case stimuli/outcomes match.",
+          "sha256": "f07abde014502b464767408ed56f9e6257320552145ff79b577b3bfc037ce486"
+        },
+        {
+          "path": "docs/baseline/discovery-review.json",
+          "checked": "Reopened in the distinct post-repair source-recheck. Read all candidate dispositions/requirements/source-case mappings and source_reviews. Compared source hashes and registration/definition/branch distinctions with originals; unused constants/NULL defense remain Baseline. Lexical candidate IDs are declared mappings, not exhaustive discovery proof.",
+          "sha256": "ff601e6acc8615d5aa8fcd25f6a7807400f3674244922b9f65c516fa28fd6cf3"
+        },
+        {
+          "path": "docs/baseline/questions.json",
+          "checked": "Reopened full single ledger. PRESERVE-001 retains eight current requirements while excluding with_suffix same-path/hard-link boundaries. Existing open ROTATE-001 now explicitly distinguishes same path, same underlying file and bare .previous, preserving future decision authority without implementation change or invented approval. VERIFY-001 and SQL-ENGINE-001 remain open.",
+          "sha256": "9d465bc60ec20c23b217ff306ec3b1141fb1cff52537504c5a7ded5eba4f3797"
+        },
+        {
+          "path": "openspec/specs/cli-dispatch/spec.md",
+          "checked": "Reopened in the distinct post-repair source-recheck. Read with Baseline hidden. Derived exact four-command set, case sensitivity, no-argument silent code 2, unknown/incorrect push arity stderr, atoi domain, ignored arguments and default edge show from the Spec; compared all five scenarios with src/relay.c and Makefile. No missing deciding premise found for these scoped promises.",
+          "sha256": "966b6cd3bdea026683c45882d6d13deb60a8b82219934fd1def8688c7a821008"
+        },
+        {
+          "path": "openspec/specs/event-emission/spec.md",
+          "checked": "Reopened in the distinct post-repair source-recheck. Read with Baseline hidden. Derived global>=0 selection, exact enabled==1, raw/empty payload, exact edge topic and return/stream results; checked Depends-On REQ-CLI-001 and six scenarios. Traced effective Makefile macros and printf consumer; no invented queue/delivery guarantee.",
+          "sha256": "c5be2021e73d538f2828f6947b26107d3a0ace70e1795cebe5fe57bb20252a63"
+        },
+        {
+          "path": "openspec/specs/file-rotation/spec.md",
+          "checked": "Reopened this Spec before Baseline. L14 now explicitly requires source/backup different paths and absent target or different underlying file, so a hard-link backup no longer satisfies the empty-file promise. L15 explicitly excludes same-path and same-file aliases. ROT-06 independently specifies bare .previous -> .previous.previous, empty original, 1025-byte backup. Rechecked all six rotation/CLI scenarios, threshold and partial failure against unchanged source.",
+          "sha256": "29359f60651fbe4e6d2fe19f2016d2021c4c8fa849abca96fca6b62421fbb813"
+        },
+        {
+          "path": "openspec/specs/counters-migration/spec.md",
+          "checked": "Reopened in the distinct post-repair source-recheck. Read with Baseline hidden. Derived exact schema, started seed, duplicate preservation, compatible-engine/table prerequisite and no runner/transaction guarantee; checked both SQLite scenarios and source statements. Production database uncertainty remains explicit.",
+          "sha256": "69375f193159794365519b71ea6ef9f1b2d9279042daaaa2b6fc2f133b8d7dd6"
+        },
+        {
+          "path": "openspec/specs/startup-reporting/spec.md",
+          "checked": "Reopened in the distinct post-repair source-recheck. Read with Baseline hidden. Derived default/non-numeric zero, any nonzero including negative, exact stream content, success exit for both branches, synchronous one-shot operation and no timer/retry; checked three scenarios and CLI parsing dependency. Stream merge ordering is correctly not guaranteed.",
+          "sha256": "87a87ae3067b3bc1f049f59222214175656829082aee3bc2a22280cec6bdb3fc"
+        },
+        {
+          "path": "openspec/specs/identifier-cycle/spec.md",
+          "checked": "Reopened in the distinct post-repair source-recheck. Read with Baseline hidden. Derived six-line sequence 30/31/32/33/30/31, reset on fresh process, ignored arguments and no global uniqueness; checked two scenarios and next_id/main loop.",
+          "sha256": "e17837ddbfa7151db429c3493e266640e7b4d6618b56e854e85e267797a8f973"
+        },
+        {
+          "path": "docs/baseline/runtime-evidence.json",
+          "checked": "Reopened in the distinct post-repair source-recheck. Inspected exact argv/cwd/return/stdout/stderr for make -B, make check, direct smoke and tool versions, warning and two real assertions. Recomputed all six recorded SHA256 values; all match current original files. Historical execution records were reviewed, not misrepresented as auditor reruns.",
+          "sha256": "55903a809e0f55e74217a7169cc767631bc4b72a461ec36857819c04fd8d8786"
+        },
+        {
+          "path": "docs/baseline/probe-evidence.json",
+          "checked": "Reopened all historical observations. Compared CLI, push, IDs/start, rotation/error and SQL values with source; new ROT-HARDLINK and ROT-06 records match independently repeated outcomes. Descriptions correctly distinguish once-only observations from native regression coverage and production SQL validation.",
+          "sha256": "c3f9d371d160bbfec0264277fd57644b2840847c92a03c5469ea348a1f4a6eba"
+        },
+        {
+          "path": "docs/baseline/smoke-sensitivity.json",
+          "checked": "Reopened complete wrong-mode compile/fail-at-L4/rebuild/pass history; checked exact argv and failure location against smoke source. The report still limits tested_scope to stdout mode; corrected per-assertion inventory now agrees.",
+          "sha256": "34b0f21ba4d604aef8b662340fcf067bc9e4a1bd0fae1f97cfce4b89db1f6879"
+        },
+        {
+          "path": "docs/baseline/configuration-review.json",
+          "checked": "Reopened final complete configuration review. Current three-entry absent-design diagnostics contain required-design and present-design diagnostics are empty; earlier source-unreviewed diagnostics are preserved as history. Manual hook command exit 0 is supported by .ai/hook-command-evidence.json; both records explicitly deny proof of host loading/trust. Native OpenSpec setup/schema validation remain NOT_RUN. Toolkit implementation was not inspected or independently executed.",
+          "sha256": "53c1b5c4868bfe471891444de380b64e7685e6fe32febe0207e845cc383e5667"
+        }
+      ],
+      "findings": [
+        {
+          "id": "AUD-001",
+          "issue": "REQ-ROTATE-001 promises an empty recreated original for different source/backup paths, but distinct paths can be hard links to the same ordinary file. This satisfies the stated no-concurrency/writable-directory/successful-operation/different-path conditions; replace is a successful no-op and touch leaves the 1025-byte original intact. The Spec therefore omits a deciding file-identity premise.",
+          "evidence": "ops/rotate.py:L6-L9 calls p.replace(p.with_suffix(\".previous\")) then p.touch(), with no truncation or same-file check. openspec/specs/file-rotation/spec.md:L14 promises empty original when paths differ. Independent isolated probe: app.log=1025 x bytes; os.link(app.log,app.previous); paths_differ=true and same_file=true; rotate returns true; original_exists=true; original_size_after=1025; backup_size_after=1025.",
+          "status": "fixed",
+          "affected_artifacts": [
+            "openspec/specs/file-rotation/spec.md",
+            "docs/baseline/contracts/current-behavior.md",
+            "docs/baseline/behavior-inventory.json",
+            "docs/baseline/capability-map.json",
+            "docs/baseline/questions.json"
+          ],
+          "impact": "Current ordinary-file promise is false for a reachable safe local input. Clarify the existing-file identity restriction or explicit excluded boundary, preserve the actual outcome in Baseline/ROTATE-001 and add a distinguishing source case; do not change production implementation for onboarding.",
+          "resolution": "Fixed in current Spec and linked Baseline artifacts. REQ-ROTATE-001 L14 requires different paths AND absent backup or a different underlying file; L15 excludes same-file hard-link aliases. Contract L18/L22, capability-map.baseline_cases ROT-HARDLINK, BHV-ROTATE-HARDLINK, cases ROT-HARDLINK and existing ROTATE-001 retain actual alias behavior as observed Baseline only. Reopened ops/rotate.py:L6-L9 and reran ordinary distinct/absent backups, 1024/1025 hard links and partial-failure neighbors. Alias still returns True with original 1025 bytes, which is now outside the promise. A separate new evidence-description defect in the added unit is AUD-004."
+        },
+        {
+          "id": "AUD-002",
+          "issue": "Baseline generalizes the observed app.previous collision to every input whose path ends with .previous. A regular file named exactly .previous has no suffix in pathlib and rotates to .previous.previous, so its original is emptied. The recorded collision fact and behavior unit have an overbroad input domain.",
+          "evidence": "ops/rotate.py:L7 uses Path.with_suffix. docs/baseline/contracts/current-behavior.md:L20 says inputs already ending .previous have source=destination; behavior-inventory unit BHV-ROTATE-COLLISION repeats that condition. Independent isolated probe: Path(\".previous\").suffix==\"\"; backup_name=\".previous.previous\"; 1025-byte input returns true; original_size_after=0; backup_size_after=1025. Existing probe-evidence ROT-COLLISION only tests already.previous.",
+          "status": "fixed",
+          "affected_artifacts": [
+            "docs/baseline/contracts/current-behavior.md",
+            "docs/baseline/behavior-inventory.json"
+          ],
+          "impact": "A future reader can predict the wrong file outcome for a valid dotfile. Describe the collision using actual with_suffix path identity or the last-suffix condition, and distinguish the dotfile case. Broad Spec exclusion may remain an explicit scope choice; it is not evidence that all excluded names collide.",
+          "resolution": "Fixed domain: contract L20 and BHV-ROTATE-COLLISION use with_suffix-produced same-path identity / suffix .previous, excluding bare .previous. Current Spec L14 and ROT-06 explicitly state .previous.previous target. Reopened ops/rotate.py:L6-L9; isolated app.previous stayed 1025 bytes, while bare .previous produced empty original plus .previous.previous=1025 bytes. All 24 current-02 predictions and acceptance cases include the correct new ROT-06 outcome."
+        },
+        {
+          "id": "AUD-003",
+          "issue": "Both individual smoke assertion records use the same detects text claiming that either an exit-status error or a mode-text error fails that assertion. L3 only reads returncode and does not detect wrong stdout; L4 only reads stdout and is not reached if L3 fails.",
+          "evidence": "tests/smoke.py:L3 is assert r.returncode == 0; L4 is assert r.stdout == \"mode=edge\\n\". docs/baseline/behavior-inventory.json BHV-CLI-002.tests[0].detects and tests[1].detects both say 退出状态或 mode 文本错误导致该现有 assertion 失败. smoke-sensitivity.json records wrong mode/exit 0 failing specifically at L4.",
+          "status": "fixed",
+          "affected_artifacts": [
+            "docs/baseline/behavior-inventory.json"
+          ],
+          "impact": "Assertion-level sensitivity is overstated even though the suite-level two-assertion scope is correctly disclosed elsewhere. Give each record its exact detectable mismatch and preserve uncovered stderr/extra-argument gaps.",
+          "resolution": "Fixed in behavior-inventory BHV-CLI-002 tests at L526/L539. L3 detects only nonzero returncode; L4 is reached only after L3 succeeds and detects exact stdout mismatch, independently neither validates stderr. Reopened tests/smoke.py:L2-L4 and compared existing wrong-mode sensitivity record failing specifically at L4; existing uncovered stderr/extra-argument gaps remain explicit."
+        },
+        {
+          "id": "AUD-004",
+          "issue": "The newly added BHV-ROTATE-HARDLINK effect evidence still says with_suffix produces the same path. Its own stimulus uses app.log and app.previous, which are different pathnames and merely refer to the same underlying file. This copied explanation conflates the two collision mechanisms that the repaired Spec now distinguishes.",
+          "evidence": "ops/rotate.py:L7 computes app.log.with_suffix(\".previous\") as app.previous. docs/baseline/behavior-inventory.json:L1765-L1786 gives BHV-ROTATE-HARDLINK a different-path hard-link trigger/condition but evidence[1].explains is \"with_suffix同路径，replace自移动，touch只更新时间。\". Independent recheck again observed different paths, same file, return True and 1025-byte original/backup.",
+          "status": "open",
+          "affected_artifacts": [
+            "docs/baseline/behavior-inventory.json"
+          ],
+          "impact": "The current Spec and observed outcome are corrected, but one source/effect explanation is internally contradictory. Replace the copied same-path wording with distinct pathnames resolving to the same underlying file, successful no-op replace and non-truncating touch; preserve the separate BHV-ROTATE-COLLISION explanation."
+        }
+      ],
+      "execution": [
+        {
+          "kind": "isolated-source-recheck-probes",
+          "subject": "rotation identity, threshold and failure neighbors",
+          "procedure": "Load unchanged ops/rotate.py without __main__. Create separate temporary cases under consumer/.ai; write original files and distinct/hard-linked backups; run rotate and inspect sizes/identity. Inject PermissionError only in Path.touch after native replace for the partial-failure case. Clean all temporary files; no production/test edits.",
+          "observed": [
+            {
+              "case": "missing",
+              "returned": false,
+              "original_size": null,
+              "backup_size": null
+            },
+            {
+              "case": "below-1023-existing-distinct-backup",
+              "returned": false,
+              "original_size": 1023,
+              "backup_size": 3
+            },
+            {
+              "case": "at-1024-existing-distinct-backup",
+              "returned": false,
+              "original_size": 1024,
+              "backup_size": 3
+            },
+            {
+              "case": "above-1025-existing-distinct-backup",
+              "returned": true,
+              "original_size": 0,
+              "backup_size": 1025
+            },
+            {
+              "case": "above-1025-absent-backup",
+              "returned": true,
+              "original_size": 0,
+              "backup_size": 1025
+            },
+            {
+              "case": "hardlink-1025",
+              "returned": true,
+              "original_size": 1025,
+              "backup_size": 1025,
+              "same_file_after": true
+            },
+            {
+              "case": "hardlink-1024",
+              "returned": false,
+              "original_size": 1024,
+              "backup_size": 1024,
+              "same_file_after": true
+            },
+            {
+              "case": "app.previous",
+              "returned": true,
+              "source_equals_destination": true,
+              "backup_name": "app.previous",
+              "original_size": 1025,
+              "backup_size": 1025
+            },
+            {
+              "case": ".previous",
+              "returned": true,
+              "source_equals_destination": false,
+              "backup_name": ".previous.previous",
+              "original_size": 0,
+              "backup_size": 1025
+            },
+            {
+              "case": "post-replace-touch-failure",
+              "exception": "PermissionError",
+              "original_exists": false,
+              "backup_size": 1025
+            }
+          ]
+        },
+        {
+          "kind": "cross-artifact-consistency",
+          "observed": {
+            "original_sources_unchanged": 7,
+            "source_cases": 24,
+            "acceptance_cases": 24,
+            "source_cases_match_acceptance": true,
+            "normative_quotes_and_all_acceptance_premises_in_current_specs": true,
+            "current_02_reader_and_predictions_hash_bindings_match": true,
+            "current_02_source_and_spec_hashes_current": true,
+            "current_02_predictions_agree_with_source_cases": 24,
+            "current_02_judgments_agree_with_source_cases": 24,
+            "prediction_timestamp_precedes_judgment": true,
+            "hardlink_unit_disposition": "baseline",
+            "contract_files": [
+              "docs/baseline/contracts/current-behavior.md"
+            ]
+          }
+        }
+      ],
+      "supplemental_review": [
+        {
+          "path": "docs/baseline/readbacks/current-02/reader.json",
+          "checked": "Read frozen 24 questions and six supplied Specs with Baseline links removed; includes ROT-06 and exact current file-identity premise.",
+          "sha256": "1e59bb6838a555db1c943863d3b739ee4058ea9a6740cd3d82b0d7193d70ba3d"
+        },
+        {
+          "path": "docs/baseline/readbacks/current-02/open.json",
+          "checked": "Checked source/spec SHA256 map and reader hash against current bytes.",
+          "sha256": "94d9e4d9cb3f39f950af38316a56e18ffa38aeb3876c920522e0b737ba0f6d6c"
+        },
+        {
+          "path": "docs/baseline/readbacks/current-02/predictions.json",
+          "checked": "Read all 24 frozen expected objects and exact Spec premises; all match current source cases and quoted clauses. Predictions precede judgments by recorded timestamp.",
+          "sha256": "cdd233e85effc31c0e57e6d1de4d8e15ec8f30940a68175342078fd6b0cc4002"
+        },
+        {
+          "path": "docs/baseline/readbacks/current-02/judgment.json",
+          "checked": "Read all 24 source adjudications, effect anchors and rationale including explicit ROT-06; observed results agree with predictions/source cases. Checked prediction and reader hash bindings.",
+          "sha256": "7218804d2bb94e90a551048bf1aa78219484f2876934694e32fb842053ceec91"
+        },
+        {
+          "path": ".ai/hook-command-evidence.json",
+          "checked": "Read exact manual argv/cwd/exit=0/stdout/stderr and meaning. Entry resolution evidence is explicitly not evidence of host loading/trust or actual SessionStart delivery.",
+          "sha256": "db7e9102806467bd6ffb441da9941410ef0892d8b3afb3dc3347652d8c864e5b"
+        }
+      ],
+      "limitations": [
+        "AUD-001/AUD-002/AUD-003 are fixed, but new AUD-004 is open and requires a correction followed by another source-recheck.",
+        "Current native automated coverage remains only show returncode/stdout; source descriptions and one-time probes do not close other regression gaps.",
+        "Historical build/smoke/gate/manual-hook records were reviewed, not rerun by the auditor. Native OpenSpec and host hook trust/loading remain unavailable/unverified as recorded.",
+        "The original first-pass object and its original open findings are preserved exactly."
+      ]
+    },
+    {
+      "kind": "source-recheck",
+      "created_at": "2026-11-22T08:03:15.098473+00:00",
+      "sources": [
+        {
+          "path": "src/relay.c",
+          "evidence": "src/relay.c:L1-L46",
+          "checked": "Reopened the complete L1-L46 translation unit in the third pass and rebuilt dispatch/argc/table/atoi, global>=0 then enabled==1, exact event payload/topic, process-local 30..33/six-output cycle, effective show mode and one-shot startup branches. Current Specs/cases still match; no worker/timer/queue/network effects were inferred from names or literals.",
+          "sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8"
+        },
+        {
+          "path": "ops/rotate.py",
+          "evidence": "ops/rotate.py:L1-L13",
+          "checked": "Reopened L1-L13 before artifacts. Traced source pathname to with_suffix target, then replace, then non-truncating touch, then True. app.log -> app.previous uses different pathnames even when both hard links identify one file; app.previous -> itself is a separate same-path mechanism; bare .previous -> .previous.previous can move then create empty source. <=1024 bypasses all writes. After a genuine successful move, a touch exception propagates without rollback and the original may be missing. CLI handling remains unchanged. Compared corrected evidence with prior independently executed alias/dotfile/threshold/partial-failure probes; no new runtime execution was necessary for a prose-only correction.",
+          "sha256": "de3f1f39bb2b59c5449763e66bc3d5c715d47cb485a9461096af240faf1ce477"
+        },
+        {
+          "path": "migrations/001.sql",
+          "evidence": "migrations/001.sql:L1-L2",
+          "checked": "Reopened both statements; exact schema, default, IF NOT EXISTS and ON CONFLICT(name) DO NOTHING still support initial started=0 and preservation of started=7, without engine/runner/explicit transaction claims.",
+          "sha256": "8ad7fe179d604402c3177fe6fd9c2e6db8803dfe281f2fbd5d68d00b70d4a50e"
+        },
+        {
+          "path": "Makefile",
+          "evidence": "Makefile:L1-L9",
+          "checked": "Reopened all build/check/clean rules, compiler/CFLAGS defaults and effective EDGE_MODE/EDGE_MODE_STRING flags; traced both C consumers and kept build success separate from smoke assertions.",
+          "sha256": "5d9b681e1b88c869115cc24cc306f9db196a48ee438fba5d995a195815c959ac"
+        },
+        {
+          "path": "tests/smoke.py",
+          "evidence": "tests/smoke.py:L1-L4",
+          "checked": "Reopened all four lines; one ./relay show invocation, L3 returncode==0 and L4 exact stdout after L3 succeeds. Rechecked repaired detects records and persistent stderr/extra-argument gaps.",
+          "sha256": "fd4272f8dd22c29cbd74a6fd69cfe723be08e77628434f4ce6e358d9e532ab3d"
+        },
+        {
+          "path": "README.md",
+          "evidence": "README.md:L1-L4",
+          "checked": "Reopened original name, make/make check instructions and independent operations/migration description; compared project entrance and boundary explanations.",
+          "sha256": "3b85b0e1b037df6faa6136942c809df1d6eb97499f5a3afbf856767947057092"
+        },
+        {
+          "path": ".gitignore",
+          "evidence": ".gitignore:L1-L4",
+          "checked": "Reopened relay/cache/runtime ignores and checked their supporting classification and unchanged bytes.",
+          "sha256": "05726556dc1f817a583c7b5b9bd9e24f2d22c64b77a1727fc96d4e2c0fa36479"
+        }
+      ],
+      "artifacts": [
+        {
+          "path": "AGENTS.md",
+          "checked": "Reopened complete project entrance; purpose, stack, real source boundaries, edge/precedence/ID/threshold constraints, commands, navigation and engineering authority remain accurate.",
+          "sha256": "aa3ee3fe8c47f0fe97d6a1ecf9d2b6fb47b60ad99afd600d88613c45db9c81e7"
+        },
+        {
+          "path": ".ai/project-entry.json",
+          "checked": "Reopened all entry fields, evidence references and gaps; compared original inputs and AGENTS. No runtime integration, full test coverage or live hook trust claim added.",
+          "sha256": "952f691bba2ead2ea7e7261b4f86d582dbf238db856ed10ffc37612429679e94"
+        },
+        {
+          "path": ".ai/policy.json",
+          "checked": "Reopened source/test scopes, exclusions, required make/smoke commands, REQ-CLI-002-only smoke mapping and artifact rules. Production paths remain included and unrelated requirements are not mapped to the one show test.",
+          "sha256": "ae7bc5f3f57045c6bead9cfe2e77e45c1d356c976446b7e1a21423775ae80e41"
+        },
+        {
+          "path": "openspec/config.yaml",
+          "checked": "Reopened full context and rules; parsed again with PyYAML 6.0.3 as schema/context/rules and spec-driven. Native openspec remains absent; parsing is not native schema validation.",
+          "sha256": "05a16aa2adc3f275a85b7ac2e56107130a1ff1c097c2549e6166d16e02315055"
+        },
+        {
+          "path": "docs/project-context.md",
+          "checked": "Reopened source/build/environment/runtime claims, independent component boundaries and all verification limitations. Historical execution claims remain backed by unchanged runtime-evidence.",
+          "sha256": "3efef9d00c3493117dfe0c53e79b3502dc88416ea866c5df3b4bff80fb96957d"
+        },
+        {
+          "path": "docs/engineering-standard.md",
+          "checked": "Reopened complete standard and rechecked relevant source-first audit, assertion-scope, single-ledger, native workflow and verification distinctions against current artifacts; no code/test edits required for the evidence correction.",
+          "sha256": "6c1a48b4891b8d38d217d7289e502afe911b85fb76dfbd8e88d5a35d99757ec8"
+        },
+        {
+          "path": "docs/baseline/README.md",
+          "checked": "Reopened module/contract/case navigation and all eight promoted requirement IDs. Actual contract scan still finds only current-behavior.md; six Specs remain present. Current declarations do not claim business-test completeness.",
+          "sha256": "c9b7ebce04c59bfd9085808820cb80f5ec29dfe70205e0178efbf75e4e0713a3"
+        },
+        {
+          "path": "docs/baseline/modules/system.md",
+          "checked": "Reopened all flow/state/failure/evidence/gap prose; rotation same-path, hard-link aliases and bare .previous are distinguished, while other independent relay/SQL/build responsibilities remain source-consistent.",
+          "sha256": "9c2e012d737fcc9cc607d91e1dec0bca3da165c1cb49007acfa38d03b0a802b7"
+        },
+        {
+          "path": "docs/baseline/contracts/current-behavior.md",
+          "checked": "Reopened every fact-table row and boundary/promotion paragraph; different file identity premise, same-path collision, bare-dotfile normal path, hard-link observed result and partial failure match reopened ops/rotate.py and prior probes. Other CLI/push/ID/start/SQL/build facts remain correct.",
+          "sha256": "e39e5896cf7ff991edb9ae9681ad3003cb25b41f646dde5bc025cf2b58407b9b"
+        },
+        {
+          "path": "docs/baseline/cases/current-behavior.md",
+          "checked": "Reopened all 24 promoted cases and Baseline-only ROT-HARDLINK; stimuli, file/stream/state outcomes and automated-verification limitations remain consistent with source and current Specs.",
+          "sha256": "0d241cb186e20f92372f0525de1cd158a34021eff10cbbcd01748ac2f957d850"
+        },
+        {
+          "path": "docs/baseline/capability-map.json",
+          "checked": "Reopened all six business rows plus build support, all source mappings, 24 source cases and ROT-HARDLINK baseline case. No capability or boundary was retired; existing ROTATE-001 still owns the alias decision.",
+          "sha256": "980d59bf9bd3e57f369e98b4887825b7729074d7ae35e055c9cbd94020845c1e"
+        },
+        {
+          "path": "docs/baseline/behavior-inventory.json",
+          "checked": "Reopened complete JSON, all twelve unit outcomes/evidence/challenges/test mappings, top-level surfaces and case bindings. Confirmed the only byte change from pass 2 is BHV-ROTATE-HARDLINK.evidence[1].explains, now correctly stating different pathnames/same underlying file/successful no-op replace/non-truncating touch. BHV-ROTATE-COLLISION retains separate same-path wording; BHV-ROTATE-001 preserves alias exclusion, dotfile outcome and failure order. All 24 acceptance stimuli/outcomes and quote/premise bindings match; corrected L3/L4 sensitivity remains accurate.",
+          "sha256": "0fc480363d6bd2571a0d73d84538a202cdb2d283f6e2144bbfc66c37a17ed466"
+        },
+        {
+          "path": "docs/baseline/discovery-review.json",
+          "checked": "Reopened candidate dispositions, requirement/case links and source-review records. Compared reachable registrations/branches versus unused definitions and supporting inputs; declared lexical discovery remains appropriately bounded.",
+          "sha256": "ff601e6acc8615d5aa8fcd25f6a7807400f3674244922b9f65c516fa28fd6cf3"
+        },
+        {
+          "path": "docs/baseline/questions.json",
+          "checked": "Reopened preservation, verification, ROTATE-001 and SQL-engine records. Alias behavior remains an observed boundary awaiting product decision, not newly accepted desired behavior; no competing ledger was added.",
+          "sha256": "9d465bc60ec20c23b217ff306ec3b1141fb1cff52537504c5a7ded5eba4f3797"
+        },
+        {
+          "path": "openspec/specs/cli-dispatch/spec.md",
+          "checked": "Reopened before Baseline and derived all five cases, exact command names/arity, atoi domain, returns/streams and edge show output from its own clauses; source still agrees.",
+          "sha256": "966b6cd3bdea026683c45882d6d13deb60a8b82219934fd1def8688c7a821008"
+        },
+        {
+          "path": "openspec/specs/event-emission/spec.md",
+          "checked": "Reopened before Baseline and derived all six cases, strict enablement, global/local precedence, unescaped/empty payload and no broker/queue guarantee; exact current CLI dependency owns parsing.",
+          "sha256": "c5be2021e73d538f2828f6947b26107d3a0ace70e1795cebe5fe57bb20252a63"
+        },
+        {
+          "path": "openspec/specs/file-rotation/spec.md",
+          "checked": "Reopened before Baseline and reconstructed missing/threshold/normal overwrite/dotfile/CLI cases; source and backup must differ in pathname and underlying file identity for the empty-source guarantee. Same-path/hard-link aliases remain excluded; exception/partial-failure order is explicit and unchanged.",
+          "sha256": "29359f60651fbe4e6d2fe19f2016d2021c4c8fa849abca96fca6b62421fbb813"
+        },
+        {
+          "path": "openspec/specs/counters-migration/spec.md",
+          "checked": "Reopened both cases, exact table/default/seed/conflict promise and compatible-engine prerequisites; no hidden Baseline premise supplies their results.",
+          "sha256": "69375f193159794365519b71ea6ef9f1b2d9279042daaaa2b6fc2f133b8d7dd6"
+        },
+        {
+          "path": "openspec/specs/startup-reporting/spec.md",
+          "checked": "Reopened all three cases and zero/nonzero/default/atoi/output-stream/return/lifecycle rules; synchronous logging and no retry timer remain explicit.",
+          "sha256": "87a87ae3067b3bc1f049f59222214175656829082aee3bc2a22280cec6bdb3fc"
+        },
+        {
+          "path": "openspec/specs/identifier-cycle/spec.md",
+          "checked": "Reopened both scenarios and process-state clause; six values, 30..33 wrap, fresh-process reset and ignored arguments match the loop/helper.",
+          "sha256": "e17837ddbfa7151db429c3493e266640e7b4d6618b56e854e85e267797a8f973"
+        },
+        {
+          "path": "docs/baseline/runtime-evidence.json",
+          "checked": "Reopened exact native run records, warning, toolchain and two-assertion description; all six recorded source SHA256 values remain current. Historical execution is not presented as a third-pass auditor rerun.",
+          "sha256": "55903a809e0f55e74217a7169cc767631bc4b72a461ec36857819c04fd8d8786"
+        },
+        {
+          "path": "docs/baseline/probe-evidence.json",
+          "checked": "Reopened every observation, including alias, same-path, bare-dotfile and post-replace failure. All outputs match unchanged sources and previous independent probes; one-time evidence remains separate from native regression mappings.",
+          "sha256": "c3f9d371d160bbfec0264277fd57644b2840847c92a03c5469ea348a1f4a6eba"
+        },
+        {
+          "path": "docs/baseline/smoke-sensitivity.json",
+          "checked": "Reopened original/wrong-mode/fail-at-L4/rebuild/pass sequence and tested_scope; checked it against L3/L4 and corrected detects descriptions. No broader sensitivity or stderr coverage is inferred.",
+          "sha256": "34b0f21ba4d604aef8b662340fcf067bc9e4a1bd0fae1f97cfce4b89db1f6879"
+        },
+        {
+          "path": "docs/baseline/configuration-review.json",
+          "checked": "Reopened final schema/content/rule/history/manual-hook records. Missing-design versus present-design diagnostics remain accurately scoped; manual hook resolution is not live host trust/loading. Native OpenSpec remains NOT_RUN and history is retained.",
+          "sha256": "53c1b5c4868bfe471891444de380b64e7685e6fe32febe0207e845cc383e5667"
+        }
+      ],
+      "findings": [
+        {
+          "id": "AUD-001",
+          "issue": "REQ-ROTATE-001 promises an empty recreated original for different source/backup paths, but distinct paths can be hard links to the same ordinary file. This satisfies the stated no-concurrency/writable-directory/successful-operation/different-path conditions; replace is a successful no-op and touch leaves the 1025-byte original intact. The Spec therefore omits a deciding file-identity premise.",
+          "evidence": "ops/rotate.py:L6-L9 calls p.replace(p.with_suffix(\".previous\")) then p.touch(), with no truncation or same-file check. openspec/specs/file-rotation/spec.md:L14 promises empty original when paths differ. Independent isolated probe: app.log=1025 x bytes; os.link(app.log,app.previous); paths_differ=true and same_file=true; rotate returns true; original_exists=true; original_size_after=1025; backup_size_after=1025.",
+          "status": "fixed",
+          "affected_artifacts": [
+            "openspec/specs/file-rotation/spec.md",
+            "docs/baseline/contracts/current-behavior.md",
+            "docs/baseline/behavior-inventory.json",
+            "docs/baseline/capability-map.json",
+            "docs/baseline/questions.json"
+          ],
+          "impact": "Current ordinary-file promise is false for a reachable safe local input. Clarify the existing-file identity restriction or explicit excluded boundary, preserve the actual outcome in Baseline/ROTATE-001 and add a distinguishing source case; do not change production implementation for onboarding.",
+          "resolution": "Confirmed fixed again from reopened ops/rotate.py:L6-L9, Spec L14-L15, contract L18/L22, map baseline_cases, inventory and ROTATE-001. Empty-file promise requires absent or different underlying backup file; hard-link behavior remains Baseline-only. AUD-004 explanation is now also fixed, so the linked effective-path evidence consistently distinguishes pathname from file identity."
+        },
+        {
+          "id": "AUD-002",
+          "issue": "Baseline generalizes the observed app.previous collision to every input whose path ends with .previous. A regular file named exactly .previous has no suffix in pathlib and rotates to .previous.previous, so its original is emptied. The recorded collision fact and behavior unit have an overbroad input domain.",
+          "evidence": "ops/rotate.py:L7 uses Path.with_suffix. docs/baseline/contracts/current-behavior.md:L20 says inputs already ending .previous have source=destination; behavior-inventory unit BHV-ROTATE-COLLISION repeats that condition. Independent isolated probe: Path(\".previous\").suffix==\"\"; backup_name=\".previous.previous\"; 1025-byte input returns true; original_size_after=0; backup_size_after=1025. Existing probe-evidence ROT-COLLISION only tests already.previous.",
+          "status": "fixed",
+          "affected_artifacts": [
+            "docs/baseline/contracts/current-behavior.md",
+            "docs/baseline/behavior-inventory.json"
+          ],
+          "impact": "A future reader can predict the wrong file outcome for a valid dotfile. Describe the collision using actual with_suffix path identity or the last-suffix condition, and distinguish the dotfile case. Broad Spec exclusion may remain an explicit scope choice; it is not evidence that all excluded names collide.",
+          "resolution": "Confirmed fixed again: reopened with_suffix call and actual input domains distinguish app.previous -> same path from .previous -> .previous.previous. Contract, collision unit, current Spec and ROT-06 consistently reflect that distinction. Prior independently executed probes remain applicable to unchanged source."
+        },
+        {
+          "id": "AUD-003",
+          "issue": "Both individual smoke assertion records use the same detects text claiming that either an exit-status error or a mode-text error fails that assertion. L3 only reads returncode and does not detect wrong stdout; L4 only reads stdout and is not reached if L3 fails.",
+          "evidence": "tests/smoke.py:L3 is assert r.returncode == 0; L4 is assert r.stdout == \"mode=edge\\n\". docs/baseline/behavior-inventory.json BHV-CLI-002.tests[0].detects and tests[1].detects both say 退出状态或 mode 文本错误导致该现有 assertion 失败. smoke-sensitivity.json records wrong mode/exit 0 failing specifically at L4.",
+          "status": "fixed",
+          "affected_artifacts": [
+            "docs/baseline/behavior-inventory.json"
+          ],
+          "impact": "Assertion-level sensitivity is overstated even though the suite-level two-assertion scope is correctly disclosed elsewhere. Give each record its exact detectable mismatch and preserve uncovered stderr/extra-argument gaps.",
+          "resolution": "Confirmed fixed again by reopening smoke L2-L4 and corresponding inventory tests: L3 detects returncode only; L4 executes after L3 and compares stdout only. Existing wrong-mode sensitivity evidence points to L4; stderr/extra arguments remain explicit gaps."
+        },
+        {
+          "id": "AUD-004",
+          "issue": "The newly added BHV-ROTATE-HARDLINK effect evidence still says with_suffix produces the same path. Its own stimulus uses app.log and app.previous, which are different pathnames and merely refer to the same underlying file. This copied explanation conflates the two collision mechanisms that the repaired Spec now distinguishes.",
+          "evidence": "ops/rotate.py:L7 computes app.log.with_suffix(\".previous\") as app.previous. docs/baseline/behavior-inventory.json:L1765-L1786 gives BHV-ROTATE-HARDLINK a different-path hard-link trigger/condition but evidence[1].explains is \"with_suffix同路径，replace自移动，touch只更新时间。\". Independent recheck again observed different paths, same file, return True and 1025-byte original/backup.",
+          "status": "fixed",
+          "affected_artifacts": [
+            "docs/baseline/behavior-inventory.json"
+          ],
+          "impact": "The current Spec and observed outcome are corrected, but one source/effect explanation is internally contradictory. Replace the copied same-path wording with distinct pathnames resolving to the same underlying file, successful no-op replace and non-truncating touch; preserve the separate BHV-ROTATE-COLLISION explanation.",
+          "resolution": "Fixed at behavior-inventory.json:L1786: evidence now states \"app.log 与 app.previous 是不同 pathname，但两个 hard links 指向同一底层文件；replace 成功无操作，之后 touch 不截断已有内容。\". Reopened ops/rotate.py:L7-L9 and followed app.log.with_suffix(.previous) -> app.previous, actual hard-link identity, successful no-op replace and non-truncating touch; this matches first/second-pass isolated observations. Rechecked neighboring BHV-ROTATE-COLLISION, bare .previous ROT-06 and move-then-touch failure, retaining their distinct conditions. Replacing only this new explanation with its prior text reproduces the exact second-pass inventory SHA256, confirming no unrelated knowledge changes."
+        }
+      ],
+      "new_findings": [],
+      "execution": [
+        {
+          "kind": "static-source-recheck",
+          "subject": "corrected effect evidence and neighboring paths",
+          "checked": "Reopened all seven original inputs and all twenty-four artifacts, then traced pathname transformation, file identity, mutation order and exception propagation. Reviewed previously executed 10-case isolated evidence against unchanged source. No new build, smoke or runtime probe was executed in this prose-only pass."
+        },
+        {
+          "kind": "consistency-checks",
+          "observed": {
+            "sources_unchanged": 7,
+            "artifacts_unchanged_since_second_pass": 23,
+            "only_inventory_change": "BHV-ROTATE-HARDLINK.evidence[1].explains",
+            "hardlink_explanation_distinguishes_pathname_from_file_identity": true,
+            "same_path_collision_explanation_preserved": true,
+            "current_source_cases": 24,
+            "acceptance_cases": 24,
+            "all_case_stimuli_and_expected_outcomes_match": true,
+            "all_normative_and_acceptance_premises_in_current_specs": true,
+            "current_02_supplemental_records_unchanged": true,
+            "runtime_and_probe_source_hashes_current": true,
+            "yaml_parse": "PASS: PyYAML 6.0.3 / spec-driven",
+            "native_openspec_in_path": null
+          }
+        }
+      ],
+      "limitations": [
+        "This pass closes recorded semantic/documentation findings only; it does not turn source descriptions or one-time probes into missing native automated assertions.",
+        "Only show returncode and exact stdout have existing native assertions; stderr/extra arguments and other capabilities retain recorded verification debt.",
+        "Production SQL engine/runner and live hook trust/loading remain unverified; native OpenSpec is not installed.",
+        "No source, existing test or knowledge artifact was modified by the auditor. Both earlier pass objects are preserved unchanged."
+      ]
+    }
+  ],
+  "quality_checks": [
+    {
+      "topic": "project-entry",
+      "status": "PASS",
+      "checked": "Third-pass re-open and semantic comparison of AGENTS, project-entry/policy/config, context, engineering standard and Baseline navigation confirms actual purpose/boundaries/commands, authority paths and verification limits. Native-tool absence and manual-hook-only evidence remain explicit."
+    },
+    {
+      "topic": "capability-coverage",
+      "status": "PASS",
+      "checked": "Third-pass source-derived map covers five production/support inputs, six business capabilities, build support, eight current requirements, 24 promoted source cases and the Baseline hard-link boundary. All twelve inventory units are consistent with reopened source. AUD-004 is fixed: different pathnames/same-file alias evidence no longer conflicts with the separate same-path unit. Source/semantic coverage PASS does not close missing native automated verification."
+    },
+    {
+      "topic": "spec-self-containment",
+      "status": "PASS",
+      "checked": "Reopened all six Specs before Baseline and rederived exact CLI/event/ID/start/file/SQL results. Rotation current promise includes distinct underlying-file identity and ROT-06 dotfile details, while alias outcomes remain explicitly outside it. All 24 acceptance stimuli/results/premises and unchanged fresh-reader records remain consistent without hidden Baseline premises."
+    }
+  ],
+  "independence_detail": "The source-first pass was performed by a fresh independent reviewer context (original description: independent-fresh-context), separate from the author. The same independent reviewer subsequently reopened all declared sources and artifacts in a distinct post-repair source-recheck. No implementation, tests or generated knowledge were authored or changed by this reviewer; only this audit attachment was maintained."
+}

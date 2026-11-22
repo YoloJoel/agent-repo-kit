@@ -1,0 +1,195 @@
+{
+  "files": {
+    ".gitignore": {
+      "bytes": 94,
+      "document": "docs/baseline/modules/system.md",
+      "document_sha256": "9c2e012d737fcc9cc607d91e1dec0bca3da165c1cb49007acfa38d03b0a802b7",
+      "level": "static",
+      "module": "root",
+      "reviewed_at": "2026-11-22T07:55:19+00:00",
+      "reviewer": "Codex",
+      "sha256": "05726556dc1f817a583c7b5b9bd9e24f2d22c64b77a1727fc96d4e2c0fa36479",
+      "status": "reviewed"
+    },
+    "AGENTS.md": {
+      "bytes": 2316,
+      "document": null,
+      "document_sha256": null,
+      "level": null,
+      "module": "root",
+      "reviewed_at": null,
+      "reviewer": null,
+      "sha256": "aa3ee3fe8c47f0fe97d6a1ecf9d2b6fb47b60ad99afd600d88613c45db9c81e7",
+      "status": "stale"
+    },
+    "Makefile": {
+      "bytes": 197,
+      "document": "docs/baseline/modules/system.md",
+      "document_sha256": "9c2e012d737fcc9cc607d91e1dec0bca3da165c1cb49007acfa38d03b0a802b7",
+      "level": "static",
+      "module": "root",
+      "reviewed_at": "2026-11-22T07:55:19+00:00",
+      "reviewer": "Codex",
+      "sha256": "5d9b681e1b88c869115cc24cc306f9db196a48ee438fba5d995a195815c959ac",
+      "status": "reviewed"
+    },
+    "README.md": {
+      "bytes": 160,
+      "document": "docs/baseline/modules/system.md",
+      "document_sha256": "9c2e012d737fcc9cc607d91e1dec0bca3da165c1cb49007acfa38d03b0a802b7",
+      "level": "static",
+      "module": "root",
+      "reviewed_at": "2026-11-22T07:55:19+00:00",
+      "reviewer": "Codex",
+      "sha256": "3b85b0e1b037df6faa6136942c809df1d6eb97499f5a3afbf856767947057092",
+      "status": "reviewed"
+    },
+    "docs/adr/README.md": {
+      "bytes": 154,
+      "document": null,
+      "document_sha256": null,
+      "level": null,
+      "module": "docs",
+      "reviewed_at": null,
+      "reviewer": null,
+      "sha256": "a5116af01ed836486a5fa9a028ef7f0d2bd17758fa4abb76df0c392a5c6b36b8",
+      "status": "unreviewed"
+    },
+    "docs/engineering-standard.md": {
+      "bytes": 15646,
+      "document": null,
+      "document_sha256": null,
+      "level": null,
+      "module": "docs",
+      "reviewed_at": null,
+      "reviewer": null,
+      "sha256": "6c1a48b4891b8d38d217d7289e502afe911b85fb76dfbd8e88d5a35d99757ec8",
+      "status": "unreviewed"
+    },
+    "docs/project-context.md": {
+      "bytes": 1335,
+      "document": null,
+      "document_sha256": null,
+      "level": null,
+      "module": "docs",
+      "reviewed_at": null,
+      "reviewer": null,
+      "sha256": "3efef9d00c3493117dfe0c53e79b3502dc88416ea866c5df3b4bff80fb96957d",
+      "status": "stale"
+    },
+    "migrations/001.sql": {
+      "bytes": 182,
+      "document": "docs/baseline/modules/system.md",
+      "document_sha256": "9c2e012d737fcc9cc607d91e1dec0bca3da165c1cb49007acfa38d03b0a802b7",
+      "level": "static",
+      "module": "migrations",
+      "reviewed_at": "2026-11-22T07:55:19+00:00",
+      "reviewer": "Codex",
+      "sha256": "8ad7fe179d604402c3177fe6fd9c2e6db8803dfe281f2fbd5d68d00b70d4a50e",
+      "status": "reviewed"
+    },
+    "openspec/specs/cli-dispatch/spec.md": {
+      "bytes": 1942,
+      "document": null,
+      "document_sha256": null,
+      "level": null,
+      "module": "openspec",
+      "reviewed_at": null,
+      "reviewer": null,
+      "sha256": "966b6cd3bdea026683c45882d6d13deb60a8b82219934fd1def8688c7a821008",
+      "status": "unreviewed"
+    },
+    "openspec/specs/counters-migration/spec.md": {
+      "bytes": 1275,
+      "document": null,
+      "document_sha256": null,
+      "level": null,
+      "module": "openspec",
+      "reviewed_at": null,
+      "reviewer": null,
+      "sha256": "69375f193159794365519b71ea6ef9f1b2d9279042daaaa2b6fc2f133b8d7dd6",
+      "status": "unreviewed"
+    },
+    "openspec/specs/event-emission/spec.md": {
+      "bytes": 1719,
+      "document": null,
+      "document_sha256": null,
+      "level": null,
+      "module": "openspec",
+      "reviewed_at": null,
+      "reviewer": null,
+      "sha256": "c5be2021e73d538f2828f6947b26107d3a0ace70e1795cebe5fe57bb20252a63",
+      "status": "unreviewed"
+    },
+    "openspec/specs/file-rotation/spec.md": {
+      "bytes": 3374,
+      "document": null,
+      "document_sha256": null,
+      "level": null,
+      "module": "openspec",
+      "reviewed_at": null,
+      "reviewer": null,
+      "sha256": "29359f60651fbe4e6d2fe19f2016d2021c4c8fa849abca96fca6b62421fbb813",
+      "status": "stale"
+    },
+    "openspec/specs/identifier-cycle/spec.md": {
+      "bytes": 944,
+      "document": null,
+      "document_sha256": null,
+      "level": null,
+      "module": "openspec",
+      "reviewed_at": null,
+      "reviewer": null,
+      "sha256": "e17837ddbfa7151db429c3493e266640e7b4d6618b56e854e85e267797a8f973",
+      "status": "unreviewed"
+    },
+    "openspec/specs/startup-reporting/spec.md": {
+      "bytes": 1498,
+      "document": null,
+      "document_sha256": null,
+      "level": null,
+      "module": "openspec",
+      "reviewed_at": null,
+      "reviewer": null,
+      "sha256": "87a87ae3067b3bc1f049f59222214175656829082aee3bc2a22280cec6bdb3fc",
+      "status": "unreviewed"
+    },
+    "ops/rotate.py": {
+      "bytes": 311,
+      "document": "docs/baseline/modules/system.md",
+      "document_sha256": "9c2e012d737fcc9cc607d91e1dec0bca3da165c1cb49007acfa38d03b0a802b7",
+      "level": "static",
+      "module": "ops",
+      "reviewed_at": "2026-11-22T07:55:19+00:00",
+      "reviewer": "Codex",
+      "sha256": "de3f1f39bb2b59c5449763e66bc3d5c715d47cb485a9461096af240faf1ce477",
+      "status": "reviewed"
+    },
+    "src/relay.c": {
+      "bytes": 1635,
+      "document": "docs/baseline/modules/system.md",
+      "document_sha256": "9c2e012d737fcc9cc607d91e1dec0bca3da165c1cb49007acfa38d03b0a802b7",
+      "level": "static",
+      "module": "src",
+      "reviewed_at": "2026-11-22T07:55:19+00:00",
+      "reviewer": "Codex",
+      "sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "status": "reviewed"
+    },
+    "tests/smoke.py": {
+      "bytes": 148,
+      "document": "docs/baseline/modules/system.md",
+      "document_sha256": "9c2e012d737fcc9cc607d91e1dec0bca3da165c1cb49007acfa38d03b0a802b7",
+      "level": "static",
+      "module": "tests",
+      "reviewed_at": "2026-11-22T07:55:19+00:00",
+      "reviewer": "Codex",
+      "sha256": "fd4272f8dd22c29cbd74a6fd69cfe723be08e77628434f4ce6e358d9e532ab3d",
+      "status": "reviewed"
+    }
+  },
+  "removed": [],
+  "schema_version": 1,
+  "source_fingerprint": "217e0f2e857f16b363d566eca68191cb8c9a295dfc75785fb3a2ce4149debe5f",
+  "source_ref": "24029a29ee26776950f76434074bb82324f91927"
+}

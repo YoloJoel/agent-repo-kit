@@ -129,6 +129,8 @@ jobs:
           java-version: '21'
       - name: Run actual C C++ Java Python boundary and regression probes
         run: python tools/qualify_behavior.py --output "$RUNNER_TEMP/behavior-probes"
+      - name: Execute delivery-feedback development fixture
+        run: python tools/qualify_delivery_feedback.py --output "$RUNNER_TEMP/delivery-feedback.json"
       - name: Check source facts and assertion counterexamples
         run: python tools/qualify_source_facts.py --output "$RUNNER_TEMP/source-facts"
       - uses: actions/upload-artifact@v4
@@ -138,3 +140,4 @@ jobs:
           path: |
             ${{ runner.temp }}/behavior-probes
             ${{ runner.temp }}/source-facts
+            ${{ runner.temp }}/delivery-feedback.json

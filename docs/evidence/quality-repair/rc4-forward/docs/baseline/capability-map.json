@@ -1,0 +1,386 @@
+{
+  "schema_version": 1,
+  "scope": "whole",
+  "source_ref": "24029a29ee26776950f76434074bb82324f91927",
+  "breadth_review": "先读取所有原始文件：README、Makefile、.gitignore、src/relay.c、ops/rotate.py、migrations/001.sql、tests/smoke.py；双向核对 main/CLI 与 stdout/stderr/rename/touch/SQL 写入。六项业务能力、构建支持；无其他进程或外部传输实现。 首轮独立审计新增 hard-link 别名 Baseline 边界与裸 .previous 普通文件 source_case；没有移除初始能力或问题。",
+  "capabilities": [
+    {
+      "id": "cli-dispatch",
+      "kind": "business",
+      "purpose": "命令选择、参数数量、show 模式和拒绝路径",
+      "sources": [
+        "src/relay.c",
+        "Makefile"
+      ],
+      "status": "specified",
+      "requirements": [
+        "REQ-CLI-001",
+        "REQ-CLI-002"
+      ],
+      "source_cases": [
+        {
+          "id": "CLI-01",
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay；报告 JSON 字段 code、stdout、stderr。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L34-L45",
+          "source_outcome": {
+            "code": 2,
+            "stdout": "",
+            "stderr": ""
+          }
+        },
+        {
+          "id": "CLI-02",
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay replace；报告 JSON 字段 code、stdout、stderr。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L34-L45",
+          "source_outcome": {
+            "code": 2,
+            "stdout": "",
+            "stderr": "unsupported command\n"
+          }
+        },
+        {
+          "id": "CLI-03",
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x 1；报告 JSON 字段 code、stdout、stderr。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L34-L45",
+          "source_outcome": {
+            "code": 2,
+            "stdout": "",
+            "stderr": "unsupported command\n"
+          }
+        },
+        {
+          "id": "CLI-04",
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay show；报告 JSON 字段 code、stdout、stderr。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L34-L45",
+          "source_outcome": {
+            "code": 0,
+            "stdout": "mode=edge\n",
+            "stderr": ""
+          }
+        },
+        {
+          "id": "CLI-05",
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay show 0 extra；报告 JSON 字段 code、stdout、stderr。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L34-L45",
+          "source_outcome": {
+            "code": 0,
+            "stdout": "mode=edge\n",
+            "stderr": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "event-emission",
+      "kind": "business",
+      "purpose": "global/local 优先级、严格 enabled==1、stdout topic/payload",
+      "sources": [
+        "src/relay.c",
+        "Makefile"
+      ],
+      "status": "specified",
+      "requirements": [
+        "REQ-PUSH-001"
+      ],
+      "source_cases": [
+        {
+          "id": "PUSH-01",
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x 0 1；报告 JSON 字段 code、stdout、stderr。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L15-L20",
+          "source_outcome": {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        },
+        {
+          "id": "PUSH-02",
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x -1 1；报告 JSON 字段 code、stdout、stderr。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L15-L20",
+          "source_outcome": {
+            "code": 0,
+            "stdout": "topic=events__edge payload=x\n",
+            "stderr": ""
+          }
+        },
+        {
+          "id": "PUSH-03",
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x 1 0；报告 JSON 字段 code、stdout、stderr。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L15-L20",
+          "source_outcome": {
+            "code": 0,
+            "stdout": "topic=events__edge payload=x\n",
+            "stderr": ""
+          }
+        },
+        {
+          "id": "PUSH-04",
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x 2 1；报告 JSON 字段 code、stdout、stderr。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L15-L20",
+          "source_outcome": {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        },
+        {
+          "id": "PUSH-05",
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push \"\" -1 1；报告 JSON 字段 code、stdout、stderr。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L15-L20",
+          "source_outcome": {
+            "code": 0,
+            "stdout": "topic=events__edge payload=\n",
+            "stderr": ""
+          }
+        },
+        {
+          "id": "PUSH-06",
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay push x bad 1；报告 JSON 字段 code、stdout、stderr。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L15-L20",
+          "source_outcome": {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "identifier-cycle",
+      "kind": "business",
+      "purpose": "进程内 ID 递增回绕、固定六次输出和进程重启",
+      "sources": [
+        "src/relay.c"
+      ],
+      "status": "specified",
+      "requirements": [
+        "REQ-IDS-001"
+      ],
+      "source_cases": [
+        {
+          "id": "IDS-01",
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay ids；报告 JSON 字段 code、stdout、stderr。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L9-L13",
+          "source_outcome": {
+            "code": 0,
+            "stdout": "30\n31\n32\n33\n30\n31\n",
+            "stderr": ""
+          }
+        },
+        {
+          "id": "IDS-02",
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay ids ignored；报告 JSON 字段 code、stdout、stderr。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L38-L40",
+          "source_outcome": {
+            "code": 0,
+            "stdout": "30\n31\n32\n33\n30\n31\n",
+            "stderr": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "startup-reporting",
+      "kind": "business",
+      "purpose": "start 的单次连接报告、调用者退出状态、日志与真实执行边界",
+      "sources": [
+        "src/relay.c"
+      ],
+      "status": "specified",
+      "requirements": [
+        "REQ-START-001"
+      ],
+      "source_cases": [
+        {
+          "id": "START-01",
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay start；报告 JSON 字段 code、stdout、stderr。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L22-L29",
+          "source_outcome": {
+            "code": 0,
+            "stdout": "worker scheduled\n",
+            "stderr": "subscribe failed; retry=2000ms\n"
+          }
+        },
+        {
+          "id": "START-02",
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay start -1；报告 JSON 字段 code、stdout、stderr。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L22-L29",
+          "source_outcome": {
+            "code": 0,
+            "stdout": "worker scheduled\nsubscribed\n",
+            "stderr": ""
+          }
+        },
+        {
+          "id": "START-03",
+          "stimulus": "使用随附 Makefile 默认构建，在新进程执行 ./relay start bad；报告 JSON 字段 code、stdout、stderr。",
+          "path": "src/relay.c",
+          "reference": "src/relay.c:L22-L29",
+          "source_outcome": {
+            "code": 0,
+            "stdout": "worker scheduled\n",
+            "stderr": "subscribe failed; retry=2000ms\n"
+          }
+        }
+      ]
+    },
+    {
+      "id": "file-rotation",
+      "kind": "business",
+      "purpose": "按字节阈值移动日志、重建原路径、CLI 输出及失败传播",
+      "sources": [
+        "ops/rotate.py"
+      ],
+      "status": "specified",
+      "requirements": [
+        "REQ-ROTATE-001",
+        "REQ-ROTATE-002"
+      ],
+      "source_cases": [
+        {
+          "id": "ROT-01",
+          "stimulus": "调用 rotate(\"app.log\")，该路径不存在且 app.previous 不存在；报告 JSON returned、original_exists、previous_exists。",
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L4-L10",
+          "source_outcome": {
+            "returned": false,
+            "original_exists": false,
+            "previous_exists": false
+          }
+        },
+        {
+          "id": "ROT-02",
+          "stimulus": "在无并发、可写目录调用 rotate(\"app.log\")，原文件恰为 1024 个 x 字节且 app.previous 不存在；报告 JSON returned、original_size、previous_exists。",
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L4-L10",
+          "source_outcome": {
+            "returned": false,
+            "original_size": 1024,
+            "previous_exists": false
+          }
+        },
+        {
+          "id": "ROT-03",
+          "stimulus": "在无并发、可写目录调用 rotate(\"app.log\")，原文件为 1025 个 x 字节且 app.previous 内容为 old；报告 JSON returned、original_size、previous_size、previous_is_all_x。",
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L4-L10",
+          "source_outcome": {
+            "returned": true,
+            "original_size": 0,
+            "previous_size": 1025,
+            "previous_is_all_x": true
+          }
+        },
+        {
+          "id": "ROT-04",
+          "stimulus": "运行 python3 ops/rotate.py app.log，app.log 不存在；报告 JSON code、stdout、stderr。",
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L12-L13",
+          "source_outcome": {
+            "code": 0,
+            "stdout": "unchanged\n",
+            "stderr": ""
+          }
+        },
+        {
+          "id": "ROT-05",
+          "stimulus": "运行 python3 ops/rotate.py，不提供路径；报告 JSON exception、normal_stdout。",
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L12-L13",
+          "source_outcome": {
+            "exception": "IndexError",
+            "normal_stdout": ""
+          }
+        },
+        {
+          "id": "ROT-06",
+          "stimulus": "在无并发、可写目录调用 rotate(\".previous\")，这个普通文件为 1025 个 x 字节且 .previous.previous 不存在；报告 JSON returned、original_size、backup_name、backup_size。",
+          "path": "ops/rotate.py",
+          "reference": "ops/rotate.py:L4-L10",
+          "source_outcome": {
+            "returned": true,
+            "original_size": 0,
+            "backup_name": ".previous.previous",
+            "backup_size": 1025
+          }
+        }
+      ],
+      "baseline_cases": [
+        {
+          "id": "ROT-HARDLINK",
+          "stimulus": "无并发可写目录，app.log 是1025字节普通文件，app.previous 是用 os.link(app.log, app.previous) 创建的同一底层文件的另一个名字；调用 rotate(app.log)。",
+          "reference": "ops/rotate.py:L6-L9",
+          "source_outcome": {
+            "returned": true,
+            "original_size": 1025,
+            "previous_size": 1025,
+            "same_file_after": true
+          },
+          "disposition": "baseline: observed dangerous alias behavior; explicitly excluded from empty-file promise; not a current accepted behavior requirement",
+          "decision": "ROTATE-001"
+        }
+      ]
+    },
+    {
+      "id": "counters-migration",
+      "kind": "business",
+      "purpose": "counters 表结构、started seed、重复迁移不覆盖已有计数",
+      "sources": [
+        "migrations/001.sql"
+      ],
+      "status": "specified",
+      "requirements": [
+        "REQ-SQL-001"
+      ],
+      "source_cases": [
+        {
+          "id": "SQL-01",
+          "stimulus": "在支持脚本语法的 SQLite 空数据库执行 migrations/001.sql 一次；报告 JSON started、rows。",
+          "path": "migrations/001.sql",
+          "reference": "migrations/001.sql:L1-L2",
+          "source_outcome": {
+            "started": 0,
+            "rows": 1
+          }
+        },
+        {
+          "id": "SQL-02",
+          "stimulus": "在支持脚本语法且已有相容 counters 表的 SQLite 数据库中，唯一行 started 的 value=7；执行 migrations/001.sql 两次；报告 JSON started、rows。",
+          "path": "migrations/001.sql",
+          "reference": "migrations/001.sql:L1-L2",
+          "source_outcome": {
+            "started": 7,
+            "rows": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "build-support",
+      "kind": "supporting",
+      "purpose": "Make 的 C11 默认编译、edge 宏选择、smoke target 与产物忽略",
+      "sources": [
+        "Makefile",
+        ".gitignore"
+      ],
+      "status": "excluded",
+      "requirements": [],
+      "reason": "已阅读的构建支持；有效 edge 配置进入 CLI/push 规范，不把构建命令另造产品能力。"
+    }
+  ]
+}

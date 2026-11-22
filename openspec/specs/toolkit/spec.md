@@ -515,6 +515,31 @@ The toolkit SHALL bind behavior reviews to actual source/spec/test/policy inputs
 - WHEN a configured relative executable uses the repository root or a declared subdirectory as cwd
 - THEN readiness resolves it from that cwd and reports availability separately from execution
 
+#### Scenario: Verified Baseline disagrees with a current shared fact
+- GIVEN verified Baseline and current Spec units declare the same canonical key and effective condition
+- WHEN their typed values differ
+- THEN behavior review SHALL fail without silently discarding the Baseline observation
+- AND different effective conditions SHALL remain distinct
+
+#### Scenario: Older surface map or narrowed traversal omits responsibilities
+- WHEN an older eight-surface inventory lacks operations, observability or build review
+- THEN it SHALL remain readable with the missing surface reviews pending
+- WHEN production/build/config inputs remain outside configured source_paths
+- THEN coverage/discovery SHALL identify the omitted paths instead of certifying whole-repository coverage
+
+#### Scenario: A macro prefix or skipped native case is offered as proof
+- WHEN a native assertion snippet is unbalanced or occurs only inside another identifier
+- THEN it SHALL not establish an executable assertion location
+- WHEN a JUnit case is suppressed, disabled, skipped or contains an explicit zero-case GoogleTest marker
+- THEN its case result SHALL be NOT_RUN unless an explicit failure/error makes it FAIL
+- WHEN an otherwise successful command logs that zero-case marker within its inspected trailing log
+- THEN command_status SHALL remain PASS while verification status is PENDING
+
+#### Scenario: Current knowledge links point at absent local files
+- WHEN a current Baseline/Spec/entry Markdown link points to a missing or unsafe local destination
+- THEN structure and onboarding SHALL report a pending broken-link finding
+- AND fenced examples, external URLs and raw historical evidence SHALL not be treated as current local destinations
+
 ### Requirement: REQ-SOURCE-FACTS-001 Current clauses follow decisive source observations
 Verification: manual
 
@@ -572,3 +597,11 @@ discovered capability that disappears or changes from business to supporting.
 - THEN onboarding SHALL report one answered out of two and retain the other question as pending
 - AND a comparison that disagrees with the recorded source outcome SHALL fail
 - AND retiring a question or revising its stimulus or outcome SHALL require a disposition
+
+#### Scenario: Whole responsibility pass precedes the first draft
+- WHEN default existing-repository onboarding starts
+- THEN the workflow SHALL reconcile entries and effects across all production roots before drafting its first capability
+- AND operations, observability, build and local external-contract boundaries SHALL remain in scope
+- WHEN a generated fact is corrected
+- THEN the reviewer SHALL reconcile its current module, contract, case and Spec occurrences from source
+- AND historical raw evidence SHALL remain intact

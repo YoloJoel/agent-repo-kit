@@ -1,0 +1,367 @@
+{
+  "answers": [
+    {
+      "expected": {
+        "code": 2,
+        "stderr": "",
+        "stdout": ""
+      },
+      "id": "CLI-01",
+      "premises": [
+        {
+          "path": "openspec/specs/cli-dispatch/spec.md",
+          "quote": "- WHEN 运行 ./relay，不提供命令\n- THEN code=2，stdout=\"\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 2,
+        "stderr": "unsupported command\n",
+        "stdout": ""
+      },
+      "id": "CLI-02",
+      "premises": [
+        {
+          "path": "openspec/specs/cli-dispatch/spec.md",
+          "quote": "- WHEN 运行 ./relay replace\n- THEN code=2，stdout=\"\"，stderr=\"unsupported command\\n\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 2,
+        "stderr": "unsupported command\n",
+        "stdout": ""
+      },
+      "id": "CLI-03",
+      "premises": [
+        {
+          "path": "openspec/specs/cli-dispatch/spec.md",
+          "quote": "- WHEN 运行 ./relay push x 1\n- THEN code=2，stdout=\"\"，stderr=\"unsupported command\\n\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "mode=edge\n"
+      },
+      "id": "CLI-04",
+      "premises": [
+        {
+          "path": "openspec/specs/cli-dispatch/spec.md",
+          "quote": "- WHEN 运行 ./relay show\n- THEN code=0，stdout=\"mode=edge\\n\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "mode=edge\n"
+      },
+      "id": "CLI-05",
+      "premises": [
+        {
+          "path": "openspec/specs/cli-dispatch/spec.md",
+          "quote": "- WHEN 运行 ./relay show 0 extra\n- THEN code=0，stdout=\"mode=edge\\n\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "id": "PUSH-01",
+      "premises": [
+        {
+          "path": "openspec/specs/event-emission/spec.md",
+          "quote": "- WHEN 运行 ./relay push x 0 1\n- THEN code=0，stdout=\"\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "topic=events__edge payload=x\n"
+      },
+      "id": "PUSH-02",
+      "premises": [
+        {
+          "path": "openspec/specs/event-emission/spec.md",
+          "quote": "- WHEN 运行 ./relay push x -1 1\n- THEN code=0，stdout=\"topic=events__edge payload=x\\n\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "topic=events__edge payload=x\n"
+      },
+      "id": "PUSH-03",
+      "premises": [
+        {
+          "path": "openspec/specs/event-emission/spec.md",
+          "quote": "- WHEN 运行 ./relay push x 1 0\n- THEN code=0，stdout=\"topic=events__edge payload=x\\n\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "id": "PUSH-04",
+      "premises": [
+        {
+          "path": "openspec/specs/event-emission/spec.md",
+          "quote": "- WHEN 运行 ./relay push x 2 1\n- THEN code=0，stdout=\"\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "topic=events__edge payload=\n"
+      },
+      "id": "PUSH-05",
+      "premises": [
+        {
+          "path": "openspec/specs/event-emission/spec.md",
+          "quote": "- WHEN 运行 ./relay push \"\" -1 1\n- THEN code=0，stdout=\"topic=events__edge payload=\\n\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "id": "PUSH-06",
+      "premises": [
+        {
+          "path": "openspec/specs/event-emission/spec.md",
+          "quote": "- WHEN 运行 ./relay push x bad 1\n- THEN code=0，stdout=\"\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "30\n31\n32\n33\n30\n31\n"
+      },
+      "id": "IDS-01",
+      "premises": [
+        {
+          "path": "openspec/specs/identifier-cycle/spec.md",
+          "quote": "- WHEN 在新进程运行 ./relay ids\n- THEN code=0，stdout=\"30\\n31\\n32\\n33\\n30\\n31\\n\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "30\n31\n32\n33\n30\n31\n"
+      },
+      "id": "IDS-02",
+      "premises": [
+        {
+          "path": "openspec/specs/identifier-cycle/spec.md",
+          "quote": "- WHEN 在另一个新进程运行 ./relay ids ignored\n- THEN code=0，stdout=\"30\\n31\\n32\\n33\\n30\\n31\\n\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "subscribe failed; retry=2000ms\n",
+        "stdout": "worker scheduled\n"
+      },
+      "id": "START-01",
+      "premises": [
+        {
+          "path": "openspec/specs/startup-reporting/spec.md",
+          "quote": "- WHEN 运行 ./relay start\n- THEN code=0，stdout=\"worker scheduled\\n\"，stderr=\"subscribe failed; retry=2000ms\\n\"；进程在本次报告后返回，不建立重试。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "worker scheduled\nsubscribed\n"
+      },
+      "id": "START-02",
+      "premises": [
+        {
+          "path": "openspec/specs/startup-reporting/spec.md",
+          "quote": "- WHEN 运行 ./relay start -1\n- THEN code=0，stdout=\"worker scheduled\\nsubscribed\\n\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "subscribe failed; retry=2000ms\n",
+        "stdout": "worker scheduled\n"
+      },
+      "id": "START-03",
+      "premises": [
+        {
+          "path": "openspec/specs/startup-reporting/spec.md",
+          "quote": "- WHEN 运行 ./relay start bad\n- THEN code=0，stdout=\"worker scheduled\\n\"，stderr=\"subscribe failed; retry=2000ms\\n\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "original_exists": false,
+        "previous_exists": false,
+        "returned": false
+      },
+      "id": "ROT-01",
+      "premises": [
+        {
+          "path": "openspec/specs/file-rotation/spec.md",
+          "quote": "- WHEN 调用 rotate(\"app.log\")，app.log 与 app.previous 都不存在\n- THEN returned=false，original_exists=false，previous_exists=false。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "original_size": 1024,
+        "previous_exists": false,
+        "returned": false
+      },
+      "id": "ROT-02",
+      "premises": [
+        {
+          "path": "openspec/specs/file-rotation/spec.md",
+          "quote": "- WHEN 无并发且目录可写，app.log 恰为 1024 个 x 字节，app.previous 不存在；调用 rotate(\"app.log\")\n- THEN returned=false，original_size=1024，previous_exists=false。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "original_size": 0,
+        "previous_is_all_x": true,
+        "previous_size": 1025,
+        "returned": true
+      },
+      "id": "ROT-03",
+      "premises": [
+        {
+          "path": "openspec/specs/file-rotation/spec.md",
+          "quote": "- WHEN 无并发且目录可写，app.log 为 1025 个 x 字节，app.previous 内容为 old；调用 rotate(\"app.log\")\n- THEN returned=true，original_size=0，previous_size=1025，previous_is_all_x=true。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "unchanged\n"
+      },
+      "id": "ROT-04",
+      "premises": [
+        {
+          "path": "openspec/specs/file-rotation/spec.md",
+          "quote": "- WHEN 运行 python3 ops/rotate.py app.log，app.log 不存在\n- THEN code=0，stdout=\"unchanged\\n\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "exception": "IndexError",
+        "normal_stdout": ""
+      },
+      "id": "ROT-05",
+      "premises": [
+        {
+          "path": "openspec/specs/file-rotation/spec.md",
+          "quote": "- WHEN 运行 python3 ops/rotate.py，不提供路径\n- THEN 抛出未捕获的 IndexError；normal_stdout=\"\"，没有正常结果行。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "backup_name": ".previous.previous",
+        "backup_size": 1025,
+        "original_size": 0,
+        "returned": true
+      },
+      "id": "ROT-06",
+      "premises": [
+        {
+          "path": "openspec/specs/file-rotation/spec.md",
+          "quote": "- WHEN 无并发且目录可写，普通文件 .previous 为 1025 个 x 字节，.previous.previous 不存在；调用 rotate(\".previous\")\n- THEN returned=true，original_size=0，backup_name=\".previous.previous\"，backup_size=1025。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "rows": 1,
+        "started": 0
+      },
+      "id": "SQL-01",
+      "premises": [
+        {
+          "path": "openspec/specs/counters-migration/spec.md",
+          "quote": "- WHEN 在支持该脚本语法的 SQLite 空数据库执行 migrations/001.sql 一次\n- THEN started=0，rows=1。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "rows": 1,
+        "started": 7
+      },
+      "id": "SQL-02",
+      "premises": [
+        {
+          "path": "openspec/specs/counters-migration/spec.md",
+          "quote": "- WHEN 在支持该脚本语法、已有相容 counters 表的 SQLite 数据库中，唯一行 started 的 value=7；执行 migrations/001.sql 两次\n- THEN started=7，rows=1。"
+        }
+      ],
+      "status": "predicted"
+    }
+  ],
+  "reader_sha256": "1e59bb6838a555db1c943863d3b739ee4058ea9a6740cd3d82b0d7193d70ba3d",
+  "recorded_at": "2026-11-22T07:55:18+00:00",
+  "reviewer": "Codex-fresh-spec-reader-02",
+  "schema_version": 1
+}

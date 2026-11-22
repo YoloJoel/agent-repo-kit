@@ -1,0 +1,424 @@
+{
+  "schema_version": 1,
+  "candidates": [
+    {
+      "id": "SRC-b2486631170348fa92ab",
+      "source_sha256": "05726556dc1f817a583c7b5b9bd9e24f2d22c64b77a1727fc96d4e2c0fa36479",
+      "disposition": "baseline",
+      "reason": "构建支持已解释；Make的edge有效选择进入mode/push规范，忽略规则不是运行时产品承诺。"
+    },
+    {
+      "id": "SRC-8fc1e2db13b787e71726",
+      "source_sha256": "5d9b681e1b88c869115cc24cc306f9db196a48ee438fba5d995a195815c959ac",
+      "disposition": "baseline",
+      "reason": "构建支持已解释；Make的edge有效选择进入mode/push规范，忽略规则不是运行时产品承诺。"
+    },
+    {
+      "id": "SRC-0454bce3f10db516611b",
+      "source_sha256": "8ad7fe179d604402c3177fe6fd9c2e6db8803dfe281f2fbd5d68d00b70d4a50e",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-SQL-001"
+      ],
+      "source_cases": [
+        "SQL-01",
+        "SQL-02"
+      ]
+    },
+    {
+      "id": "SRC-751423f7ffd3c6ddf855",
+      "source_sha256": "de3f1f39bb2b59c5449763e66bc3d5c715d47cb485a9461096af240faf1ce477",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-ROTATE-001"
+      ],
+      "source_cases": [
+        "ROT-01",
+        "ROT-02",
+        "ROT-03"
+      ]
+    },
+    {
+      "id": "SRC-0a96d97db1d1e273cae0",
+      "source_sha256": "de3f1f39bb2b59c5449763e66bc3d5c715d47cb485a9461096af240faf1ce477",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-ROTATE-001"
+      ],
+      "source_cases": [
+        "ROT-01",
+        "ROT-02",
+        "ROT-03"
+      ]
+    },
+    {
+      "id": "SRC-505109aca91e0e20a9bb",
+      "source_sha256": "de3f1f39bb2b59c5449763e66bc3d5c715d47cb485a9461096af240faf1ce477",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-ROTATE-001"
+      ],
+      "source_cases": [
+        "ROT-01",
+        "ROT-02",
+        "ROT-03"
+      ]
+    },
+    {
+      "id": "SRC-965b41e05e3bc263091c",
+      "source_sha256": "de3f1f39bb2b59c5449763e66bc3d5c715d47cb485a9461096af240faf1ce477",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-ROTATE-001"
+      ],
+      "source_cases": [
+        "ROT-01",
+        "ROT-02",
+        "ROT-03"
+      ]
+    },
+    {
+      "id": "SRC-d039ca24bf9da143efd1",
+      "source_sha256": "de3f1f39bb2b59c5449763e66bc3d5c715d47cb485a9461096af240faf1ce477",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-ROTATE-001"
+      ],
+      "source_cases": [
+        "ROT-01",
+        "ROT-02",
+        "ROT-03"
+      ]
+    },
+    {
+      "id": "SRC-2a0fc23c4d3c7008e1f8",
+      "source_sha256": "de3f1f39bb2b59c5449763e66bc3d5c715d47cb485a9461096af240faf1ce477",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-ROTATE-002"
+      ],
+      "source_cases": [
+        "ROT-04",
+        "ROT-05"
+      ]
+    },
+    {
+      "id": "SRC-98a5d44e9af3fc6ba4cf",
+      "source_sha256": "de3f1f39bb2b59c5449763e66bc3d5c715d47cb485a9461096af240faf1ce477",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-ROTATE-002"
+      ],
+      "source_cases": [
+        "ROT-04",
+        "ROT-05"
+      ]
+    },
+    {
+      "id": "SRC-ee28694e9262c8afe260",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-CLI-002"
+      ],
+      "source_cases": [
+        "CLI-04",
+        "CLI-05"
+      ]
+    },
+    {
+      "id": "SRC-a2286f3d3bbec737f96f",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-CLI-002"
+      ],
+      "source_cases": [
+        "CLI-04",
+        "CLI-05"
+      ]
+    },
+    {
+      "id": "SRC-9401cb51f81aaa63b575",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "baseline",
+      "reason": "无消费者的常量/字符串定义，或现有argc5 CLI不可达的NULL内部防御；不能建立当前外部接口。"
+    },
+    {
+      "id": "SRC-6da6b84d0cf377260b65",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "baseline",
+      "reason": "无消费者的常量/字符串定义，或现有argc5 CLI不可达的NULL内部防御；不能建立当前外部接口。"
+    },
+    {
+      "id": "SRC-bcdc478ec742fe97c006",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-IDS-001"
+      ],
+      "source_cases": [
+        "IDS-01",
+        "IDS-02"
+      ]
+    },
+    {
+      "id": "SRC-98426d6e02373f602bd2",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-IDS-001"
+      ],
+      "source_cases": [
+        "IDS-01",
+        "IDS-02"
+      ]
+    },
+    {
+      "id": "SRC-34e45ff2bdc0f1f46205",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "baseline",
+      "reason": "无消费者的常量/字符串定义，或现有argc5 CLI不可达的NULL内部防御；不能建立当前外部接口。"
+    },
+    {
+      "id": "SRC-41ef2e2f0c42e2479e17",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-PUSH-001"
+      ],
+      "source_cases": [
+        "PUSH-01",
+        "PUSH-02",
+        "PUSH-03",
+        "PUSH-04",
+        "PUSH-05",
+        "PUSH-06"
+      ]
+    },
+    {
+      "id": "SRC-66d9c4ecf318eca65ebd",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-PUSH-001"
+      ],
+      "source_cases": [
+        "PUSH-01",
+        "PUSH-02",
+        "PUSH-03",
+        "PUSH-04",
+        "PUSH-05",
+        "PUSH-06"
+      ]
+    },
+    {
+      "id": "SRC-0962dec064a3239da7be",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-START-001"
+      ],
+      "source_cases": [
+        "START-01",
+        "START-02",
+        "START-03"
+      ]
+    },
+    {
+      "id": "SRC-3a9b6f206eecb7db3701",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-START-001"
+      ],
+      "source_cases": [
+        "START-01",
+        "START-02",
+        "START-03"
+      ]
+    },
+    {
+      "id": "SRC-6641ff65646e4e7a11d8",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-CLI-002"
+      ],
+      "source_cases": [
+        "CLI-04",
+        "CLI-05"
+      ]
+    },
+    {
+      "id": "SRC-ef00944dab401a9a0338",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-CLI-001"
+      ],
+      "source_cases": [
+        "CLI-01",
+        "CLI-02",
+        "CLI-03"
+      ]
+    },
+    {
+      "id": "SRC-003a6c75b791e2079288",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-CLI-001"
+      ],
+      "source_cases": [
+        "CLI-01",
+        "CLI-02",
+        "CLI-03"
+      ]
+    },
+    {
+      "id": "SRC-3d0639c7a8f04e6e59bc",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-CLI-001"
+      ],
+      "source_cases": [
+        "CLI-01",
+        "CLI-02",
+        "CLI-03"
+      ]
+    },
+    {
+      "id": "SRC-f1c1f70f9519e2a1323d",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-PUSH-001"
+      ],
+      "source_cases": [
+        "PUSH-01",
+        "PUSH-02",
+        "PUSH-03",
+        "PUSH-04",
+        "PUSH-05",
+        "PUSH-06"
+      ]
+    },
+    {
+      "id": "SRC-a88c7274934611f8c05d",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-IDS-001"
+      ],
+      "source_cases": [
+        "IDS-01",
+        "IDS-02"
+      ]
+    },
+    {
+      "id": "SRC-b670c31617259e3ac381",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-IDS-001"
+      ],
+      "source_cases": [
+        "IDS-01",
+        "IDS-02"
+      ]
+    },
+    {
+      "id": "SRC-e8b9204ab126d8c03a64",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-CLI-001"
+      ],
+      "source_cases": [
+        "CLI-01",
+        "CLI-02",
+        "CLI-03"
+      ]
+    },
+    {
+      "id": "SRC-dd905bea306e450db1a7",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-CLI-001"
+      ],
+      "source_cases": [
+        "CLI-01",
+        "CLI-02",
+        "CLI-03"
+      ]
+    },
+    {
+      "id": "SRC-b892500d76be0019086e",
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "disposition": "specified",
+      "reason": "有效入口/调用及结果已手动追踪，词法候选不是穷尽证明。",
+      "requirements": [
+        "REQ-CLI-001"
+      ],
+      "source_cases": [
+        "CLI-01",
+        "CLI-02",
+        "CLI-03"
+      ]
+    }
+  ],
+  "source_reviews": {
+    ".gitignore": {
+      "source_sha256": "05726556dc1f817a583c7b5b9bd9e24f2d22c64b77a1727fc96d4e2c0fa36479",
+      "checked": ".gitignore支持范围；Make实际宏覆盖；SQL语句与冲突；C完整main/table/helpers、有效顺序和全部输出反向检查；逐路径事实见contracts/current-behavior.md。",
+      "limitations": "词法扫描不建立call graph；本仓库完整静态读取已补足，部署SQL引擎和未声明编译变体不外推。",
+      "reviewer": "Codex"
+    },
+    "Makefile": {
+      "source_sha256": "5d9b681e1b88c869115cc24cc306f9db196a48ee438fba5d995a195815c959ac",
+      "checked": ".gitignore支持范围；Make实际宏覆盖；SQL语句与冲突；C完整main/table/helpers、有效顺序和全部输出反向检查；逐路径事实见contracts/current-behavior.md。",
+      "limitations": "词法扫描不建立call graph；本仓库完整静态读取已补足，部署SQL引擎和未声明编译变体不外推。",
+      "reviewer": "Codex"
+    },
+    "migrations/001.sql": {
+      "source_sha256": "8ad7fe179d604402c3177fe6fd9c2e6db8803dfe281f2fbd5d68d00b70d4a50e",
+      "checked": ".gitignore支持范围；Make实际宏覆盖；SQL语句与冲突；C完整main/table/helpers、有效顺序和全部输出反向检查；逐路径事实见contracts/current-behavior.md。",
+      "limitations": "词法扫描不建立call graph；本仓库完整静态读取已补足，部署SQL引擎和未声明编译变体不外推。",
+      "reviewer": "Codex"
+    },
+    "src/relay.c": {
+      "source_sha256": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+      "checked": ".gitignore支持范围；Make实际宏覆盖；SQL语句与冲突；C完整main/table/helpers、有效顺序和全部输出反向检查；逐路径事实见contracts/current-behavior.md。",
+      "limitations": "词法扫描不建立call graph；本仓库完整静态读取已补足，部署SQL引擎和未声明编译变体不外推。",
+      "reviewer": "Codex"
+    }
+  }
+}

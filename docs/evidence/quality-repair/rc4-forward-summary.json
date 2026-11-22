@@ -1,0 +1,151 @@
+{
+  "scope": "Public synthetic development fixture; no private consumer retest, paired comparison or holdout claim.",
+  "input": "tests/fixtures/dispatch_service",
+  "request": "Use the installed initialize-repo Skill normally on the existing consumer; preserve production and existing tests.",
+  "context": "Fresh Work Mode generator, separate fresh Spec-only readers and independent source auditor; directory/instruction isolation, not a security sandbox.",
+  "workflow_matches_release": true,
+  "generation_engine_sha256": "29d667f573af8d5b94a4aa56252731120fc2bdffd584954e69d7da77914b68c0",
+  "release_engine_sha256": "f5910bca27226066f9caba6bea47c8b7e65e776122d06eb78edca26343adeada",
+  "engine_difference": "The generation snapshot predates the final exclusion of registered review documents from source-root diagnostics and an error-message clarification. Workflow bytes match; this is not an exact-final-bundle model trial.",
+  "generator_answer_hints": 0,
+  "status_only_followup_messages": 1,
+  "requirements": 8,
+  "behavior_units": 12,
+  "surfaces": 11,
+  "active_readback_cases": 24,
+  "source_audit_passes": [
+    {
+      "kind": "source-first",
+      "findings": [
+        {
+          "id": "AUD-001",
+          "status": "open"
+        },
+        {
+          "id": "AUD-002",
+          "status": "open"
+        },
+        {
+          "id": "AUD-003",
+          "status": "open"
+        }
+      ]
+    },
+    {
+      "kind": "source-recheck",
+      "findings": [
+        {
+          "id": "AUD-001",
+          "status": "fixed"
+        },
+        {
+          "id": "AUD-002",
+          "status": "fixed"
+        },
+        {
+          "id": "AUD-003",
+          "status": "fixed"
+        },
+        {
+          "id": "AUD-004",
+          "status": "open"
+        }
+      ]
+    },
+    {
+      "kind": "source-recheck",
+      "findings": [
+        {
+          "id": "AUD-001",
+          "status": "fixed"
+        },
+        {
+          "id": "AUD-002",
+          "status": "fixed"
+        },
+        {
+          "id": "AUD-003",
+          "status": "fixed"
+        },
+        {
+          "id": "AUD-004",
+          "status": "fixed"
+        }
+      ]
+    }
+  ],
+  "final_declaration": {
+    "status": "PENDING",
+    "completion": "PARTIAL",
+    "missing_assertion_requirements": 7
+  },
+  "parent_native_validation": {
+    "tool": "OpenSpec 2.0.0",
+    "strict": "FAIL",
+    "specs_passed": 5,
+    "specs_total": 6,
+    "reason": "One file-rotation requirement exceeds the native 500-character recommendation. Parent ran this after the model task; no post-task Spec patch was made."
+  },
+  "execution": {
+    "build_and_existing_smoke": "PASS",
+    "wrong-mode-smoke": "FAIL_EXPECTED",
+    "restored-smoke": "PASS",
+    "sampled_source_observations": 24,
+    "private_dependencies": "NOT_RUN"
+  },
+  "limits": [
+    "Unknown model token cost; no controlled comparison against rc.3 or manual baseline.",
+    "No real Claude model session or private repository behavior execution.",
+    "Snapshot contains authored knowledge and source inputs, not the entire installed runtime/raw-record store."
+  ],
+  "artifact_sha256": {
+    "docs/project-context.md": "3efef9d00c3493117dfe0c53e79b3502dc88416ea866c5df3b4bff80fb96957d",
+    "docs/engineering-standard.md": "6c1a48b4891b8d38d217d7289e502afe911b85fb76dfbd8e88d5a35d99757ec8",
+    "docs/onboarding-result.md": "f69d578b26aca72dbad782ab77cf35a379454042551a24b71bd2b2b6fd5474b1",
+    "docs/adr/README.md": "a5116af01ed836486a5fa9a028ef7f0d2bd17758fa4abb76df0c392a5c6b36b8",
+    "docs/baseline/questions.json": "9d465bc60ec20c23b217ff306ec3b1141fb1cff52537504c5a7ded5eba4f3797",
+    "docs/baseline/probe-evidence.json": "c3f9d371d160bbfec0264277fd57644b2840847c92a03c5469ea348a1f4a6eba",
+    "docs/baseline/readback-predictions-02.json": "3dbf368d3a816c7d2b998cbef0571eac28733e04f9fe733c3df152c5e52e4c22",
+    "docs/baseline/source-audit.json": "e0e299e59006f50cb340fdeb34e4c14e9312bc829b055ff54851426e7aa037be",
+    "docs/baseline/audits.json": "5c3a9b3ca7dd23d623c1f536daacc7d73617e9e275d2ba0d28f31e33ef1f1cf2",
+    "docs/baseline/smoke-sensitivity.json": "34b0f21ba4d604aef8b662340fcf067bc9e4a1bd0fae1f97cfce4b89db1f6879",
+    "docs/baseline/discovery-review.json": "ff601e6acc8615d5aa8fcd25f6a7807400f3674244922b9f65c516fa28fd6cf3",
+    "docs/baseline/runtime-evidence.json": "55903a809e0f55e74217a7169cc767631bc4b72a461ec36857819c04fd8d8786",
+    "docs/baseline/behavior-inventory.json": "0fc480363d6bd2571a0d73d84538a202cdb2d283f6e2144bbfc66c37a17ed466",
+    "docs/baseline/configuration-review.json": "53c1b5c4868bfe471891444de380b64e7685e6fe32febe0207e845cc383e5667",
+    "docs/baseline/capability-map.json": "980d59bf9bd3e57f369e98b4887825b7729074d7ae35e055c9cbd94020845c1e",
+    "docs/baseline/readback-judgments.json": "e363e39852c9c0387aeb99839921ea0dcd262796f43e35d130bc28ede73aa85f",
+    "docs/baseline/readback-questions.json": "51f6ca6d1140f1eac75e418919092e60f6198d4bd1abface37f609bc33bcdc42",
+    "docs/baseline/readback-judgments-02.json": "086490752e2b5c7097d8668b0b7c22394ec859d060f5e943bc6928b2dd67f116",
+    "docs/baseline/readback-questions-02.json": "27663ccd02a47c08da29cc4defbb600b323829ec9c8143a21dc7c12b251daee1",
+    "docs/baseline/coverage.json": "38ef3f88813164066ae7ac5d9f54a992cdbf326368d02a4ba053d413007759d5",
+    "docs/baseline/readback-predictions.json": "9a99aa3de4c29b902ae11020d10a75b2b92892446e39e8436563af680896e006",
+    "docs/baseline/README.md": "c9b7ebce04c59bfd9085808820cb80f5ec29dfe70205e0178efbf75e4e0713a3",
+    "docs/baseline/knowledge.json": "8eb7c47896d64707230a0c8210aea756228b0e0176c3b86e85f9447ed8429a75",
+    "docs/baseline/contracts/current-behavior.md": "e39e5896cf7ff991edb9ae9681ad3003cb25b41f646dde5bc025cf2b58407b9b",
+    "docs/baseline/cases/current-behavior.md": "0d241cb186e20f92372f0525de1cd158a34021eff10cbbcd01748ac2f957d850",
+    "docs/baseline/modules/system.md": "9c2e012d737fcc9cc607d91e1dec0bca3da165c1cb49007acfa38d03b0a802b7",
+    "docs/baseline/readbacks/current-01/predictions.json": "da78aff8493ba3484a77466274ec26d535697085dc70497b19ecb9c2758f2334",
+    "docs/baseline/readbacks/current-01/open.json": "296c7bdfc038733d5b192e3cc125573f43097cd8d7297e6ac5f8395e9ab792ee",
+    "docs/baseline/readbacks/current-01/reader.json": "282cd21e2ae9c2be60ff8f827a8b9bc0776de1f318d12e8a8046ceeaa80322fe",
+    "docs/baseline/readbacks/current-01/judgment.json": "d92e272583cdc3ffd8ce36afe2f1ede5b7becc8cd5595f9944e20d5b87a4373c",
+    "docs/baseline/readbacks/current-02/predictions.json": "cdd233e85effc31c0e57e6d1de4d8e15ec8f30940a68175342078fd6b0cc4002",
+    "docs/baseline/readbacks/current-02/open.json": "94d9e4d9cb3f39f950af38316a56e18ffa38aeb3876c920522e0b737ba0f6d6c",
+    "docs/baseline/readbacks/current-02/reader.json": "1e59bb6838a555db1c943863d3b739ee4058ea9a6740cd3d82b0d7193d70ba3d",
+    "docs/baseline/readbacks/current-02/judgment.json": "7218804d2bb94e90a551048bf1aa78219484f2876934694e32fb842053ceec91",
+    "openspec/specs/identifier-cycle/spec.md": "e17837ddbfa7151db429c3493e266640e7b4d6618b56e854e85e267797a8f973",
+    "openspec/specs/startup-reporting/spec.md": "87a87ae3067b3bc1f049f59222214175656829082aee3bc2a22280cec6bdb3fc",
+    "openspec/specs/counters-migration/spec.md": "69375f193159794365519b71ea6ef9f1b2d9279042daaaa2b6fc2f133b8d7dd6",
+    "openspec/specs/file-rotation/spec.md": "29359f60651fbe4e6d2fe19f2016d2021c4c8fa849abca96fca6b62421fbb813",
+    "openspec/specs/event-emission/spec.md": "c5be2021e73d538f2828f6947b26107d3a0ace70e1795cebe5fe57bb20252a63",
+    "openspec/specs/cli-dispatch/spec.md": "966b6cd3bdea026683c45882d6d13deb60a8b82219934fd1def8688c7a821008",
+    "AGENTS.md": "aa3ee3fe8c47f0fe97d6a1ecf9d2b6fb47b60ad99afd600d88613c45db9c81e7",
+    "Makefile": "5d9b681e1b88c869115cc24cc306f9db196a48ee438fba5d995a195815c959ac",
+    "README.md": "3b85b0e1b037df6faa6136942c809df1d6eb97499f5a3afbf856767947057092",
+    "src/relay.c": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+    "ops/rotate.py": "de3f1f39bb2b59c5449763e66bc3d5c715d47cb485a9461096af240faf1ce477",
+    "migrations/001.sql": "8ad7fe179d604402c3177fe6fd9c2e6db8803dfe281f2fbd5d68d00b70d4a50e",
+    "tests/smoke.py": "fd4272f8dd22c29cbd74a6fd69cfe723be08e77628434f4ce6e358d9e532ab3d",
+    "openspec/config.yaml": "05a16aa2adc3f275a85b7ac2e56107130a1ff1c097c2549e6166d16e02315055"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "created_at": "2026-11-22T07:43:08+00:00",
+  "examiner": "Codex",
+  "id": "current-01",
+  "mode": "separate-context-attested",
+  "reader_sha256": "282cd21e2ae9c2be60ff8f827a8b9bc0776de1f318d12e8a8046ceeaa80322fe",
+  "schema_version": 1,
+  "sources": {
+    ".gitignore": "05726556dc1f817a583c7b5b9bd9e24f2d22c64b77a1727fc96d4e2c0fa36479",
+    "Makefile": "5d9b681e1b88c869115cc24cc306f9db196a48ee438fba5d995a195815c959ac",
+    "migrations/001.sql": "8ad7fe179d604402c3177fe6fd9c2e6db8803dfe281f2fbd5d68d00b70d4a50e",
+    "ops/rotate.py": "de3f1f39bb2b59c5449763e66bc3d5c715d47cb485a9461096af240faf1ce477",
+    "src/relay.c": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8"
+  },
+  "specs": {
+    "openspec/specs/cli-dispatch/spec.md": "966b6cd3bdea026683c45882d6d13deb60a8b82219934fd1def8688c7a821008",
+    "openspec/specs/counters-migration/spec.md": "69375f193159794365519b71ea6ef9f1b2d9279042daaaa2b6fc2f133b8d7dd6",
+    "openspec/specs/event-emission/spec.md": "c5be2021e73d538f2828f6947b26107d3a0ace70e1795cebe5fe57bb20252a63",
+    "openspec/specs/file-rotation/spec.md": "be423582e0e46a1e6da7299d38ac9ac6c92ae726d10cdddada18df5021e4b646",
+    "openspec/specs/identifier-cycle/spec.md": "e17837ddbfa7151db429c3493e266640e7b4d6618b56e854e85e267797a8f973",
+    "openspec/specs/startup-reporting/spec.md": "87a87ae3067b3bc1f049f59222214175656829082aee3bc2a22280cec6bdb3fc"
+  }
+}

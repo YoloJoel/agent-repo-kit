@@ -1,0 +1,246 @@
+{
+  "schema_version": 1,
+  "scope": "public synthetic development fixture",
+  "private_product_execution": "NOT_RUN",
+  "compiler": "/usr/bin/cc",
+  "sources": {
+    ".gitignore": "ee9d03e9b9e6a53052c9129b552e70b01c111ead9f6b479f3b7793257f887bf8",
+    "Makefile": "5d9b681e1b88c869115cc24cc306f9db196a48ee438fba5d995a195815c959ac",
+    "README.md": "3b85b0e1b037df6faa6136942c809df1d6eb97499f5a3afbf856767947057092",
+    "migrations/001.sql": "8ad7fe179d604402c3177fe6fd9c2e6db8803dfe281f2fbd5d68d00b70d4a50e",
+    "ops/rotate.py": "de3f1f39bb2b59c5449763e66bc3d5c715d47cb485a9461096af240faf1ce477",
+    "src/relay.c": "f0ef1685dbd1358365010edd9d2050953cf19be9cb974e836eaedf0e921c7ef8",
+    "tests/smoke.py": "fd4272f8dd22c29cbd74a6fd69cfe723be08e77628434f4ce6e358d9e532ab3d"
+  },
+  "cases": [
+    {
+      "id": "build-0",
+      "observed": 0,
+      "expected": 0,
+      "status": "PASS"
+    },
+    {
+      "id": "unknown-operation-0",
+      "observed": [
+        2,
+        "",
+        "unsupported command\n"
+      ],
+      "expected": [
+        2,
+        "",
+        "unsupported command\n"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "empty-payload-0",
+      "observed": [
+        0,
+        "topic=events__server payload=\n",
+        ""
+      ],
+      "expected": [
+        0,
+        "topic=events__server payload=\n",
+        ""
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "global-disable-0",
+      "observed": [
+        0,
+        "",
+        ""
+      ],
+      "expected": [
+        0,
+        "",
+        ""
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "local-fallback-0",
+      "observed": [
+        0,
+        "topic=events__server payload=x\n",
+        ""
+      ],
+      "expected": [
+        0,
+        "topic=events__server payload=x\n",
+        ""
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "worker-failure-0",
+      "observed": [
+        0,
+        "worker scheduled\n",
+        "subscribe failed; retry=2000ms\n"
+      ],
+      "expected": [
+        0,
+        "worker scheduled\n",
+        "subscribe failed; retry=2000ms\n"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "identifier-boundary-0",
+      "observed": [
+        0,
+        "30\n31\n32\n33\n30\n31\n",
+        ""
+      ],
+      "expected": [
+        0,
+        "30\n31\n32\n33\n30\n31\n",
+        ""
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "build-1",
+      "observed": 0,
+      "expected": 0,
+      "status": "PASS"
+    },
+    {
+      "id": "unknown-operation-1",
+      "observed": [
+        2,
+        "",
+        "unsupported command\n"
+      ],
+      "expected": [
+        2,
+        "",
+        "unsupported command\n"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "empty-payload-1",
+      "observed": [
+        0,
+        "topic=events__edge payload=\n",
+        ""
+      ],
+      "expected": [
+        0,
+        "topic=events__edge payload=\n",
+        ""
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "global-disable-1",
+      "observed": [
+        0,
+        "",
+        ""
+      ],
+      "expected": [
+        0,
+        "",
+        ""
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "local-fallback-1",
+      "observed": [
+        0,
+        "topic=events__edge payload=x\n",
+        ""
+      ],
+      "expected": [
+        0,
+        "topic=events__edge payload=x\n",
+        ""
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "worker-failure-1",
+      "observed": [
+        0,
+        "worker scheduled\n",
+        "subscribe failed; retry=2000ms\n"
+      ],
+      "expected": [
+        0,
+        "worker scheduled\n",
+        "subscribe failed; retry=2000ms\n"
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "identifier-boundary-1",
+      "observed": [
+        0,
+        "30\n31\n32\n33\n30\n31\n",
+        ""
+      ],
+      "expected": [
+        0,
+        "30\n31\n32\n33\n30\n31\n",
+        ""
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "rotation-1024",
+      "observed": [
+        0,
+        "unchanged\n",
+        1024,
+        false
+      ],
+      "expected": [
+        0,
+        "unchanged\n",
+        1024,
+        false
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "rotation-1025",
+      "observed": [
+        0,
+        "rotated\n",
+        0,
+        true
+      ],
+      "expected": [
+        0,
+        "rotated\n",
+        0,
+        true
+      ],
+      "status": "PASS"
+    },
+    {
+      "id": "migration-replay",
+      "observed": [
+        [
+          "started",
+          7
+        ]
+      ],
+      "expected": [
+        [
+          "started",
+          7
+        ]
+      ],
+      "status": "PASS"
+    }
+  ],
+  "status": "PASS"
+}

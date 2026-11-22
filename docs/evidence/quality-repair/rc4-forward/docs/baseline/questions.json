@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "questions": [
+    {
+      "id": "PRESERVE-001",
+      "category": "behavior-decision",
+      "question": "本轮推广哪些源证据已明确的行为？",
+      "scope": [
+        "src",
+        "ops",
+        "migrations",
+        "Makefile"
+      ],
+      "status": "resolved",
+      "outcome": "按用户保留生产实现和测试的授权，推广八个当前 Requirement 的可达正常/异常路径；定义未使用、with_suffix 同路径与 hard-link 别名、atoi 溢出和部署假设仅保留 Baseline。此为 Codex 保留行为判断，不是人类批准 ADR。",
+      "reviewer": "Codex",
+      "evidence": [
+        "docs/baseline/contracts/current-behavior.md"
+      ]
+    },
+    {
+      "id": "VERIFY-001",
+      "category": "validation-gate",
+      "question": "补齐 show 以外当前行为的自动化 assertion 与原生执行。",
+      "scope": [
+        "src",
+        "ops",
+        "migrations"
+      ],
+      "status": "open",
+      "owner": "future behavior-change owner",
+      "recommendation": "后续行为改动前添加能观测最终输出/文件状态/数据库状态的有效 fixture；本轮不为文档接入创建镜像测试。"
+    },
+    {
+      "id": "ROTATE-001",
+      "category": "behavior-decision",
+      "question": "是否将 with_suffix 同路径、hard-link 别名及并发/失败恢复纳入支持并修改现有行为？",
+      "scope": [
+        "ops/rotate.py"
+      ],
+      "status": "open",
+      "recommendation": "保持源码；普通文件清空保证限定目标不存在或指向不同底层文件。同路径/不同名同文件情形可返回True而不清空，保留已观察结果，不自动批准为新兼容承诺。裸文件名 .previous 不属于同路径碰撞；其目标为 .previous.previous。",
+      "evidence": [
+        "ops/rotate.py:L6-L9",
+        "docs/baseline/source-audit.json",
+        "docs/baseline/probe-evidence.json"
+      ]
+    },
+    {
+      "id": "SQL-ENGINE-001",
+      "category": "fact",
+      "question": "生产数据库引擎、版本和 migration runner 是什么？",
+      "scope": [
+        "migrations/001.sql"
+      ],
+      "status": "open",
+      "recommendation": "仓库未声明；仅记录 SQLite 局部观察，不外推生产执行。"
+    }
+  ]
+}

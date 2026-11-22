@@ -1,0 +1,351 @@
+{
+  "answers": [
+    {
+      "expected": {
+        "code": 2,
+        "stderr": "",
+        "stdout": ""
+      },
+      "id": "CLI-01",
+      "premises": [
+        {
+          "path": "openspec/specs/cli-dispatch/spec.md",
+          "quote": "#### Scenario: CLI-01 无命令\n- WHEN 运行 ./relay，不提供命令\n- THEN code=2，stdout=\"\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 2,
+        "stderr": "unsupported command\n",
+        "stdout": ""
+      },
+      "id": "CLI-02",
+      "premises": [
+        {
+          "path": "openspec/specs/cli-dispatch/spec.md",
+          "quote": "#### Scenario: CLI-02 未注册 replace\n- WHEN 运行 ./relay replace\n- THEN code=2，stdout=\"\"，stderr=\"unsupported command\\n\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 2,
+        "stderr": "unsupported command\n",
+        "stdout": ""
+      },
+      "id": "CLI-03",
+      "premises": [
+        {
+          "path": "openspec/specs/cli-dispatch/spec.md",
+          "quote": "#### Scenario: CLI-03 push 少一个参数\n- WHEN 运行 ./relay push x 1\n- THEN code=2，stdout=\"\"，stderr=\"unsupported command\\n\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "mode=edge\n"
+      },
+      "id": "CLI-04",
+      "premises": [
+        {
+          "path": "openspec/specs/cli-dispatch/spec.md",
+          "quote": "#### Scenario: CLI-04 默认模式\n- WHEN 运行 ./relay show\n- THEN code=0，stdout=\"mode=edge\\n\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "mode=edge\n"
+      },
+      "id": "CLI-05",
+      "premises": [
+        {
+          "path": "openspec/specs/cli-dispatch/spec.md",
+          "quote": "#### Scenario: CLI-05 show 多余参数\n- WHEN 运行 ./relay show 0 extra\n- THEN code=0，stdout=\"mode=edge\\n\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "id": "PUSH-01",
+      "premises": [
+        {
+          "path": "openspec/specs/event-emission/spec.md",
+          "quote": "#### Scenario: PUSH-01 global 禁用压过 local\n- WHEN 运行 ./relay push x 0 1\n- THEN code=0，stdout=\"\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "topic=events__edge payload=x\n"
+      },
+      "id": "PUSH-02",
+      "premises": [
+        {
+          "path": "openspec/specs/event-emission/spec.md",
+          "quote": "#### Scenario: PUSH-02 负 global 委托 local\n- WHEN 运行 ./relay push x -1 1\n- THEN code=0，stdout=\"topic=events__edge payload=x\\n\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "topic=events__edge payload=x\n"
+      },
+      "id": "PUSH-03",
+      "premises": [
+        {
+          "path": "openspec/specs/event-emission/spec.md",
+          "quote": "#### Scenario: PUSH-03 global 启用压过 local\n- WHEN 运行 ./relay push x 1 0\n- THEN code=0，stdout=\"topic=events__edge payload=x\\n\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "id": "PUSH-04",
+      "premises": [
+        {
+          "path": "openspec/specs/event-emission/spec.md",
+          "quote": "#### Scenario: PUSH-04 非一正数不启用\n- WHEN 运行 ./relay push x 2 1\n- THEN code=0，stdout=\"\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "topic=events__edge payload=\n"
+      },
+      "id": "PUSH-05",
+      "premises": [
+        {
+          "path": "openspec/specs/event-emission/spec.md",
+          "quote": "#### Scenario: PUSH-05 空 payload\n- WHEN 运行 ./relay push \"\" -1 1\n- THEN code=0，stdout=\"topic=events__edge payload=\\n\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": ""
+      },
+      "id": "PUSH-06",
+      "premises": [
+        {
+          "path": "openspec/specs/event-emission/spec.md",
+          "quote": "#### Scenario: PUSH-06 非数字 global\n- WHEN 运行 ./relay push x bad 1\n- THEN code=0，stdout=\"\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "30\n31\n32\n33\n30\n31\n"
+      },
+      "id": "IDS-01",
+      "premises": [
+        {
+          "path": "openspec/specs/identifier-cycle/spec.md",
+          "quote": "#### Scenario: IDS-01 回绕和六次输出\n- WHEN 在新进程运行 ./relay ids\n- THEN code=0，stdout=\"30\\n31\\n32\\n33\\n30\\n31\\n\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "30\n31\n32\n33\n30\n31\n"
+      },
+      "id": "IDS-02",
+      "premises": [
+        {
+          "path": "openspec/specs/identifier-cycle/spec.md",
+          "quote": "#### Scenario: IDS-02 重启及额外参数\n- WHEN 在另一个新进程运行 ./relay ids ignored\n- THEN code=0，stdout=\"30\\n31\\n32\\n33\\n30\\n31\\n\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "subscribe failed; retry=2000ms\n",
+        "stdout": "worker scheduled\n"
+      },
+      "id": "START-01",
+      "premises": [
+        {
+          "path": "openspec/specs/startup-reporting/spec.md",
+          "quote": "#### Scenario: START-01 默认未连接\n- WHEN 运行 ./relay start\n- THEN code=0，stdout=\"worker scheduled\\n\"，stderr=\"subscribe failed; retry=2000ms\\n\"；进程在本次报告后返回，不建立重试。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "worker scheduled\nsubscribed\n"
+      },
+      "id": "START-02",
+      "premises": [
+        {
+          "path": "openspec/specs/startup-reporting/spec.md",
+          "quote": "#### Scenario: START-02 负数也连接\n- WHEN 运行 ./relay start -1\n- THEN code=0，stdout=\"worker scheduled\\nsubscribed\\n\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "subscribe failed; retry=2000ms\n",
+        "stdout": "worker scheduled\n"
+      },
+      "id": "START-03",
+      "premises": [
+        {
+          "path": "openspec/specs/startup-reporting/spec.md",
+          "quote": "#### Scenario: START-03 非数字视为未连接\n- WHEN 运行 ./relay start bad\n- THEN code=0，stdout=\"worker scheduled\\n\"，stderr=\"subscribe failed; retry=2000ms\\n\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "original_exists": false,
+        "previous_exists": false,
+        "returned": false
+      },
+      "id": "ROT-01",
+      "premises": [
+        {
+          "path": "openspec/specs/file-rotation/spec.md",
+          "quote": "#### Scenario: ROT-01 缺失文件\n- WHEN 调用 rotate(\"app.log\")，app.log 与 app.previous 都不存在\n- THEN returned=false，original_exists=false，previous_exists=false。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "original_size": 1024,
+        "previous_exists": false,
+        "returned": false
+      },
+      "id": "ROT-02",
+      "premises": [
+        {
+          "path": "openspec/specs/file-rotation/spec.md",
+          "quote": "#### Scenario: ROT-02 等于阈值\n- WHEN 无并发且目录可写，app.log 恰为 1024 个 x 字节，app.previous 不存在；调用 rotate(\"app.log\")\n- THEN returned=false，original_size=1024，previous_exists=false。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "original_size": 0,
+        "previous_is_all_x": true,
+        "previous_size": 1025,
+        "returned": true
+      },
+      "id": "ROT-03",
+      "premises": [
+        {
+          "path": "openspec/specs/file-rotation/spec.md",
+          "quote": "#### Scenario: ROT-03 超过阈值并覆盖备份\n- WHEN 无并发且目录可写，app.log 为 1025 个 x 字节，app.previous 内容为 old；调用 rotate(\"app.log\")\n- THEN returned=true，original_size=0，previous_size=1025，previous_is_all_x=true。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "code": 0,
+        "stderr": "",
+        "stdout": "unchanged\n"
+      },
+      "id": "ROT-04",
+      "premises": [
+        {
+          "path": "openspec/specs/file-rotation/spec.md",
+          "quote": "#### Scenario: ROT-04 CLI 未改变\n- WHEN 运行 python3 ops/rotate.py app.log，app.log 不存在\n- THEN code=0，stdout=\"unchanged\\n\"，stderr=\"\"。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "exception": "IndexError",
+        "normal_stdout": ""
+      },
+      "id": "ROT-05",
+      "premises": [
+        {
+          "path": "openspec/specs/file-rotation/spec.md",
+          "quote": "#### Scenario: ROT-05 CLI 缺少路径\n- WHEN 运行 python3 ops/rotate.py，不提供路径\n- THEN 抛出未捕获的 IndexError；normal_stdout=\"\"，没有正常结果行。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "rows": 1,
+        "started": 0
+      },
+      "id": "SQL-01",
+      "premises": [
+        {
+          "path": "openspec/specs/counters-migration/spec.md",
+          "quote": "#### Scenario: SQL-01 新库 seed\n- WHEN 在支持该脚本语法的 SQLite 空数据库执行 migrations/001.sql 一次\n- THEN started=0，rows=1。"
+        }
+      ],
+      "status": "predicted"
+    },
+    {
+      "expected": {
+        "rows": 1,
+        "started": 7
+      },
+      "id": "SQL-02",
+      "premises": [
+        {
+          "path": "openspec/specs/counters-migration/spec.md",
+          "quote": "#### Scenario: SQL-02 重复迁移保留计数\n- WHEN 在支持该脚本语法、已有相容 counters 表的 SQLite 数据库中，唯一行 started 的 value=7；执行 migrations/001.sql 两次\n- THEN started=7，rows=1。"
+        }
+      ],
+      "status": "predicted"
+    }
+  ],
+  "reader_sha256": "282cd21e2ae9c2be60ff8f827a8b9bc0776de1f318d12e8a8046ceeaa80322fe",
+  "recorded_at": "2026-11-22T07:44:11+00:00",
+  "reviewer": "Codex-fresh-spec-reader",
+  "schema_version": 1
+}
