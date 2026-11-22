@@ -47,7 +47,10 @@ reproducible environment evidence. Run `engineering-status`; readiness is not ex
    map derived from actual entries and consumers, including operations, observability and build.
    Keep pending capabilities in view throughout drafting, including separate responsibilities in one source file.
    Use baseline-repo's source-facts.md: complete each behavior batch through source facts,
-   clauses, Spec-only acceptance cases, same-input source comparison and actual assertion review. Report source audit, specification
+   clauses, concrete question stimuli, same-input source comparison and actual assertion review.
+   Accumulate questions across batches and freeze final Spec-only predictions after the complete
+   draft, policy and native format are stable; a reader round after every small edit is unnecessary.
+   Report source audit, specification
    and verification gaps separately. Save checkpoints for large repositories, then continue the next pending batch
    automatically. Keep the whole inventory/capability map as the completion denominator;
    never pass the first batch as the declared whole scope. Stop only for an actual blocker,
