@@ -28,4 +28,15 @@
 在产物冻结前不进入生成/实现上下文。试跑使用另一类型的小型合成样本，不能替代消费者
 本地同 revision 的独立复验或大仓受控对比。宿主共享文件系统，隔离是流程边界。
 
-工程资格和冻结试跑结果将在本轮执行后追加；没有结果前不声明完成。
+## 已执行工程资格
+
+- 源码与隔离 wheel 各 272 项测试通过，其中 14 项新增 authoring/progress 回归。
+- wheel 38 个资产逐字节一致，未打包字节码；试跑 21 个安装文件与发布候选一致。
+- 保留 23 个既有 Requirement ID 和 58 个既有 Scenario 的原文；11 条过长前言的决定条件
+  保留在同一 Spec 的条款/新增 Scenario 内。OpenSpec 2.0.0 strict 实际通过，无警告。
+- Claude Code 2.1.322 实际新安装、rc.4 → rc.5 插件升级和消费者 vendored runtime 升级通过。
+  Marketplace 固定 payload 提交 `07c568ded0f6413bbed6c7464efee7cde05c06a4`。
+- 证据：[工程资格](../evidence/quality-repair/rc5-verification.json)、
+  [原生安装升级](../evidence/quality-repair/rc5-claude-install.json)。Claude 模型会话未执行。
+
+独立默认试跑仍在执行，冻结后另行验收；没有结果前不声明其质量通过。
