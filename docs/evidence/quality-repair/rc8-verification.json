@@ -1,0 +1,120 @@
+{
+  "version": "0.4.0-rc.8",
+  "payload_commit": "2e07b08ad2f1256dd5c8cf625a59d1975ce4598c",
+  "core_sha256": "b96597e4dd578f955dc72fdbcb7a8b737ff81ebbbf5305c253984f94278d9832",
+  "new_regression_tests": 4,
+  "workflow_skill_text_changed": false,
+  "checks": {
+    "source": {
+      "status": "PASS",
+      "tests": 295,
+      "seconds": 59.328,
+      "log_sha256": "84ec781d65f2cb6e3160a88f4210110d8be1455f74e68f90bd939afc880f9042"
+    },
+    "installed-wheel": {
+      "status": "PASS",
+      "tests": 295,
+      "seconds": 58.406,
+      "log_sha256": "00e83a8c14d6adc3e440ed9d386adceadeea88740d81d6b1f3a711e01ed7e64d"
+    },
+    "wheel-parity": {
+      "status": "PASS",
+      "assets": 38,
+      "bytecode_files": 0,
+      "wheel_sha256": "ea4c6b0a712469fa8c35bb439af83cd59cb6b2c3da81bda647b51edc1edeccc5"
+    },
+    "native-specs": {
+      "status": "PASS",
+      "tool": "OpenSpec 2.0.0",
+      "strict": true,
+      "summary": {
+        "totals": {
+          "items": 1,
+          "passed": 1,
+          "failed": 0
+        },
+        "byType": {
+          "spec": {
+            "items": 1,
+            "passed": 1,
+            "failed": 0
+          }
+        }
+      }
+    }
+  },
+  "continuation": {
+    "version_used_for_changes": "0.4.0-rc.7",
+    "source_candidate": "frozen rc.6 default-generated synthetic repository",
+    "generation_rerun": false,
+    "independent_acceptance": false,
+    "review_mode": "same-agent-separate-pass; root already knew frozen fixture",
+    "changes": [
+      {
+        "kind": "refactor",
+        "ready": "PASS",
+        "delivery": "PASS",
+        "native_archive": "PASS",
+        "post_archive": "PASS",
+        "native_zero_delta": "explicit skip_specs true",
+        "tests": 13
+      },
+      {
+        "kind": "feature",
+        "ready": "PASS",
+        "delivery": "PASS",
+        "native_archive": "PASS",
+        "post_archive": "PASS",
+        "native_delta": {
+          "added": 1,
+          "modified": 1
+        },
+        "tests": 15
+      }
+    ],
+    "negative_controls": [
+      {
+        "mutation": "caught failure returns success",
+        "regression": "FAIL",
+        "overall": "FAIL"
+      },
+      {
+        "mutation": "wrong default successful message",
+        "regression": "FAIL",
+        "target": "PASS",
+        "overall": "FAIL"
+      }
+    ],
+    "final_check": {
+      "status": "PASS",
+      "business_checks_executed": true
+    },
+    "current_specs_strict": {
+      "passed": 6,
+      "failed": 0
+    },
+    "original_frozen_files_unchanged": 194,
+    "remaining_assertion_gap_units": 6,
+    "original_spec_omission_fixed": false,
+    "original_alias_defect_fixed": false,
+    "audit_replay": {
+      "before_stale": 3,
+      "after_current_stale": 1,
+      "closed_historical": 2,
+      "protected_files": 1798,
+      "unchanged": true,
+      "status": "PENDING",
+      "note": "Original broad current audit remains stale; history does not substitute for current review."
+    },
+    "limitations": [
+      "Synthetic local standard-library project, not private consumer or human baseline parity.",
+      "No fresh installed-Skill generation or independent grading in this continuation.",
+      "No hosted model session or live Hook trust/load verification."
+    ]
+  },
+  "limitations": [
+    "Full rc8 default Skill generation was NOT_RUN; workflow text unchanged.",
+    "Synthetic continuation uses same-agent review; no independent acceptance claim.",
+    "Private consumer re-acceptance and human baseline controlled comparison remain outstanding."
+  ]
+}

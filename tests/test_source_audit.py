@@ -1,6 +1,7 @@
 """REQ-SOURCE-AUDIT-001: missing/stale/open semantic audit declarations cannot close onboarding."""
 import copy
 import json
+import shutil
 import subprocess
 import sys
 
@@ -130,3 +131,88 @@ class SourceAuditTests(RepositoryCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(json.loads(result.stdout)['status'], 'PASS')
         self.assertEqual(kit.baseline_audit_status(self.root, p, 'manual/absent.json')['status'], 'PENDING')
+
+    def archive_audit(self, p, report):
+        change = p['paths']['changes'] + '/preserve-lookup'
+        path = change + '/review/source-audit.json'
+        self.write(change + '/proposal.md', '## Why\nPreserve lookup behavior.\nKind: refactor\n')
+        self.write(path, kit.dump(report))
+        kit.baseline_audit_record(self.root, p, path, ['app.py'], ['manual/current.md'], 'agent')
+        archived = self.root / p['paths']['changes'] / 'archive/2026-11-22-preserve-lookup'
+        archived.parent.mkdir(parents=True, exist_ok=True)
+        (self.root / change).rename(archived)
+        return path, archived
+
+    def test_closed_native_archive_is_history_and_does_not_stale_a_current_audit(self):
+        p, report = self.prepare()
+        path, archived = self.archive_audit(p, report)
+        self.assertEqual(self.record(p, report)['status'], 'PASS')
+        before = {f: f.read_bytes() for folder in (archived, self.root / kit.evidence_root(p))
+                  for f in folder.rglob('*') if f.is_file()}
+        ledger = self.root / p['paths']['baseline'] / 'audits.json'
+        original_ledger = ledger.read_bytes()
+        result = kit.baseline_audit_status(self.root, p)
+        self.assertEqual(result['status'], 'PASS')
+        self.assertEqual([r['report'] for r in result['reports']], ['manual/audit.json'])
+        history, = result['historical_reports']
+        self.assertEqual(history['report'], path)
+        self.assertEqual(history['status'], 'HISTORICAL')
+        self.assertEqual(history['archived_report'], (archived / 'review/source-audit.json').relative_to(self.root).as_posix())
+        self.assertEqual(ledger.read_bytes(), original_ledger)
+        self.assertTrue(all(f.read_bytes() == content for f, content in before.items()))
+        self.write('app.py', 'def lookup(values, key):\n    return values.get(key)\n')
+        stale = kit.baseline_audit_status(self.root, p)
+        self.assertEqual(stale['status'], 'PENDING')
+        self.assertEqual(stale['findings'][0]['path'], 'manual/audit.json')
+
+    def test_history_alone_or_explicit_historical_selection_cannot_approve_current_inputs(self):
+        p, report = self.prepare()
+        p['paths']['changes'] = 'native/work'
+        path, archived = self.archive_audit(p, report)
+        result = kit.baseline_audit_status(self.root, p)
+        self.assertEqual(result['status'], 'PENDING')
+        self.assertEqual(result['findings'][0]['code'], 'source-audit-missing')
+        self.assertEqual(len(result['historical_reports']), 1)
+        explicit = kit.baseline_audit_status(self.root, p, path)
+        self.assertEqual(explicit['status'], 'PENDING')
+        self.assertEqual(explicit['findings'][0]['code'], 'source-audit-historical')
+        self.assertEqual(explicit['reports'], [])
+
+    def test_native_archive_cannot_hide_unresolved_source_findings(self):
+        p, report = self.prepare()
+        report['passes'][-1]['findings'][0]['status'] = 'open'
+        path, archived = self.archive_audit(p, report)
+        clean = copy.deepcopy(report)
+        clean['passes'][-1]['findings'][0].update(status='fixed', resolution='Corrected the current claim.')
+        self.record(p, clean)
+        result = kit.baseline_audit_status(self.root, p)
+        self.assertEqual(result['status'], 'PENDING')
+        self.assertEqual(result['historical_reports'], [])
+        self.assertTrue(any(f['code'] == 'source-audit-open' and f['path'] == path for f in result['findings']))
+        self.assertTrue(any(r['open'] == ['AUD-001'] for r in result['rounds'] if r['report'] == path))
+
+    def test_missing_modified_ambiguous_or_reused_archive_is_not_silently_retired(self):
+        p, report = self.prepare()
+        path, archived = self.archive_audit(p, report)
+        self.record(p, report)
+        moved = archived / 'review/source-audit.json'
+        content = moved.read_bytes()
+        for condition in ('missing', 'modified', 'ambiguous', 'active', 'not-native'):
+            with self.subTest(condition=condition):
+                duplicate = archived.parent / '2026-11-23-preserve-lookup'
+                active = self.root / p['paths']['changes'] / 'preserve-lookup'
+                proposal = archived / 'proposal.md'
+                original_proposal = proposal.read_bytes()
+                if condition == 'missing': moved.unlink()
+                elif condition == 'modified': moved.write_bytes(content + b'\n')
+                elif condition == 'ambiguous': shutil.copytree(archived, duplicate)
+                elif condition == 'active': active.mkdir()
+                else: proposal.unlink()
+                result = kit.baseline_audit_status(self.root, p)
+                self.assertEqual(result['status'], 'PENDING')
+                self.assertEqual(result['historical_reports'], [])
+                self.assertTrue(any(f['code'] == 'source-audit-stale' and f['path'] == path for f in result['findings']))
+                moved.write_bytes(content)
+                proposal.write_bytes(original_proposal)
+                if duplicate.exists(): shutil.rmtree(duplicate)
+                if active.exists(): active.rmdir()

@@ -1,0 +1,19 @@
+{
+  "status": "PASS",
+  "version": "0.4.0-rc.8",
+  "native_tool": "Claude Code 2.1.322",
+  "commit": "2e07b08ad2f1256dd5c8cf625a59d1975ce4598c",
+  "core_sha256": "b96597e4dd578f955dc72fdbcb7a8b737ff81ebbbf5305c253984f94278d9832",
+  "skill_parity": "PASS",
+  "human_instructions_preserved": true,
+  "vendored_initializer": "PASS",
+  "model_session": "NOT_RUN",
+  "upgrade": {
+    "status": "PASS",
+    "from": "0.4.0-rc.7",
+    "to": "0.4.0-rc.8",
+    "installed_commit": "2e07b08ad2f1256dd5c8cf625a59d1975ce4598c",
+    "old_runtime_sha256": "93cec10a04733893bdcdc996b29dc75f98f9fac2acb3dab83bac16ca052ec13f",
+    "new_runtime_sha256": "b96597e4dd578f955dc72fdbcb7a8b737ff81ebbbf5305c253984f94278d9832"
+  }
+}
