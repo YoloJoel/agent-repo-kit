@@ -7,6 +7,28 @@ semantic work; the CLI owns deterministic scaffolding, references, checks and ev
 
 ## Requirements
 
+### Requirement: Recognize bounded executable evidence and setup markers (REQ-CHECK-RECOGNITION-001)
+
+Verification: automated
+
+The toolkit SHALL distinguish complete Python assertion contexts, normative prose and new empty Spec-root directory markers from partial evidence, literal diagnostic text and behavior changes.
+
+#### Scenario: A context manager checks an operation
+- WHEN the complete unittest assertion context and its protected body occur in selected source lines
+- THEN its executable location is recognized without certifying relevance or execution
+- AND a header, call fragment, literal example or incomplete line range does not establish that location
+
+#### Scenario: A normative word occurs inside Markdown code
+- WHEN inline or fenced code contains SHALL or MUST
+- THEN the word does not create a prose obligation or satisfy a missing normative statement
+- AND real normative prose outside code remains subject to exact original-clause review
+- AND a THEN outcome retains its literal diagnostic content for readback
+
+#### Scenario: Native initialization adds an empty directory marker
+- WHEN a new non-executable empty .gitkeep exists directly at the configured Spec root and is not explicitly mapped as behavior
+- THEN delivery classification treats that marker as setup without executing or waiving product checks
+- AND other locations, nonempty content, existing content or mode changes and explicit behavior mappings retain impact review
+
 ### Requirement: Derive support tables from current behavior evidence (REQ-BEHAVIOR-VIEW-001)
 
 Verification: automated

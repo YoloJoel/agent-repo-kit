@@ -31,7 +31,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from urllib.parse import unquote
 
-VERSION = "0.4.0-rc.6"
+VERSION = "0.4.0-rc.7"
 ASSETS = Path(__file__).parent / "assets"
 POLICY = ".ai/policy.json"
 MANIFEST = ".ai/manifest.json"
@@ -1827,6 +1827,14 @@ def behavior_assertion_valid(root, test):
                           or isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
                           and isinstance(node.value.func, ast.Attribute)
                           and re.fullmatch(r"assert[A-Z]\w*", node.value.func.attr)]
+            # A context assertion includes its protected body: a header alone
+            # cannot establish which operation was checked for an exception/log.
+            statements += [node for node in ast.walk(tree) if isinstance(node, ast.With)
+                           and any(isinstance(item.context_expr, ast.Call)
+                                   and isinstance(item.context_expr.func, ast.Attribute)
+                                   and item.context_expr.func.attr in {"assertRaises", "assertRaisesRegex", "assertWarns",
+                                                                      "assertWarnsRegex", "assertLogs", "assertNoLogs"}
+                                   for item in node.items)]
             return any(ast.get_source_segment(content, node) == assertion
                        and set(range(node.lineno, node.end_lineno + 1)).issubset(covered)
                        for node in statements)
@@ -1875,9 +1883,9 @@ def acceptance_readback_findings(unit, body):
         yield "PENDING", "behavior-case-missing", "Derive a concrete case from the Spec alone, then compare it with the effective source path."
         return
     scoped_evidence = {e["reference"] for e in unit["evidence"] if e["role"] in {"branch", "effect"}}
-    outcome_lines = {line.strip() for line in body.splitlines()
-                     if re.search(r"\b(?:SHALL|MUST)\b", line, re.I)
-                     or re.match(r"^\s*(?:[-*]\s+)?(?:\*\*|__)?(?:THEN(?=\b|__)|AND(?=\b|__)|则|那么|并且)", line, re.I)}
+    outcome_lines = {line.strip() for line, prose in zip(body.splitlines(), markdown_prose(body).splitlines())
+                     if re.search(r"\b(?:SHALL|MUST)\b", prose, re.I)
+                     or re.match(r"^\s*(?:[-*]\s+)?(?:\*\*|__)?(?:THEN(?=\b|__)|AND(?=\b|__)|则|那么|并且)", prose, re.I)}
     for index, case in enumerate(cases, 1):
         prefix = f"Acceptance case {index}: "
         if not isinstance(case, dict) or not isinstance(case.get("stimulus"), str) or not case["stimulus"].strip():
@@ -2078,7 +2086,9 @@ def behavior_inventory_findings(root, p, data):
         add("behavior-requirement-unmapped", f"Current requirement {identifier} lacks a behavior/claim review")
         findings[-1]["path"] = requirements[identifier]["path"]
     for identifier in sorted(mapped):
-        for clause in re.findall(r"(?im)^[^\n]*\b(?:SHALL|MUST)\b[^\n]*", requirements[identifier]["body"]):
+        body = requirements[identifier]["body"]
+        for match in re.finditer(r"(?im)^[^\n]*\b(?:SHALL|MUST)\b[^\n]*", markdown_prose(body)):
+            clause = body[match.start():match.end()]
             if not any(clause.strip() in quote for quote in quoted.get(identifier, [])):
                 add("behavior-clause-unmapped", f"{identifier}: normative clause lacks an actual behavior review: {clause.strip()}")
                 findings[-1]["path"] = requirements[identifier]["path"]
@@ -3075,7 +3085,7 @@ def specification_findings(root, p, paths=None):
                 continue
             if item["section"] == "RENAMED":
                 continue
-            if not re.search(r"\b(SHALL|MUST|SHOULD)\b|必须|应当", body):
+            if not re.search(r"\b(SHALL|MUST|SHOULD)\b|必须|应当", markdown_prose(body)):
                 issue("FAIL", "requirement-wording", f"{identifier} needs an observable normative statement.", line)
             scenarios = re.split(r"(?m)^#### Scenario:[^\n]*\n", body)[1:]
             if not scenarios or any(not re.search(r"\bWHEN\b|当", scenario, re.I) or not re.search(r"\bTHEN\b|则", scenario, re.I) for scenario in scenarios):
@@ -3640,6 +3650,14 @@ def markdown_structure(text):
     return "".join(lines)
 
 
+def markdown_prose(text):
+    """Mask fenced and inline code only for detecting prose; retain source offsets."""
+    text = markdown_structure(text)
+    return re.sub(r"(?<![\\`])(`+)(?!`)(.*?)(?<!`)\1(?!`)",
+                  lambda match: "".join("\n" if char == "\n" else " " for char in match.group()),
+                  text, flags=re.S)
+
+
 def requirement_blocks(text):
     return [text[m.start():m.end()] for m in re.finditer(r"(?ms)^### Requirement:.*?(?=^### Requirement:|^## |\Z)", markdown_structure(text))]
 
@@ -4196,6 +4214,16 @@ def ci_verify(root, p, base, local=False):
         # Only the exact known initializer append is setup. Arbitrary changes to
         # existing ignore/attributes rules still require scoped impact review.
         behavior = [x for x in behavior if x != ".gitignore"]
+    marker = p["paths"]["specs"].rstrip("/") + "/.gitkeep"
+    if marker in behavior and not any(fnmatch.fnmatchcase(marker, pattern) or under(marker, pattern.rstrip("/"))
+                                     for pattern in p.get("behavior_paths", [])):
+        target = safe(root, marker)
+        previous = None if without_git else git(root, "show", f"{comparison}:{marker}", optional=True)
+        # Only a newly added empty, non-executable marker at the configured Spec
+        # root is setup. Existing content/mode changes and explicit behavior remain reviewed.
+        if (not target.is_symlink() and target.is_file() and not target.stat().st_mode & 0o111
+                and target.read_bytes() == b"" and previous is None):
+            behavior.remove(marker)
     lightweight = set()
     for path in safe(root, ".ai/notes").glob("*.json"):
         if path.relative_to(root).as_posix() not in changed:
