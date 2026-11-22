@@ -2,7 +2,7 @@
 
 一次接入仓库工程规范。初始化和现状分析使用 Skill；日常开发自由使用 OpenSpec、其他 Skills 或直接对话。
 
-当前版本为 **0.4.0-rc.4** 修复候选：默认生成先完成全仓职责盘点，增加跨层事实、导航和原生测试证据检查。rc.3 的真实仓验收仍发现严重质量差距；本次修改不代表已经追平人工 baseline。当前状态见[质量状态](docs/quality-status.md)，本次范围与退出条件见[修复记录](docs/iterations/post-skill-repair-rc4.md)。
+当前版本为 **0.4.0-rc.5** 修复候选：默认生成保留全仓职责盘点，复用精确证据和冻结回读，区分验证债务与 Spec 编写，并诊断重复无变化的检查。rc.3 的真实仓验收发现的严重质量差距仍需独立复验；本次修改不代表已经追平人工 baseline。当前状态见[质量状态](docs/quality-status.md)，范围与退出条件见[修复记录](docs/iterations/general-workflow-rc5.md)。
 
 现状分析按行为批次先记录源码事实，再写条款、核对实际断言并重读源码。
 注册/命令字面量、实际校验边界、时序触发、策略优先级和最后生效的生命周期处理都要有决定性证据。
@@ -29,7 +29,7 @@ claude plugin update agent-repo-kit@agent-repo-kit
 claude plugin list --json
 ```
 
-确认插件版本为 `0.4.0-rc.4`，再开启新会话或在当前会话运行 `/reload-plugins`。
+确认插件版本为 `0.4.0-rc.5`，再开启新会话或在当前会话运行 `/reload-plugins`。
 若旧版 Claude CLI 无法自动识别项目级安装，在 `plugin update` 后加上原安装范围
 `--scope project` 或 `--scope local`，不要切换安装范围或重复安装来覆盖已有设置。
 更新插件缓存不会自动更新业务仓内的 `hack/ai/ark.py` 和 assets；随后调用

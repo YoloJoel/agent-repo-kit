@@ -12,7 +12,7 @@ Do not repair business implementation to make generated wording true. Resolve in
 against source; keep accepted contract conflicts and observed defects explicit.
 
 Work in the following order. Do not start by writing one Spec per directory or by filling a
-checklist from a previous Spec. `ark baseline next` is a navigation aid; its declared PASS is
+checklist from a previous Spec. `ark baseline next --record` is a navigation aid and progress checkpoint; its declared PASS is
 not an independent conclusion about the code.
 
 1. **Establish the entire responsibility map before drafting.** Read repository rules and native
@@ -58,6 +58,10 @@ not an independent conclusion about the code.
    the same effective facts. Inspect unregistered referenced contracts too. Include canonical
    fact conflicts, actual link targets and exact source/test paths; ellipses are not evidence paths.
    Record with `baseline audit-record`. Hashes and two records do not prove two semantic reviews.
+   Before the final readback/audit freeze, run the installed native Spec validator in strict mode
+   when available, and fix applicable format warnings while preserving IDs and deciding conditions.
+   Keep conditions in the owning Spec's clauses/Scenarios; never shorten by delegating them to
+   Baseline. If the native CLI is unavailable, record NOT_RUN and continue accessible review.
 7. **Qualify verification separately.** Read initialize-repo's engineering-verification guidance.
    Review each mapped assertion's full executable statement, stimulus, reached branch and observed
    result. Match command filters to actual native case IDs, including parameterized/disabled cases.
@@ -71,7 +75,10 @@ not an independent conclusion about the code.
    status/validate/spec-status/coverage-status/behavior-status and `onboarding-status --record`.
    Structure PASS never overrides semantic findings. Report corrected drafts, unreviewed scope,
    static semantic gaps, mapped assertions, actual selected/executed cases and external limits
-   separately. Use `baseline next` to continue any remaining authorized work. If only inaccessible
+   separately. Use `baseline next --record` to continue any remaining authorized work. Repeated
+   unchanged inputs/findings are a signal to do the concrete task or checkpoint its real blocker;
+   running the same status command again is not progress. Missing assertions/execution do not
+   require rewriting correct behavior. If only inaccessible
    work remains, checkpoint with the precise needed action; do not call partial onboarding complete.
 
 Default completion includes current Specs and both real audit passes. A limited/analysis-only
@@ -79,3 +86,8 @@ user request takes precedence and must retain its exact boundary. For onboarding
 candidate Change, execute confirmed native checks directly; do not create fake Changes/Git
 history to clear `ark check`. Preserve its result separately. Later development refreshes affected
 knowledge through native workflows; no daily toolkit Skill or CI is required.
+
+Keep authoring economical: use behavior-model.md's named exact evidence anchors and readback.md's
+frozen-case binding helper instead of copying evidence prose, observed values or Scenario hashes.
+Do not create a second fact ledger. Send brief progress updates after each capability or review
+pass, naming actual changes/findings and next work; keep working without routine continuation prompts.

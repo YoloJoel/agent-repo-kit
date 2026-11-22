@@ -30,7 +30,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from urllib.parse import unquote
 
-VERSION = "0.4.0-rc.4"
+VERSION = "0.4.0-rc.5"
 ASSETS = Path(__file__).parent / "assets"
 POLICY = ".ai/policy.json"
 MANIFEST = ".ai/manifest.json"
@@ -1183,7 +1183,133 @@ BEHAVIOR_SURFACES = {"api", "messages", "configuration", "lifecycle", "computati
 def behavior_data(root, p):
     record = read_json(safe(root, ".ai/behavior-review.json"), {})
     data = read_json(safe(root, record["document"]), {}) if record and safe(root, record["document"]).is_file() else {}
-    return record, data
+    return record, behavior_expand(data)
+
+
+def behavior_expand(data):
+    """Resolve named, exact anchors without inferring evidence or changing old inventories."""
+    catalog = data.get("evidence_catalog", {}) if isinstance(data, dict) else {}
+    if not isinstance(catalog, dict) or any(not isinstance(k, str) or not k.strip() or not isinstance(v, dict) or "ref" in v
+                                            for k, v in catalog.items()):
+        raise KitError("evidence_catalog must map names to complete anchors; chained references are not supported")
+    def anchors(items):
+        if not isinstance(items, list): return items
+        result = []
+        for item in items:
+            if isinstance(item, dict) and "ref" in item:
+                if set(item) != {"ref"} or not isinstance(item["ref"], str) or item["ref"] not in catalog:
+                    raise KitError("An evidence ref must name one catalog entry without local overrides")
+                item = catalog[item["ref"]]
+            result.append(dict(item) if isinstance(item, dict) else item)
+        return result
+    if not isinstance(data, dict): return data
+    result = dict(data)
+    if isinstance(data.get("units"), list):
+        result["units"] = [{**unit, **{field: anchors(unit[field]) for field in ("evidence", "tests") if field in unit}}
+                           if isinstance(unit, dict) else unit for unit in data["units"]]
+    if isinstance(data.get("surfaces"), dict):
+        result["surfaces"] = {name: {**surface, "evidence": anchors(surface.get("evidence"))}
+                              if isinstance(surface, dict) else surface for name, surface in data["surfaces"].items()}
+    return result
+
+
+def behavior_compact(root, p, document, write=False):
+    """Factor identical anchors only. Never merge different explanations at the same source line."""
+    data = behavior_expand(read_json(safe(root, document)))
+    groups = [unit[field] for unit in data.get("units", []) for field in ("evidence", "tests") if isinstance(unit.get(field), list)]
+    groups += [surface["evidence"] for surface in data.get("surfaces", {}).values() if isinstance(surface.get("evidence"), list)]
+    counts, values = {}, {}
+    for group in groups:
+        for anchor in group:
+            if not behavior_anchor(root, anchor): raise KitError("Compact actual source/test anchors, not placeholder evidence")
+            key = dump(anchor)
+            counts[key], values[key] = counts.get(key, 0) + 1, anchor
+    catalog = dict(data.get("evidence_catalog", {}))
+    names = {dump(value): key for key, value in catalog.items()}
+    for key in sorted(counts):
+        if counts[key] > 1 and key not in names:
+            name = "EV-" + digest(key.encode())[:20]
+            if name in catalog and dump(catalog[name]) != key: raise KitError("Evidence name collision; preserve existing entries")
+            names[key], catalog[name] = name, values[key]
+    replacements = 0
+    for group in groups:
+        for index, anchor in enumerate(group):
+            key = dump(anchor)
+            if key in names:
+                group[index] = {"ref": names[key]}
+                replacements += 1
+    if catalog: data["evidence_catalog"] = catalog
+    if write: atomic(safe(root, document), dump(data))
+    return {"status": "PASS", "document": document, "written": write, "references": replacements,
+            "catalog_entries": len(catalog), "inventory": None if write else data,
+            "meaning": "Lossless authoring transformation only; no semantic review, freshness refresh or test execution is asserted."}
+
+
+def behavior_bind_readback(root, p, document, identity):
+    """Materialize explicitly selected, already adjudicated cases; do not generate answers."""
+    status = readback_status(root, p, identity)
+    if status["status"] != "PASS": raise KitError("Bind a complete current readback, not missing, stale or unresolved predictions")
+    directory = readback_directory(root, p, identity)
+    reader = read_json(directory / "reader.json")
+    predictions = read_json(directory / "predictions.json")
+    judgment = read_json(directory / "judgment.json")
+    questions = {q["id"]: q for q in reader["questions"]}
+    predicted = {q["id"]: q for q in predictions["answers"]}
+    judged = {q["id"]: q for q in judgment["answers"]}
+    data = read_json(safe(root, document))
+    expanded = behavior_expand(data)
+    requirements = {r["id"]: {**r, "path": path.relative_to(root).as_posix()}
+                    for path in safe(root, p["paths"]["specs"]).rglob("*.md")
+                    for r in spec_records(path.read_text(encoding="utf-8"), path.parent.name)}
+    count, changed_units = 0, []
+    for authored, unit in zip(data.get("units", []), expanded.get("units", [])):
+        bindings = unit.get("readback_bindings")
+        if bindings is None: continue
+        if not isinstance(bindings, list) or not bindings or unit.get("disposition") != "current":
+            raise KitError("readback_bindings must select questions for a current unit")
+        if any(not isinstance(case, dict) or "readback" not in case for case in authored.get("acceptance_cases", [])):
+            raise KitError("Preserve hand-authored acceptance cases; review their migration before using generated bindings")
+        requirement = requirements.get(unit.get("requirement"))
+        if not requirement or requirement["path"] != unit.get("spec_path"):
+            raise KitError("Bind an existing requirement in the unit's actual Spec")
+        scenarios = {s["name"]: s for s in spec_scenarios(requirement["raw"])}
+        cases, seen = [], set()
+        for binding in bindings:
+            question = binding.get("question") if isinstance(binding, dict) else None
+            names = binding.get("scenarios", []) if isinstance(binding, dict) else []
+            if not isinstance(question, str) or question not in questions or question in seen or not isinstance(names, list) or not names or any(not isinstance(n, str) or n not in scenarios for n in names):
+                raise KitError("Select distinct frozen question IDs and actual Scenario names per unit")
+            seen.add(question)
+            prediction, answer = predicted.get(question, {}), judged.get(question, {})
+            if prediction.get("status") != "predicted" or answer.get("status") != "entailed" or "observed" not in answer or dump(prediction.get("expected")) != dump(answer["observed"]):
+                raise KitError("Only source-agreeing, adjudicated predictions can be materialized")
+            premises = [q["quote"] for q in prediction.get("premises", [])
+                        if q.get("path") == unit["spec_path"] and q.get("quote") and q["quote"] in requirement["body"]]
+            quoted_lines = {line.strip() for quote in premises for line in quote.splitlines()}
+            selecting = [line.strip() for name in names for line in scenarios[name]["body"].splitlines()[1:] if line.strip()]
+            if not selecting or not set(selecting).issubset(quoted_lines):
+                raise KitError("The reader must cite the selected Scenario's complete deciding and outcome steps")
+            outcomes = [line for line in selecting if re.match(r"^\s*(?:[-*]\s+)?(?:\*\*|__)?THEN(?=\b|__)", line, re.I)]
+            if not outcomes: raise KitError("A selected Scenario needs an actual THEN outcome")
+            for outcome in outcomes:
+                if outcome not in premises: premises.append(outcome)
+            refs = {e["reference"] for e in unit.get("evidence", []) if e.get("role") in {"branch", "effect"}}
+            refs &= {e["reference"] for e in answer.get("evidence", []) if e.get("role") in {"branch", "effect"} and behavior_anchor(root, e)}
+            source = binding.get("source_reference") or (next(iter(refs)) if len(refs) == 1 else None)
+            if not isinstance(source, str) or source not in refs: raise KitError("Select a decisive source anchor shared by the unit and the frozen judgment")
+            cases.append({"status": "compared", "stimulus": questions[question]["stimulus"],
+                          "expected": prediction["expected"], "source_outcome": answer["observed"],
+                          "spec_quote": outcomes[0], "premises": premises, "source_reference": source,
+                          "scenarios": [{"name": name, "sha256": scenarios[name]["sha256"]} for name in names],
+                          "readback": {"id": identity, "question": question,
+                                       "judgment_sha256": digest((directory / "judgment.json").read_bytes())}})
+        authored["acceptance_cases"] = cases
+        count += len(cases)
+        changed_units.append(unit["id"])
+    if not changed_units: raise KitError("Add explicit readback_bindings to the reviewed current units first")
+    atomic(safe(root, document), dump(data))
+    return {"status": "PASS", "document": document, "units": changed_units, "cases": count,
+            "meaning": "Copied frozen observations and bindings only; review unit associations and record behavior evidence separately."}
 
 
 def discovery_scan(root, p):
@@ -1636,7 +1762,7 @@ def acceptance_readback_findings(unit, body):
     scoped_evidence = {e["reference"] for e in unit["evidence"] if e["role"] in {"branch", "effect"}}
     outcome_lines = {line.strip() for line in body.splitlines()
                      if re.search(r"\b(?:SHALL|MUST)\b", line, re.I)
-                     or re.match(r"^\s*(?:[-*]\s+)?(?:\*\*)?(?:THEN\b|AND\b|则|那么|并且)", line, re.I)}
+                     or re.match(r"^\s*(?:[-*]\s+)?(?:\*\*|__)?(?:THEN(?=\b|__)|AND(?=\b|__)|则|那么|并且)", line, re.I)}
     for index, case in enumerate(cases, 1):
         prefix = f"Acceptance case {index}: "
         if not isinstance(case, dict) or not isinstance(case.get("stimulus"), str) or not case["stimulus"].strip():
@@ -1663,6 +1789,7 @@ def acceptance_readback_findings(unit, body):
 
 def behavior_inventory_findings(root, p, data):
     """Check explicit evidence obligations. The reviewer supplies semantics; no semantic PASS is inferred."""
+    data = behavior_expand(data)
     if not isinstance(data, dict) or data.get("schema_version") != 1:
         raise KitError("Behavior inventory schema_version must be 1")
     if data.get("scope") not in {"whole", "limited"} or not isinstance(data.get("scope_reason"), str) or not data["scope_reason"].strip():
@@ -1703,7 +1830,7 @@ def behavior_inventory_findings(root, p, data):
         if not isinstance(links, list) or not set(links).issubset(identities): raise KitError("Unknown behavior in surface map")
         if surface["status"] == "unknown" or surface["status"] == "applicable" and not links:
             add("behavior-surface-gap", f"Inspect or enumerate {name} behavior; directory coverage is insufficient")
-    facts, mapped, quoted = {}, set(), {}
+    facts, mapped, quoted, readback_cache = {}, set(), {}, {}
     catalog = data.get("contract_catalog", {})
     aliases = {}
     if not isinstance(catalog, dict): raise KitError("contract_catalog must map canonical names to explicit aliases and conditions")
@@ -1752,6 +1879,33 @@ def behavior_inventory_findings(root, p, data):
                 else: quoted.setdefault(requirement, []).append(quote)
                 for status, code, message in acceptance_readback_findings(unit, spec["body"]):
                     add(code, message, identity, status)
+                for case in unit.get("acceptance_cases", []):
+                    provenance = case.get("readback") if isinstance(case, dict) else None
+                    if provenance is None: continue
+                    try:
+                        round_id = provenance["id"]
+                        if round_id not in readback_cache:
+                            directory = readback_directory(root, p, round_id)
+                            readback_cache[round_id] = (readback_status(root, p, round_id), directory,
+                                                       read_json(directory / "reader.json"), read_json(directory / "predictions.json"),
+                                                       read_json(directory / "judgment.json"))
+                        state, directory, reader, predictions, judgment = readback_cache[round_id]
+                        question = next(q for q in reader["questions"] if q["id"] == provenance["question"])
+                        prediction = next(q for q in predictions["answers"] if q["id"] == provenance["question"])
+                        answer = next(q for q in judgment["answers"] if q["id"] == provenance["question"])
+                        frozen_lines = {line.strip() for premise in prediction["premises"] if premise["path"] == spec["path"]
+                                        for line in premise["quote"].splitlines()}
+                        bound_names = {s["name"] for s in case["scenarios"]}
+                        bound_lines = {line.strip() for s in spec_scenarios(spec["raw"]) if s["name"] in bound_names
+                                       for line in s["body"].splitlines()[1:] if line.strip()}
+                        if (state["status"] != "PASS" or provenance["judgment_sha256"] != digest((directory / "judgment.json").read_bytes())
+                                or case["stimulus"] != question["stimulus"] or dump(case["expected"]) != dump(prediction["expected"])
+                                or dump(case["source_outcome"]) != dump(answer["observed"])
+                                or not bound_lines or not bound_lines.issubset(frozen_lines)
+                                or case["source_reference"] not in {e["reference"] for e in answer["evidence"] if e["role"] in {"branch", "effect"}}):
+                            add("behavior-readback-binding-stale", "Regenerate this binding from current frozen observations; do not edit copied answers", identity)
+                    except (KitError, KeyError, TypeError, StopIteration) as exc:
+                        add("behavior-readback-binding-invalid", "Unresolvable frozen readback binding: " + str(exc), identity)
         elif requirement:
             add("behavior-gap-promoted", "Baseline/gap observations must not masquerade as current promises", identity, "FAIL")
         if unit["disposition"] == "gap" or unit["confidence"] in {"inferred", "unknown"}:
@@ -1829,12 +1983,21 @@ def behavior_inputs(root, p, data, document):
     paths.update(path.relative_to(root).as_posix() for path in safe(root, p["paths"]["specs"]).rglob("*.md"))
     for unit in data["units"]:
         paths.update(test["path"] for test in unit.get("tests", []))
+        for case in unit.get("acceptance_cases", []):
+            provenance = case.get("readback") if isinstance(case, dict) else None
+            if isinstance(provenance, dict) and isinstance(provenance.get("id"), str):
+                try:
+                    directory = readback_directory(root, p, provenance["id"]).relative_to(root).as_posix()
+                except KitError:
+                    continue  # Invalid provenance remains a finding; it cannot become a file input.
+                paths.update(directory + "/" + name for name in ("open.json", "reader.json", "predictions.json", "judgment.json"))
     return {name: digest(safe(root, name).read_bytes()) if safe(root, name).is_file() else None for name in sorted(paths)}
 
 
 def behavior_record(root, p, document, reviewer):
     if not reviewer.strip(): raise KitError("Identify the actual behavior reviewer")
-    data = read_json(safe(root, document))
+    authored = read_json(safe(root, document))
+    data = behavior_expand(authored)
     findings = behavior_inventory_findings(root, p, data)
     previous, _ = behavior_data(root, p)
     transitions = []
@@ -1861,12 +2024,18 @@ def behavior_record(root, p, document, reviewer):
               "verification_changes": transitions, "previous_record": digest(dump(previous).encode()) if previous else None,
               "level": "declared-behavior-evidence-review"}
     snapshot = evidence_root(p) + "/behaviors/" + digest(dump(record).encode())
-    transact(root, {".ai/behavior-review.json": dump(record), snapshot + "/record.json": dump(record), snapshot + "/inventory.json": dump(data)})
+    writes = {".ai/behavior-review.json": dump(record), snapshot + "/record.json": dump(record), snapshot + "/inventory.json": dump(data)}
+    if "evidence_catalog" in authored: writes[snapshot + "/authored-inventory.json"] = dump(authored)
+    transact(root, writes)
     return behavior_status(root, p)
 
 
 def behavior_status(root, p):
-    record, data = behavior_data(root, p)
+    try:
+        record, data = behavior_data(root, p)
+    except KitError as exc:
+        return {"status": "FAIL", "findings": [{"status": "FAIL", "code": "behavior-evidence-invalid", "message": str(exc)}],
+                "execution": "NOT_ASSESSED"}
     if not record or not data:
         return {"status": "PENDING", "findings": [{"status": "PENDING", "code": "behavior-inventory-missing", "message": "Discover behavior units from source, then map claims/branches/tests; a file/capability map is insufficient."}],
                 "coverage": {"discovered_units": 0, "reviewed_units": 0, "ratio": None}, "execution": "NOT_ASSESSED"}
@@ -2410,6 +2579,7 @@ def onboarding_status(root, p, record=False):
     overall_findings.extend(discovery["findings"])
     readback = readback_status(root, p)
     overall_findings.extend(readback["findings"])
+    overall_findings = list({dump(item): item for item in overall_findings}.values())
     result = {"status": overall(overall_findings, []), "completion": "COMPLETE_DECLARED" if not overall_findings else "PARTIAL", "source_cases": source_cases,
             "discovery": discovery, "readback": readback, "entry_status": entry["status"], "configuration_status": overall(configuration, []), "coverage": coverage, "behavior_review": behaviors, "specification_status": specs["specification_status"],
             "audit_status": audits["status"], "artifact_link_status": overall(artifact_links, []), "verification_mapping_status": overall(verification, []), "findings": overall_findings,
@@ -2420,10 +2590,12 @@ def onboarding_status(root, p, record=False):
     return finish_onboarding(root, p, result, record, initial_inputs)
 
 
-def baseline_next(root, p):
+def baseline_next(root, p, record=False):
     """Derive recoverable work from existing authorities; do not create another ledger."""
     report = onboarding_status(root, p)
     stages = [
+        ("verification", ("current-requirement-test", "behavior-assertion", "behavior-test-", "behavior-verification", "behavior-manual-"),
+         "Inspect actual assertions and selected native cases; missing execution evidence does not call for rewriting a correct Spec."),
         ("project", ("project-entry", "openspec-config", "rule-source"), "Read project-entry/configuration guidance and reconcile the actual project inputs."),
         ("discover", ("discovery-", "capability-", "behavior-source"), "Run baseline discover; review contrasting paths and actual enablement, then reconcile candidates."),
         ("specify", ("behavior-", "spec-", "source-case"), "Review the affected behavior units and complete their current Requirement/Scenario outcomes."),
@@ -2438,8 +2610,20 @@ def baseline_next(root, p):
             assigned.update(dump(item) for item in selected)
     others = [item for item in report.get("findings", []) if dump(item) not in assigned]
     if others: tasks.append({"stage": "reconcile", "action": "Resolve the remaining concrete findings, retaining unavailable evidence as pending.", "findings": others})
-    return {"status": report["status"], "next": tasks[0] if tasks else None, "remaining_stages": tasks,
-            "meaning": "Read-only next work derived from current evidence; no automatic semantic approval or endless retry loop."}
+    # Keep verification debt visible after accessible discovery/authoring work.
+    tasks.sort(key=lambda task: task["stage"] == "verification")
+    progress = None
+    if record:
+        path = safe(root, ".ai/runtime/onboarding-progress.json")
+        previous = read_json(path, {})
+        signature = digest(dump({"inputs": onboarding_inputs(root, p), "findings": report.get("findings", [])}).encode())
+        repeated = previous.get("consecutive_unchanged", 0) + 1 if previous.get("fingerprint") == signature else 0
+        progress = {"fingerprint": signature, "observed_at": now(), "consecutive_unchanged": repeated,
+                    "observation": "unchanged" if repeated else "new-or-changed", "pending_stages": [t["stage"] for t in tasks],
+                    "diagnostic": "Same inputs/findings observed repeatedly: finish a concrete source/evidence task or checkpoint the actual blocker; rerunning checks alone cannot advance work." if repeated >= 2 and tasks else None}
+        atomic(path, dump(progress))
+    return {"status": report["status"], "next": tasks[0] if tasks else None, "remaining_stages": tasks, "progress": progress,
+            "meaning": "Next work derived from current evidence; --record saves an observation checkpoint, never semantic approval or a timeout waiver."}
 
 
 def baseline_spec_status(root, p, scope=None):
@@ -4087,7 +4271,7 @@ def parser():
     baseline = sub.add_parser("baseline").add_subparsers(dest="operation", required=True)
     baseline.add_parser("inventory")
     baseline.add_parser("discover")
-    baseline.add_parser("next")
+    baseline.add_parser("next").add_argument("--record", action="store_true")
     baseline.add_parser("discovery-status")
     readback = baseline.add_parser("readback-open")
     readback.add_argument("--id", required=True)
@@ -4117,6 +4301,12 @@ def parser():
     behavior = baseline.add_parser("behavior-record")
     behavior.add_argument("--document", required=True)
     behavior.add_argument("--reviewer", required=True)
+    compact = baseline.add_parser("behavior-compact")
+    compact.add_argument("--document", required=True)
+    compact.add_argument("--write", action="store_true")
+    bind = baseline.add_parser("behavior-bind-readback")
+    bind.add_argument("--document", required=True)
+    bind.add_argument("--id", required=True)
     baseline.add_parser("behavior-status")
     candidate = baseline.add_parser("behavior-change-record")
     candidate.add_argument("--change", required=True)
@@ -4292,7 +4482,7 @@ def main(argv=None):
                     elif args.operation == "discover":
                         result = discovery_scan(root, p)
                     elif args.operation == "next":
-                        result = baseline_next(root, p)
+                        result = baseline_next(root, p, args.record)
                     elif args.operation == "readback-open":
                         result = readback_open(root, p, args.id, args.document, args.reviewer, args.mode)
                     elif args.operation in {"readback-predict", "readback-judge"}:
@@ -4319,6 +4509,10 @@ def main(argv=None):
                         result = coverage_status(root, p)
                     elif args.operation == "behavior-record":
                         result = behavior_record(root, p, args.document, args.reviewer)
+                    elif args.operation == "behavior-compact":
+                        result = behavior_compact(root, p, args.document, args.write)
+                    elif args.operation == "behavior-bind-readback":
+                        result = behavior_bind_readback(root, p, args.document, args.id)
                     elif args.operation == "behavior-status":
                         result = behavior_status(root, p)
                     elif args.operation == "behavior-change-record":

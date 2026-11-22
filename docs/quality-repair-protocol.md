@@ -1,4 +1,14 @@
-# rc.3 行为质量协议与迁移
+# 行为质量协议与迁移
+
+rc.5 增加可选 `evidence_catalog` 和 `readback_bindings`，保留 schema 1 行内证据/手写 case。
+`baseline behavior-compact --document <inventory> [--write]` 只合并完整内容相同的锚点。
+`baseline behavior-bind-readback --document <inventory> --id <round>` 从当前完整冻结回读
+生成明确选择的 acceptance_cases；不会推断答案、覆盖手写 case 或刷新语义审阅。
+`baseline next --record` 保存当前输入/发现指纹；连续不变时提示执行具体任务或记录真实阻碍。
+默认 next 仍只读；验证缺口和 Spec 编写工作分列，任何诊断都不能豁免未完成证据。
+详细边界和本轮资格见 [rc.5 迭代](iterations/general-workflow-rc5.md)。
+
+以下为 rc.3 引入并继续保留的协议。
 
 保留 schema_version 1 的旧记录可读性。缺少新证据的记录保持 PENDING，不自动补出审阅或执行。
 现有仓升级后按 `baseline next` 处理受影响范围；保留已有 Spec、ID、ADR、原始锚点和历史。
