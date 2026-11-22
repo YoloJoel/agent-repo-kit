@@ -1,7 +1,32 @@
 # Generate from observable decisions
 
-Apply this to the active capability slice, then continue `baseline next`. Its purpose is to
-change what gets discovered and written, not merely add declarations after drafting.
+Complete the breadth pass once across the authorized scope, then apply the effective-path pass
+to each capability. Keep both in the same existing capability/behavior evidence; do not introduce
+another ledger. Drafting starts after the breadth pass, not after the first convenient module.
+
+## Breadth pass before prose
+
+Read launch/build selection and registrations from every production root. Separately enumerate
+observable outputs and their writers/readers. Reconcile these two inventories. Use this routing
+matrix to find responsibilities that a protocol/module list commonly misses:
+
+| Surface | Discover from actual consumers and effects |
+| --- | --- |
+| api/messages | Registered inbound operations, outbound requests/replies, routing precedence, write paths |
+| configuration/lifecycle | Effective overrides, modes, process/worker ownership, initialization and shutdown |
+| computation/storage | Transforms, abnormal data, processing feedback loops, state lifetime, persistence/replay |
+| upgrade/background | Schema/migrations and compatibility; scheduling, clock synchronization and recovery |
+| operations | Administration, runtime controls, maintenance and local handling of external dependencies |
+| observability | Audit/runtime logs, counters/statistics, reported errors and failure visibility |
+| build | Packaging, build/CI inputs, selected features and shipped runtime assembly |
+
+Multiple responsibilities may occupy one file. Enumerating all files or all protocol names does
+not cover them. Mark an applicable responsibility pending until its stimulus, deciding condition
+and effect are described. Do not claim "indirectly covered" without an actual deciding requirement.
+Keep explicit exclusions and their local boundary behavior. `source_paths` is a traversal setting,
+not permission to remove production/build/config inputs from a whole-repository claim.
+
+## Effective-path pass per capability
 
 1. Run `baseline discover` before reading the generated Spec outline. Review executable roots
    (launch, registration, scheduling, configuration consumption) and work backwards from each
@@ -23,14 +48,22 @@ change what gets discovered and written, not merely add declarations after draft
    or durable state visible after restart. Stop at the available evidence boundary. A transport
    success alone cannot establish delivery or persistence. Record external sources using explicit
    aliases with `external record` when local snapshots are available; otherwise retain the gap.
-5. Select current promises, observed baseline facts and defects separately. Preserve accepted
+5. Before prose, make two predictions from the actual ordered path: the normal stimulus and a
+   nearest contrasting stimulus (overlapping rule, empty versus absent input, equality, disabled
+   registration, failed callback). Include both source outcomes in source_cases. For asynchronous
+   work, record immediate caller return separately from eventual worker failure/retry. For protocol
+   resources, distinguish registered inbound routes from outbound constants. For quantities,
+   calculate the consumed expression, units, attempt count and capture/update/reset order.
+   A repository search with zero references is evidence about that search, not proof against
+   reflection, generated code or an unavailable build variant. Preserve that boundary.
+6. Select current promises, observed baseline facts and defects separately. Preserve accepted
    requirements and report implementation conflicts. Never promote a defect to make current
    source consistent, and never drop the whole capability because one variant is uncertain.
-6. Choose a Spec boundary around one cohesive caller-visible contract. Keep shared error/status/
+7. Choose a Spec boundary around one cohesive caller-visible contract. Keep shared error/status/
    configuration rules in one current requirement and reference it from related requirements.
    Avoid a directory/function catalog and avoid combining alternatives with different outputs into
    a vague requirement. A reader should be able to derive each expected result without Baseline.
-7. Maintain `contract_catalog` in the behavior inventory for genuinely shared facts. Keys identify
+8. Maintain `contract_catalog` in the behavior inventory for genuinely shared facts. Keys identify
    the same protocol/state/field, aliases map actual existing terms, and condition mappings identify
    equivalent applicability. Do not equate legitimately different modes. Example:
 
@@ -40,12 +73,14 @@ change what gets discovered and written, not merely add declarations after draft
    ```
 
    The checker compares declared aliases and conditions; the reviewer must discover missing aliases
-   and semantic conflicts. A catalog is not automatic synonym inference.
-8. Write deciding conditions, default/effective values, units, order, error outcomes and relevant
+   and semantic conflicts. Include verified Baseline observations as well as current Spec units.
+   A catalog is not automatic synonym inference or a parser of contradictory prose. Search every
+   current module/contract/case occurrence after a correction and reconcile it from source.
+9. Write deciding conditions, default/effective values, units, order, error outcomes and relevant
    side effects in the current Spec. Keep source locations and findings in evidence. Derive indexes
    and navigation from that evidence (`explain`, `baseline next`, `index-refresh`), rather than copying
    every fact into every document. Existing useful prose and authoritative assets remain intact.
-9. Independently re-open source and attempt a counterexample for each high-risk promise. Include
+10. Independently re-open source and attempt a counterexample for each high-risk promise. Include
    unregistered/overridden handlers, ignored configuration, producer success with consumer failure,
    restart/replay and branch complements. Fix drafts, retain accepted conflicts and preserve the
    original findings. The same author's self-check is not an independent evaluation.

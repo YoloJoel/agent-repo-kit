@@ -1,0 +1,58 @@
+{
+  "version": "0.4.0-rc.4",
+  "date": "2026-11-22",
+  "base_commit": "37430cddeced31fe9ef60fb9703ee1535fdfeed9",
+  "private_consumer_retest": "NOT_RUN",
+  "product_quality": "NOT_ESTABLISHED",
+  "checks": {
+    "source": {
+      "status": "PASS",
+      "tests": 258,
+      "seconds": 51.54,
+      "log_sha256": "876f4bbeada51c40441cb969ebe55758720e85f1ae49b76a78d0463270a52681",
+      "note": "FAIL JSON following unittest OK is emitted by intentional negative controls."
+    },
+    "installed-wheel": {
+      "status": "PASS",
+      "tests": 258,
+      "seconds": 52.688,
+      "log_sha256": "9db29e5bff7dfb61878918f03222cded36280f454dad9a515a2fcc7e855b8e21",
+      "note": "FAIL JSON following unittest OK is emitted by intentional negative controls."
+    },
+    "wheel-parity": {
+      "status": "PASS",
+      "asset_files": 38,
+      "bytecode_files": 0,
+      "wheel_sha256": "c1274f05c1f7393e30d911d93995b6837ef29a2c2333f878e541daac02a1bd35"
+    },
+    "generated-native-parity": {
+      "status": "PASS",
+      "engine_sha256": "f5910bca27226066f9caba6bea47c8b7e65e776122d06eb78edca26343adeada"
+    },
+    "native-feedback": {
+      "status": "PASS",
+      "cases": 17,
+      "report": "rc4-native-feedback.json"
+    }
+  },
+  "core_sha256": "f5910bca27226066f9caba6bea47c8b7e65e776122d06eb78edca26343adeada",
+  "workflow_sha256": {
+    "src/agent_repo_kit/assets/skills/baseline-repo/WORKFLOW.md": "622619c8651d55641cf39a564da0a63acb32cc6ab040b3f83e44159cea9753a3",
+    "src/agent_repo_kit/assets/skills/baseline-repo/agents/openai.yaml": "8a04b225193ab8e8d3e5992230fef225c1b0c25540a3757ca069794cd2b08cb9",
+    "src/agent_repo_kit/assets/skills/baseline-repo/references/analysis.md": "dab2f1aba70c875e976de14dd7b23aa2328f5241c6472d279975e78c43d8e399",
+    "src/agent_repo_kit/assets/skills/baseline-repo/references/artifact-quality.md": "2ebead420df2ce7b91a03f7270e5ba16a03a2d0b0142e1b6ce6578744d798db7",
+    "src/agent_repo_kit/assets/skills/baseline-repo/references/behavior-model.md": "88cdb882a89db2c92676980a3349ba9a4f43749cc11d4b6d5f549dccdf0f53fc",
+    "src/agent_repo_kit/assets/skills/baseline-repo/references/generation.md": "de72ff15bbc12cf975835850be8bae121950ba6c9da077d93b13accbe2ee22c7",
+    "src/agent_repo_kit/assets/skills/baseline-repo/references/readback.md": "55f76c609c4fe5e8fe0e17ccba826200d8cdb56bf199081ed14f68e250d81cee",
+    "src/agent_repo_kit/assets/skills/baseline-repo/references/source-audit.md": "48351a245b0331cd0613daa187a6c7d020d3399cc3af766430da15673d9c033e",
+    "src/agent_repo_kit/assets/skills/baseline-repo/references/source-facts.md": "1d76abd247b862030dfee43d51661e62bf7a50291bb1839d6dc4078b117f9970",
+    "src/agent_repo_kit/assets/skills/baseline-repo/references/specification.md": "463db0d808f5d2d5dbb4c74332ee334405e82f34ce6c5dc605748890824d8118",
+    "src/agent_repo_kit/assets/skills/initialize-repo/WORKFLOW.md": "b59b2b6b18ff8c90f1636995a4a5881875649f2d61293d690a773c87c110e0ca",
+    "src/agent_repo_kit/assets/skills/initialize-repo/agents/openai.yaml": "9cd3718e9479627332f4cd96335631e9f8200bb4451e5ecf16a621de1d2ce4b5",
+    "src/agent_repo_kit/assets/skills/initialize-repo/references/completion.md": "0708b85488463db49ec84546f8c3bcaa2a2111103cdcb2c59db21f3624cf1cb1",
+    "src/agent_repo_kit/assets/skills/initialize-repo/references/configuration.md": "556e63c5ec9487e55fe63bb9ec539fe77d90045c96afd6f22825ec06215d53e8",
+    "src/agent_repo_kit/assets/skills/initialize-repo/references/engineering-verification.md": "4287af2713002c62395809b0a7f98e01af4bcff19d3d8da0cf3bec16da3c321b",
+    "src/agent_repo_kit/assets/skills/initialize-repo/references/onboarding.md": "310e5fdc06fffb84ead0d0c4167591fcdd77b7e56b8ecfbbfd4afbae92a8fcae",
+    "src/agent_repo_kit/assets/skills/initialize-repo/references/project-entry.md": "9e976beadea4566a57ff90c10d036bd997b6f8583f1e50e800ea81aba59fa4b7"
+  }
+}

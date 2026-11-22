@@ -25,6 +25,18 @@ architecture, mock framework and actual implementation, retaining uncertainty. R
 blocks dependent cases; it is neither a business pass nor evidence all remaining failures are
 environmental. A filtered rerun is a different scope, not the full suite.
 
+A CTest target is often a wrapper, not a GoogleTest case. Inspect the actual binary's test listing
+and the effective filter, including parameterized names; then require the selected cases in a
+fresh native report. A wrapper exit code 0 with `Running 0 tests from 0 test suites` is not PASS.
+The runner conservatively flags that explicit marker; other tools still need native case evidence.
+JUnit `status=notrun`, `result=suppressed`, disabled/skipped cases and empty native wrapper output
+remain NOT_RUN. An assertion mapping needs the full statement inside its cited line interval;
+a macro prefix/helper name or test declaration alone does not establish an executed assertion.
+
+A historical record is not this run. Evaluate reuse against source/worktree, test/filter, build,
+dependency and environment identity; date alone neither proves freshness nor proves invalidity.
+Retain the historical full-suite failures even if a selected later run succeeds.
+
 Tie assertions to actual checks with behavior-model.md. If interception fails, inspect a lower
 boundary, adapter seam, transport harness or integration replay. Never weaken production behavior,
 remove meaningful assertions or switch to manual merely to turn the result green. A justified

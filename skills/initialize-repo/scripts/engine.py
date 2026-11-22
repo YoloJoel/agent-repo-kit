@@ -28,8 +28,9 @@ import tokenize
 from datetime import date, datetime, timezone
 import uuid
 import xml.etree.ElementTree as ET
+from urllib.parse import unquote
 
-VERSION = "0.4.0-rc.3"
+VERSION = "0.4.0-rc.4"
 ASSETS = Path(__file__).parent / "assets"
 POLICY = ".ai/policy.json"
 MANIFEST = ".ai/manifest.json"
@@ -1049,6 +1050,19 @@ def capability_sources(root, p):
             and not any(under(name, prefix) for prefix in p["test_paths"])}
 
 
+def source_scope_findings(root, p):
+    """A curated source root must not silently define the whole-repository denominator."""
+    review_documents = {read_json(safe(root, name), {}).get("document") for name in
+                        (".ai/capability-coverage-review.json", ".ai/discovery-review.json", ".ai/behavior-review.json")}
+    outside = sorted(name for name in inventory_files(root, p)
+                     if name != ".gitignore" and name not in review_documents and is_behavior(name, p)
+                     and not any(under(name, prefix) for prefix in p["test_paths"])
+                     and not any(under(name, prefix) for prefix in p["source_paths"]))
+    return ([{"status": "PENDING", "code": "capability-source-roots-narrowed", "paths": outside,
+              "message": "Production/build/config inputs remain outside source_paths. Reconcile them or report limited scope; mapped files alone cannot establish whole-repository coverage."}]
+            if outside else [])
+
+
 def validate_source_cases(root, item, production_sources):
     cases = item.get("source_cases", [])
     if not isinstance(cases, list):
@@ -1131,7 +1145,7 @@ def coverage_record(root, p, document, reviewer):
 def coverage_status(root, p):
     record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
     current_sources = capability_sources(root, p)
-    findings, capabilities, mapped, included = [], [], set(), set()
+    findings, capabilities, mapped, included = source_scope_findings(root, p), [], set(), set()
     current = current_requirement_ids(root, p)
     if not record:
         findings.append({"status": "PENDING", "code": "capability-map-missing", "message": "Build a source-derived business capability map, not just a few lifecycle/cross-cutting specs."})
@@ -1162,7 +1176,8 @@ def coverage_status(root, p):
 
 
 BEHAVIOR_DIMENSIONS = {"normal", "negative", "boundary", "recovery", "concurrency", "resources", "compatibility"}
-BEHAVIOR_SURFACES = {"api", "messages", "configuration", "lifecycle", "computation", "upgrade", "storage", "background"}
+BEHAVIOR_SURFACES = {"api", "messages", "configuration", "lifecycle", "computation", "upgrade", "storage", "background",
+                     "operations", "observability", "build"}
 
 
 def behavior_data(root, p):
@@ -1230,13 +1245,19 @@ def discovery_scan(root, p):
             for number, line in enumerate((masked or "").splitlines(), 1):
                 if re.search(r"\b(?:if|switch|case|return|throw|catch|register\w*|subscribe\w*|signal)\b", line):
                     add("lexical-path", number, line.strip())
+                if re.search(r"^\s*#\s*(?:if|ifdef|ifndef|elif)\b", line):
+                    add("build-selection", number, line.strip())
+                if re.search(r"\b\w*(?:register|subscribe|publish|callback|handler|thread|executor|timer|schedule|audit|metric|migrat)\w*\s*\(", line, re.I):
+                    add("registration-or-effect", number, line.strip())
+                if re.search(r"^\s*#\s*define\b|\bstatic\s+final\b|\b(?:const|constexpr)\b.*=", line):
+                    add("definition-needs-consumer", number, line.strip())
         if not any(item["path"] == path for item in candidates):
             add("source-review", 1, "Inspect observable effects/configuration and justify exclusions")
     modules = {str(Path(path).with_suffix("")).replace("/", "."): path for path in sources if path.endswith(".py")}
     edges = [{**item, "producer": modules[item["module"]], "kind": "import-candidate"}
              for item in imports if item["module"] in modules and modules[item["module"]] != item["consumer"]]
     return {"schema_version": 1, "status": "PENDING", "sources": sources, "candidates": candidates,
-            "edges": edges, "limitations": limitations,
+            "edges": edges, "limitations": limitations, "scope_findings": source_scope_findings(root, p),
             "meaning": "Source-only review candidates, not exhaustive behavior discovery or a verified call graph."}
 
 
@@ -1244,7 +1265,7 @@ def discovery_status(root, p):
     scan = discovery_scan(root, p)
     record = read_json(safe(root, ".ai/discovery-review.json"), {})
     data = read_json(safe(root, record["document"]), {}) if record and safe(root, record["document"]).is_file() else {}
-    findings = []
+    findings = list(scan.get("scope_findings", []))
     entries = {item.get("id"): item for item in data.get("candidates", []) if isinstance(item, dict)}
     current = current_requirement_ids(root, p)
     coverage = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
@@ -1580,7 +1601,21 @@ def behavior_assertion_valid(root, test):
     offsets = [0] + [match.end() for match in re.finditer("\n", content)]
     for match in re.finditer(re.escape(assertion), content):
         first, last = bisect_right(offsets, match.start()), bisect_right(offsets, match.end() - 1)
-        if not executable[match.start()].isspace() and set(range(first, last + 1)).issubset(covered):
+        if (executable[match.start()].isspace() or not set(range(first, last + 1)).issubset(covered)
+                or match.start() and re.match(r"[\w.$]", executable[match.start() - 1])):
+            continue
+        # A prefix such as EXPECT_EQ(value, or a substring of MY_EXPECT_EQ is not
+        # the selected executable assertion. Ignore literal/comment delimiters.
+        selected = executable[match.start():match.end()]
+        stack, valid = [], True
+        pairs = {")": "(", "]": "[", "}": "{"}
+        for char in selected:
+            if char in "([{": stack.append(char)
+            elif char in pairs:
+                if not stack or stack.pop() != pairs[char]:
+                    valid = False
+                    break
+        if valid and not stack and ("(" in selected or selected.rstrip().endswith(";")):
             return True
     return False
 
@@ -1653,8 +1688,11 @@ def behavior_inventory_findings(root, p, data):
     records = [{**r, "path": path.relative_to(root).as_posix()} for path in sorted(safe(root, p["paths"]["specs"]).rglob("*.md"))
                for r in spec_records(path.read_text(encoding="utf-8"), path.parent.name)]
     requirements = {r["id"]: r for r in records}
-    if not isinstance(surfaces, dict) or set(surfaces) != BEHAVIOR_SURFACES:
-        raise KitError("Explicitly inspect api/messages/configuration/lifecycle/computation/upgrade/storage/background applicability")
+    legacy_surfaces = BEHAVIOR_SURFACES - {"operations", "observability", "build"}
+    if not isinstance(surfaces, dict) or not legacy_surfaces.issubset(surfaces) or not set(surfaces).issubset(BEHAVIOR_SURFACES):
+        raise KitError("Explicitly inspect supported behavior-surface applicability, including operations, observability and build")
+    for missing_surface in sorted(BEHAVIOR_SURFACES - set(surfaces)):
+        add("behavior-surface-unreviewed", f"Inspect {missing_surface} independently; old maps remain readable but do not establish whole-scope coverage")
     for name, surface in surfaces.items():
         if not isinstance(surface, dict) or surface.get("status") not in {"applicable", "not-applicable", "unknown"} or not str(surface.get("reason", "")).strip():
             raise KitError("Each cross-cutting surface needs applicability and source-based reasoning")
@@ -1729,7 +1767,7 @@ def behavior_inventory_findings(root, p, data):
         for fact in contract_facts:
             if not isinstance(fact, dict) or not all(isinstance(fact.get(k), str) and fact[k].strip() for k in ("key", "condition")) or "value" not in fact:
                 raise KitError("Canonical contract facts need key, effective condition and typed value")
-            if unit["disposition"] == "current":
+            if unit["confidence"] == "verified" and unit["disposition"] in {"current", "baseline"}:
                 canonical = aliases.get(fact["key"], fact["key"])
                 condition = catalog.get(canonical, {}).get("conditions", {}).get(fact["condition"], fact["condition"])
                 if not isinstance(condition, str) or not condition.strip(): raise KitError("Canonical conditions must be nonempty names")
@@ -2184,6 +2222,40 @@ def baseline_index_findings(root, p):
     return []
 
 
+def knowledge_link_findings(root, p):
+    """Check current local Markdown destinations, not historical/raw evidence prose."""
+    base = p["paths"]["baseline"]
+    registered = read_json(safe(root, base + "/knowledge.json"), {"documents": {}})["documents"]
+    obsolete = {name for name, record in registered.items() if record.get("state") == "obsolete"}
+    documents = {path.relative_to(root).as_posix()
+                 for prefix in (base, p["paths"]["specs"]) for path in safe(root, prefix).rglob("*.md")
+                 if not under(path.relative_to(root).as_posix(), evidence_root(p))
+                 and not under(path.relative_to(root).as_posix(), base + "/raw")}
+    documents.update({"AGENTS.md", p["paths"].get("context", "docs/project-context.md")})
+    findings = []
+    pattern = r"\[[^\]\n]*\]\(\s*(?:<([^>\n]+)>|([^\s)]+))(?:\s+['\"][^\n]*?['\"])?\s*\)"
+    for name in sorted(documents - obsolete):
+        path = safe(root, name)
+        if not path.is_file(): continue
+        text = re.sub(r"<!--.*?-->|`[^`\n]*`", "", markdown_structure(path.read_text(encoding="utf-8")), flags=re.S)
+        destinations = [a or b for a, b in re.findall(pattern, text)]
+        destinations += [a or b for a, b in re.findall(r"(?m)^\s*\[[^\]\n]+\]:\s*(?:<([^>\n]+)>|([^\s]+))", text)]
+        for target in sorted(set(destinations)):
+            if target.startswith("#") or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:|^//", target):
+                continue
+            target = unquote(target.split("#", 1)[0].split("?", 1)[0])
+            if not target: continue
+            relative = os.path.normpath(str(PurePosixPath(name).parent / target)).replace(os.sep, "/")
+            try:
+                exists = safe(root, relative).exists()
+            except KitError:
+                exists = False
+            if not exists:
+                findings.append({"status": "PENDING", "code": "knowledge-broken-link", "path": name,
+                                 "target": target, "message": "Current navigation/evidence points to a missing or unsafe local destination; preserve historical snapshots and repair the current reference."})
+    return findings
+
+
 def source_case_status(root, p, map_record, coverage, behaviors):
     """Reconcile declared source-side questions with independently recorded Spec readbacks."""
     findings = []
@@ -2291,7 +2363,7 @@ def onboarding_status(root, p, record=False):
     configuration = openspec_config_findings(root, p)
     if p["mode"] == "new":
         findings = entry["findings"] + configuration + structure_findings(root, p)
-        result = {"status": overall(findings, []), "entry": entry, "configuration_status": overall(configuration, []), "findings": findings, "baseline": "NOT_APPLICABLE", "meaning": "No legacy baseline asserted; initial goals/specs/implementation require their own delivery verification."}
+        result = {"status": overall(findings, []), "entry": entry, "configuration_status": overall(configuration, []), "artifact_link_status": overall(knowledge_link_findings(root, p), []), "findings": findings, "baseline": "NOT_APPLICABLE", "meaning": "No legacy baseline asserted; initial goals/specs/implementation require their own delivery verification."}
         return finish_onboarding(root, p, result, record, initial_inputs)
     coverage = coverage_status(root, p)
     behaviors = behavior_status(root, p)
@@ -2331,6 +2403,7 @@ def onboarding_status(root, p, record=False):
     if required_topics - topics:
         findings.append({"status": "PENDING", "code": "onboarding-quality-unreviewed", "topics": sorted(required_topics - topics), "message": "Explicitly review project-specific entry, major capability omissions and whether specs are independently usable without Baseline."})
     verification = current_test_findings(root, p)
+    artifact_links = knowledge_link_findings(root, p)
     overall_findings = entry["findings"] + configuration + baseline_orphan_findings(root, p) + baseline_index_findings(root, p) + structure_findings(root, p) + coverage["findings"] + behaviors["findings"] + specs["findings"] + audits["findings"] + findings + verification
     overall_findings.extend(source_cases["findings"])
     discovery = discovery_status(root, p)
@@ -2339,7 +2412,7 @@ def onboarding_status(root, p, record=False):
     overall_findings.extend(readback["findings"])
     result = {"status": overall(overall_findings, []), "completion": "COMPLETE_DECLARED" if not overall_findings else "PARTIAL", "source_cases": source_cases,
             "discovery": discovery, "readback": readback, "entry_status": entry["status"], "configuration_status": overall(configuration, []), "coverage": coverage, "behavior_review": behaviors, "specification_status": specs["specification_status"],
-            "audit_status": audits["status"], "verification_mapping_status": overall(verification, []), "findings": overall_findings,
+            "audit_status": audits["status"], "artifact_link_status": overall(artifact_links, []), "verification_mapping_status": overall(verification, []), "findings": overall_findings,
             "execution": "Not assessed by this quality declaration; cite actual build/test/external runs separately. Compilation is not business testing.",
             "verification_gaps": {"missing_mapping_count": len(verification), "missing_mapping_by_spec": {path: sum(item.get("path") == path for item in verification) for path in sorted({item.get("path", "") for item in verification})}},
             "structure_rechecked": True, "behavior_verification": "NOT_ASSESSED",
@@ -2884,7 +2957,7 @@ def structure_findings(root, p):
         text = safe(root, path.relative_to(root).as_posix()).read_text(encoding="utf-8")
         if any(heading not in text for heading in ("## Context", "## Decision", "## Alternatives", "## Consequences")):
             findings.append({"status": "FAIL", "code": "adr-structure", "message": f"ADR missing required sections: {path.relative_to(root)}"})
-    return apply_format_exceptions(root, p, findings + specification_findings(root, p) + engineering_relations(root, p)) + current_test_findings(root, p)
+    return apply_format_exceptions(root, p, findings + specification_findings(root, p) + engineering_relations(root, p)) + current_test_findings(root, p) + knowledge_link_findings(root, p)
 
 
 def scoped_sources(root, p, scope):
@@ -3342,15 +3415,26 @@ def record_sync(root, p, change, artifact, reviewer, method="reviewed"):
     return {"status": "PASS", "change": change, "record": str((directory / "spec-sync.json").relative_to(root))}
 
 
+def empty_native_test_output(text):
+    """Recognize explicit zero-selection output; never infer successful coverage from a count."""
+    return bool(re.search(r"(?m)^\s*\[=+\]\s+Running\s+0\s+tests?\s+from\s+0\s+test\s+(?:suites?|cases?)\b", text))
+
+
 def execution_cases(path, kind, run_id):
     if not path.is_file() or path.stat().st_size > 16 * 1024 * 1024:
         raise KitError("This run did not produce a bounded test report")
     if kind == "junit":
         tree = ET.fromstring(path.read_bytes())
-        cases = [{"id": (node.get("classname", "") + "::" + node.get("name", "")).strip(":"),
-                  "status": "FAIL" if node.find("failure") is not None or node.find("error") is not None
-                  else "NOT_RUN" if node.find("skipped") is not None else "PASS"}
-                 for node in tree.iter("testcase")]
+        cases = []
+        for node in tree.iter("testcase"):
+            skipped = (node.find("skipped") is not None or node.get("status", "").lower() in {"notrun", "disabled", "skipped"}
+                       or node.get("result", "").lower() in {"suppressed", "skipped"}
+                       or node.get("disabled", "").lower() == "true")
+            output = "\n".join(child.text or "" for child in node if child.tag in {"system-out", "system-err"})
+            empty = empty_native_test_output(output)
+            cases.append({"id": (node.get("classname", "") + "::" + node.get("name", "")).strip(":"),
+                          "status": "FAIL" if node.find("failure") is not None or node.find("error") is not None
+                          else "NOT_RUN" if skipped or empty else "PASS"})
     elif kind == "ark-json":
         data = read_json(path)
         if data.get("schema_version") != 1 or data.get("run_id") != run_id:
@@ -3402,6 +3486,17 @@ def run_check(root, check, run_dir, observations=None, test_paths=None):
     except OSError as exc:
         result.update(status="NOT_RUN", reason=str(exc))
     result["command_status"] = result["status"]
+    # CTest can report a passing target even when its GoogleTest filter selected no
+    # cases. Exit zero remains a command result, not behavior execution evidence.
+    empty_selection = False
+    if log.is_file():
+        with log.open("rb") as stream:
+            stream.seek(max(0, log.stat().st_size - 1024 * 1024))
+            empty_selection = empty_native_test_output(stream.read().decode("utf-8", errors="replace"))
+    if empty_selection:
+        result["empty_test_selection"] = True
+        if result["status"] == "PASS":
+            result.update(status="PENDING", reason="Native test output reports a zero-case selection; reconcile the actual filter and case report.")
     if observations is not None or report_config:
         try:
             if preexisting_report:

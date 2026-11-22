@@ -1,8 +1,8 @@
 # 当前能力、修复进度与产品资格
 
-候选实现：0.4.0-rc.3；行为质量修复已通过 PR #27 合并到 main，提交 `e371805d732c623fd4050561cefe7a38b413b5bd`。
-Claude Marketplace 已同步到该 rc.3 提交，plugin manifest 与 Marketplace 版本一致。
-这是可安装的候选版本；模块 M、独立留出集和真实宿主模型验收仍待完成，不代表正式产品质量达标。
+候选实现：0.4.0-rc.4，针对默认流程真实验收暴露的问题继续修复。
+rc.3 的真实消费者验收已经完成：只能作为明确子集的部分行为参考，未达到全范围静态行为基线目标。
+rc.4 仍是修复候选，工程检查与公开开发样本不能替代消费者复验。
 本页是当前状态入口；旧 roadmap、acceptance 和迭代报告保留各自历史范围。
 
 | 层次 | 当前候选具备的能力 | 不能据此声称 |
@@ -14,6 +14,8 @@ Claude Marketplace 已同步到该 rc.3 提交，plugin manifest 与 Marketplace
 | 演进 | explain、局部证据失效、规则来源复核、显式跨仓快照 | 完整调用图、远端运行兼容或自动跨仓事务 |
 | changes | 当前/目标区分、原始锚点、回归与目标、原生归档、两次相关变更资格脚本 | 已完成三种真实模型入口和长期大仓验收 |
 | 评测 | 成对输入协议、初稿/审计/修补分列、分母/成本/留出资格校验 | 已缩小模块 M 相对人工 baseline 的质量差距 |
+
+[本次修复与退出条件](iterations/post-skill-repair-rc4.md)单列真实仓未关闭项。
 
 [八轮实施计划](iterations/quality-repair-program.md)规定每轮退出条件；
 [执行记录](iterations/quality-repair-results.md)列实际结果与 36 项问题的剩余验收；

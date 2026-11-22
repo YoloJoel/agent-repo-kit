@@ -51,7 +51,9 @@ ledger. Keep existing IDs; new behavior IDs only identify discovery rows. Schema
 
 - `scope`: whole or limited; `scope_reason`; `sources`: actual production/build/config paths.
 - `discovery`: method, source_first, independence (describe actual mode, not claimed independence).
-- `surfaces`: api, messages, configuration, lifecycle, computation, upgrade, storage, background.
+- `surfaces`: api, messages, configuration, lifecycle, computation, upgrade, storage, background,
+  operations, observability, build. Older eight-surface records remain readable but the three
+  additional surfaces stay PENDING until actually reviewed.
   Each has status applicable/not-applicable/unknown, reason, evidence anchors and units (IDs).
 - `units`: id, capability, owner, trigger, condition, outcome, confidence, disposition, reason,
   depends_on (other behavior IDs), evidence, dimensions, challenge, contract_facts, verification, tests.
@@ -66,6 +68,9 @@ ledger. Keep existing IDs; new behavior IDs only identify discovery rows. Schema
 - `challenge`: counterexample, alternative, result supported/contradicted/unknown, reason.
 - `contract_facts`: optional list of key, condition, typed value. Normalize names, units, enum and
   payload fields deliberately; do not alter conditions merely to suppress a real conflict.
+  Verified Baseline observations participate in the same comparison as current Spec units.
+  Unknown/defect observations do not silently override accepted promises. Review repeated prose
+  across current artifacts separately; the checker only compares declared structured facts.
 - `verification`: automated/manual/external/unverified. For automated, each tests entry is an
   anchor with role assertion plus input, expected, assertion (actual executable snippet), detects
   (why incorrect behavior fails), checks (required native command names from policy).
