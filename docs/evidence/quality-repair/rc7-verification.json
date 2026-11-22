@@ -1,0 +1,89 @@
+{
+  "version": "0.4.0-rc.7",
+  "payload_commit": "a7119ff15ad0971ba1944599f480031364e0d38e",
+  "core_sha256": "93cec10a04733893bdcdc996b29dc75f98f9fac2acb3dab83bac16ca052ec13f",
+  "new_regression_tests": 10,
+  "workflow_skill_text_changed": false,
+  "checks": {
+    "source": {
+      "status": "PASS",
+      "tests": 291,
+      "seconds": 58.415,
+      "log_sha256": "368ad034f802f45cb8e60c95bd6e6c969fa7a5770a0e747429426d6198825d7c"
+    },
+    "installed-wheel": {
+      "status": "PASS",
+      "tests": 291,
+      "seconds": 57.363,
+      "log_sha256": "2343fb362a98c84a0266fc616c757cdfd8894a9b2996261b333a545383e822a6"
+    },
+    "wheel-parity": {
+      "status": "PASS",
+      "assets": 38,
+      "bytecode_files": 0,
+      "wheel_sha256": "bddbe73a92d2a7f1afdaa26304d9f34f064042385b0fa6823594f451701a779d"
+    },
+    "native-specs": {
+      "status": "PASS",
+      "tool": "OpenSpec 2.0.0",
+      "strict": true,
+      "summary": {
+        "totals": {
+          "items": 1,
+          "passed": 1,
+          "failed": 0
+        },
+        "byType": {
+          "spec": {
+            "items": 1,
+            "passed": 1,
+            "failed": 0
+          }
+        }
+      },
+      "issues": []
+    },
+    "frozen-input-verifier-replay": {
+      "status": "PASS",
+      "kind": "old/new verifier on identical frozen-copy inputs, not upgrade, new generation or rescoring",
+      "before_codes": {
+        "behavior": [
+          "behavior-assertion-missing",
+          "behavior-clause-unmapped",
+          "behavior-test-comment"
+        ],
+        "onboarding": [
+          "behavior-assertion-missing",
+          "behavior-clause-unmapped",
+          "behavior-test-comment",
+          "project-entry-gaps"
+        ],
+        "check": [
+          "untracked-behavior-change"
+        ]
+      },
+      "after_codes": {
+        "behavior": [
+          "behavior-assertion-missing"
+        ],
+        "onboarding": [
+          "behavior-assertion-missing",
+          "project-entry-gaps",
+          "version"
+        ],
+        "check": [
+          "behavior-assertion-missing",
+          "version"
+        ]
+      },
+      "original_frozen_candidate_unchanged": true,
+      "protected_copy_files_unchanged": 101,
+      "original_product_tests": "4/4 PASS",
+      "remaining_spec_omission": "unchanged and not rescored",
+      "fresh_default_generation": "NOT_RUN for rc.7",
+      "version_warning": "Intentional: newer verifier checks an unchanged rc.6 copy. This comparison does not upgrade or approve the copy."
+    }
+  },
+  "private_consumer_retest": "NOT_RUN",
+  "full_product_qualification": "NOT_ESTABLISHED"
+}
