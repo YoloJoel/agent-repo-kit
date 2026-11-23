@@ -1281,7 +1281,7 @@ def behavior_compact(root, p, document, write=False):
 def behavior_bind_readback(root, p, document, identity):
     """Materialize explicitly selected, already adjudicated cases; do not generate answers."""
     status = readback_status(root, p, identity)
-    if not readback_round_valid(status, identity): raise KitError("Bind a complete current readback, not missing, stale or unresolved predictions")
+    if not readback_allows_binding(status, identity): raise KitError("Binding requires a current readback with verified stage records and no contradicted judgment")
     directory = readback_directory(root, p, identity)
     reader = read_json(directory / "reader.json")
     predictions = read_json(directory / "predictions.json")
@@ -1748,9 +1748,9 @@ def readback_stage(root, directory, opened, reader, judge=False, check_sources=F
     return record
 
 
-def readback_round_valid(status, identity):
-    """Local evidence validity does not close unasked whole-repository source cases."""
-    return any(run["id"] == identity and run["status"] == "PASS" for run in status.get("runs", []))
+def readback_allows_binding(status, identity):
+    """Check round integrity before validating the selected question and its evidence."""
+    return any(run["id"] == identity and run["allows_binding"] for run in status.get("runs", []))
 
 
 def readback_response_contract(specs):
@@ -1922,6 +1922,7 @@ def readback_status(root, p, identity=None):
             invalid = str(exc)
         state = "PASS"
         reason = "All frozen questions have source-agreeing, reviewer-adjudicated premises."
+        allows_binding = False
         if invalid:
             state, reason = "PENDING", "Invalid recorded readback stage: " + invalid
         elif not current:
@@ -1931,11 +1932,13 @@ def readback_status(root, p, identity=None):
             state, reason = "PENDING", "Freeze predictions before recording complete source/textual adjudication."
         elif any(row["status"] == "contradicted" for row in judgment["answers"]):
             state, reason = "FAIL", "A frozen prediction contradicts the source."
-        elif any(row["status"] != "entailed" for row in judgment["answers"]):
-            state, reason = "PENDING", "Some questions lack sufficient Spec premises or source evidence."
+        else:
+            allows_binding = True
+            if any(row["status"] != "entailed" for row in judgment["answers"]):
+                state, reason = "PENDING", "Some questions lack sufficient Spec premises or source evidence."
         runs.append({"id": directory.name, "status": state, "mode": opened.get("mode"), "reason": reason,
                      "questions": len(read_json(directory / "reader.json")["questions"]),
-                     "prediction_frozen": bool(prediction), "adjudicated": bool(judgment)})
+                     "prediction_frozen": bool(prediction), "adjudicated": bool(judgment), "allows_binding": allows_binding})
     active_runs = [run for run in runs if run["id"] == active_id]
     if not active_runs:
         findings.append({"status": "PENDING", "code": "readback-missing", "message": "Freeze a Spec-only reader round before declaring semantic usability."})
@@ -2316,7 +2319,8 @@ def behavior_inventory_findings(root, p, data):
                         bound_names = {s["name"] for s in case["scenarios"]}
                         bound_lines = {line.strip() for s in spec_scenarios(spec["raw"]) if s["name"] in bound_names
                                        for line in readback_spec_text(s["body"], "response_contract" in reader).splitlines()[1:] if line.strip()}
-                        if (not readback_round_valid(state, round_id) or provenance["judgment_sha256"] != digest((directory / "judgment.json").read_bytes())
+                        if (not readback_allows_binding(state, round_id) or provenance["judgment_sha256"] != digest((directory / "judgment.json").read_bytes())
+                                or prediction["status"] != "predicted" or answer["status"] != "entailed"
                                 or case["stimulus"] != question["stimulus"] or dump(case["expected"]) != dump(prediction["expected"])
                                 or dump(case["source_outcome"]) != dump(answer["observed"])
                                 or not bound_lines or not bound_lines.issubset(frozen_lines)
