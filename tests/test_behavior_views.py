@@ -12,6 +12,7 @@ import test_behavior_quality as fixtures
 class BehaviorViewTests(RepositoryCase):
     prepare = fixtures.BehaviorQualityTests.prepare
     record = fixtures.BehaviorQualityTests.record
+    source_sample = fixtures.BehaviorQualityTests.source_sample
     inventory = 'docs/baseline/behavior-inventory.json'
 
     def test_both_views_register_without_inventing_callers_or_case_execution(self):
@@ -59,6 +60,96 @@ class BehaviorViewTests(RepositoryCase):
         self.assertTrue(path.read_text().startswith('Human preface.'))
         self.assertTrue(path.read_text().endswith('Human follow-up.\n'))
         self.assertEqual(kit.behavior_view_findings(self.root, p, {output}), [])
+
+    def test_linked_cross_module_failure_updates_both_views_and_reopens_only_its_clause(self):
+        p, data = self.prepare()
+        unit = data['units'][0]
+        sample = {'id': 'offline', 'path': 'transport.py', 'reference': 'transport.py:L4-L6',
+                  'stimulus': 'send("offline")', 'source_outcome': {'result': False, 'attempts': 0}}
+        cap = self.source_sample([sample])
+        cap_path = 'docs/baseline/capabilities.json'
+        ref = {'capability': 'send', 'case': 'offline'}
+        unit['source_case_refs'] = [ref]
+        transport = ('attempts = 0\ndef publish(value):\n    global attempts\n    if value == "offline":\n'
+                     '        attempts += 0\n        return False\n    return True\n')
+        self.write('transport.py', transport)
+        spec = self.root / unit['spec_path']
+        spec.write_text(spec.read_text().replace('- THEN return false', '- THEN return false with zero recorded attempts'))
+        evidence = unit['evidence'][-1]
+        evidence.update(reference=sample['reference'], explains='Offline returns before normal delivery. Inspect its counter update.')
+        case = unit['acceptance_cases'][0]
+
+        def compare(observation):
+            clause = kit.spec_scenarios(spec.read_text())[0]
+            line = clause['body'].splitlines()[-1]
+            case.update(expected=observation, source_outcome=observation, spec_quote=line, premises=[line],
+                        source_reference=evidence['reference'], scenarios=[{k: clause[k] for k in ('name', 'sha256')}])
+
+        def observe():
+            code = 'import json, app, transport; print(json.dumps(dict(result=app.send("offline"), attempts=transport.attempts)))'
+            return json.loads(subprocess.check_output([sys.executable, '-B', '-c', code], cwd=self.root))
+
+        def map_sample():
+            self.write(cap_path, kit.dump({'capabilities': [cap]}))
+            kit.coverage_record(self.root, p, cap_path, 'source reader')
+
+        def finding(report):
+            return next(f for f in report['findings'] if f['code'] == 'behavior-spec-review-required')
+
+        self.assertEqual(observe(), sample['source_outcome'])
+        compare(observe())
+        map_sample()
+        ref['reviewed_sha256'] = finding(self.record(p, data))['sha256']
+        self.assertEqual(self.record(p, data)['status'], 'PASS')
+        contract = 'docs/baseline/contracts/send.md'
+        cases = 'docs/baseline/cases/send.md'
+
+        def refresh():
+            return kit.refresh_behavior_views(self.root, p, self.inventory, contract, cases, [unit['id']])
+
+        self.assertEqual(refresh()['status'], 'PASS')
+        for name, kind in ((contract, 'contract'), (cases, 'cases')):
+            kit.knowledge_record(self.root, p, kind, name, data['sources'], 'reviewer')
+        with self.assertRaisesRegex(kit.KitError, 'matching output'):
+            kit.refresh_behavior_views(self.root, p, self.inventory, cases, contract, [])
+        old_spec = spec.read_bytes()
+        old_contract = (self.root / contract).read_bytes()
+        old_cases = (self.root / cases).read_text()
+        self.write('transport.py', transport.replace('attempts += 0', 'attempts += 1'))
+        sample['source_outcome'] = observe()
+        self.assertEqual(sample['source_outcome'], {'result': False, 'attempts': 1})
+        cap['source_case_dispositions'] = {'offline': 'Runtime probe observed one recorded offline attempt.'}
+        map_sample()
+        self.assertEqual(finding(self.record(p, data))['requirement'], 'REQ-SEND-001')
+        self.assertEqual(finding(kit.baseline_spec_status(self.root, p))['case'], 'offline')
+        self.assertEqual({f['path'] for f in kit.behavior_view_findings(self.root, p, {contract, cases})}, {contract, cases})
+        self.write(cases, old_cases.replace('Linked source observations', 'Human correction'))
+        with self.assertRaisesRegex(kit.KitError, 'Human edits'):
+            refresh()
+        self.assertEqual((self.root / contract).read_bytes(), old_contract)
+        self.write(cases, old_cases)
+        cli = subprocess.run([sys.executable, str(self.root / 'hack/ai/ark.py'), '--repo', str(self.root),
+                              'baseline', 'behavior-refresh-views', '--document', self.inventory,
+                              '--contract', contract, '--cases', cases, '--unit', unit['id']],
+                             text=True, capture_output=True)
+        report = json.loads(cli.stdout)
+        self.assertEqual(report['status'], 'PENDING', report)
+        self.assertEqual(set(report['changed']), {contract, cases})
+        self.assertEqual(refresh()['changed'], [])
+        for name in (contract, cases):
+            text = html.unescape((self.root / name).read_text())
+            self.assertIn('"attempts": 1', text)
+            self.assertNotIn('"attempts": 0', text)
+            self.assertIn('REQ-SEND-001 | PENDING', text)
+            self.assertIn('app.py:L2-L5', text)
+            self.assertIn('transport.py:L4-L6', text)
+        self.assertEqual(spec.read_bytes(), old_spec)
+        spec.write_text(spec.read_text().replace('zero recorded attempts', 'one recorded attempt for offline input and zero for absent input'))
+        compare(observe())
+        ref['reviewed_sha256'] = finding(self.record(p, data))['sha256']
+        self.assertEqual(self.record(p, data)['status'], 'PASS')
+        self.assertEqual(refresh()['status'], 'PASS')
+        self.assertEqual(kit.behavior_view_findings(self.root, p, {contract, cases}), [])
 
     def test_human_block_edits_and_unmanaged_documents_are_preserved(self):
         p, data = self.prepare()

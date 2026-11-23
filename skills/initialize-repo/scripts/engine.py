@@ -938,6 +938,8 @@ def knowledge_status(root, p, scope=None):
                 path = safe(root, relative)
                 if not path.is_file() or digest(path.read_bytes()) != expected:
                     stale.append(relative)
+            if not stale and item["kind"] in {"contract", "cases"} and behavior_view_findings(root, p, {name}):
+                stale.append(name)
         documents.append({**item, "freshness": "stale" if stale else "historical" if item.get("state") == "obsolete" else "current", "changed": stale})
     return {"status": "PENDING" if any(item["freshness"] == "stale" for item in documents) else "PASS", "documents": documents,
             "meaning": "Source/document currency and declared coverage, not certified semantic completeness or executed cases"}
@@ -1354,7 +1356,70 @@ BEHAVIOR_VIEW_END = "<!-- /ARK:BEHAVIOR-VIEW -->"
 BEHAVIOR_VIEW_PATTERN = re.compile(r"(?ms)^<!-- ARK:BEHAVIOR-VIEW (\{[^\n]*\}) -->\n(.*?)^<!-- /ARK:BEHAVIOR-VIEW -->")
 
 
-def behavior_view_block(p, data, document, kind, identities):
+def linked_source_cases(root, p, data):
+    """Resolve optional, explicit behavior-to-source-case links against the reviewed map."""
+    units = [u for u in data["units"] if "source_case_refs" in u]
+    if not units:
+        return {}
+    record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
+    cases = {}
+    if record:
+        path = safe(root, record["document"])
+        current = (path.is_file() and digest(path.read_bytes()) == record["sha256"]
+                   and capability_sources(root, p) == record["sources"])
+        if current:
+            cases = {(cap["id"], case["id"]): (cap, case) for cap in read_json(path)["capabilities"]
+                     for case in cap.get("source_cases", [])}
+    bodies = {(r["path"], r["id"]): r["raw"] for r in current_spec_records(root, p)}
+    rows = {}
+    for unit in units:
+        refs = unit["source_case_refs"]
+        if not isinstance(refs, list) or not refs:
+            raise KitError("source_case_refs must list stable capability and case IDs")
+        selected = rows[unit["id"]] = []
+        seen = set()
+        for ref in refs:
+            if not isinstance(ref, dict) or not all(isinstance(ref.get(k), str) and ref[k].strip() for k in ("capability", "case")):
+                raise KitError("Each source_case_refs entry needs capability and case IDs")
+            key = ref["capability"], ref["case"]
+            if key in seen:
+                raise KitError("Duplicate source case reference in " + unit["id"])
+            seen.add(key)
+            cap, case = cases.get(key, ({}, None))
+            row = {"capability": key[0], "case": key[1], "observation": case, "review": "PENDING"}
+            selected.append(row)
+            if not case or unit.get("requirement") not in cap.get("requirements", []):
+                row["reason"] = "Review the current capability map and requirement link."
+                continue
+            body = bodies.get((unit.get("spec_path"), unit.get("requirement")), "")
+            evidence = [(e, record["sources"].get(e["path"])) for e in unit["evidence"]]
+            signature = digest(dump([key, case, unit.get("requirement"), body, evidence]).encode())
+            row["sha256"] = signature
+            answers = [answer for answer in unit.get("acceptance_cases", []) if isinstance(answer, dict)
+                       and answer.get("stimulus") == case["stimulus"]]
+            matches = answers and all(
+                dump(answer.get("source_outcome")) == dump(case["source_outcome"])
+                and not any(acceptance_readback_findings({**unit, "acceptance_cases": [answer]}, body))
+                for answer in answers)
+            if not matches:
+                row["reason"] = "Reconcile the independent Spec prediction with the current source observation."
+            elif ref.get("reviewed_sha256") != signature:
+                row["reason"] = "Review the affected clause, source observation and deciding evidence before recording reviewed_sha256."
+            else:
+                row["review"] = "reviewed"
+    return rows
+
+
+def source_clause_findings(data, rows, identities=None):
+    return [{"status": "PENDING", "code": "behavior-spec-review-required", "unit": u["id"],
+             "requirement": u.get("requirement"), "path": u.get("spec_path"),
+             **{k: v for k, v in row.items() if k in {"capability", "case", "sha256"}},
+             "message": row["reason"]}
+            for u in data["units"] if not identities or u["id"] in identities
+            for row in rows.get(u["id"], []) if row["review"] == "PENDING"]
+
+
+def behavior_view_block(p, data, document, kind, identities, source_rows=None):
     """Render declared fields only. Never infer callers, approvals or case-level execution."""
     if kind not in {"contract", "cases"} or not isinstance(identities, list) or any(not isinstance(i, str) for i in identities):
         raise KitError("Behavior views need contract/cases kind and explicit unit IDs (or an empty list for all units)")
@@ -1378,6 +1443,23 @@ def behavior_view_block(p, data, document, kind, identities):
              "Inventory: " + cell(document) + ". Unit evidence below preserves actual roles and observations; no additional caller relationships are inferred.", ""]
     lines += table(["Unit", "Role", "Reference", "Observation"],
                    [[u["id"], e["role"], e["reference"], e["explains"]] for u in units for e in u.get("evidence", [])])
+    source_rows = source_rows or {}
+    linked = [(u, row) for u in units for row in source_rows.get(u["id"], [])]
+    if linked:
+        lines += ["### Linked source observations", ""]
+        rows = []
+        for u, row in linked:
+            case = row["observation"] or {}
+            sample_id = "SRC-0" + digest(dump([u["id"], row["capability"], row["case"]]).encode())[:16]
+            rows.append([sample_id, u["id"], row["capability"], row["case"], u["trigger"], u["condition"],
+                         case.get("stimulus"), json.dumps(case["source_outcome"], ensure_ascii=False, sort_keys=True)
+                         if case else "Unavailable", case.get("reference"), u.get("requirement"), row["review"]])
+        lines += table(["ID", "Unit", "Capability", "Source case", "Entry", "Reachable when", "Input", "Source observation",
+                        "Decisive evidence", "Spec clause", "Clause review"], rows)
+        pending = {u["id"] for u, row in linked if row["review"] == "PENDING"}
+        if pending:
+            lines += ["Prior interpretations and assertion mappings await clause review for " + cell(", ".join(sorted(pending))) + ".", ""]
+            units = [u for u in units if u["id"] not in pending]
     if kind == "contract":
         lines += [heading("interface", "## Inputs and outputs"), ""]
         lines += table(["Unit", "Owner", "Trigger", "Condition", "Observed outcome", "Current requirement"],
@@ -1418,28 +1500,51 @@ def behavior_view_block(p, data, document, kind, identities):
     return BEHAVIOR_VIEW_START + metadata + " -->\n" + body + BEHAVIOR_VIEW_END
 
 
-def behavior_view(root, p, document, output, kind, identities=None, write=False):
+def prepare_behavior_view(root, p, document, output, kind, identities, protect, data, source_rows):
     path = safe(root, output)
     if not under(output, p["paths"]["baseline"]) or path.suffix != ".md" or under(output, evidence_root(p)) or under(output, p["paths"]["baseline"] + "/raw"):
         raise KitError("Write derived views only to current Baseline Markdown; preserve source, Specs and immutable snapshots")
+    block = behavior_view_block(p, data, document, kind, identities or [], source_rows)
+    old = path.read_text(encoding="utf-8") if path.exists() else ""
+    structured = markdown_structure(old)
+    matches = list(BEHAVIOR_VIEW_PATTERN.finditer(structured))
+    if protect and old and (len(matches) != 1 or structured.count(BEHAVIOR_VIEW_START) != 1 or structured.count(BEHAVIOR_VIEW_END) != 1):
+        raise KitError("Existing human/native document preserved: select a new derived-view path or deliberately migrate its content; no unmanaged table is overwritten")
+    if protect and matches:
+        metadata = json.loads(matches[0].group(1))
+        if (metadata.get("kind"), metadata.get("document")) != (kind, document):
+            raise KitError("This managed view belongs to another kind or inventory; choose the matching output")
+        if digest(matches[0].group(2).encode()) != metadata.get("body_sha256"):
+            raise KitError("Human edits inside the derived block preserved; reconcile them into the inventory or outside the block before refreshing")
+    updated = old[:matches[0].start()] + block + old[matches[0].end():] if len(matches) == 1 else "# Derived behavior " + kind + "\n\n" + block + "\n"
+    return updated
+
+
+def reviewed_view_inputs(root, p, document):
     record, data = behavior_data(root, p)
     state = behavior_status(root, p)
     if record.get("document") != document or state["status"] == "FAIL" or any(f["code"] in {"behavior-evidence-stale", "behavior-evidence-invalid", "behavior-inventory-missing"} for f in state["findings"]):
         raise KitError("Review and record the current behavior inventory before deriving its views; missing assertions may remain explicit gaps")
-    block = behavior_view_block(p, data, document, kind, identities or [])
-    old = path.read_text(encoding="utf-8") if path.exists() else ""
-    structured = markdown_structure(old)
-    matches = list(BEHAVIOR_VIEW_PATTERN.finditer(structured))
-    if write and old and (len(matches) != 1 or structured.count(BEHAVIOR_VIEW_START) != 1 or structured.count(BEHAVIOR_VIEW_END) != 1):
-        raise KitError("Existing human/native document preserved: select a new derived-view path or deliberately migrate its content; no unmanaged table is overwritten")
-    if write and matches:
-        metadata = json.loads(matches[0].group(1))
-        if digest(matches[0].group(2).encode()) != metadata.get("body_sha256"):
-            raise KitError("Human edits inside the derived block preserved; reconcile them into the inventory or outside the block before refreshing")
-    updated = old[:matches[0].start()] + block + old[matches[0].end():] if len(matches) == 1 else "# Derived behavior " + kind + "\n\n" + block + "\n"
-    if write: atomic(path, updated)
-    return {"status": "PASS", "document": output, "written": write, "view": None if write else updated,
+    return data, linked_source_cases(root, p, data)
+
+
+def behavior_view(root, p, document, output, kind, identities=None, write=False):
+    data, rows = reviewed_view_inputs(root, p, document)
+    updated = prepare_behavior_view(root, p, document, output, kind, identities, write, data, rows)
+    if write: atomic(safe(root, output), updated)
+    findings = source_clause_findings(data, rows, identities)
+    return {"status": overall(findings, []), "clause_findings": findings, "document": output, "written": write, "view": None if write else updated,
             "meaning": "Derived declaration view only. Register and source-audit this artifact; existing verification gaps, human decisions and execution requirements are unchanged."}
+
+
+def refresh_behavior_views(root, p, document, contract, cases, identities):
+    if safe(root, contract) == safe(root, cases):
+        raise KitError("Choose distinct contract and cases outputs")
+    data, rows = reviewed_view_inputs(root, p, document)
+    writes = {name: prepare_behavior_view(root, p, document, name, kind, identities, True, data, rows)
+              for name, kind in [(contract, "contract"), (cases, "cases")]}
+    findings = source_clause_findings(data, rows, identities)
+    return {"status": overall(findings, []), "changed": transact(root, writes), "clause_findings": findings}
 
 
 def behavior_view_findings(root, p, documents):
@@ -1455,7 +1560,8 @@ def behavior_view_findings(root, p, documents):
                 raise KitError("Keep one complete derived-view block")
             match = matches[0]
             metadata = json.loads(match.group(1))
-            expected = behavior_view_block(p, read_json(safe(root, metadata["document"])), metadata["document"], metadata["kind"], metadata["units"])
+            data = behavior_expand(read_json(safe(root, metadata["document"])))
+            expected = behavior_view_block(p, data, metadata["document"], metadata["kind"], metadata["units"], linked_source_cases(root, p, data))
             if match.group(0) != expected: raise KitError("Derived content differs from its inventory; review changed evidence then refresh the view")
         except (KitError, KeyError, TypeError, ValueError) as exc:
             findings.append({"status": "PENDING", "code": "behavior-view-stale", "path": name, "message": str(exc)})
@@ -2468,7 +2574,7 @@ def behavior_inventory_findings(root, p, data):
             if not any(binding.get("name") == scenario["name"] and binding.get("sha256") == scenario["sha256"] for binding in bindings):
                 add("behavior-scenario-unmapped", f"{identifier}: review this complete Scenario's conditions/outcomes: {scenario['name']}")
                 findings[-1]["path"] = requirements[identifier]["path"]
-    return findings
+    return findings + source_clause_findings(data, linked_source_cases(root, p, data))
 
 
 def behavior_inputs(root, p, data, document):
@@ -2516,6 +2622,8 @@ def behavior_record(root, p, document, reviewer):
               "unit_sha256": {u["id"]: digest(dump(u).encode()) for u in data["units"]},
               "verification_changes": transitions, "previous_record": digest(dump(previous).encode()) if previous else None,
               "level": "declared-behavior-evidence-review"}
+    if any("source_case_refs" in u for u in data["units"]):
+        record["linked_source_cases"] = True
     snapshot = evidence_root(p) + "/behaviors/" + digest(dump(record).encode())
     writes = {".ai/behavior-review.json": dump(record), snapshot + "/record.json": dump(record), snapshot + "/inventory.json": dump(data)}
     if "evidence_catalog" in authored: writes[snapshot + "/authored-inventory.json"] = dump(authored)
@@ -2926,6 +3034,8 @@ def source_case_status(root, p, map_record, coverage, behaviors):
             {"status": "PENDING", "code": "source-case-map-unavailable", "message": "Record a current source capability map to establish the question set."}]}
     capabilities = read_json(safe(root, map_record["document"]))["capabilities"]
     answers = {}
+    pending_links = {(f["unit"], f["capability"], f["case"]) for f in behaviors["findings"]
+                     if f["code"] == "behavior-spec-review-required"}
     unavailable = {"behavior-inventory-missing", "behavior-evidence-invalid", "behavior-evidence-stale"}
     if not any(f["code"] in unavailable for f in behaviors["findings"]):
         _, inventory = behavior_data(root, p)
@@ -2944,7 +3054,7 @@ def source_case_status(root, p, map_record, coverage, behaviors):
                 if not isinstance(case, dict) or not isinstance(case.get("stimulus"), str):
                     continue
                 valid = not any(acceptance_readback_findings({**unit, "acceptance_cases": [case]}, body))
-                answers.setdefault((requirement, case["stimulus"]), []).append((case, valid))
+                answers.setdefault((requirement, case["stimulus"]), []).append((case, valid, unit["id"]))
     registered = answered = 0
     for capability in capabilities:
         if capability["kind"] != "business":
@@ -2956,11 +3066,12 @@ def source_case_status(root, p, map_record, coverage, behaviors):
         for case in cases:
             registered += 1
             matches = [answer for req in capability.get("requirements", []) for answer in answers.get((req, case["stimulus"]), [])]
-            compared = [answer for answer, _ in matches if answer.get("status") == "compared"]
+            compared = [answer for answer, _, _ in matches if answer.get("status") == "compared"]
             outcome = dump(case["source_outcome"])
             wrong = any(dump(answer[field]) != outcome for answer in compared
                         for field in ("expected", "source_outcome") if field in answer)
-            if matches and all(valid for _, valid in matches) and not wrong:
+            if matches and all(valid and (unit_id, capability["id"], case["id"]) not in pending_links
+                               for _, valid, unit_id in matches) and not wrong:
                 answered += 1
                 continue
             findings.append({"status": "FAIL" if wrong else "PENDING",
@@ -3543,6 +3654,10 @@ def baseline_spec_status(root, p, scope=None):
     spec_paths = None
     if scope:
         spec_paths = [safe(root, name) for name in sorted({record["path"] for record in records if record["id"] in linked})]
+    review = read_json(safe(root, ".ai/behavior-review.json"), {})
+    if review.get("linked_source_cases"):
+        findings.extend(f for f in behavior_status(root, p)["findings"]
+                        if f["code"] == "behavior-spec-review-required" and (not scope or f["requirement"] in linked))
     findings += specification_findings(root, p, spec_paths)
     verification_records = [item for item in records if item["id"] in linked]
     verification = requirement_test_findings(root, p, verification_records, current=True)
@@ -5340,6 +5455,10 @@ def parser():
     view.add_argument("--kind", choices=["contract", "cases"], required=True)
     view.add_argument("--unit", action="append", default=[])
     view.add_argument("--write", action="store_true")
+    pair = baseline.add_parser("behavior-refresh-views")
+    for flag in ("document", "contract", "cases"):
+        pair.add_argument("--" + flag, required=True)
+    pair.add_argument("--unit", action="append", default=[])
     baseline.add_parser("behavior-status")
     candidate = baseline.add_parser("behavior-change-record")
     candidate.add_argument("--change", required=True)
@@ -5554,6 +5673,8 @@ def main(argv=None):
                         result = behavior_bind_readback(root, p, args.document, args.id)
                     elif args.operation == "behavior-view":
                         result = behavior_view(root, p, args.document, args.output, args.kind, args.unit, args.write)
+                    elif args.operation == "behavior-refresh-views":
+                        result = refresh_behavior_views(root, p, args.document, args.contract, args.cases, args.unit)
                     elif args.operation == "behavior-status":
                         result = behavior_status(root, p)
                     elif args.operation == "behavior-change-record":

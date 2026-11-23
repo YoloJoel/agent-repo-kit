@@ -1,0 +1,138 @@
+{
+  "78173e738d7da27b7075c0ef4f3dd83c429c2ef2": {
+    "cases": {
+      "ambiguous": {
+        "frozen": [
+          "judgment-receipt.json",
+          "judgment.json",
+          "open.json",
+          "predictions-receipt.json",
+          "predictions.json",
+          "reader.json"
+        ],
+        "round": "PENDING",
+        "saved_questions": [
+          "offline-1",
+          "offline-2",
+          "offline-3",
+          "offline-4",
+          "offline-5",
+          "offline-6",
+          "offline-7",
+          "offline-8",
+          "offline-9",
+          "offline-10",
+          "offline-11",
+          "offline-12",
+          "offline-13",
+          "offline-14"
+        ]
+      },
+      "control": {
+        "frozen": [
+          "judgment-receipt.json",
+          "judgment.json",
+          "open.json",
+          "predictions-receipt.json",
+          "predictions.json",
+          "reader.json"
+        ],
+        "round": "PASS"
+      },
+      "declared-fields": {
+        "blocked_at": "predict",
+        "diagnostic": "Question offline expected: missing fields [\"result\"], extra fields [\"delivered\"]",
+        "frozen": [
+          "open.json",
+          "reader.json"
+        ],
+        "round": "PENDING"
+      },
+      "field-name": {
+        "after_corrected_judgment": "FAIL",
+        "blocked_at": "judge",
+        "diagnostic": "Question offline cannot be adjudicated entailed: $: missing fields [\"delivered\"], extra fields [\"result\"]",
+        "frozen": [
+          "open.json",
+          "predictions-receipt.json",
+          "predictions.json",
+          "reader.json"
+        ],
+        "round": "PENDING"
+      },
+      "field-value": {
+        "after_corrected_judgment": "FAIL",
+        "blocked_at": "judge",
+        "diagnostic": "Question offline cannot be adjudicated entailed: $[\"delivered\"]: expected true, observed false",
+        "frozen": [
+          "open.json",
+          "predictions-receipt.json",
+          "predictions.json",
+          "reader.json"
+        ],
+        "round": "PENDING"
+      }
+    },
+    "input_sha256": "7cb80efc88985ca5cbe7bf1ef7fb8fc463f5b24618cfe5967dd8bf40d04e5c56"
+  },
+  "9530f1ada577a527c06efa7d2f28e0416e0da743": {
+    "cases": {
+      "ambiguous": {
+        "blocked_at": "bind",
+        "diagnostic": "Bind a complete current readback, not missing, stale or unresolved predictions",
+        "frozen": [
+          "judgment-receipt.json",
+          "judgment.json",
+          "open.json",
+          "predictions-receipt.json",
+          "predictions.json",
+          "reader.json"
+        ],
+        "round": "PENDING",
+        "saved_questions": []
+      },
+      "control": {
+        "frozen": [
+          "judgment-receipt.json",
+          "judgment.json",
+          "open.json",
+          "predictions-receipt.json",
+          "predictions.json",
+          "reader.json"
+        ],
+        "round": "PASS"
+      },
+      "declared-fields": {
+        "blocked_at": "open",
+        "diagnostic": "Reader questions need unique IDs and stimuli only; keep answers/source anchors outside the reader input",
+        "frozen": [],
+        "round": "NOT_OPENED"
+      },
+      "field-name": {
+        "after_corrected_judgment": "FAIL",
+        "blocked_at": "judge",
+        "diagnostic": "An ambiguous or contradicted prediction cannot be adjudicated entailed",
+        "frozen": [
+          "open.json",
+          "predictions-receipt.json",
+          "predictions.json",
+          "reader.json"
+        ],
+        "round": "PENDING"
+      },
+      "field-value": {
+        "after_corrected_judgment": "FAIL",
+        "blocked_at": "judge",
+        "diagnostic": "An ambiguous or contradicted prediction cannot be adjudicated entailed",
+        "frozen": [
+          "open.json",
+          "predictions-receipt.json",
+          "predictions.json",
+          "reader.json"
+        ],
+        "round": "PENDING"
+      }
+    },
+    "input_sha256": "7cb80efc88985ca5cbe7bf1ef7fb8fc463f5b24618cfe5967dd8bf40d04e5c56"
+  }
+}

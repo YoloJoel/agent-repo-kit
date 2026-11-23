@@ -113,6 +113,12 @@ The toolkit SHALL derive new contract/case views from current reviewed behavior 
 - THEN current checks identify the stale view and regeneration requires current behavior review
 - AND missing assertions remain gaps after the table is regenerated
 
+#### Scenario: Reconcile a changed cross-module source sample
+- WHEN a reviewed behavior unit links to a changed capability source case
+- THEN the paired contract and case refresh shows the same typed source observation in both documents
+- AND the affected requirement remains pending until the source sample and independent Spec comparison are reconciled and reviewed
+- AND a conflict in either managed block preserves both original documents
+
 #### Scenario: Preserve human and native content
 - WHEN an output has no complete managed block or its block contains human edits
 - THEN a write preserves the document and reports the conflict

@@ -90,6 +90,8 @@ For ordinary source-verified behavior already authorized by the current-behavior
 record the Agent's preservation reasoning and continue without repeated owner approval. Actual
 product choices, accepted-contract conflicts and defects need explicit disposition.
 
+Link cross-module source samples with source_case_refs. Use baseline behavior-refresh-views to
+refresh the contract and cases together, then reconcile affected pending clauses.
 Review every current occurrence of a changed fact across modules/contracts/cases/Specs. Different
 observers or conditions are not automatically equivalent. Never overwrite a prediction with a
 source outcome to clear a mismatch. Refresh navigation with `baseline index-refresh`.
