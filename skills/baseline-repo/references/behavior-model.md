@@ -181,3 +181,31 @@ If a target intentionally changes Verification mode before archive, retain the c
 policy.requirements.<ID> mapping and add targets.<change-id> with its actual type/checks. Current
 checks use current mapping; delta delivery uses that named target. After native synchronization,
 reconcile the current mapping. The target mapping is neither downgrade approval nor execution.
+
+## Run a counterexample through the public entry point
+
+Start with source-relevant distinctions such as an omitted argument versus explicit None,
+an early return, duplicate registration, prior state, call order, or side effects after failure.
+Describe the competing rule in the unit's challenge. In its existing tests array, annotate the
+assertion that distinguishes the two rules with `counterexample_case`. Keep the input, expected
+outcome, exact assertion, reference and configured checks on that same anchor. For example:
+
+```json
+{"path":"tests/lookup.py","reference":"tests/lookup.py:L8","role":"assertion",
+ "explains":"Compare an omitted argument with an explicit None at the public entry.",
+ "input":"lookup() and lookup(None)","expected":"(3, None)",
+ "assertion":"assert (lookup(), lookup(None)) == (3, None)","detects":"Treating None as omitted returns (3, 3).",
+ "checks":["lookup-tests"],"counterexample_case":"tests/lookup.py:L8"}
+```
+
+Use the exact native case ID for checks with a configured JUnit or ark-json case report. For a
+supported Python check without a native report, use the exact path:Lnumber of a standalone,
+single-line Python assert. Review that the named native case exercises that assertion with the
+stated stimulus. A passing native case records execution at case granularity.
+
+Preview with `baseline counterexamples`. Run `baseline verify --counterexamples`, optionally
+with `--check <configured-name>`. Inspect the counterexamples rows alongside the command logs.
+Missing tests, missing or skipped cases and earlier prose-only challenges retain NOT_RUN. A draft
+can be checked before recording the final inventory review. A run with changed inputs retains
+historical observations and marks the evidence INVALIDATED. For a controlled regression, change
+one rule in a disposable fixture, observe the same mapped case fail, restore and rerun.

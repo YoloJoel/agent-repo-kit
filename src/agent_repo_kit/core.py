@@ -4915,6 +4915,11 @@ def execution_cases(path, kind, run_id):
     return cases
 
 
+def python_probe_supported(argv):
+    return (bool(re.fullmatch(r"python(?:\d+(?:\.\d+)?)?(?:\.exe)?", Path(sys.executable if argv[0] == "{python}" else argv[0]).name.lower()))
+                        and len(argv) > 1 and (argv[1] in {"-c", "-m"} and len(argv) > 2 or not argv[1].startswith("-")))
+
+
 def run_check(root, check, run_dir, observations=None, test_paths=None):
     result = {"name": check["name"], "type": check.get("type", "command"), "required": check.get("required", True), "started_at": now()}
     argv = [sys.executable if part == "{python}" else part for part in check["argv"]]
@@ -4928,9 +4933,7 @@ def run_check(root, check, run_dir, observations=None, test_paths=None):
     run_id = run_dir.name
     executed_argv = [part.replace("{case_report}", str(report_path)).replace("{run_dir}", str(run_dir)) for part in argv]
     report_kind = report_config.get("format") if report_config else None
-    supported_python = (bool(re.fullmatch(r"python(?:\d+(?:\.\d+)?)?(?:\.exe)?", Path(argv[0]).name.lower()))
-                        and len(argv) > 1 and (argv[1] in {"-c", "-m"} and len(argv) > 2 or not argv[1].startswith("-")))
-    if observations is not None and not report_config and supported_python:
+    if observations is not None and not report_config and python_probe_supported(argv):
         executed_argv = [argv[0], str(ASSETS / "execution_probe.py"), str(report_path), str(root), dump(argv[1:]), dump(test_paths or ["tests", "src/test"])]
         report_kind = "ark-json"
     result["executed_argv"] = executed_argv
@@ -4996,7 +4999,78 @@ def overall(findings, checks):
     return "PASS"
 
 
-def baseline_verification_inputs(root, p):
+def counterexample_plan(root, p):
+    """Read authored challenges and test anchors without running commands or inferring mappings."""
+    review = read_json(safe(root, ".ai/behavior-review.json"), {})
+    document = review.get("document", p["paths"]["baseline"] + "/behavior-inventory.json")
+    path = safe(root, document)
+    inventory = behavior_expand(read_json(path, {}))
+    checks = {c["name"]: c for c in p["checks"] if c.get("type", "command") == "command"}
+    rows = []
+    seen = set()
+    if not isinstance(inventory, dict) or not isinstance(inventory.get("units", []), list):
+        raise KitError("Expected a behavior inventory with a units array")
+    for unit in inventory.get("units", []):
+        if not isinstance(unit, dict):
+            raise KitError("Expected a behavior inventory unit")
+        identity = unit.get("id")
+        if not isinstance(identity, str) or not identity.strip() or identity in seen:
+            raise KitError("Executable counterexamples need distinct behavior unit IDs")
+        seen.add(identity)
+        challenge_record = unit.get("challenge") or {}
+        if not isinstance(challenge_record, dict):
+            raise KitError(f"{identity}: expected a challenge object")
+        challenge = challenge_record.get("counterexample")
+        tests = unit.get("tests", [])
+        if not isinstance(tests, list) or not all(isinstance(test, dict) for test in tests):
+            raise KitError(f"{identity}: expected a list of test anchors")
+        # Keep ordinary test anchors visible when a unit has no explicit probe mapping.
+        probes = [test for test in tests if "counterexample_case" in test]
+        for test in probes or tests or [{}]:
+            name = test.get("path")
+            in_scope = isinstance(name, str) and any(under(name, prefix) for prefix in p["test_paths"])
+            exists = bool(in_scope and safe(root, name).is_file())
+            valid = exists and behavior_assertion_valid(root, test)
+            case = test.get("counterexample_case")
+            bindings = test.get("checks", []) if case else []
+            if not isinstance(bindings, list) or any(not isinstance(c, str) for c in bindings):
+                raise KitError(f"{identity}: expected a list of configured check names")
+            for binding in bindings or [None]:
+                check = checks.get(binding)
+                mapped = bool(valid and isinstance(challenge, str) and challenge.strip()
+                              and isinstance(case, str) and case.strip() and check)
+                # Without a native report, the Python probe observes exact assertion lines.
+                # Only accept a standalone, single-line assert with that exact identity.
+                if mapped and not check.get("case_report"):
+                    match = re.fullmatch(re.escape(name) + r":L([1-9][0-9]*)", case)
+                    mapped = bool(python_probe_supported(check["argv"]) and match and name.endswith(".py") and case == test.get("reference")
+                                  and test["assertion"].strip().startswith("assert ")
+                                  and safe(root, name).read_text(encoding="utf-8").splitlines()[int(match[1])-1].strip()
+                                  == test["assertion"].strip())
+                rows.append({"unit": identity, "requirement": unit.get("requirement"), "challenge": challenge,
+                             "test": name, "reference": test.get("reference"), "test_file_exists": exists,
+                             "assertion_present": valid, "input": test.get("input"), "expected": test.get("expected"),
+                             "assertion": test.get("assertion"), "check": binding, "case": case, "mapped": mapped,
+                             "execution": "NOT_RUN"})
+    return {"document": document, "rows": rows}
+
+
+def counterexample_results(plan, checks=None, invalidated=False):
+    observed = {c["name"]: {case["id"]: case["status"] for case in c.get("case_execution", {}).get("cases", [])}
+                for c in (checks or [])}
+    rows = []
+    for entry in plan["rows"]:
+        row = dict(entry)
+        if row["mapped"]:
+            row["execution"] = observed.get(row["check"], {}).get(row["case"], "NOT_RUN")
+        rows.append(row)
+    status = overall([{"status": r["execution"]} for r in rows], []) if rows else "PENDING"
+    return {"status": "FAIL" if invalidated else status, "document": plan["document"], "rows": rows,
+            "input_binding": "INVALIDATED" if invalidated else "FROZEN" if checks is not None else "PREVIEW",
+            "meaning": "Each result refers to this run's exact configured check and case. Mapping adequacy requires reviewing the stimulus and assertion."}
+
+
+def baseline_verification_inputs(root, p, counterexamples=False):
     """Freeze the existing ignore-aware source/test/build inventory and actual policy bytes."""
     files = {name: item["sha256"] for name, item in inventory_files(root, p).items()
              if not under(name, ".ai/runtime")}
@@ -5008,11 +5082,20 @@ def baseline_verification_inputs(root, p):
         if name == POLICY and content is not None:
             try: observed_policy = json.loads(content)
             except (ValueError, UnicodeError): pass
-    return {"schema_version": 1, "files": dict(sorted(files.items())), "policy": observed_policy,
+    extra = {}
+    if counterexamples:
+        plan = counterexample_plan(root, p)
+        extra["counterexamples"] = plan
+        paths = {".ai/behavior-review.json", plan["document"]}
+        paths.update(row["test"] for row in plan["rows"] if row["test_file_exists"])
+        for name in paths:
+            path = safe(root, name)
+            files[name] = digest(path.read_bytes()) if path.is_file() else None
+    return {"schema_version": 1, **extra, "files": dict(sorted(files.items())), "policy": observed_policy,
             "scope": "Repository inventory under existing ignore/exclude policy, plus policy and installation manifest. External dependencies and ignored inputs are not asserted captured."}
 
 
-def baseline_verify(root, p, selected=None):
+def baseline_verify(root, p, selected=None, counterexamples=False):
     """Run configured checks without inventing a Change or advancing any semantic gate."""
     declared = policy_at(root)
     if declared != p: raise KitError("Policy changed before verification; reload the configured checks")
@@ -5027,7 +5110,7 @@ def baseline_verify(root, p, selected=None):
     # Selection and policy validation precede even lock/run-directory mutations.
     with lock(root, "verification"):
         if policy_at(root) != p: raise KitError("Policy changed before verification; reload the configured checks")
-        before = baseline_verification_inputs(root, p)
+        before = baseline_verification_inputs(root, p, counterexamples)
         if before["policy"] != p: raise KitError("Policy changed while freezing verification inputs; reload the configured checks")
         signature = digest(dump(before).encode())
         run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
@@ -5043,18 +5126,23 @@ def baseline_verify(root, p, selected=None):
             if reason:
                 checks.append({**stub, "status": "NOT_RUN", "command_status": "NOT_RUN", "reason": reason})
                 continue
-            result = run_check(root, check, run_dir)
+            obligations = [row["case"] for row in before.get("counterexamples", {}).get("rows", [])
+                           if row["mapped"] and row["check"] == check["name"]]
+            observations = {"cases": obligations} if obligations else None
+            result = run_check(root, check, run_dir, observations, p["test_paths"])
             result.setdefault("exit_code", None)
             result.setdefault("case_execution", {"status": "PENDING", "executed": None, "empty_selection_observed": True,
                                "meaning": "Native output contains an explicit zero-test selection. A command may contain other suites; aggregate execution count and case IDs remain unknown without a native case report."} if result.get("empty_test_selection") else
                               {"status": "NOT_ASSESSED", "executed": None,
                                "meaning": "No configured native case_report; command exit is not known test-case execution."})
             try:
-                after = baseline_verification_inputs(root, p)
+                after = baseline_verification_inputs(root, p, counterexamples)
                 after_signature = digest(dump(after).encode())
                 changed = sorted(name for name in set(before["files"]) | set(after["files"])
                                  if before["files"].get(name) != after["files"].get(name))
-            except (KitError, OSError, ValueError) as exc:
+                if counterexamples and after["counterexamples"] != before["counterexamples"] and not changed:
+                    changed = [before["counterexamples"]["document"]]
+            except (KitError, OSError, ValueError, TypeError, KeyError, IndexError) as exc:
                 changed, after_signature = ["@input-inventory-unavailable"], None
                 findings.append({"status": "FAIL", "code": "baseline-verification-inputs-unreadable", "message": str(exc)})
             result["input_binding"] = "INVALIDATED" if changed else "UNCHANGED_DURING_CHECK"
@@ -5076,6 +5164,10 @@ def baseline_verify(root, p, selected=None):
                   "result": (run_dir / "result.json").relative_to(root).as_posix(),
                   "onboarding_complete": False, "coverage_updated": False, "semantic_correctness": "NOT_ASSESSED",
                   "meaning": "Configured command execution only. NOT_RUN and failures remain visible, including partial selections. Native case reports establish only their observed cases; command PASS, runtime metadata and input hashes do not certify semantic correctness, coverage or acceptance. Later reuse requires checking the frozen inputs again."}
+        if counterexamples:
+            evidence = counterexample_results(before["counterexamples"], checks, bool(changed))
+            report["counterexamples"] = evidence
+            report["status"] = overall([report, evidence], [])
         atomic(run_dir / "result.json", dump(report))
         return report
 
@@ -5643,7 +5735,10 @@ def parser():
     baseline = sub.add_parser("baseline").add_subparsers(dest="operation", required=True)
     baseline.add_parser("inventory")
     baseline.add_parser("discover")
-    baseline.add_parser("verify").add_argument("--check", action="extend", nargs="+", dest="selected",
+    baseline.add_parser("counterexamples", help="Preview behavior challenge, assertion and native case mappings")
+    baseline_verify_parser = baseline.add_parser("verify")
+    baseline_verify_parser.add_argument("--counterexamples", action="store_true", help="Verify mapped counterexample cases and retain per-unit evidence")
+    baseline_verify_parser.add_argument("--check", action="extend", nargs="+", dest="selected",
                                                help="Configured check names; repeat for more groups, omit to run all configured checks")
     next_work = baseline.add_parser("next")
     next_work.add_argument("--record", action="store_true")
@@ -5877,7 +5972,9 @@ def main(argv=None):
                 with lock(root):
                     result = note_change(root, p, args.scope, args.kind, args.reason, args.reviewer, args.base)
             elif args.command == "baseline" and args.operation == "verify":
-                result = baseline_verify(root, p, args.selected)
+                result = baseline_verify(root, p, args.selected, args.counterexamples)
+            elif args.command == "baseline" and args.operation == "counterexamples":
+                result = counterexample_results(counterexample_plan(root, p))
             elif args.command == "baseline" and args.operation == "behavior-tasks":
                 with generation_lock(root):
                     result = generation_tasks(root, p, args.task_action, getattr(args, "capability", None),

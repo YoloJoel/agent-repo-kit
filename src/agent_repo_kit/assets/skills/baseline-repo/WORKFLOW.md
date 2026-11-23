@@ -114,7 +114,9 @@ Read initialize-repo's engineering-verification guidance. Check actual assertion
 reached branches and native case IDs; run confirmed available checks. Preserve failures, skips
 and zero-selection as such. Missing assertions remain gaps, never a reason to relabel automated
 verification as manual. Use `baseline verify` for confirmed configured checks without a Change;
-retain its actual command records and logs. If running a check directly, save the actual argv,
+retain its actual command records and logs. Before freezing the evidence, preview the mappings with
+`baseline counterexamples` and run `baseline verify --counterexamples`. Follow the executable
+counterexample protocol in `references/behavior-model.md` for case IDs and failure controls. If running a check directly, save the actual argv,
 working directory, exit status and unedited output at execution time. A later prose claim is not
 a captured run. Do not invent Changes or Git history merely to run native tests.
 
