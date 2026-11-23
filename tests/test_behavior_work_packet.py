@@ -260,18 +260,22 @@ class BehaviorWorkPacketTests(RepositoryCase):
                        'reason': 'window-or-byte-budget', 'lines': [33, 90]}, result['context']['omitted'])
 
     def test_exhausted_excerpt_budget_does_not_reread_large_file_per_anchor(self):
-        content = ('value\n' * 50000).encode()
-        path = self.write('large.py', content.decode())
         requests = [{'path': 'large.py', 'reference': f'large.py:L{index}', 'origin': f'case/{index}'} for index in range(1, 201)]
-        original, reads = Path.read_bytes, []
-        def read_bytes(current):
-            reads.append(current)
-            return original(current)
-        with patch.object(Path, 'read_bytes', read_bytes):
-            result = kit.work_packet_excerpts(self.root, requests, {'large.py': kit.digest(content)}, 16, 1)
-        self.assertEqual(reads, [path])
-        self.assertEqual(len(result['excerpts']), 1)
-        self.assertEqual(len(result['omitted']), 199)
+        for newline in (b'\n', b'\r\n'):
+            with self.subTest(newline=newline):
+                content = (b'value' + newline) * 50000
+                path = self.root / 'large.py'
+                path.write_bytes(content)
+                original, reads = Path.read_bytes, []
+                def read_bytes(current):
+                    reads.append(current)
+                    return original(current)
+                with patch.object(Path, 'read_bytes', read_bytes):
+                    result = kit.work_packet_excerpts(self.root, requests, {'large.py': kit.digest(content)}, 16, 1)
+                self.assertEqual(reads, [path])
+                self.assertEqual(len(result['excerpts']), 1)
+                self.assertEqual(len(result['omitted']), 199)
+                self.assertEqual(result['source_bytes_shown'], len(b'value' + newline))
 
     def test_record_advances_unchanged_navigation_without_marking_work_complete(self):
         p, _ = self.prepare()
