@@ -48,6 +48,7 @@ class BaselineSpecTests(RepositoryCase):
         before = kit.baseline_spec_status(self.root, p)
         self.assertEqual(before['specification_status'], 'PASS', before)
         self.assertEqual(before['verification_status'], 'PENDING', before)
+        self.assertEqual(before['verification_requirement_count'], 1, before)
         self.write('tests/test_double.py', 'import unittest\nfrom app import double\n'
                    'class TestDouble(unittest.TestCase):\n'
                    '    def test_double(self):\n'
@@ -58,6 +59,74 @@ class BaselineSpecTests(RepositoryCase):
         self.assertFalse((self.root / 'openspec/specs').exists())
         (self.root / 'tests/test_double.py').unlink()
         self.assertEqual(kit.baseline_spec_status(self.root, p)['verification_status'], 'PENDING')
+
+    def test_unpromoted_current_clause_cannot_produce_zero_target_verification_pass(self):
+        p = self.prepare()
+        self.write(p['paths']['specs'] + '/math/spec.md',
+                   '# Math\n## Purpose\nDoubling.\n## Requirements\n'
+                   '### Requirement: REQ-DOUBLE-001 Double\nVerification: automated\n'
+                   'Baseline: ' + self.document + '\nThe system SHALL double numbers.\n'
+                   '#### Scenario: Four\n- WHEN 4 is supplied\n- THEN 8 is returned\n')
+        result = subprocess.run([sys.executable, str(self.root / 'hack/ai/ark.py'),
+                                 'baseline', 'spec-status'], cwd=self.root, capture_output=True, text=True)
+        report = json.loads(result.stdout)
+        self.assertEqual(report['verification_status'], 'PENDING', report)
+        self.assertEqual(report['verification_requirement_count'], 0)
+        self.assertIn('baseline-verification-no-targets', {x['code'] for x in report['findings']})
+        self.assertEqual(report['requirements'], [])
+
+    def test_empty_scope_does_not_borrow_outside_promoted_verification_targets(self):
+        p = self.prepare()
+        self.promise(p)
+        self.write('tests/test_double.py', '# REQ-DOUBLE-001\nassert 2 * 4 == 8\n')
+        report = kit.baseline_spec_status(self.root, p, ['unrelated.py'])
+        self.assertEqual(report['verification_status'], 'PENDING', report)
+        self.assertEqual(report['verification_requirement_count'], 0)
+        self.assertEqual(report['requirements'], [])
+
+    def test_native_removal_or_rename_cannot_count_as_a_current_promise(self):
+        for section in ('REMOVED', 'RENAMED'):
+            with self.subTest(section=section):
+                p = self.prepare()
+                path = self.promise(p)
+                self.write(path, (self.root / path).read_text().replace('## Requirements', f'## {section} Requirements'))
+                report = kit.baseline_spec_status(self.root, p)
+                self.assertEqual(report['status'], 'FAIL', report)
+                self.assertEqual(report['verification_status'], 'PENDING')
+                self.assertEqual(report['verification_requirement_count'], 0)
+                self.assertIn('baseline-spec-removed', {x['code'] for x in report['findings']})
+                with self.assertRaisesRegex(kit.KitError, 'real current requirement'):
+                    kit.knowledge_transition(self.root, p, self.document, 'agent', 'manual/preservation.md', ['REQ-DOUBLE-001'])
+
+    def test_active_target_does_not_hide_a_removed_promoted_requirement(self):
+        p = self.prepare()
+        path = self.promise(p)
+        self.write(path, (self.root / path).read_text() +
+                   '\n## REMOVED Requirements\n### Requirement: REQ-OLD-001 Old\nReason: Replaced.\n')
+        # Record the older promise while it still exists, then remove it natively.
+        removed = (self.root / path).read_text()
+        self.write(path, removed.replace('## REMOVED Requirements', '## ADDED Requirements'))
+        kit.knowledge_transition(self.root, p, self.document, 'agent', 'manual/preservation.md', ['REQ-DOUBLE-001', 'REQ-OLD-001'])
+        self.write(path, removed)
+        self.write('tests/test_double.py', '# REQ-DOUBLE-001\nassert 2 * 4 == 8\n')
+        report = kit.baseline_spec_status(self.root, p)
+        self.assertEqual(report['status'], 'FAIL', report)
+        self.assertEqual(report['verification_requirement_count'], 1)
+        self.assertEqual(report['requirements'], ['REQ-DOUBLE-001'])
+
+    def test_plain_current_section_after_native_removal_remains_evaluable(self):
+        p = self.prepare()
+        path = self.promise(p)
+        text = (self.root / path).read_text()
+        self.write(path, text.replace('## Requirements',
+                   '## REMOVED Requirements\n### Requirement: REQ-OLD-001 Old\n'
+                   'Reason: Replaced.\n## Requirements'))
+        self.write('tests/test_double.py', '# REQ-DOUBLE-001\nassert 2 * 4 == 8\n')
+        report = kit.baseline_spec_status(self.root, p)
+        self.assertEqual(report['status'], 'PASS', report)
+        self.assertEqual(report['verification_requirement_count'], 1)
+        self.assertEqual(report['requirements'], ['REQ-DOUBLE-001'])
+        kit.knowledge_transition(self.root, p, self.document, 'agent', 'manual/preservation.md', ['REQ-DOUBLE-001'])
 
     def test_promoted_id_alone_cannot_hide_missing_baseline_link_or_spec(self):
         p = self.prepare()

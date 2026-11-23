@@ -7,6 +7,24 @@ from test_workflows import RepositoryCase
 
 
 class OnboardingCompletenessTests(RepositoryCase):
+    def test_zero_current_targets_are_pending_without_inventing_missing_mappings(self):
+        p = self.prepare()
+        empty = kit.onboarding_status(self.root, p)
+        self.assertEqual(empty['verification_mapping_status'], 'PENDING')
+        self.assertEqual(empty['verification_requirement_count'], 0)
+        self.assertEqual(empty['verification_gaps']['missing_mapping_count'], 0)
+        contract = self.contract(p)
+        self.spec(contract)
+        unmapped = kit.onboarding_status(self.root, p)
+        self.assertEqual(unmapped['verification_requirement_count'], 1)
+        self.assertEqual(unmapped['verification_mapping_status'], 'PENDING')
+        self.assertEqual(unmapped['verification_gaps']['missing_mapping_count'], 1)
+        self.write('tests/test_lookup.py', '# REQ-LOOKUP-001\nassert {"key": 4}["key"] == 4\n')
+        mapped = kit.onboarding_status(self.root, p)
+        self.assertEqual(mapped['verification_requirement_count'], 1)
+        self.assertEqual(mapped['verification_mapping_status'], 'PASS')
+        self.assertEqual(mapped['verification_gaps']['missing_mapping_count'], 0)
+
     def prepare(self):
         self.write('app.py', 'def lookup(values, key):\n    return values[key]\n')
         p = self.initialize('existing')
