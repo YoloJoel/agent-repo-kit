@@ -12,7 +12,7 @@
         "url": "https://github.com/YoloJoel/agent-repo-kit.git",
         "sha": "3221b46413b0ac2f9f22b72a00675c4f9cbeae57"
       },
-      "version": "0.4.0-rc.9",
+      "version": "0.4.0-rc.10",
       "description": "Reusable repository initialization, source-grounded baseline and verified-delivery Skills."
     }
   ]

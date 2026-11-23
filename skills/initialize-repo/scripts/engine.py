@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import ast
 from bisect import bisect_left, bisect_right
+from collections import Counter
 import contextlib
 import fnmatch
 import hashlib
@@ -31,7 +32,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from urllib.parse import unquote
 
-VERSION = "0.4.0-rc.9"
+VERSION = "0.4.0-rc.10"
 ASSETS = Path(__file__).parent / "assets"
 POLICY = ".ai/policy.json"
 MANIFEST = ".ai/manifest.json"
@@ -1316,12 +1317,16 @@ def behavior_bind_readback(root, p, document, identity):
             if prediction.get("status") != "predicted" or answer.get("status") != "entailed" or "observed" not in answer or dump(prediction.get("expected")) != dump(answer["observed"]):
                 raise KitError("Only source-agreeing, adjudicated predictions can be materialized")
             premises = [q["quote"] for q in prediction.get("premises", [])
-                        if q.get("path") == unit["spec_path"] and q.get("quote") and q["quote"] in requirement["body"]]
+                        if q.get("path") == unit["spec_path"] and q.get("quote")
+                        and q["quote"] in readback_spec_text(requirement["raw"])]
             quoted_lines = {line.strip() for quote in premises for line in quote.splitlines()}
-            selecting = [line.strip() for name in names for line in scenarios[name]["body"].splitlines()[1:] if line.strip()]
+            selected_texts = [readback_spec_text(scenarios[name]["body"]) for name in names]
+            selecting = [line.strip() for text in selected_texts for line in text.splitlines()[1:] if line.strip()]
             if not selecting or not set(selecting).issubset(quoted_lines):
                 raise KitError("The reader must cite the selected Scenario's complete deciding and outcome steps")
-            outcomes = [line for line in selecting if re.match(r"^\s*(?:[-*]\s+)?(?:\*\*|__)?THEN(?=\b|__)", line, re.I)]
+            outcomes = [line.strip() for text in selected_texts
+                        for line, prose in zip(text.splitlines(), markdown_prose(text).splitlines())
+                        if re.match(r"^\s*(?:[-*]\s+)?(?:\*\*|__)?THEN(?=\b|__)", prose, re.I)]
             if not outcomes: raise KitError("A selected Scenario needs an actual THEN outcome")
             for outcome in outcomes:
                 if outcome not in premises: premises.append(outcome)
@@ -1600,6 +1605,81 @@ def readback_answers(reader, rows):
     return rows
 
 
+def readback_spec_text(text):
+    """Use the same source-link-free text at freeze and evidence binding."""
+    return re.sub(r"(?m)^Baseline:.*\n?", "", text)
+
+
+def readback_expand_premises(reader, rows):
+    """Resolve explicit reader choices only from frozen text; never infer answers."""
+    expanded = json.loads(dump(rows))
+    for row in readback_answers(reader, expanded):
+        if row.get("status") != "predicted": continue
+        premises = row.get("premises", [])
+        if not isinstance(premises, list): raise KitError("Prediction premises must be a list")
+        resolved, selections = [], set()
+        for premise in premises:
+            if isinstance(premise, dict) and "scenario" in premise and "requirement" not in premise:
+                raise KitError("A Scenario selector also needs its owning Requirement")
+            if not isinstance(premise, dict) or "requirement" not in premise:
+                resolved.append(premise)
+                continue
+            if (set(premise) not in ({"path", "requirement"}, {"path", "requirement", "scenario"})
+                    or not all(isinstance(value, str) and value.strip() for value in premise.values())
+                    or premise["path"] not in reader.get("specs", {})):
+                raise KitError("Select an exact frozen path, Requirement identity and optional Scenario name")
+            if dump(premise) in selections: raise KitError("Duplicate frozen premise selection")
+            selections.add(dump(premise))
+            path, text = premise["path"], reader["specs"][premise["path"]]
+            matches = [record for record in spec_records(text, Path(path).parent.name) if record["id"] == premise["requirement"]]
+            if len(matches) != 1 or not matches[0]["raw"].strip():
+                raise KitError("Premise Requirement must identify exactly one frozen block")
+            raw = matches[0]["raw"]
+            if "scenario" not in premise:
+                resolved.append({"path": path, "quote": raw})
+                continue
+            scenarios = list(re.finditer(r"(?ms)^#### Scenario:([^\n]+).*?(?=^#### Scenario:|^### |^## |\Z)", markdown_structure(raw, comments=True)))
+            selected = [m for m in scenarios if raw[m.start(1):m.end(1)].strip() == premise["scenario"]]
+            if len(selected) != 1: raise KitError("Premise Scenario must identify exactly one frozen block in its Requirement")
+            resolved.extend({"path": path, "quote": quote} for quote in
+                            (raw[:scenarios[0].start()], raw[selected[0].start():selected[0].end()]) if quote.strip())
+        row["premises"] = resolved
+    return expanded
+
+
+def readback_source_questions(root, p):
+    record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
+    if not record: return []
+    path = safe(root, record["document"])
+    if (not path.is_file() or digest(path.read_bytes()) != record.get("sha256")
+            or record.get("sources") != capability_sources(root, p)):
+        raise KitError("Reconcile and record the current capability map before preparing readback questions")
+    questions = [{"id": "source-" + digest(dump([capability["id"], case["id"]]).encode())[:24], "stimulus": case["stimulus"]}
+                 for capability in read_json(path)["capabilities"] for case in capability.get("source_cases", [])]
+    if len({q["id"] for q in questions}) != len(questions): raise KitError("Source questions need unique capability/case identities")
+    return sorted(questions, key=lambda q: q["id"])
+
+
+def readback_questions(root, p, document=None):
+    """Copy literal recorded stimuli; emit no outcomes, anchors or coverage metadata."""
+    questions = readback_source_questions(root, p)
+    if document:
+        extra = read_json(safe(root, document)).get("questions")
+        if (not isinstance(extra, list) or any(not isinstance(q, dict) or set(q) != {"id", "stimulus"}
+                or not all(isinstance(v, str) and v.strip() for v in q.values()) for q in extra)):
+            raise KitError("Additional reader questions need IDs and concrete stimuli only")
+        questions += extra
+    if not questions or len({q["id"] for q in questions}) != len(questions):
+        raise KitError("Prepare nonempty questions with unique IDs; add actual Scenario stimuli explicitly")
+    return {"questions": questions}
+
+
+def readback_missing_questions(source_questions, questions):
+    expected = Counter(q["stimulus"] for q in source_questions)
+    actual = Counter(q["stimulus"] for q in questions)
+    return sorted((expected - actual).elements())
+
+
 def readback_prediction_rows(reader, rows):
     for row in readback_answers(reader, rows):
         if row.get("status") == "ambiguous":
@@ -1655,6 +1735,8 @@ def readback_stage(root, directory, opened, reader, judge=False, check_sources=F
             raise KitError("Invalid recorded readback mode")
         if opened["mode"] == "separate-context-attested" and record["reviewer"] == opened.get("examiner"):
             raise KitError("Separate-context readback needs a distinct actual reader identity")
+        if "submitted_answers" in record and dump(readback_expand_premises(reader, record["submitted_answers"])) != dump(record.get("answers")):
+            raise KitError("Recorded premise resolution differs from the reader's submitted selections")
         readback_prediction_rows(reader, record.get("answers"))
         return record
     prediction = readback_stage(root, directory, opened, reader)
@@ -1671,7 +1753,7 @@ def readback_round_valid(status, identity):
     return any(run["id"] == identity and run["status"] == "PASS" for run in status.get("runs", []))
 
 
-def readback_open(root, p, identity, document, reviewer, mode="same-agent-separate-pass"):
+def readback_open(root, p, identity, document, reviewer, mode="same-agent-separate-pass", allow_partial=False):
     directory = readback_directory(root, p, identity)
     if directory.exists():
         raise KitError("Readback identity already exists; retain the frozen inputs and start a new round")
@@ -1683,7 +1765,10 @@ def readback_open(root, p, identity, document, reviewer, mode="same-agent-separa
         raise KitError("Reader questions need unique IDs and stimuli only; keep answers/source anchors outside the reader input")
     if mode not in {"same-agent-separate-pass", "separate-context-attested"}:
         raise KitError("Declare the actual review mode; separate contexts are attested, not filesystem isolation")
-    specs = {path: re.sub(r"(?m)^Baseline:.*\n?", "", safe(root, path).read_text(encoding="utf-8")) for path in spec_hashes(root, p)}
+    missing = readback_missing_questions(readback_source_questions(root, p), questions)
+    if missing and not allow_partial:
+        raise KitError("Unasked recorded source-case stimuli; use readback-questions to copy them exactly, or --allow-partial for a deliberately incomplete round")
+    specs = {path: readback_spec_text(safe(root, path).read_text(encoding="utf-8")) for path in spec_hashes(root, p)}
     if not specs:
         raise KitError("Freeze actual current specifications before readback")
     for path, text in specs.items():
@@ -1693,7 +1778,7 @@ def readback_open(root, p, identity, document, reviewer, mode="same-agent-separa
     reader = {"schema_version": 1, "questions": questions, "specs": specs}
     record = {"schema_version": 2, "id": identity, "created_at": now(), "examiner": reviewer,
               "mode": mode, "specs": spec_hashes(root, p), "sources": capability_sources(root, p),
-              "reader_sha256": digest(dump(reader).encode())}
+              "reader_sha256": digest(dump(reader).encode()), "partial_round": bool(missing), "unasked_source_stimuli": missing}
     base = directory.relative_to(root).as_posix()
     transact(root, {base + "/open.json": dump(record), base + "/reader.json": dump(reader),
                     ".ai/readback-active.json": dump({"id": identity})})
@@ -1723,9 +1808,13 @@ def readback_record(root, p, identity, document, reviewer, judge=False):
     previous = readback_stage(root, directory, opened, reader) if judge else None
     if opened["mode"] == "separate-context-attested" and not judge and reviewer == opened["examiner"]:
         raise KitError("Separate-context readback needs a distinct reader identity; identity alone does not prove isolation")
+    submitted = rows
     if judge: readback_judgment_rows(root, reader, rows, previous)
-    else: readback_prediction_rows(reader, rows)
+    else:
+        rows = readback_expand_premises(reader, rows)
+        readback_prediction_rows(reader, rows)
     record = {"schema_version": opened["schema_version"], "reviewer": reviewer, "recorded_at": now(), "reader_sha256": opened["reader_sha256"], "answers": rows}
+    if not judge and dump(rows) != dump(submitted): record["submitted_answers"] = submitted
     if judge: record["predictions_sha256"] = digest((directory / "predictions.json").read_bytes())
     if judge and opened["schema_version"] == 2:
         record["prediction_receipt_sha256"] = digest((directory / "predictions-receipt.json").read_bytes())
@@ -1779,10 +1868,13 @@ def readback_status(root, p, identity=None):
         findings.append({"status": "PENDING", "code": "readback-missing", "message": "Freeze a Spec-only reader round before declaring semantic usability."})
     else:
         reader = read_json(readback_directory(root, p, active_id) / "reader.json")
-        coverage = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
-        mapping = read_json(safe(root, coverage["document"]), {}) if coverage and safe(root, coverage["document"]).is_file() else {}
-        missing = sorted({case["stimulus"] for capability in mapping.get("capabilities", []) for case in capability.get("source_cases", [])}
-                         - {question["stimulus"] for question in reader["questions"]})
+        opened = read_json(readback_directory(root, p, active_id) / "open.json")
+        missing = list(opened.get("unasked_source_stimuli", []))
+        try:
+            current_missing = readback_missing_questions(readback_source_questions(root, p), reader["questions"])
+            missing = sorted((Counter(missing) | Counter(current_missing)).elements())
+        except (KitError, OSError, ValueError, TypeError, KeyError) as exc:
+            findings.append({"status": "PENDING", "code": "readback-source-map-stale", "message": str(exc)})
         if missing:
             findings.append({"status": "PENDING", "code": "readback-unasked-source-cases", "stimuli": missing,
                              "message": "The active round must ask all recorded source-case stimuli, not only the author's favorable cases."})
@@ -1958,6 +2050,12 @@ def behavior_assertion_valid(root, test):
                                    and item.context_expr.func.attr in {"assertRaises", "assertRaisesRegex", "assertWarns",
                                                                       "assertWarnsRegex", "assertLogs", "assertNoLogs"}
                                    for item in node.items)]
+            # Bounded syntax only, not reachability or failure-propagation proof.
+            statements += [node for node in ast.walk(tree) if isinstance(node, ast.If)
+                           and isinstance(node.test, ast.Compare)
+                           and any(branch and isinstance(branch[-1], ast.Raise) and branch[-1].exc is not None
+                                   and not any(isinstance(part, (ast.Return, ast.Break, ast.Continue)) for part in branch[:-1])
+                                   for branch in (node.body, node.orelse))]
             return any(ast.get_source_segment(content, node) == assertion
                        and set(range(node.lineno, node.end_lineno + 1)).issubset(covered)
                        for node in statements)
@@ -1994,9 +2092,9 @@ def behavior_assertion_valid(root, test):
 
 def spec_scenarios(body):
     """Content identities bind both the selecting conditions and every outcome line."""
-    return [{"name": match.group(1).strip(), "sha256": digest(body[match.start():match.end()].strip().encode()),
+    return [{"name": body[match.start(1):match.end(1)].strip(), "sha256": digest(body[match.start():match.end()].strip().encode()),
              "body": body[match.start():match.end()].strip()}
-            for match in re.finditer(r"(?ms)^#### Scenario:[ \t]*([^\n]+).*?(?=^#### Scenario:|^### |^## |\Z)", markdown_structure(body))]
+            for match in re.finditer(r"(?ms)^#### Scenario:([^\n]+).*?(?=^#### Scenario:|^### |^## |\Z)", markdown_structure(body, comments=True))]
 
 
 def acceptance_readback_findings(unit, body):
@@ -2027,7 +2125,7 @@ def acceptance_readback_findings(unit, body):
             yield "PENDING", "behavior-case-spec-evidence", prefix + "cite the full outcome line from this requirement."
         premises = case.get("premises", [])
         if (not isinstance(premises, list) or not premises or quote not in premises
-                or any(not isinstance(line, str) or not line.strip() or line.strip() not in body for line in premises)):
+                or any(not isinstance(line, str) or not line.strip() or line.strip() not in readback_spec_text(body) for line in premises)):
             yield "PENDING", "behavior-case-premises", prefix + "retain the exact deciding Spec premises, including the outcome; equality alone is not entailment."
         if not isinstance(case.get("source_reference"), str) or case["source_reference"] not in scoped_evidence:
             yield "PENDING", "behavior-case-source-evidence", prefix + "cite the decisive branch/effect in the unit's source evidence."
@@ -2123,7 +2221,7 @@ def behavior_inventory_findings(root, p, data):
                 if unit.get("spec_path") != spec["path"] or not isinstance(quote, str) or not quote.strip() or quote not in spec["body"]:
                     add("behavior-claim-drift", "Bind the actual normative clause, not merely a requirement ID", identity)
                 else: quoted.setdefault(requirement, []).append(quote)
-                for status, code, message in acceptance_readback_findings(unit, spec["body"]):
+                for status, code, message in acceptance_readback_findings(unit, spec["raw"]):
                     add(code, message, identity, status)
                 for case in unit.get("acceptance_cases", []):
                     provenance = case.get("readback") if isinstance(case, dict) else None
@@ -2143,7 +2241,7 @@ def behavior_inventory_findings(root, p, data):
                                         for line in premise["quote"].splitlines()}
                         bound_names = {s["name"] for s in case["scenarios"]}
                         bound_lines = {line.strip() for s in spec_scenarios(spec["raw"]) if s["name"] in bound_names
-                                       for line in s["body"].splitlines()[1:] if line.strip()}
+                                       for line in readback_spec_text(s["body"]).splitlines()[1:] if line.strip()}
                         if (not readback_round_valid(state, round_id) or provenance["judgment_sha256"] != digest((directory / "judgment.json").read_bytes())
                                 or case["stimulus"] != question["stimulus"] or dump(case["expected"]) != dump(prediction["expected"])
                                 or dump(case["source_outcome"]) != dump(answer["observed"])
@@ -2684,7 +2782,7 @@ def source_case_status(root, p, map_record, coverage, behaviors):
     unavailable = {"behavior-inventory-missing", "behavior-evidence-invalid", "behavior-evidence-stale"}
     if not any(f["code"] in unavailable for f in behaviors["findings"]):
         _, inventory = behavior_data(root, p)
-        bodies = {(record["id"], path.relative_to(root).as_posix()): record["body"]
+        bodies = {(record["id"], path.relative_to(root).as_posix()): record["raw"]
                   for path in safe(root, p["paths"]["specs"]).rglob("*.md")
                   for record in spec_records(path.read_text(encoding="utf-8"), path.parent.name)}
         for unit in inventory["units"]:
@@ -2838,7 +2936,7 @@ def onboarding_status(root, p, record=False):
     return finish_onboarding(root, p, result, record, initial_inputs)
 
 
-def baseline_next(root, p, record=False):
+def baseline_next(root, p, record=False, compact=False):
     """Derive recoverable work from existing authorities; do not create another ledger."""
     report = onboarding_status(root, p)
     stages = [
@@ -2870,6 +2968,15 @@ def baseline_next(root, p, record=False):
                     "observation": "unchanged" if repeated else "new-or-changed", "pending_stages": [t["stage"] for t in tasks],
                     "diagnostic": "Same inputs/findings observed repeatedly: finish a concrete source/evidence task or checkpoint the actual blocker; rerunning checks alone cannot advance work." if repeated >= 2 and tasks else None}
         atomic(path, dump(progress))
+    if compact:
+        summaries = [{"stage": t["stage"], "action": t["action"], "finding_count": len(t["findings"])} for t in tasks]
+        examples = [{k: (v[:300] + "…" if isinstance(v, str) and len(v) > 300 else v)
+                     for k, v in item.items() if k in {"status", "code", "path", "unit", "candidate", "message"}}
+                    for item in (tasks[0]["findings"][:5] if tasks else [])]
+        return {"status": report["status"], "finding_count": len(report.get("findings", [])),
+                "next": dict(summaries[0], examples=examples) if summaries else None,
+                "remaining_stages": summaries, "progress": progress, "full_report": "ark baseline next",
+                "meaning": "Bounded navigation only; all findings and acceptance conditions remain in the full report."}
     return {"status": report["status"], "next": tasks[0] if tasks else None, "remaining_stages": tasks, "progress": progress,
             "meaning": "Next work derived from current evidence; --record saves an observation checkpoint, never semantic approval or a timeout waiver."}
 
@@ -3754,8 +3861,8 @@ def change_findings(root, p, change, phase, changed=None):
     return findings
 
 
-def markdown_structure(text, comments=False):
-    """Mask fenced examples; optionally comments/inline code for metadata preflight."""
+def markdown_structure(text, comments=False, inline=True):
+    """Mask fenced examples; optionally comments and inline code, keeping offsets."""
     pattern = r"(?P<fence>^ {0,3}(?P<marker>\x60{3,}|~{3,})(?P<info>[^\r\n]*)(?:\r?\n|$))"
     if comments:
         pattern += r"|(?P<comment>(?<!\\)<!--)|(?P<inline>(?<![\\`])`+(?!`))"
@@ -3781,6 +3888,10 @@ def markdown_structure(text, comments=False):
                 offset = end
                 continue
             end = closing.end()
+            if not inline:
+                chunks.append(text[offset:end])
+                offset = end
+                continue
         chunks.append(text[offset:start])
         chunks.append("".join(char if char in "\r\n" else " " for char in text[start:end]))
         offset = end
@@ -3790,7 +3901,7 @@ def markdown_structure(text, comments=False):
 
 def markdown_prose(text):
     """Mask fenced and inline code only for detecting prose; retain source offsets."""
-    text = markdown_structure(text)
+    text = markdown_structure(text, comments=True)
     return re.sub(r"(?<![\\`])(`+)(?!`)(.*?)(?<!`)\1(?!`)",
                   lambda match: "".join("\n" if char == "\n" else " " for char in match.group()),
                   text, flags=re.S)
@@ -3822,7 +3933,7 @@ def rename_pairs(text):
 
 
 def spec_records(text, capability):
-    masked = markdown_structure(text)
+    masked = markdown_structure(text, comments=True, inline=False)
     result = []
     for match in re.finditer(r"(?ms)^### Requirement:[ \t]*([^\n]+).*?(?=^### Requirement:|^## |\Z)", masked):
         previous = list(re.finditer(r"(?m)^## (ADDED|MODIFIED|REMOVED|RENAMED) Requirements\s*$", masked[:match.start()]))
@@ -4552,13 +4663,17 @@ def parser():
     baseline = sub.add_parser("baseline").add_subparsers(dest="operation", required=True)
     baseline.add_parser("inventory")
     baseline.add_parser("discover")
-    baseline.add_parser("next").add_argument("--record", action="store_true")
+    next_work = baseline.add_parser("next")
+    next_work.add_argument("--record", action="store_true")
+    next_work.add_argument("--compact", action="store_true")
     baseline.add_parser("discovery-status")
+    baseline.add_parser("readback-questions").add_argument("--document", help="Optional additional Scenario questions; copies source-case stimuli from the recorded map")
     readback = baseline.add_parser("readback-open")
     readback.add_argument("--id", required=True)
     readback.add_argument("--document", required=True)
     readback.add_argument("--reviewer", required=True)
     readback.add_argument("--mode", choices=["same-agent-separate-pass", "separate-context-attested"], default="same-agent-separate-pass")
+    readback.add_argument("--allow-partial", action="store_true", help="Allow unasked source cases explicitly; whole coverage stays PENDING")
     for operation in ("readback-predict", "readback-judge"):
         readback = baseline.add_parser(operation)
         readback.add_argument("--id", required=True)
@@ -4769,9 +4884,11 @@ def main(argv=None):
                     elif args.operation == "discover":
                         result = discovery_scan(root, p)
                     elif args.operation == "next":
-                        result = baseline_next(root, p, args.record)
+                        result = baseline_next(root, p, args.record, args.compact)
+                    elif args.operation == "readback-questions":
+                        result = readback_questions(root, p, args.document)
                     elif args.operation == "readback-open":
-                        result = readback_open(root, p, args.id, args.document, args.reviewer, args.mode)
+                        result = readback_open(root, p, args.id, args.document, args.reviewer, args.mode, args.allow_partial)
                     elif args.operation in {"readback-predict", "readback-judge"}:
                         result = readback_record(root, p, args.id, args.document, args.reviewer, args.operation == "readback-judge")
                     elif args.operation == "readback-status":

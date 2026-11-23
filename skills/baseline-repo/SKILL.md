@@ -12,7 +12,7 @@ Do not repair business implementation to make generated wording true. Resolve in
 against source; keep accepted contract conflicts and observed defects explicit.
 
 Work in the following order. Do not start by writing one Spec per directory or by filling a
-checklist from a previous Spec. `ark baseline next --record` is a navigation aid and progress checkpoint; its declared PASS is
+checklist from a previous Spec. `ark baseline next --record --compact` is bounded navigation and a progress checkpoint; `ark baseline next` retains every finding. Its declared PASS is
 not an independent conclusion about the code.
 
 1. **Establish the entire responsibility map before drafting.** Read repository rules and native

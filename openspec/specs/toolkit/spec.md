@@ -7,6 +7,46 @@ semantic work; the CLI owns deterministic scaffolding, references, checks and ev
 
 ## Requirements
 
+### Requirement: Prepare readback without rewriting reader decisions (REQ-READBACK-AUTHORING-001)
+
+Verification: automated
+
+The toolkit SHALL copy literal stimuli from the current recorded capability map without including outcomes or source anchors. Opening a round SHALL reject unasked recorded cases unless partial coverage is explicit. Frozen premise selectors SHALL resolve exact Requirement or Scenario blocks only from the reader packet, preserving submitted choices, original whitespace and typed predictions. Selection SHALL NOT infer entailment, repair a wrong prediction or certify source-case completeness.
+
+#### Scenario: Recorded cases are omitted or paraphrased
+- WHEN an opening omits a recorded stimulus without allowing partial coverage
+- THEN it fails before replacing the active round
+- AND distinct source cases retain their question count even with identical stimulus text
+- WHEN a partial round is explicitly allowed
+- THEN its valid local evidence remains usable while whole coverage retains frozen omissions
+- AND editing an unrecorded capability map cannot clear those omissions
+
+#### Scenario: A reader selects a complete Scenario
+- WHEN an exact frozen path, Requirement identity and unique Scenario name are selected
+- THEN recording copies the owning declaration and complete Scenario with original whitespace
+- AND inline-code titles remain exact and original choices and typed predictions are retained
+- AND unknown, duplicate or malformed choices fail without selecting another block
+
+#### Scenario: Selected text includes a fenced output and a commented fake heading
+- WHEN a complete selected Scenario includes fenced output and HTML comments
+- THEN its real raw content can be bound after adjudication and reconciled with source cases
+- AND the commented fake heading does not create an additional Scenario obligation
+
+#### Scenario: A valid selection accompanies a wrong prediction
+- WHEN prediction and source observation disagree
+- THEN resolution leaves the prediction unchanged and it cannot receive an entailed judgment
+
+### Requirement: Bound navigation without hiding acceptance debt (REQ-NAVIGATION-COMPACT-001)
+
+Verification: automated
+
+Compact navigation SHALL retain the complete report's status, total finding count and stage counts, show at most five bounded examples for the next stage and identify the full-report command. It SHALL NOT waive findings or create acceptance evidence.
+
+#### Scenario: Many source findings remain
+- WHEN compact navigation is requested with hundreds of unresolved findings
+- THEN it returns bounded examples, complete counts and the full-report command
+- AND its status matches the complete report
+
 ### Requirement: Validate recorded readback stages before using their evidence (REQ-READBACK-INTEGRITY-001)
 
 Verification: automated
@@ -39,6 +79,12 @@ The toolkit SHALL validate recorded prediction and judgment envelopes, exact fro
 Verification: automated
 
 The toolkit SHALL distinguish complete Python assertion contexts, normative prose and new empty Spec-root directory markers from partial evidence, literal diagnostic text and behavior changes.
+
+#### Scenario: A test helper compares values and raises on mismatch
+- WHEN a complete selected Python conditional compares values and has a direct terminal raising branch
+- THEN its syntax is recognized within the existing test-root and command mapping checks
+- AND a standalone raise, helper invocation, conditional header or incomplete range is insufficient
+- AND recognition does not establish relevance, reachability, failure propagation or selected-case execution
 
 #### Scenario: A context manager checks an operation
 - WHEN the complete unittest assertion context and its protected body occur in selected source lines
