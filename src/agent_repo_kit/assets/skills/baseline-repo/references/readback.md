@@ -7,9 +7,16 @@ Keep genuine assertion/execution gaps and failed required checks. These checks r
 input changes; they do not require semantic readiness or justify downgrading a verification mode.
 Challenge source locally while drafting; a new reader session after each small batch is optional.
 
-1. Create questions containing only `id` and concrete `stimulus`, including every recorded
-   source_case and a case for each material Scenario/alternative. Write `{"questions":[...]}`.
+1. Prepare source-case questions with `baseline readback-questions > questions.json`.
+   It copies every recorded source_case stimulus literally with stable IDs, without outcomes or
+   source anchors. To include material Scenario/alternative questions, write
+   `{"questions":[{"id":"...","stimulus":"..."}]}` and pass that file with `--document`.
+   The helper does not discover missing source cases or infer deciding stimuli.
    Run `baseline readback-open --id <round-id> --document <questions.json> --reviewer <examiner>`.
+   It preflights exact source-case coverage before a model call, retaining distinct cases even
+   when they share stimulus text. For a deliberate local round use `--allow-partial`; omitted
+   stimuli remain frozen gaps and whole coverage stays PENDING. Do not narrow observations just
+   to clear a gap. A changed/stale map requires reconciliation before opening.
    Default mode is `same-agent-separate-pass`. Use `--mode separate-context-attested` only when
    that actually occurred; different names and files cannot establish isolated model contexts.
 2. Give the reader only the returned reader.json (questions and frozen current Specs, without
@@ -21,6 +28,12 @@ Challenge source locally while drafting; a new reader session after each small b
    "premises":[{"path":"openspec/specs/.../spec.md","quote":"exact deciding text"}]}]}`.
    Quote the complete selected Scenario content, including multiline conditions and tables, plus
    deciding clauses from its owning requirement; citing an output word is insufficient.
+   Alternatively select `{"path":"openspec/specs/.../spec.md","requirement":"REQ-ID",
+   "scenario":"Exact Scenario name"}`. The recorder copies the owning declaration and complete
+   selected Scenario only from frozen reader.json, retaining original whitespace and submitted
+   choices. Without `scenario`, it copies the complete Requirement. Select other deciding
+   requirements explicitly. Unknown/duplicate choices fail; the command never changes a prediction,
+   selects relevant premises for the reader or infers entailment. Literal quotes remain supported.
    If multiple outputs satisfy the Spec, use `status: ambiguous` and describe `missing` instead
    of guessing. Freeze with `baseline readback-predict --id ... --document <prediction_draft> --reviewer ...`.
    The command records the complete validated envelope and receipt together. A raw draft at a
