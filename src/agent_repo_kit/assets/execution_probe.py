@@ -92,10 +92,10 @@ def main():
                 active.pop(frame)
                 if not isinstance(exc, (unittest.SkipTest, GeneratorExit)):
                     outcomes.get()[1].add(previous)
-            elif opcode != 'YIELD_VALUE':
-                active.pop(frame)
-                if opcode in {'RETURN_VALUE', 'RETURN_CONST'}:
-                    outcomes.get()[0].add(previous)
+            elif opcode in {'RETURN_VALUE', 'RETURN_CONST'}:
+                outcomes.get()[0].add(active.pop(frame))
+            # A yield also emits a return event. Depending on Python version its
+            # offset points at YIELD_VALUE or the following RESUME. Keep it pending.
         return trace
 
     status = 0
