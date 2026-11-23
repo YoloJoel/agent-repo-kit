@@ -55,6 +55,52 @@ class ReaderResponseContractTests(RepositoryCase):
             {'id': reader['questions'][1]['id'], 'status': 'ambiguous',
              'missing': 'The frozen Spec does not select an outcome during overload.'}]}
 
+    def test_declared_fields_validate_both_stages_before_freezing(self):
+        p, _, _ = self.prepare()
+        document = kit.read_json(self.root / 'questions.json')
+        question = document['questions'][0]
+        question['outcome_fields'] = ['accepted', 'retry_after']
+        document['questions'][1]['outcome_fields'] = ['busy']
+        self.write('fields.json', kit.dump(document))
+        opened = kit.readback_open(self.root, p, 'fields', 'fields.json', 'examiner')
+        reader = kit.read_json(self.root / opened['reader'])
+        self.assertEqual(reader['questions'], document['questions'])
+        draft = self.draft(reader)
+        answer = draft['answers'][0]
+        answer['expected'] = {'accept': False, 'retry_after': None}
+        self.write('prediction.json', kit.dump(draft))
+        directory = kit.readback_directory(self.root, p, 'fields')
+        with self.assertRaisesRegex(kit.KitError, 'expected: missing fields.*accepted.*extra fields.*accept'):
+            kit.readback_record(self.root, p, 'fields', 'prediction.json', 'reader')
+        self.assertFalse((directory / 'predictions-receipt.json').exists())
+        answer['expected'] = {'accepted': False, 'retry_after': None}
+        self.write('prediction.json', kit.dump(draft))
+        kit.readback_record(self.root, p, 'fields', 'prediction.json', 'reader')
+        judged = {'id': question['id'], 'status': 'contradicted', 'reason': 'Observed acceptance.',
+                  'evidence': [{'path': self.source, 'reference': self.source + ':L2-L4',
+                                'role': 'effect', 'explains': 'Observed return at the source anchor.'}]}
+        rows = [judged, {'id': 'busy', 'status': 'source-unknown', 'reason': 'Unavailable.'}]
+        judged['observed'] = {'accept': True, 'retry_after': None}
+        self.write('judge.json', kit.dump({'answers': rows}))
+        with self.assertRaisesRegex(kit.KitError, 'observed: missing fields.*accepted'):
+            kit.readback_record(self.root, p, 'fields', 'judge.json', 'judge', True)
+        self.assertFalse((directory / 'judgment-receipt.json').exists())
+        judged['observed'] = {'accepted': True, 'retry_after': None}
+        self.write('judge.json', kit.dump({'answers': rows}))
+        self.assertEqual(kit.readback_record(self.root, p, 'fields', 'judge.json', 'judge', True)['status'], 'FAIL')
+
+    def test_outcome_field_declarations_accept_names_only(self):
+        p, _, _ = self.prepare()
+        question = {'id': 'extra', 'stimulus': 'call twice', 'outcome_fields': ['return', 'calls']}
+        self.write('extra.json', kit.dump({'questions': [question]}))
+        self.assertIn(question, kit.readback_questions(self.root, p, 'extra.json')['questions'])
+        for invalid in ([], ['return', 'return'], [' '], [None], {'return': 7}, None):
+            question['outcome_fields'] = invalid
+            self.write('extra.json', kit.dump({'questions': [question]}))
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(kit.KitError, 'outcome_fields'):
+                kit.readback_open(self.root, p, 'invalid', 'extra.json', 'examiner', allow_partial=True)
+            self.assertFalse(kit.readback_directory(self.root, p, 'invalid').exists())
+
     def test_fresh_consumer_uses_only_packet_to_write_predicted_and_ambiguous_envelope(self):
         p, opened, reader = self.prepare()
         # This separate process receives only a copied reader.json, no repository path or toolkit import.

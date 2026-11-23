@@ -138,6 +138,12 @@ Evidence authoring SHALL support exact named anchors without local overrides or 
 - THEN typed observations, source provenance and actual Scenario hashes are copied without retyping answers
 - AND stale rounds, incomplete premises, forged copied answers and missing decisive anchors cannot close review
 
+#### Scenario: Declare observable fields before a readback
+- WHEN an examiner supplies a list of observation fields on a question before freezing the round
+- THEN the reader sees those names and both a prediction and any supplied source observation must use exactly those top-level fields
+- AND a malformed envelope is rejected before recording the stage, while a well-formed contradicted judgment records a failed round
+- AND questions without declared fields retain their existing typed output forms
+
 #### Scenario: Bind verified questions while another question is ambiguous
 - WHEN a current round has complete, validated judgments and one unselected question is ambiguous
 - THEN explicitly selected entailed questions with all required evidence can be bound and reviewed

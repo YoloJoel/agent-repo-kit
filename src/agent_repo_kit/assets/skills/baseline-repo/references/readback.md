@@ -11,6 +11,15 @@ Challenge source locally while drafting; a new reader session after each small b
    It copies every recorded source_case stimulus literally with stable IDs, without outcomes or
    source anchors. To include material Scenario/alternative questions, write
    `{"questions":[{"id":"...","stimulus":"..."}]}` and pass that file with `--document`.
+   Before opening a round, the examiner can add an optional `outcome_fields` list to any
+   question, including one generated from a source case. For example, a CLI question can declare
+   `["code", "stdout", "stderr"]`. Choose observable channels from the question or public interface.
+   Enter field names only. Do not copy answer values or infer a field list from a private result.
+   Both `expected` and any supplied `observed` must then use exactly those top-level keys.
+   Values may be any JSON type. To observe a return value whose own keys vary, use a stable
+   envelope such as `["result"]` and put the entire return value inside it.
+   Questions without this list accept the existing typed output forms. Ambiguous predictions
+   and unknown observations can still be recorded without guessing a value.
    The helper does not discover missing source cases or infer deciding stimuli.
    Run `baseline readback-open --id <round-id> --document <questions.json> --reviewer <examiner>`.
    It preflights exact source-case coverage before a model call, retaining distinct cases even

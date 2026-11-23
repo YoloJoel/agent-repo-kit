@@ -1660,14 +1660,40 @@ def readback_source_questions(root, p):
     return sorted(questions, key=lambda q: q["id"])
 
 
+def validate_readback_question(question):
+    if (not isinstance(question, dict) or question.keys() - {"id", "stimulus", "outcome_fields"}
+            or not all(isinstance(question.get(k), str) and question[k].strip() for k in ("id", "stimulus"))):
+        raise KitError("Reader questions need an ID, a stimulus and optionally outcome_fields")
+    if "outcome_fields" in question:
+        fields = question["outcome_fields"]
+        if (not isinstance(fields, list) or not fields
+                or any(not isinstance(field, str) or not field.strip() for field in fields)
+                or len(fields) != len(set(fields))):
+            raise KitError(f"Question {question['id']}: outcome_fields must list distinct nonblank field names")
+
+
+def check_readback_outcome_fields(question, outcome, label):
+    """Validate only the examiner-declared observation envelope, never infer an answer."""
+    if "outcome_fields" not in question:
+        return
+    prefix = f"Question {question['id']} {label}"
+    if not isinstance(outcome, dict):
+        raise KitError(f"{prefix} must be an object with the declared outcome_fields")
+    fields = set(question["outcome_fields"])
+    missing, extra = sorted(fields - outcome.keys()), sorted(outcome.keys() - fields)
+    if missing or extra:
+        raise KitError(f"{prefix}: missing fields {json.dumps(missing)}, extra fields {json.dumps(extra)}")
+
+
 def readback_questions(root, p, document=None):
     """Copy literal recorded stimuli; emit no outcomes, anchors or coverage metadata."""
     questions = readback_source_questions(root, p)
     if document:
         extra = read_json(safe(root, document)).get("questions")
-        if (not isinstance(extra, list) or any(not isinstance(q, dict) or set(q) != {"id", "stimulus"}
-                or not all(isinstance(v, str) and v.strip() for v in q.values()) for q in extra)):
-            raise KitError("Additional reader questions need IDs and concrete stimuli only")
+        if not isinstance(extra, list):
+            raise KitError("Additional reader questions must be a list")
+        for question in extra:
+            validate_readback_question(question)
         questions += extra
     if not questions or len({q["id"] for q in questions}) != len(questions):
         raise KitError("Prepare nonempty questions with unique IDs; add actual Scenario stimuli explicitly")
@@ -1681,6 +1707,7 @@ def readback_missing_questions(source_questions, questions):
 
 
 def readback_prediction_rows(reader, rows):
+    questions = {q["id"]: q for q in reader["questions"]}
     for row in readback_answers(reader, rows):
         if row.get("status") == "ambiguous":
             if not isinstance(row.get("missing"), str) or not row["missing"].strip():
@@ -1689,6 +1716,7 @@ def readback_prediction_rows(reader, rows):
         quotes = row.get("premises", [])
         if row.get("status") != "predicted" or "expected" not in row or not isinstance(quotes, list) or not quotes:
             raise KitError("Prediction needs typed expected output and exact Spec-only premises")
+        check_readback_outcome_fields(questions[row["id"]], row["expected"], "expected")
         if any(not isinstance(q, dict) or not isinstance(q.get("path"), str)
                or q["path"] not in reader.get("specs", {}) or not isinstance(q.get("quote"), str)
                or not q["quote"].strip() or q["quote"] not in reader["specs"][q["path"]] for q in quotes):
@@ -1721,6 +1749,7 @@ def readback_outcome_difference(expected, observed, path="$"):
 
 def readback_judgment_rows(root, reader, rows, prediction, check_sources=True):
     predicted = {row["id"]: row for row in prediction["answers"]}
+    questions = {q["id"]: q for q in reader["questions"]}
     for row in readback_answers(reader, rows):
         if row.get("status") not in {"entailed", "ambiguous", "contradicted", "source-unknown"} or not isinstance(row.get("reason"), str) or not row["reason"].strip():
             raise KitError("Adjudicate textual entailment separately from source agreement, with a reason")
@@ -1729,6 +1758,8 @@ def readback_judgment_rows(root, reader, rows, prediction, check_sources=True):
                 or any(not isinstance(anchor, dict) for anchor in evidence)
                 or check_sources and not all(behavior_anchor(root, anchor) for anchor in evidence)):
             raise KitError("Judgments need actual source evidence")
+        if "observed" in row:
+            check_readback_outcome_fields(questions[row["id"]], row["observed"], "observed")
         before = predicted[row["id"]]
         if row["status"] != "entailed":
             continue
@@ -1860,10 +1891,12 @@ def readback_open(root, p, identity, document, reviewer, mode="same-agent-separa
         raise KitError("Readback identity already exists; retain the frozen inputs and start a new round")
     data = read_json(safe(root, document))
     questions = data.get("questions")
-    if (not reviewer.strip() or not isinstance(questions, list) or not questions
-            or any(not isinstance(q, dict) or set(q) != {"id", "stimulus"} or not all(isinstance(v, str) and v.strip() for v in q.values()) for q in questions)
-            or len({q["id"] for q in questions}) != len(questions)):
-        raise KitError("Reader questions need unique IDs and stimuli only; keep answers/source anchors outside the reader input")
+    if not reviewer.strip() or not isinstance(questions, list) or not questions:
+        raise KitError("Opening a readback needs an examiner and a nonempty question list")
+    for question in questions:
+        validate_readback_question(question)
+    if len({q["id"] for q in questions}) != len(questions):
+        raise KitError("Reader questions need unique IDs")
     if mode not in {"same-agent-separate-pass", "separate-context-attested"}:
         raise KitError("Declare the actual review mode; separate contexts are attested, not filesystem isolation")
     missing = readback_missing_questions(readback_source_questions(root, p), questions)
@@ -1879,6 +1912,10 @@ def readback_open(root, p, identity, document, reviewer, mode="same-agent-separa
                 raise KitError(f"{path}: use automated, manual or external Verification before freezing readback")
     reader = {"schema_version": 1, "questions": questions, "specs": specs,
               "response_contract": readback_response_contract(specs)}
+    if any("outcome_fields" in q for q in questions):
+        reader["response_contract"]["rules"].append(
+            "When a question declares outcome_fields, use exactly those top-level keys in expected. "
+            "Derive their values from the frozen Specs. If a deciding premise is missing, answer ambiguous.")
     record = {"schema_version": 2, "id": identity, "created_at": now(), "examiner": reviewer,
               "mode": mode, "specs": spec_hashes(root, p), "sources": capability_sources(root, p),
               "reader_sha256": digest(dump(reader).encode()), "partial_round": bool(missing), "unasked_source_stimuli": missing}
