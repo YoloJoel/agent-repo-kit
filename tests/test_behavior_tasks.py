@@ -1,0 +1,175 @@
+"""Resumable source, Spec and counterexample tasks for the default baseline workflow."""
+import json
+import subprocess
+import sys
+
+from agent_repo_kit import core as kit
+import test_behavior_work_packet as fixtures
+from test_workflows import RepositoryCase
+
+class BehaviorTaskTests(RepositoryCase):
+    prepare = fixtures.BehaviorWorkPacketTests.prepare
+    spec = 'openspec/specs/dispatch/spec.md'
+
+    def setup_tasks(self):
+        self.p, self.caps = self.prepare()
+        self.caps[0]["source_cases"] = [{"id": "absent", "stimulus": "observe(None)", "path": "worker.py",
+                                        "reference": "worker.py:L2", "source_outcome": None}]
+        self.write("docs/baseline/native-capabilities.json", kit.dump({"capabilities": self.caps}))
+        kit.coverage_record(self.root, self.p, "docs/baseline/native-capabilities.json", "source reader")
+        self.units = []
+        for name, path in [('alpha', 'app.py'), ('beta', 'worker.py')]:
+            self.units.append({
+                'id': 'OBS-' + name, 'capability': name, 'trigger': 'dispatch(None)' if name == 'alpha' else 'observe(None)',
+                'condition': 'None input', 'outcome': 'Observe returned value.',
+                'requirement': 'REQ-' + name.upper() + '-001', 'spec_path': self.spec,
+                'evidence': [{'path': path, 'reference': path + ':L2', 'role': 'branch',
+                              'explains': 'Inspect the branch deciding the result.'}],
+                'challenge': {'counterexample': 'Compare None with a supplied value.',
+                              'alternative': 'A nonempty value can be returned unchanged.',
+                              'result': 'supported', 'reason': 'Traced both source paths.'}})
+        self.save_units()
+        self.write(self.spec, '# Dispatch\n## Requirements\n' + ''.join(
+            '### Requirement: ' + u['requirement'] + '\nThe operation SHALL return the observed value.\n'
+            '#### Scenario: Empty input\n- WHEN input is absent\n- THEN return ' + outcome + '\n'
+            for u, outcome in zip(self.units, ('false', 'None'))))
+        self.cli = [sys.executable, str(self.root / 'hack/ai/ark.py'), '--repo', str(self.root),
+                    'baseline', 'behavior-tasks']
+        self.assertEqual(self.call('open')['denominator'], 2)
+
+    def save_units(self):
+        self.write('docs/baseline/behavior-inventory.json', kit.dump({'units': self.units}))
+
+    def call(self, action='status', cap=None, stage=None, attempt=None):
+        return kit.generation_tasks(self.root, self.p, action, cap, stage, attempt)
+
+    def complete(self, cap, stage):
+        token = self.call('start', cap, stage)['attempt']
+        return self.call('finish', cap, stage, token)
+
+    def test_killed_worker_other_capability_finishes_and_resume_keeps_current_stages(self):
+        self.setup_tasks()
+        spec_path = self.root / self.spec
+        complete_spec = spec_path.read_text()
+        alpha_draft, beta_draft = complete_spec.split('### Requirement: REQ-BETA-001')
+        spec_path.write_text('# Dispatch\n## Requirements\n')
+        challenges = [unit.pop('challenge') for unit in self.units]
+        self.save_units()
+        self.complete('alpha', 'source')
+        # Kill the author after its start receipt is durable, between two normal CLI invocations.
+        worker = ('import subprocess, sys, time; '
+                  'r = subprocess.run(sys.argv[1:], capture_output=True, text=True, check=True); '
+                  'print(r.stdout.strip().replace(chr(10), " "), flush=True); time.sleep(90)')
+        with subprocess.Popen([sys.executable, '-c', worker, *self.cli, 'start', '--capability', 'alpha',
+                               '--stage', 'spec'], stdout=subprocess.PIPE, text=True) as child:
+            try:
+                token = json.loads(child.stdout.readline())['attempt']
+            finally:
+                child.kill()
+                child.wait(timeout=10)
+        self.assertEqual(self.call()['next'], {'capability': 'beta', 'stage': 'source'})
+        self.complete('beta', 'source')
+        beta_ticket = self.call('start', 'beta', 'spec')['attempt']
+        spec_path.write_text('# Dispatch\n## Requirements\n### Requirement: REQ-BETA-001' + beta_draft)
+        self.call('finish', 'beta', 'spec', beta_ticket)
+        beta_ticket = self.call('start', 'beta', 'challenge')['attempt']
+        self.units[1]['challenge'] = challenges[1]
+        self.save_units()
+        self.call('finish', 'beta', 'challenge', beta_ticket)
+        paused = self.call()
+        self.assertEqual((paused['complete'], paused['denominator'], paused['next']), (1, 2, None))
+        self.assertEqual(paused['running'], [{'capability': 'alpha', 'stage': 'spec', 'attempt': token}])
+        resumed = self.call('resume', 'alpha', 'spec', token)['attempt']
+        with self.assertRaisesRegex(kit.KitError, 'Attempt changed'):
+            self.call('finish', 'alpha', 'spec', token)
+        spec_path.write_text(alpha_draft + '### Requirement: REQ-BETA-001' + beta_draft)
+        done = self.call('finish', 'alpha', 'spec', resumed)
+        self.assertEqual(self.call('finish', 'alpha', 'spec', resumed)['elapsed_seconds'], done['elapsed_seconds'])
+        challenge_ticket = self.call('start', 'alpha', 'challenge')['attempt']
+        self.units[0]['challenge'] = challenges[0]
+        self.save_units()
+        self.call('finish', 'alpha', 'challenge', challenge_ticket)
+        final = self.call()
+        self.assertEqual((final['status'], final['complete'], final['denominator']), ('DRAFTS_COMPLETE', 2, 2))
+        a, b = final['tasks']
+        self.assertEqual(b, paused['tasks'][1])
+        self.assertEqual(a['attempts']['source'], paused['tasks'][0]['attempts']['source'])
+        self.assertIsNone(a['attempts']['spec'][0]['elapsed_seconds'])
+        self.assertEqual(a['attempts']['spec'][0]['state'], 'interrupted')
+        for task in final['tasks']:
+            for stage in kit.GENERATION_STAGES:
+                self.assertGreaterEqual(task['attempts'][stage][-1]['elapsed_seconds'], 0)
+        self.assertEqual(kit.behavior_status(self.root, self.p)['status'], 'PENDING')
+
+    def test_stage_scoped_refresh_and_frozen_denominator(self):
+        self.setup_tasks()
+        for cap in ('alpha', 'beta'):
+            for stage in kit.GENERATION_STAGES:
+                self.complete(cap, stage)
+        original = self.call()['tasks'][0]
+        path = self.root / self.spec
+        path.write_text(path.read_text().replace('return None', 'return the supplied None'))
+        result = self.call()
+        self.assertEqual(result['tasks'][0], original)
+        self.assertEqual(result['next'], {'capability': 'beta', 'stage': 'spec'})
+        for stage in ('spec', 'challenge'):
+            self.complete('beta', stage)
+        self.units[1]['challenge']['reason'] += ' Rechecked both branches.'
+        self.save_units()
+        self.assertEqual(self.call()['next'], {'capability': 'beta', 'stage': 'challenge'})
+        self.complete('beta', 'challenge')
+        self.write('worker.py', 'def observe(value):\n    return value or False\n')
+        self.assertEqual(self.call()['next'], {'capability': 'beta', 'stage': 'source'})
+        ticket = self.call('start', 'beta', 'source')['attempt']
+        self.write('worker.py', 'def observe(value):\n    return value or None\n')
+        with self.assertRaisesRegex(kit.KitError, 'Inputs changed'):
+            self.call('finish', 'beta', 'source', ticket)
+        self.assertEqual(self.call()['tasks'][0], original)
+        self.write('docs/baseline/native-capabilities.json', kit.dump({
+            'capabilities': [c for c in self.caps if c['id'] != 'beta'],
+            'capability_dispositions': {'beta': 'Temporarily removed upstream.'}}))
+        kit.coverage_record(self.root, self.p, 'docs/baseline/native-capabilities.json', 'scope reviewer')
+        state = self.call('open')
+        self.assertEqual(state['denominator'], 2)
+        self.assertEqual(state['tasks'][1]['state'], 'blocked')
+        self.assertEqual(state['status'], 'PENDING')
+
+    def test_invalid_evidence_cannot_finish_or_block_another_capability(self):
+        self.setup_tasks()
+        self.units[0]['evidence'] = [{'ref': 'unknown'}]
+        self.save_units()
+        result = self.call()
+        self.assertEqual(result['tasks'][0]['state'], 'blocked')
+        self.complete('beta', 'source')
+        self.write(self.spec, '# Empty draft\n')
+        attempt = self.call('start', 'beta', 'spec')['attempt']
+        with self.assertRaisesRegex(kit.KitError, 'incomplete'):
+            self.call('finish', 'beta', 'spec', attempt)
+
+    def test_declared_cross_capability_dependency_reopens_on_source_change(self):
+        self.setup_tasks()
+        self.units[0]['depends_on'] = [self.units[1]['id']]
+        self.save_units()
+        for stage in kit.GENERATION_STAGES:
+            self.complete('alpha', stage)
+        self.write('worker.py', 'def observe(value):\n    return value or None\n')
+        self.assertEqual(self.call()['tasks'][0]['next_stage'], 'source')
+
+    def test_kill_inside_receipt_lock_releases_the_vendored_command(self):
+        self.setup_tasks()
+        program = ('import importlib.util, sys, time; from pathlib import Path; '
+                   'spec = importlib.util.spec_from_file_location("ark", sys.argv[1]); '
+                   'ark = importlib.util.module_from_spec(spec); spec.loader.exec_module(ark); '
+                   'guard = ark.generation_lock(Path(sys.argv[2])); guard.__enter__(); '
+                   'print("locked", flush=True); time.sleep(90)')
+        with subprocess.Popen([sys.executable, '-c', program, self.cli[1], str(self.root)],
+                              stdout=subprocess.PIPE, text=True) as child:
+            try:
+                self.assertEqual(child.stdout.readline().strip(), 'locked')
+            finally:
+                child.kill()
+                child.wait(timeout=10)
+        result = subprocess.run([*self.cli, 'start', '--capability', 'beta', '--stage', 'source'],
+                                capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(json.loads(result.stdout)['attempt'])
