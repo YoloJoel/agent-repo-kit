@@ -228,7 +228,7 @@ class FrozenReadbackTests(RepositoryCase):
         with self.assertRaises(kit.KitError): kit.readback_record(self.root,p,'first','predictions.json','reader')
         self.assertEqual(kit.readback_record(self.root,p,'first','judgment.json','judge',True)['status'],'PASS')
         reader=kit.read_json(kit.readback_directory(self.root,p,'first')/'reader.json')
-        self.assertEqual(set(reader),{'schema_version','questions','specs'})
+        self.assertEqual(set(reader),{'schema_version','questions','specs','response_contract'})
 
     def test_stale_round_is_retained_without_blocking_a_new_completed_round(self):
         p=self.prepare();kit.readback_record(self.root,p,'first','predictions.json','reader')

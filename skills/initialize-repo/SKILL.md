@@ -52,6 +52,9 @@ reproducible environment evidence. Run `engineering-status`; readiness is not ex
    accessible work while retaining assertion and review gaps in the same inventory.
    Accumulate questions across batches and freeze final Spec-only predictions after the complete
    draft, policy and native format are stable; a reader round after every small edit is unnecessary.
+   Challenge the complete draft's deciding conditions before polishing the remaining evidence.
+   Follow baseline-repo's source-review and Spec-only reader separation. Execute confirmed
+   policy checks with `baseline verify`; a knowledge-only run does not need an invented Change.
    Report source audit, specification
    and verification gaps separately. Save checkpoints for large repositories, then continue the next pending batch
    automatically. Keep the whole inventory/capability map as the completion denominator;

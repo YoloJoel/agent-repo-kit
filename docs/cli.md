@@ -47,6 +47,8 @@ Deterministic commands never invoke a model automatically.
 | `ark doctor` | Diagnose assets, configured commands and runtime/discovery unknowns |
 | `ark context --session <id>` | Navigation and explicit current work pointer |
 | `ark baseline inventory` | Ignore-aware paths/hashes, source version and pending coverage |
+| `ark baseline work-packet [--capability ID] [--max-source-bytes N] [--max-excerpts N] [--record]` | Bounded source context and unfinished draft fields; recording advances navigation without approving behavior |
+| `ark baseline verify [--check NAME ...]` | Execute confirmed policy checks without a Change; retain actual logs, native reports, input binding and unexecuted scope |
 | `ark baseline review --document <path> --files <paths...> --reviewer <id>` | Record a static review with actual explanations and valid source ranges |
 | `ark baseline spec-status [--scope <paths...>]` | Check registered contract-to-current-spec handoff; separate specification and verification mappings; no execution claim |
 | `ark baseline audit-record --report <json> --files <sources...> --artifacts <documents...> --reviewer <id>` | Record actual source-first and post-fix source recheck declarations with immutable evidence |
@@ -109,6 +111,21 @@ configure explicit policy mapping instead:
 ```
 
 ## Verification
+
+For knowledge-only onboarding, `baseline verify` executes confirmed `policy.checks` without
+creating a Change or modifying Git history. It does not execute `command_candidates`.
+Use `--check` for a selected subset; manual/external and unselected checks remain NOT_RUN.
+Each invocation creates a fresh `.ai/runtime/runs/<id>/` containing frozen inputs, actual
+command output, available native case reports and `result.json`. Failures, timeouts and
+unavailable commands remain visible. A changed source/test/build/config/policy input
+invalidates the run and stops remaining checks. Inventory exclusions and external dependencies
+limit the binding; later reuse still requires comparing the frozen inputs.
+
+A successful command without a native case report has unassessed case execution. An explicit
+empty native test selection stays PENDING even if its process exits zero; an aggregate command
+may also run other suites, so the marker alone cannot establish a total executed count.
+Baseline command results never update coverage, source review, onboarding or semantic acceptance.
+For later implementation use the Change verification phases below.
 
 `--check <name>` selects partial execution, but unselected required checks remain NOT_RUN.
 `--base <ref>` checks scope against a real Git comparison. No command is invented or run

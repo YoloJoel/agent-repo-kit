@@ -774,3 +774,75 @@ The baseline runtime SHALL derive a bounded source work packet from the existing
 - WHEN the packet command is invoked without --record
 - THEN the runtime SHALL leave runtime state and authored artifacts unchanged
 - AND missing draft fields SHALL remain explicitly incomplete
+
+### Requirement: A frozen readback packet supplies a source-free response contract
+
+Verification: automated
+
+New readback rounds SHALL include the response shape and available frozen Requirement/Scenario
+references in the reader packet. The packet SHALL contain no source outcomes, authored answers
+or question-specific premise selections. A reader produces a draft; the author records the
+actual reader identity and independence limits. Existing contractless receipts remain readable.
+
+#### Scenario: A reader receives only the frozen packet
+- WHEN a new reader packet is prepared
+- THEN it SHALL explain prediction and ambiguity shapes and how to cite frozen premises
+- AND accepted Baseline declaration lines SHALL be removed regardless of letter case
+- AND the schema/catalog SHALL NOT supply answers or attest that an independent reader ran
+
+#### Scenario: A new draft mixes an ambiguous answer with a prediction
+- GIVEN the round has the new response contract
+- WHEN a submitted ambiguous row also contains expected or premises fields
+- THEN recording SHALL reject it before writing a prediction receipt
+- AND older contractless round validation SHALL retain its existing compatibility behavior
+
+### Requirement: Baseline checks retain actual execution without a synthetic Change
+
+Verification: automated
+
+The baseline verification command SHALL execute confirmed configured commands without creating
+a Change or changing Git history. It SHALL retain original output, command status, available
+native case reports and source/test/build/config/policy input binding in a unique run directory.
+It SHALL NOT approve semantic correctness, update coverage or complete onboarding.
+
+#### Scenario: A selected command succeeds while other checks remain unexecuted
+- WHEN the user selects valid configured checks
+- THEN actual selected command results SHALL be recorded
+- AND unselected and manual/external checks SHALL remain NOT_RUN
+- AND command candidates SHALL NOT execute and unknown selections SHALL be rejected before execution
+
+#### Scenario: A command has no native report or observes an empty suite
+- WHEN a command exits zero without a configured native case report
+- THEN known case execution SHALL remain unassessed
+- WHEN its inspected log contains a recognized zero-selection marker
+- THEN command_status SHALL preserve PASS while verification remains PENDING
+- AND an empty suite marker SHALL NOT establish the aggregate number of executed cases
+
+#### Scenario: An executed command changes bound inputs
+- WHEN source, test, build, configuration or policy inputs change during verification
+- THEN the execution record SHALL be invalidated for current evidence and retain the changed paths
+- AND remaining commands SHALL stay NOT_RUN
+- AND unavailable commands, failures and timeouts SHALL retain their actual outcomes and logs
+
+### Requirement: Draft source challenges precede final evidence formatting
+
+Verification: manual
+
+The generation workflow SHALL challenge a scoped draft's deciding conditions against source
+before polishing its remaining evidence records. A fresh reviewer, when available, uses the
+authorized generation model and returns findings rather than replacement Spec text. The author
+checks findings, revises the draft and reopens affected paths. This review SHALL NOT substitute
+for independent acceptance or the later complete source-first and source-recheck passes.
+
+#### Scenario: A normal-path promise omits an earlier veto or state-dependent effect
+- WHEN the source challenge finds a reachable contrary input
+- THEN it SHALL identify the exact claim, stimulus, source outcome and deciding evidence
+- AND the author SHALL reconcile the affected current Requirement, Scenario and supporting views
+- AND unresolved omissions, conflicting accepted contracts and uninspected ranges SHALL remain visible
+
+#### Scenario: A focused source reviewer is later considered for Spec-only reading
+- GIVEN the reviewer has seen source or expected outcomes
+- WHEN preparing a fresh Spec-only readback
+- THEN that reviewer SHALL NOT be represented as a source-isolated reader
+- AND unavailable fresh contexts SHALL be reported honestly without fabricating independence
+- AND focused challenge records SHALL NOT masquerade as complete formal audit passes

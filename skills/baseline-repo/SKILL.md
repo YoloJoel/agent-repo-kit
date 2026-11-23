@@ -58,7 +58,23 @@ If no facts changed, inspect the concrete missing branch or advance another unbl
 Do not repeatedly reopen identical readback inputs or reformat unchanged evidence while other
 capabilities lack drafts. Packet rotation does not resolve the earlier gap.
 
-## 3. Enrich the existing inventory and derive its views
+## 3. Challenge the draft before formatting the remaining evidence
+
+Once accessible capabilities have meaningful drafts, read `references/counterexample-review.md`.
+Use a fresh source reviewer when the environment provides one, with the same authorized
+generation model/strength. Give it the declared scope, actual source and current drafts; withhold
+the author's diagnosis and self-grades. Request deciding omissions and concrete counterexamples,
+not replacement prose. The author fixes supported draft findings and reopens affected paths.
+Keep uncertainty and accepted-contract conflicts explicit. If fresh review is unavailable,
+perform a separate source pass and record that limitation. A focused challenge does not replace
+the complete source audits below or establish independent acceptance.
+
+Review defaults and partially initialized/reused state as part of the effective input domain.
+Distinguish a selected operation from a reached callback, the caller's writes from callback writes,
+and one added occurrence from final collection cardinality. Reconcile every current normative
+occurrence of the same promise, including Scenario THEN lines, before recording it as supported.
+
+## 4. Enrich the existing inventory and derive its views
 
 Once each capability has a meaningful draft, enrich units with dimensions, assertion evidence,
 challenge results and exact normative references. `baseline behavior-record` still requires
@@ -78,7 +94,7 @@ Review every current occurrence of a changed fact across modules/contracts/cases
 observers or conditions are not automatically equivalent. Never overwrite a prediction with a
 source outcome to clear a mismatch. Refresh navigation with `baseline index-refresh`.
 
-## 4. Qualify the stable candidate
+## 5. Qualify the stable candidate
 
 Read `references/source-audit.md` and `references/artifact-quality.md`. Perform a real source-first
 audit and a separate source recheck, preserving original and new findings. Include the entire
@@ -89,17 +105,25 @@ Hashes and two records do not establish two semantic reviews.
 Read initialize-repo's engineering-verification guidance. Check actual assertion statements,
 reached branches and native case IDs; run confirmed available checks. Preserve failures, skips
 and zero-selection as such. Missing assertions remain gaps, never a reason to relabel automated
-verification as manual. Do not invent Changes or Git history merely to run native tests.
+verification as manual. Use `baseline verify` for confirmed configured checks without a Change;
+retain its actual command records and logs. If running a check directly, save the actual argv,
+working directory, exit status and unedited output at execution time. A later prose claim is not
+a captured run. Do not invent Changes or Git history merely to run native tests.
 
 Before freezing, stabilize source/test roots, policy, Verification metadata and native format.
 Run the available strict native Spec validator; unavailable validation remains NOT_RUN. Read
 `references/readback.md`; use `readback-questions` for literal source-case stimuli plus distinct
-Scenario questions. Freeze after the full draft is stable. Give a fresh reader only frozen Specs
-and stimuli, record predictions before source adjudication, and preserve wrong/ambiguous answers.
+Scenario questions. Freeze after the full draft is stable. Give a fresh reader only reader.json,
+which includes frozen Specs, stimuli and the source-free response contract. The reader writes
+predictions only; the author records them with the actual reader identity before source
+adjudication. Never reuse the source reviewer as this fresh reader. If no unused context exists
+and the task does not require independent readback, use `same-agent-separate-pass` and disclose
+the source exposure. If independence is required, retain that gate as pending and continue
+unaffected work. Preserve wrong/ambiguous answers.
 Open another round only when frozen inputs change; byte-identical input reuse retains actual
 reader identity/provenance. No strong reviewer silently replaces weak-generated text or predictions.
 
-## 5. Report and resume concrete gaps
+## 6. Report and resume concrete gaps
 
 Refresh entry/configuration using initialize-repo guidance and refresh cases/index after final
 readback bindings. Reopen affected source paths and recheck the final edited artifacts; append

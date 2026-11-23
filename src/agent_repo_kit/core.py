@@ -32,7 +32,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from urllib.parse import unquote
 
-VERSION = "0.4.0-rc.12"
+VERSION = "0.4.0-rc.13"
 ASSETS = Path(__file__).parent / "assets"
 POLICY = ".ai/policy.json"
 MANIFEST = ".ai/manifest.json"
@@ -1318,9 +1318,9 @@ def behavior_bind_readback(root, p, document, identity):
                 raise KitError("Only source-agreeing, adjudicated predictions can be materialized")
             premises = [q["quote"] for q in prediction.get("premises", [])
                         if q.get("path") == unit["spec_path"] and q.get("quote")
-                        and q["quote"] in readback_spec_text(requirement["raw"])]
+                        and q["quote"] in readback_spec_text(requirement["raw"], "response_contract" in reader)]
             quoted_lines = {line.strip() for quote in premises for line in quote.splitlines()}
-            selected_texts = [readback_spec_text(scenarios[name]["body"]) for name in names]
+            selected_texts = [readback_spec_text(scenarios[name]["body"], "response_contract" in reader) for name in names]
             selecting = [line.strip() for text in selected_texts for line in text.splitlines()[1:] if line.strip()]
             if not selecting or not set(selecting).issubset(quoted_lines):
                 raise KitError("The reader must cite the selected Scenario's complete deciding and outcome steps")
@@ -1605,9 +1605,9 @@ def readback_answers(reader, rows):
     return rows
 
 
-def readback_spec_text(text):
+def readback_spec_text(text, case_insensitive=False):
     """Use the same source-link-free text at freeze and evidence binding."""
-    return re.sub(r"(?m)^Baseline:.*\n?", "", text)
+    return re.sub(r"^Baseline:.*\n?", "", text, flags=re.M | (re.I if case_insensitive else 0))
 
 
 def readback_expand_premises(reader, rows):
@@ -1753,6 +1753,75 @@ def readback_round_valid(status, identity):
     return any(run["id"] == identity and run["status"] == "PASS" for run in status.get("runs", []))
 
 
+def readback_response_contract(specs):
+    """Describe the existing reader protocol using frozen Specs only; select no answers."""
+    string = {"type": "string", "minLength": 1}
+    premise_forms = [
+        {"type": "object", "required": ["path", "quote"], "additionalProperties": False,
+         "properties": {"path": string, "quote": string}},
+        {"type": "object", "required": ["path", "requirement"], "additionalProperties": False,
+         "properties": {"path": string, "requirement": string}},
+        {"type": "object", "required": ["path", "requirement", "scenario"], "additionalProperties": False,
+         "properties": {"path": string, "requirement": string, "scenario": string}},
+    ]
+    predicted = {"type": "object", "required": ["id", "status", "expected", "premises"], "additionalProperties": False,
+                 "properties": {"id": string, "status": {"const": "predicted"},
+                                "expected": {"type": ["null", "boolean", "number", "string", "array", "object"]},
+                                "premises": {"type": "array", "minItems": 1, "items": {"oneOf": premise_forms}}}}
+    ambiguous = {"type": "object", "required": ["id", "status", "missing"], "additionalProperties": False,
+                 "properties": {"id": string, "status": {"const": "ambiguous"}, "missing": string}}
+    catalog = []
+    for path, text in sorted(specs.items()):
+        records = spec_records(text, Path(path).parent.name)
+        counts = Counter(item["id"] for item in records)
+        for item in records:
+            if counts[item["id"]] != 1 or item["section"] in {"REMOVED", "RENAMED"} or not item["raw"].strip(): continue
+            names = [scenario["name"] for scenario in spec_scenarios(item["raw"])]
+            unique_names = Counter(names)
+            catalog.append({"path": path, "requirement": item["id"],
+                            "scenarios": [name for name in names if unique_names[name] == 1]})
+    return {"schema_version": 1,
+            "task": "Predict each question's observable result from the frozen specs in this reader.json only. Do not inspect repository files or retrieve other context.",
+            "draft_schema": {"type": "object", "required": ["answers"], "additionalProperties": False,
+                             "properties": {"answers": {"type": "array", "minItems": 1, "items": {"oneOf": [predicted, ambiguous]}}}},
+            "rules": [
+                "Return one JSON object matching draft_schema, without Markdown fences or surrounding prose. Account for every questions[].id exactly once; do not rename, omit or duplicate IDs.",
+                "For predicted, supply expected as the actual JSON value and preserve its type, fields and units. Null is an explicit expected value, not an unknown placeholder. Never stringify a Boolean, number, object or array to avoid deciding its type.",
+                "Use ambiguous when the frozen Spec permits competing outcomes or lacks a deciding premise. Supply a nonblank missing string explaining the missing rule; omit expected and premises rather than guess an output.",
+                "Each premise path must be an exact key in specs. An exact quote must be nonblank, unchanged text occurring in that frozen Spec; do not paraphrase or invent quotes.",
+                "Choose all deciding premises yourself. Quote the complete selected Scenario, including multiline conditions, tables and outcomes, plus deciding clauses in its owning Requirement and any other deciding requirements. An output word alone is insufficient.",
+                "Alternatively use path+requirement+scenario from selector_catalog. The recorder copies the owning declaration and entire selected Scenario from this frozen packet, preserving whitespace. Use path+requirement without scenario for the entire Requirement. Explicitly choose other deciding requirements when needed.",
+                "Requirement identities and Scenario names must match exactly and resolve uniquely. Do not repeat the same selector, combine quote with a selector, or use scenario without its owning requirement. Literal quotes and selectors may be separate entries in the same premises list.",
+                "The selector catalog is navigation across frozen Specs, not a question-to-premise mapping, recommended answer or entailment verdict. Nonunique and removed/renamed blocks are not offered as selectors; inspect the frozen text and retain ambiguity where necessary.",
+                "Do not inspect source, tests, Baseline documents, evidence snapshots, opening manifests, source outcomes, judgments or earlier answers. Frozen Spec references do not authorize opening repository paths outside this packet.",
+                "A matching output or accepted JSON does not establish textual entailment or source agreement. The later reviewer must independently adjudicate both; recording and selector expansion do not approve semantics.",
+            ],
+            "selector_catalog": catalog,
+            "handoff": {"draft_filename": "prediction-draft.json", "reader_action":
+                        "Write this draft only alongside reader.json when a working directory is supplied; otherwise return the JSON for the author to save. Do not write predictions.json, receipts or recording metadata, and do not run readback-predict.",
+                        "author_action": "The author saves the draft to the readback-open prediction_draft path and runs baseline readback-predict using the actual reader identity, before source outcomes are revealed. Keep the reader's predictions unchanged."},
+            "independence_limit": "This is a process boundary, not an OS sandbox. Source-observer metadata, reviewer/model names and separate-context-attested labels do not prove context isolation. If other context was already visible, report that limitation separately to the author; never fabricate an independence claim in the draft."}
+
+
+def readback_contract_submission(reader, data):
+    """Enforce only new readers' advertised draft shape; legacy stages keep their protocol."""
+    if "response_contract" not in reader: return
+    if not isinstance(data, dict) or set(data) != {"answers"}:
+        raise KitError("Reader response contract requires only the answers array, without recording metadata")
+    for row in readback_answers(reader, data["answers"]):
+        fields = {"id", "status", "expected", "premises"} if row.get("status") == "predicted" else {"id", "status", "missing"}
+        if row.get("status") not in {"predicted", "ambiguous"} or set(row) != fields:
+            raise KitError("Reader response contract requires predicted(id,status,expected,premises) or ambiguous(id,status,missing); ambiguous answers must not carry guesses")
+        if row["status"] == "predicted":
+            try: json.dumps(row["expected"], allow_nan=False)
+            except (ValueError, TypeError) as exc: raise KitError("Expected output must be a JSON value with finite numbers") from exc
+            if not isinstance(row["premises"], list): raise KitError("Prediction premises must be a list")
+            for premise in row["premises"]:
+                if (not isinstance(premise, dict) or set(premise) not in
+                        ({"path", "quote"}, {"path", "requirement"}, {"path", "requirement", "scenario"})):
+                    raise KitError("Reader response contract requires an exact quote or a frozen Requirement/Scenario selector")
+
+
 def readback_open(root, p, identity, document, reviewer, mode="same-agent-separate-pass", allow_partial=False):
     directory = readback_directory(root, p, identity)
     if directory.exists():
@@ -1768,14 +1837,16 @@ def readback_open(root, p, identity, document, reviewer, mode="same-agent-separa
     missing = readback_missing_questions(readback_source_questions(root, p), questions)
     if missing and not allow_partial:
         raise KitError("Unasked recorded source-case stimuli; use readback-questions to copy them exactly, or --allow-partial for a deliberately incomplete round")
-    specs = {path: readback_spec_text(safe(root, path).read_text(encoding="utf-8")) for path in spec_hashes(root, p)}
+    # Only new readers adopt case-insensitive declaration removal; existing frozen bytes remain authoritative.
+    specs = {path: readback_spec_text(safe(root, path).read_text(encoding="utf-8"), True) for path in spec_hashes(root, p)}
     if not specs:
         raise KitError("Freeze actual current specifications before readback")
     for path, text in specs.items():
         for declaration in re.finditer(r"(?im)^Verification:[ \t]*([^\r\n]*)$", markdown_structure(text, comments=True)):
             if not re.match(r"(automated|manual|external)\b", declaration.group(1), re.I):
                 raise KitError(f"{path}: use automated, manual or external Verification before freezing readback")
-    reader = {"schema_version": 1, "questions": questions, "specs": specs}
+    reader = {"schema_version": 1, "questions": questions, "specs": specs,
+              "response_contract": readback_response_contract(specs)}
     record = {"schema_version": 2, "id": identity, "created_at": now(), "examiner": reviewer,
               "mode": mode, "specs": spec_hashes(root, p), "sources": capability_sources(root, p),
               "reader_sha256": digest(dump(reader).encode()), "partial_round": bool(missing), "unasked_source_stimuli": missing}
@@ -1803,6 +1874,7 @@ def readback_record(root, p, identity, document, reviewer, judge=False):
         raise KitError(f"A frozen readback stage cannot be overwritten. Use {draft} for reader/reviewer drafts; preserve an existing recorded stage.")
     if not reviewer.strip(): raise KitError("Identify the actual reader/reviewer")
     data = read_json(safe(root, document))
+    if not isinstance(data, dict): raise KitError("Readback draft requires a JSON object with an answers array")
     rows = data.get("answers")
     readback_answers(reader, rows)
     previous = readback_stage(root, directory, opened, reader) if judge else None
@@ -1811,6 +1883,7 @@ def readback_record(root, p, identity, document, reviewer, judge=False):
     submitted = rows
     if judge: readback_judgment_rows(root, reader, rows, previous)
     else:
+        readback_contract_submission(reader, data)
         rows = readback_expand_premises(reader, rows)
         readback_prediction_rows(reader, rows)
     record = {"schema_version": opened["schema_version"], "reviewer": reviewer, "recorded_at": now(), "reader_sha256": opened["reader_sha256"], "answers": rows}
@@ -2125,7 +2198,8 @@ def acceptance_readback_findings(unit, body):
             yield "PENDING", "behavior-case-spec-evidence", prefix + "cite the full outcome line from this requirement."
         premises = case.get("premises", [])
         if (not isinstance(premises, list) or not premises or quote not in premises
-                or any(not isinstance(line, str) or not line.strip() or line.strip() not in readback_spec_text(body) for line in premises)):
+                or any(not isinstance(line, str) or not line.strip()
+                       or not any(line.strip() in readback_spec_text(body, mode) for mode in (False, True)) for line in premises)):
             yield "PENDING", "behavior-case-premises", prefix + "retain the exact deciding Spec premises, including the outcome; equality alone is not entailment."
         if not isinstance(case.get("source_reference"), str) or case["source_reference"] not in scoped_evidence:
             yield "PENDING", "behavior-case-source-evidence", prefix + "cite the decisive branch/effect in the unit's source evidence."
@@ -2241,7 +2315,7 @@ def behavior_inventory_findings(root, p, data):
                                         for line in premise["quote"].splitlines()}
                         bound_names = {s["name"] for s in case["scenarios"]}
                         bound_lines = {line.strip() for s in spec_scenarios(spec["raw"]) if s["name"] in bound_names
-                                       for line in readback_spec_text(s["body"]).splitlines()[1:] if line.strip()}
+                                       for line in readback_spec_text(s["body"], "response_contract" in reader).splitlines()[1:] if line.strip()}
                         if (not readback_round_valid(state, round_id) or provenance["judgment_sha256"] != digest((directory / "judgment.json").read_bytes())
                                 or case["stimulus"] != question["stimulus"] or dump(case["expected"]) != dump(prediction["expected"])
                                 or dump(case["source_outcome"]) != dump(answer["observed"])
@@ -4375,7 +4449,8 @@ def record_sync(root, p, change, artifact, reviewer, method="reviewed"):
 
 def empty_native_test_output(text):
     """Recognize explicit zero-selection output; never infer successful coverage from a count."""
-    return bool(re.search(r"(?m)^\s*\[=+\]\s+Running\s+0\s+tests?\s+from\s+0\s+test\s+(?:suites?|cases?)\b", text))
+    return bool(re.search(r"(?m)^\s*\[=+\]\s+Running\s+0\s+tests?\s+from\s+0\s+test\s+(?:suites?|cases?)\b", text)
+                or re.search(r"(?mi)^\s*(?:Ran 0 tests? in [0-9.]+s|NO TESTS RAN|No tests were found!!!)\s*$", text))
 
 
 def execution_cases(path, kind, run_id):
@@ -4490,6 +4565,90 @@ def overall(findings, checks):
     if any(s in {"PENDING", "NOT_RUN"} for s in statuses):
         return "PENDING"
     return "PASS"
+
+
+def baseline_verification_inputs(root, p):
+    """Freeze the existing ignore-aware source/test/build inventory and actual policy bytes."""
+    files = {name: item["sha256"] for name, item in inventory_files(root, p).items()
+             if not under(name, ".ai/runtime")}
+    observed_policy = None
+    for name in (POLICY, MANIFEST):
+        path = safe(root, name)
+        content = path.read_bytes() if path.is_file() else None
+        files[name] = digest(content) if content is not None else None
+        if name == POLICY and content is not None:
+            try: observed_policy = json.loads(content)
+            except (ValueError, UnicodeError): pass
+    return {"schema_version": 1, "files": dict(sorted(files.items())), "policy": observed_policy,
+            "scope": "Repository inventory under existing ignore/exclude policy, plus policy and installation manifest. External dependencies and ignored inputs are not asserted captured."}
+
+
+def baseline_verify(root, p, selected=None):
+    """Run configured checks without inventing a Change or advancing any semantic gate."""
+    declared = policy_at(root)
+    if declared != p: raise KitError("Policy changed before verification; reload the configured checks")
+    if os.environ.get("ARK_VERIFY_ACTIVE"):
+        raise KitError("Recursive verification detected; a check cannot run its own baseline verifier")
+    names = {check["name"] for check in p["checks"]}
+    if selected is not None and (not isinstance(selected, list) or not selected
+            or any(not isinstance(name, str) for name in selected) or len(set(selected)) != len(selected)
+            or set(selected) - names):
+        raise KitError("Select distinct configured --check names; command candidates and unknown checks cannot execute")
+    selected_names = set(selected) if selected is not None else names
+    # Selection and policy validation precede even lock/run-directory mutations.
+    with lock(root, "verification"):
+        if policy_at(root) != p: raise KitError("Policy changed before verification; reload the configured checks")
+        before = baseline_verification_inputs(root, p)
+        if before["policy"] != p: raise KitError("Policy changed while freezing verification inputs; reload the configured checks")
+        signature = digest(dump(before).encode())
+        run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
+        run_dir = safe(root, ".ai/runtime/runs/" + run_id)
+        run_dir.mkdir(parents=True)
+        atomic(run_dir / "inputs.json", dump(before))
+        checks, findings, changed, after_signature = [], [], [], signature
+        for check in p["checks"]:
+            stub = {"name": check["name"], "type": check.get("type", "command"), "required": check.get("required", True)}
+            reason = ("Not selected; this run leaves the configured check unexecuted." if check["name"] not in selected_names else
+                      "Inputs changed during execution; rerun against stable source and policy." if changed else
+                      "Manual/external check requires actual outside evidence; this command does not supply it." if stub["type"] != "command" else None)
+            if reason:
+                checks.append({**stub, "status": "NOT_RUN", "command_status": "NOT_RUN", "reason": reason})
+                continue
+            result = run_check(root, check, run_dir)
+            result.setdefault("exit_code", None)
+            result.setdefault("case_execution", {"status": "PENDING", "executed": None, "empty_selection_observed": True,
+                               "meaning": "Native output contains an explicit zero-test selection. A command may contain other suites; aggregate execution count and case IDs remain unknown without a native case report."} if result.get("empty_test_selection") else
+                              {"status": "NOT_ASSESSED", "executed": None,
+                               "meaning": "No configured native case_report; command exit is not known test-case execution."})
+            try:
+                after = baseline_verification_inputs(root, p)
+                after_signature = digest(dump(after).encode())
+                changed = sorted(name for name in set(before["files"]) | set(after["files"])
+                                 if before["files"].get(name) != after["files"].get(name))
+            except (KitError, OSError, ValueError) as exc:
+                changed, after_signature = ["@input-inventory-unavailable"], None
+                findings.append({"status": "FAIL", "code": "baseline-verification-inputs-unreadable", "message": str(exc)})
+            result["input_binding"] = "INVALIDATED" if changed else "UNCHANGED_DURING_CHECK"
+            checks.append(result)
+        if not p["checks"]:
+            findings.append({"status": "PENDING", "code": "baseline-verification-unconfigured",
+                             "message": "No confirmed policy.checks; command candidates were not executed."})
+        if changed:
+            findings.append({"status": "FAIL", "code": "baseline-verification-inputs-changed", "paths": changed,
+                             "message": "Source/test/build/config/policy inputs changed while checks ran; preserve these observations and rerun. They cannot establish current execution evidence."})
+        report = {"schema_version": 1, "report_kind": "baseline-check-execution", "phase": "baseline", "change": None,
+                  "run_id": run_id, "created_at": now(), "kit_version": VERSION,
+                  "source_ref": (git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None,
+                  "selected_checks": sorted(selected_names), "configured_checks": sorted(names), "checks": checks, "findings": findings,
+                  "status": overall(findings + [{"status": item["status"]} for item in checks], []),
+                  "inputs": {"path": (run_dir / "inputs.json").relative_to(root).as_posix(), "sha256": signature,
+                             "after_sha256": after_signature, "changed_paths": changed,
+                             "binding": "INVALIDATED" if changed else "UNCHANGED_DURING_RUN"},
+                  "result": (run_dir / "result.json").relative_to(root).as_posix(),
+                  "onboarding_complete": False, "coverage_updated": False, "semantic_correctness": "NOT_ASSESSED",
+                  "meaning": "Configured command execution only. NOT_RUN and failures remain visible, including partial selections. Native case reports establish only their observed cases; command PASS, runtime metadata and input hashes do not certify semantic correctness, coverage or acceptance. Later reuse requires checking the frozen inputs again."}
+        atomic(run_dir / "result.json", dump(report))
+        return report
 
 
 def verify(root, p, phase="structure", change=None, base=None, selected=None, peer_scopes=None, candidate_paths=None):
@@ -5055,6 +5214,8 @@ def parser():
     baseline = sub.add_parser("baseline").add_subparsers(dest="operation", required=True)
     baseline.add_parser("inventory")
     baseline.add_parser("discover")
+    baseline.add_parser("verify").add_argument("--check", action="extend", nargs="+", dest="selected",
+                                               help="Configured check names; repeat for more groups, omit to run all configured checks")
     next_work = baseline.add_parser("next")
     next_work.add_argument("--record", action="store_true")
     next_work.add_argument("--compact", action="store_true")
@@ -5274,6 +5435,8 @@ def main(argv=None):
             elif args.command == "note":
                 with lock(root):
                     result = note_change(root, p, args.scope, args.kind, args.reason, args.reviewer, args.base)
+            elif args.command == "baseline" and args.operation == "verify":
+                result = baseline_verify(root, p, args.selected)
             elif args.command == "baseline":
                 with lock(root):
                     if args.operation == "inventory":

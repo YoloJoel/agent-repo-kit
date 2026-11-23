@@ -19,8 +19,16 @@ Challenge source locally while drafting; a new reader session after each small b
    to clear a gap. A changed/stale map requires reconciliation before opening.
    Default mode is `same-agent-separate-pass`. Use `--mode separate-context-attested` only when
    that actually occurred; different names and files cannot establish isolated model contexts.
-2. Give the reader only the returned reader.json (questions and frozen current Specs, without
-   Baseline link lines). Do not show source outcomes, tests, evidence or earlier answers. Inspect
+2. Give the reader only the returned reader.json (questions, frozen current Specs and the
+   source-free response contract, without Baseline link lines). Its contract describes the exact
+   output envelope and available premise selectors; it contains no expected answers or selected
+   premises. The reader writes the draft only. The author records it using the actual distinct
+   reader/context identity when separate-context-attested applies; do not rename the author to
+   manufacture independence. Never use a source reviewer as a fresh Spec-only reader. If no
+   unused context exists, use the honest same-agent-separate-pass fallback only when the task
+   does not require independent readback; otherwise retain the independence gate as pending
+   while continuing unaffected work.
+   Do not show source outcomes, tests, evidence or earlier answers. Inspect
    referenced current requirements as part of the frozen input. This is a process boundary,
    not an OS sandbox. Record unavoidable context leakage in the audit/quality trial.
 3. Write the reader's draft to the returned `prediction_draft` path, never the reserved
