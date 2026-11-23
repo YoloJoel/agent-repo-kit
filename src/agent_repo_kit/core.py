@@ -1111,6 +1111,9 @@ def validate_source_cases(root, item, production_sources):
             raise KitError("Each source case needs an ID, concrete stimulus, source anchor and typed outcome")
         if case["id"] in ids or case["stimulus"] in stimuli:
             raise KitError("Each source case within a capability needs a distinct ID and stimulus")
+        if "outcome_fields" in case:
+            validate_readback_question({k: case[k] for k in ("id", "stimulus", "outcome_fields")})
+            check_readback_outcome_fields(case, case["source_outcome"], "source_outcome")
         ids.add(case["id"])
         stimuli.add(case["stimulus"])
         if case["path"] not in production_sources or case["path"] not in item["sources"] or not source_reference_valid(
@@ -1166,10 +1169,12 @@ def coverage_record(root, p, document, reviewer):
             reasons = current.get("source_case_dispositions", {})
             for old in prior.get("source_cases", []):
                 case = cases.get(old["id"])
-                if case is None or case["stimulus"] != old["stimulus"] or dump(case["source_outcome"]) != dump(old["source_outcome"]):
+                if (case is None or case["stimulus"] != old["stimulus"]
+                        or dump(case["source_outcome"]) != dump(old["source_outcome"])
+                        or ("outcome_fields" in old and "outcome_fields" not in case)):
                     reason = reasons.get(old["id"])
                     if not isinstance(reason, str) or not reason.strip() or reason == prior.get("source_case_dispositions", {}).get(old["id"]):
-                        raise KitError(f"Record why source case {key}/{old['id']} was retired or its input/outcome changed")
+                        raise KitError(f"Record why source case {key}/{old['id']} was retired or its input, outcome or declared fields changed")
     record = {"document": document, "sha256": digest(safe(root, document).read_bytes()), "sources": inputs,
               "reviewer": reviewer, "recorded_at": now(), "level": "agent-declared-capability-map"}
     snapshot = evidence_root(p) + "/capabilities/" + digest(dump(record).encode())
@@ -1760,8 +1765,15 @@ def readback_source_questions(root, p):
     if (not path.is_file() or digest(path.read_bytes()) != record.get("sha256")
             or record.get("sources") != capability_sources(root, p)):
         raise KitError("Reconcile and record the current capability map before preparing readback questions")
-    questions = [{"id": "source-" + digest(dump([capability["id"], case["id"]]).encode())[:24], "stimulus": case["stimulus"]}
-                 for capability in read_json(path)["capabilities"] for case in capability.get("source_cases", [])]
+    questions = []
+    for capability in read_json(path)["capabilities"]:
+        for case in capability.get("source_cases", []):
+            identity = digest(dump([capability["id"], case["id"]]).encode())[:24]
+            question = {"id": "source-" + identity, "stimulus": case["stimulus"]}
+            if "outcome_fields" in case:
+                question["outcome_fields"] = case["outcome_fields"]
+            validate_readback_question(question)
+            questions.append(question)
     if len({q["id"] for q in questions}) != len(questions): raise KitError("Source questions need unique capability/case identities")
     return sorted(questions, key=lambda q: q["id"])
 
@@ -1807,9 +1819,24 @@ def readback_questions(root, p, document=None):
 
 
 def readback_missing_questions(source_questions, questions):
-    expected = Counter(q["stimulus"] for q in source_questions)
-    actual = Counter(q["stimulus"] for q in questions)
-    return sorted((expected - actual).elements())
+    # Match constrained cases first. A legacy case can use any remaining copy of its stimulus.
+    available = Counter((q["stimulus"], tuple(sorted(q.get("outcome_fields", [])))) for q in questions)
+    missing = []
+    legacy = Counter()
+    for q in source_questions:
+        stimulus = q["stimulus"]
+        if "outcome_fields" not in q:
+            legacy[stimulus] += 1
+            continue
+        key = stimulus, tuple(sorted(q["outcome_fields"]))
+        if available[key]:
+            available[key] -= 1
+        else:
+            missing.append(stimulus)
+    remaining = Counter()
+    for (stimulus, _), count in available.items():
+        remaining[stimulus] += count
+    return sorted(missing + list((legacy - remaining).elements()))
 
 
 def readback_prediction_rows(reader, rows):
@@ -3026,6 +3053,21 @@ def knowledge_link_findings(root, p):
     return findings + behavior_view_findings(root, p, documents - obsolete)
 
 
+def source_case_comparison(answer, recorded):
+    """Compare a declared pair with a separate sample without interpreting prose as JSON."""
+    if not {"expected", "source_outcome"}.issubset(answer):
+        return "source-case-unanswered"
+    expected, observed = answer["expected"], answer["source_outcome"]
+    if dump(expected) != dump(observed):
+        return "source-case-contradicted"
+    if dump(observed) == dump(recorded):
+        return None
+    if ((isinstance(observed, str) and isinstance(recorded, (dict, list)))
+            or (isinstance(recorded, str) and isinstance(observed, (dict, list)))):
+        return "source-case-format-mismatch"
+    return "source-case-contradicted"
+
+
 def source_case_status(root, p, map_record, coverage, behaviors):
     """Reconcile declared source-side questions with independently recorded Spec readbacks."""
     findings = []
@@ -3067,17 +3109,23 @@ def source_case_status(root, p, map_record, coverage, behaviors):
             registered += 1
             matches = [answer for req in capability.get("requirements", []) for answer in answers.get((req, case["stimulus"]), [])]
             compared = [answer for answer, _, _ in matches if answer.get("status") == "compared"]
-            outcome = dump(case["source_outcome"])
-            wrong = any(dump(answer[field]) != outcome for answer in compared
-                        for field in ("expected", "source_outcome") if field in answer)
-            if matches and all(valid and (unit_id, capability["id"], case["id"]) not in pending_links
-                               for _, valid, unit_id in matches) and not wrong:
+            differences = {source_case_comparison(answer, case["source_outcome"]) for answer in compared}
+            if "source-case-contradicted" in differences:
+                code = "source-case-contradicted"
+            elif "source-case-format-mismatch" in differences:
+                code = "source-case-format-mismatch"
+            elif matches and all(valid and (unit_id, capability["id"], case["id"]) not in pending_links
+                                 for _, valid, unit_id in matches):
                 answered += 1
                 continue
-            findings.append({"status": "FAIL" if wrong else "PENDING",
-                             "code": "source-case-contradicted" if wrong else "source-case-unanswered",
-                             "capability": capability["id"], "case": case["id"],
-                             "message": "Compare this exact input using current authoritative Spec wording and the recorded source outcome."})
+            else:
+                code = "source-case-unanswered"
+            message = ("Prose and structured observations need a common comparison format. Preserve the original "
+                       "observations and obtain a fresh prediction for the same observable fields."
+                       if code == "source-case-format-mismatch" else
+                       "Compare this exact input using current authoritative Spec wording and the recorded source outcome.")
+            findings.append({"status": "FAIL" if code == "source-case-contradicted" else "PENDING",
+                             "code": code, "capability": capability["id"], "case": case["id"], "message": message})
     return {"status": overall(findings, []) if registered or findings else "NOT_APPLICABLE",
             "registered": registered, "answered": answered, "findings": findings,
             "meaning": "Declared static answers for the recorded source sample. Sampling independence, exhaustiveness and runtime behavior require separate evidence."}
@@ -3539,9 +3587,11 @@ def baseline_work_packet(root, p, capability=None, max_source_bytes=12000, max_e
     checklist = [
         ("entry-registration", "Follow the actual entry/registration and local caller; distinguish definitions from enabled paths."),
         ("earlier-rejection", "Inspect earlier rejects and validation order for each stimulus; record what prevents the selected branch."),
-        ("condition-overlap", "Choose an input satisfying competing conditions; establish precedence and equality/boundary outcomes from source."),
+        ("condition-overlap", "Pair the literal stimulus with a reachable case that changes one deciding input or initial state. "
+         "Trace the first differing guard and observable effect, including overlapping conditions and equality."),
         ("caller-return", "Trace return/error values back through callers; identify propagated, transformed, ignored and asynchronous results."),
-        ("effect-observer", "Trace the side effect to its observer; record visible output/state and earlier committed or unchanged effects."),
+        ("effect-observer", "Follow each selected occurrence through dispatch to the actual observer. Count callbacks reached and "
+         "separate caller writes from callback effects, including changes committed before an error."),
         ("build-variants", "Inspect build/configuration selectors and consumers; retain unavailable variants and external peers as explicit gaps."),
     ]
     result = {"schema_version": 1, "status": "PENDING" if pending or unit_pending or issues or scopes["source_scope_incomplete"] else "NO_PENDING_WORK",
@@ -3552,7 +3602,11 @@ def baseline_work_packet(root, p, capability=None, max_source_bytes=12000, max_e
                      "source_related_unit_ids": selected["source_related_unit_ids"] if selected else [],
                      "source_case_ids": [case.get("id") for case in cases],
                      "source_cases": [{"id": case.get("id"), "stimulus": work_packet_text(case.get("stimulus")),
-                                       "path": case.get("path"), "reference": case.get("reference")} for case in cases[:8]],
+                                       "path": case.get("path"), "reference": case.get("reference"),
+                                       "finding_codes": [f["code"] for f in case_findings
+                                                         if f.get("capability") == selected_id and f.get("case") == case.get("id")],
+                                       **({"outcome_fields": case["outcome_fields"]} if "outcome_fields" in case else {})}
+                                      for case in cases[:8]],
                      "unshown_source_case_ids": [case.get("id") for case in cases[8:]],
                      "checklist": [{"id": name, "action": action, "unit_ids": [unit["id"] for unit in selected_units],
                                     "source_case_ids": [case.get("id") for case in cases]} for name, action in checklist],

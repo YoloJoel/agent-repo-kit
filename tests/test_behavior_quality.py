@@ -100,6 +100,30 @@ class BehaviorQualityTests(RepositoryCase):
         self.assertEqual(result['source_cases']['answered'], 1)
         self.assertEqual(result['source_cases']['status'], 'FAIL')
 
+    def test_source_sample_distinguishes_incomparable_records_from_conflicting_observations(self):
+        p, data = self.prepare()
+        sample = {'id': 'offline', 'stimulus': 'send("offline")', 'path': 'transport.py',
+                  'reference': 'transport.py:L2', 'source_outcome': {'delivered': False}}
+        self.record_sample(p, self.source_sample([sample]))
+        comparison = data['units'][0]['acceptance_cases'][0]
+        for expected, observed, code in (
+                ('Delivery failed', 'Delivery failed', 'source-case-format-mismatch'),
+                ('Delivery failed', {'delivered': False}, 'source-case-contradicted'),
+                ({'delivered': 0}, {'delivered': 0}, 'source-case-contradicted'),
+                ({'delivered': False}, {'delivered': False}, None)):
+            with self.subTest(expected=expected, observed=observed):
+                comparison.update(expected=expected, source_outcome=observed)
+                self.record(p, data)
+                report = kit.onboarding_status(self.root, p)['source_cases']
+                self.assertEqual(report['answered'], int(code is None))
+                if code:
+                    self.assertEqual(self.codes(report), {code})
+                    packet = kit.baseline_work_packet(self.root, p, 'send')
+                    self.assertEqual(packet['task']['source_cases'][0]['finding_codes'], [code])
+                    self.assertEqual(report['status'], 'PENDING' if code == 'source-case-format-mismatch' else 'FAIL')
+                else:
+                    self.assertEqual(report['status'], 'PASS')
+
     def test_source_sample_survives_replacement_and_legacy_maps_expose_missing_sample(self):
         p, data = self.prepare()
         capability = self.source_sample([])
