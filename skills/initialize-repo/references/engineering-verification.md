@@ -6,6 +6,14 @@ services, install tools or prove runtime readiness. Configure actual roots, incl
 C/C++ test directories and separate Java modules. Unknown stacks use the same argv/evidence
 protocol; do not guess support from a file extension.
 
+During knowledge-only onboarding, execute confirmed `policy.checks` with `baseline verify`
+or `baseline verify --check NAME ...`. It saves exact argv/cwd, unedited output, exit/status,
+available native case reports and input hashes in a unique run directory without a Change.
+Candidates are not executable checks. Unselected/manual/external/unavailable checks stay
+unexecuted; do not replace them with success declarations. Changed bound inputs invalidate
+the run. If a necessary exploratory command is run directly, capture its command, cwd,
+exit/status and original output during execution; later narrative is not an execution log.
+
 | Stack | Inspect before confirming commands | Typical native execution (adapt, do not copy blindly) |
 | --- | --- | --- |
 | C/C++ | CMake/Make targets, toolchain, features, ABI, native libraries, gtest/CTest setup, mocks | Configure/build existing targets; run ctest or actual test binary with recorded filters |
@@ -28,7 +36,9 @@ environmental. A filtered rerun is a different scope, not the full suite.
 A CTest target is often a wrapper, not a GoogleTest case. Inspect the actual binary's test listing
 and the effective filter, including parameterized names; then require the selected cases in a
 fresh native report. A wrapper exit code 0 with `Running 0 tests from 0 test suites` is not PASS.
-The runner conservatively flags that explicit marker; other tools still need native case evidence.
+The runner conservatively flags explicit GoogleTest, unittest and CTest zero-selection output;
+it does not infer total case counts from text. An aggregate command may run other suites.
+Other tools still need native case evidence.
 JUnit `status=notrun`, `result=suppressed`, disabled/skipped cases and empty native wrapper output
 remain NOT_RUN. An assertion mapping needs the full statement inside its cited line interval;
 a macro prefix/helper name or test declaration alone does not establish an executed assertion.

@@ -5,104 +5,136 @@ description: Understand an existing repository from effective source paths, reco
 
 # Establish current behavior
 
-A bare invocation covers the whole repository. A batch is work ordering, not a scope reduction.
-Use the target's `python hack/ai/ark.py` for commands abbreviated `ark`; initialize-repo supplies
-it if absent. Preserve native paths, accepted requirements, IDs, decisions and dirty changes.
-Do not repair business implementation to make generated wording true. Resolve incorrect drafts
-against source; keep accepted contract conflicts and observed defects explicit.
+A bare invocation covers the whole repository; honor explicit narrower user scope. A batch never
+changes that denominator. Use `python hack/ai/ark.py` for `ark`; initialize-repo supplies it.
+Preserve accepted native Specs, IDs, human documents, decisions and dirty changes. Fix unsupported
+new drafts against source. Record accepted-contract conflicts and observed defects separately;
+do not modify business implementation to make generated prose true.
 
-Work in the following order. Do not start by writing one Spec per directory or by filling a
-checklist from a previous Spec. `ark baseline next --record --compact` is bounded navigation and a progress checkpoint; `ark baseline next` retains every finding. Its declared PASS is
-not an independent conclusion about the code.
+## 1. Open the complete scope before polishing a capability
 
-1. **Establish the entire responsibility map before drafting.** Read repository rules and native
-   source/build/deployment/test boundaries. Run `baseline inventory` and `baseline discover`.
-   Read `references/generation.md` and complete its breadth pass across all source roots. Record
-   the initial capability map with `baseline coverage-record`, including pending responsibilities
-   and source_cases derived without Spec answers. Explicitly include operations, observability,
-   build/packaging and local sides of external contracts. An unavailable external peer excludes
-   its internals, not this repository's requests, errors or state effects. Keep the full denominator.
-2. **Establish effective paths for one capability.** Read `references/source-facts.md` and
-   `references/behavior-model.md`. Inspect entry/registration, ordered selection, actual consumer,
-   branch and final observable effect. Write source facts and contrasting stimuli before prose.
-   Trace callers back out: which return is propagated, ignored or delivered asynchronously?
-   Record units and source cases in existing evidence. Definitions and unregistered operations
-   remain observations; they cannot establish a current interface. Reconcile discovery candidates
-   with `baseline discovery-record`; lexical scans do not prove reachability or exhaustiveness.
-3. **Write each fact once, then connect the documents.** Read `references/specification.md` and
-   `references/analysis.md`. Use the verified fact set to write current clauses and Scenarios,
-   cohesive contracts/cases and useful module explanations. Put deciding conditions in the Spec.
-   Record the behavior inventory after actual review; unresolved cases/assertions stay pending.
-   For newly authored contracts/cases, use `baseline behavior-view` as described in analysis.md
-   to derive their tables from this inventory. Refresh the cases view after frozen readback binding.
-   Review/register the resulting documents; do not copy caller lists, preservation labels or
-   execution status into every row. Preserve existing native/human documents during migration.
-   Link shared facts
-   through canonical keys and current requirements. If native prose repeats a fact, locate and
-   update every current occurrence in modules/contracts/cases/specs; a corrected defect note does
-   not repair an older contradictory contract. Preserve historical raw snapshots.
-4. **Challenge each draft against source, then continue the breadth pass.** Reopen source independently of
-   the draft's headings and seek competing outcomes for registrations, overlaps, thresholds,
-   empty/absent values, ignored returns and worker failures. Correct unsupported drafts and record
-   unresolved findings. This local source challenge does not require freezing another reader round
-   after every capability. Build the complete question set as you go; do the final Spec-only
-   readback after the scope's draft, policy and format are stable. Early readback can resolve a
-   particular uncertainty, but must not repeatedly postpone the remaining accessible capabilities.
-5. **Continue every pending capability.** A missing toolchain or unavailable device is an execution
-   blocker, not a reason to abandon accessible static analysis of other responsibilities. Reconcile
-   each batch against the whole map and all eleven behavior surfaces. Work pending unblocked rows
-   automatically; preserve concrete inaccessible variants and their remaining local obligations.
-   Use the existing single decision ledger for genuine unresolved product choices. For ordinary
-   source-verified behavior within the user's current-behavior assignment, record the Agent's
-   preservation reasoning and continue `baseline promote` without additional owner approval.
-   Keep disputed intent, accepted-contract conflicts and defects pending; never invent human approval
-   or silently turn an observed bug into an accepted promise.
-6. **Stabilize and audit the complete current delivery.** Read
-   `references/source-audit.md` and `references/artifact-quality.md`. Perform an actual source-first
-   pass, record errors before edits, then a separate source recheck after fixes. Carry finding IDs
-   forward and continue when a recheck reveals actionable errors. Check all current Baseline
-   modules/contracts/cases, Specs, behavior inventory, capability map, entry and navigation against
-   the same effective facts. Inspect unregistered referenced contracts too. Include canonical
-   fact conflicts, actual link targets and exact source/test paths; ellipses are not evidence paths.
-   Record with `baseline audit-record`. Hashes and two records do not prove two semantic reviews.
-   Before the final readback/audit freeze, run the installed native Spec validator in strict mode
-   when available, and fix applicable format warnings while preserving IDs and deciding conditions.
-   Keep conditions in the owning Spec's clauses/Scenarios; never shorten by delegating them to
-   Baseline. If the native CLI is unavailable, record NOT_RUN and continue accessible review.
-7. **Qualify verification separately.** Read initialize-repo's engineering-verification guidance.
-   Review each mapped assertion's full executable statement, stimulus, reached branch and observed
-   result. Match command filters to actual native case IDs, including parameterized/disabled cases.
-   Run available confirmed checks and preserve genuine failures; zero selected cases are NOT_RUN.
-   Unavailable runs stay NOT_RUN/PENDING with concrete requirements and environment conditions.
-   Do not downgrade required checks or Verification modes to get PASS. Build/test mapping is not
-   execution; historical execution must be bound to its actual inputs and environment.
-8. **Freeze the complete candidate and challenge its predictions.** Read `references/readback.md`.
-   Set actual source/test roots, check mappings and supported Verification metadata before freezing.
-   Give a fresh reader only current Specs and the accumulated stimuli; record predictions before
-   source adjudication. Withhold source answers, expected errors and the author's rationale. Use a
-   separate context when available; otherwise label same-agent review explicitly. Wrong/ambiguous
-   predictions remain findings despite structural PASS. Repair actionable errors, recheck source,
-   and open a new round only when its frozen inputs need to change. An unchanged status command
-   or an unnecessary reader session does not advance coverage. Keep uncovered obligations visible.
-9. **Refresh the final entry and report exact scope.** Reconcile AGENTS/project-entry/OpenSpec
-   configuration using initialize-repo guidance. Refresh `baseline index-refresh` before final
-   audit registration; include edited navigation and native prose in that audit. Run baseline
-   status/validate/spec-status/coverage-status/behavior-status and `onboarding-status --record`.
-   Structure PASS never overrides semantic findings. Report corrected drafts, unreviewed scope,
-   static semantic gaps, mapped assertions, actual selected/executed cases and external limits
-   separately. Use `baseline next --record` to continue any remaining authorized work. Repeated
-   unchanged inputs/findings are a signal to do the concrete task or checkpoint its real blocker;
-   running the same status command again is not progress. Missing assertions/execution do not
-   require rewriting correct behavior. If only inaccessible
-   work remains, checkpoint with the precise needed action; do not call partial onboarding complete.
+Read repository rules and source/build/test boundaries. Run `baseline inventory` and
+`baseline discover`, then read `references/generation.md`. Inspect registrations and observable
+outputs in every in-scope source root. Record the initial capability map with
+`baseline coverage-record`: retain pending API/message, configuration/lifecycle,
+computation/storage, upgrade/background, operations, observability and build responsibilities.
+An absent external peer excludes its internals, not local requests and failure handling.
 
-Default completion includes current Specs and both real audit passes. A limited/analysis-only
-user request takes precedence and must retain its exact boundary. For onboarding without a
-candidate Change, execute confirmed native checks directly; do not create fake Changes/Git
-history to clear `ark check`. Preserve its result separately. Later development refreshes affected
-knowledge through native workflows; no daily toolkit Skill or CI is required.
+Before polishing a contract, give every applicable capability an initial source-grounded behavior
+outline in the existing inventory: trigger, deciding condition, observer/effect, source anchors
+and unresolved questions. Read `references/behavior-model.md` for its schema. Unknown fields stay
+unknown; a draft is not verified coverage. Do not introduce another ledger or invent likely defaults.
+Reconcile lexical candidates as navigation, not one behavior per function or proof of reachability.
 
-Keep authoring economical: use behavior-model.md's named exact evidence anchors and readback.md's
-frozen-case binding helper instead of copying evidence prose, observed values or Scenario hashes.
-Do not create a second fact ledger. Send brief progress updates after each capability or review
-pass, naming actual changes/findings and next work; keep working without routine continuation prompts.
+## 2. Complete bounded source tasks and advance the remaining scope
+
+Run `baseline work-packet --record`, or select `--capability <ID>` deliberately. The packet shows
+pending work, bounded source excerpts, omitted context and a draft seed. It is navigation, not
+an analysis result. Read omitted callers, registrations and dependencies when they can determine
+the result. An excerpt boundary is never a behavior boundary.
+
+Read `references/source-facts.md` and `references/specification.md` for source analysis and
+the actual Spec location/format before drafting. Establish this chain for each behavior:
+
+1. **Entry and input domain:** actual route/caller and registration, active backend/build,
+   configuration, caller-controlled setup and accepted input types.
+2. **Earlier decisions:** guards or competing handlers that prevent reaching the branch.
+   Where conditions can overlap, include a well-formed input satisfying multiple conditions.
+   Otherwise record why they cannot overlap and use the nearest reachable alternative.
+3. **Local decision:** exact predicate, equality/empty/absent cases and the nearest contrasting
+   input. Keep the deciding expression or branch beside its precise source anchor.
+4. **Propagation and observer:** follow returns, ignored errors, callbacks and later checks.
+   Separate immediate return, enqueue, worker result and remote completion.
+5. **State and variants:** committed effects before failure, reset/update order, other active
+   conditions and material backend/configuration differences.
+
+Persist inspected facts in the same inventory/source_cases. Keep source results separate from
+later independent Spec predictions. Write each Requirement over the supported input domain,
+with deciding conditions and observable outcomes in its own Spec. Group cohesive behavior, not
+directories. Challenge each draft with a concrete counterexample from the chain, fix it and
+reopen source. Leave unavailable variants pending, then continue accessible capabilities.
+
+If no facts changed, inspect the concrete missing branch or advance another unblocked unit.
+Do not repeatedly reopen identical readback inputs or reformat unchanged evidence while other
+capabilities lack drafts. Packet rotation does not resolve the earlier gap.
+
+## 3. Challenge the draft before formatting the remaining evidence
+
+Once accessible capabilities have meaningful drafts, read `references/counterexample-review.md`.
+Use a fresh source reviewer when the environment provides one, with the same authorized
+generation model/strength. Give it the declared scope, actual source and current drafts; withhold
+the author's diagnosis and self-grades. Request deciding omissions and concrete counterexamples,
+not replacement prose. The author fixes supported draft findings and reopens affected paths.
+Keep uncertainty and accepted-contract conflicts explicit. If fresh review is unavailable,
+perform a separate source pass and record that limitation. A focused challenge does not replace
+the complete source audits below or establish independent acceptance.
+
+Review defaults and partially initialized/reused state as part of the effective input domain.
+Distinguish a selected operation from a reached callback, the caller's writes from callback writes,
+and one added occurrence from final collection cardinality. Reconcile every current normative
+occurrence of the same promise, including Scenario THEN lines, before recording it as supported.
+
+## 4. Enrich the existing inventory and derive its views
+
+Once each capability has a meaningful draft, enrich units with dimensions, assertion evidence,
+challenge results and exact normative references. `baseline behavior-record` still requires
+the complete review schema; saving a draft never satisfies it. Retain all unresolved obligations.
+Use named evidence anchors instead of copying exact observations repeatedly.
+Reconcile scanner candidates and limitations using the document format in generation.md, then
+run `baseline discovery-record --document <reconciliation> --reviewer <actual identity>` and
+`baseline discovery-status`. Scanner reconciliation does not replace the full behavior inventory.
+
+Read `references/analysis.md`. Use `baseline behavior-view`
+for new contract/case tables, preserve human prose, and register documents and selected promises.
+For ordinary source-verified behavior already authorized by the current-behavior assignment,
+record the Agent's preservation reasoning and continue without repeated owner approval. Actual
+product choices, accepted-contract conflicts and defects need explicit disposition.
+
+Review every current occurrence of a changed fact across modules/contracts/cases/Specs. Different
+observers or conditions are not automatically equivalent. Never overwrite a prediction with a
+source outcome to clear a mismatch. Refresh navigation with `baseline index-refresh`.
+
+## 5. Qualify the stable candidate
+
+Read `references/source-audit.md` and `references/artifact-quality.md`. Perform a real source-first
+audit and a separate source recheck, preserving original and new findings. Include the entire
+declared scope, current support materials and referenced unregistered documents. Persist the
+actual passes now; bind the final audit record after all affected artifact edits below.
+Hashes and two records do not establish two semantic reviews.
+
+Read initialize-repo's engineering-verification guidance. Check actual assertion statements,
+reached branches and native case IDs; run confirmed available checks. Preserve failures, skips
+and zero-selection as such. Missing assertions remain gaps, never a reason to relabel automated
+verification as manual. Use `baseline verify` for confirmed configured checks without a Change;
+retain its actual command records and logs. If running a check directly, save the actual argv,
+working directory, exit status and unedited output at execution time. A later prose claim is not
+a captured run. Do not invent Changes or Git history merely to run native tests.
+
+Before freezing, stabilize source/test roots, policy, Verification metadata and native format.
+Run the available strict native Spec validator; unavailable validation remains NOT_RUN. Read
+`references/readback.md`; use `readback-questions` for literal source-case stimuli plus distinct
+Scenario questions. Freeze after the full draft is stable. Give a fresh reader only reader.json,
+which includes frozen Specs, stimuli and the source-free response contract. The reader writes
+predictions only; the author records them with the actual reader identity before source
+adjudication. Never reuse the source reviewer as this fresh reader. If no unused context exists
+and the task does not require independent readback, use `same-agent-separate-pass` and disclose
+the source exposure. If independence is required, retain that gate as pending and continue
+unaffected work. Preserve wrong/ambiguous answers.
+Open another round only when frozen inputs change; byte-identical input reuse retains actual
+reader identity/provenance. No strong reviewer silently replaces weak-generated text or predictions.
+
+## 6. Report and resume concrete gaps
+
+Refresh entry/configuration using initialize-repo guidance and refresh cases/index after final
+readback bindings. Reopen affected source paths and recheck the final edited artifacts; append
+the actual recheck when needed, then use `baseline audit-record` to bind final bytes. Run
+baseline status/validate/spec-status/coverage-status/behavior-status and `onboarding-status --record`.
+Report semantic gaps, coverage, mappings and actual execution separately. Use
+`baseline next --record --compact` for remaining stages and `baseline work-packet --record`
+for concrete capability work. Neither command approves work. Environment blockers affect only
+dependent tasks; continue accessible work. If only inaccessible obligations remain, checkpoint
+the exact dependency and needed action. Partial or time-limited work stays partial.
+
+Default completion still requires current Specs and both real audits across the declared scope.
+Save recoverable progress after each capability or review pass, give brief factual updates and
+continue without routine permission prompts.
