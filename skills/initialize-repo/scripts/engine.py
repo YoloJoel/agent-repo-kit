@@ -3576,6 +3576,247 @@ def baseline_work_packet(root, p, capability=None, max_source_bytes=12000, max_e
     return result
 
 
+GENERATION_STAGES = ("source", "spec", "challenge")
+GENERATION_TASKS = ".ai/runtime/behavior-tasks.json"
+
+
+@contextlib.contextmanager
+def generation_lock(root):
+    """The OS releases this short receipt lock even if a worker is killed during a CLI call."""
+    path = safe(root, ".ai/runtime/locks/behavior-tasks.lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+b") as stream:
+        if os.name == "nt":
+            import msvcrt
+            stream.seek(0)
+            msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+        yield
+
+
+def generation_dependencies(root, units, unit_index, inventory):
+    """Track the declared source dependencies, including cycles, without inferring a call graph."""
+    pending = [key for u in units for key in u.get("depends_on", [])]
+    seen = {u["id"] for u in units}
+    dependencies = {}
+    while pending:
+        key = pending.pop()
+        if key in seen:
+            continue
+        seen.add(key)
+        if key not in unit_index:
+            raise KitError(f"Inspect missing declared dependency {key}")
+        unit = behavior_expand({**inventory, "units": [unit_index[key]]})["units"][0]
+        anchors = unit.get("evidence", [])
+        if not anchors or not all(behavior_anchor(root, e) for e in anchors):
+            raise KitError(f"Inspect missing source evidence for dependency {key}")
+        dependencies[key] = {"facts": [unit.get(k) for k in ("trigger", "condition", "outcome", "contract_facts")],
+                             "evidence": anchors, "sources": {e["path"]: digest(safe(root, e["path"]).read_bytes()) for e in anchors}}
+        pending.extend(unit.get("depends_on", []))
+    return dependencies
+
+
+def generation_stage_evidence(root, item, units, specs, sources, dependencies):
+    """Inputs exclude the outputs being authored. Receipts depend on the previous stage."""
+    inputs = {path: sources.get(path) for path in item["sources"]}
+    if not inputs or any(value is None for value in inputs.values()):
+        raise KitError("Reconcile unavailable production sources for this capability")
+    units = sorted(units, key=lambda u: u["id"])
+    source_facts = [{k: u.get(k) for k in ("id", "capability", "owner", "trigger", "condition", "outcome",
+                                           "evidence", "depends_on", "contract_facts")} for u in units]
+    samples = item.get("source_cases", [])
+    validate_source_cases(root, item, sources)
+    source_ready = bool(units) and (item["kind"] != "business" or bool(samples)) and all(
+        all(isinstance(u.get(k), str) and u[k].strip() for k in ("trigger", "condition", "outcome"))
+        and u.get("evidence") and all(behavior_anchor(root, e) and e["path"] in inputs for e in u["evidence"])
+        for u in units)
+    requirements = set(item.get("requirements", [])) | {u["requirement"] for u in units if u.get("requirement")}
+    clauses = [(r["id"], r["path"], r["raw"]) for r in specs if r["id"] in requirements]
+    spec_ready = bool(clauses) and len(clauses) == len(requirements) and {r[0] for r in clauses} == requirements
+    locations = {(identity, path) for identity, path, _ in clauses}
+    spec_ready = spec_ready and all(
+        (u.get("requirement"), u.get("spec_path")) in locations
+        or (u.get("disposition") == "baseline" and u.get("reason") and not u.get("requirement")) for u in units)
+    bindings = [(u["id"], u.get("requirement"), u.get("spec_path"), u.get("reason") if not u.get("requirement") else None)
+                for u in units]
+    spec_ready = spec_ready and all(spec_scenarios(body) and re.search(r"\b(SHALL|MUST)\b", markdown_prose(body), re.I)
+                                   for _, _, body in clauses)
+    challenges = [(u["id"], u.get("challenge") or {}) for u in units]
+    challenge_ready = bool(challenges) and all(
+        isinstance(c, dict) and c.get("result") == "supported"
+        and all(isinstance(c.get(k), str) and c[k].strip() for k in ("counterexample", "alternative", "reason"))
+        for _, c in challenges)
+    signature = digest(dump([item["id"], item["kind"], item["purpose"], inputs, dependencies]).encode())
+    stages = {}
+    for name, ready, output in (
+            ("source", source_ready, [source_facts, sorted(samples, key=lambda c: c["id"])]),
+            ("spec", spec_ready, [clauses, bindings]), ("challenge", challenge_ready, challenges)):
+        before = signature
+        signature = digest(dump([before, output]).encode())
+        stages[name] = {"input": before, "result": signature, "ready": ready}
+    return stages
+
+
+def generation_attempt(task, row, action, stage, attempt, snapshot, units, samples):
+    capability = row["capability"]
+    ticket = None
+    if stage not in row["stages"]:
+        raise KitError(row.get("reason", "Task is unavailable"))
+    history = task["attempts"].setdefault(stage, [])
+    last = history[-1] if history else {}
+    status = row["stages"][stage]
+    timestamp = time.time()
+    if action == "finish" and status == "current" and last.get("attempt") == attempt:
+        return {"status": "RECORDED", "capability": capability, "stage": stage, "attempt": attempt,
+                "elapsed_seconds": last["elapsed_seconds"]}
+    if row["next_stage"] != stage:
+        raise KitError("Select the first unfinished or stale stage for this capability")
+    if action == "start" and status not in {"pending", "stale"}:
+        raise KitError("Stage already started; use resume with its current attempt ID")
+    if action in {"resume", "finish"} and (last.get("state") != "running" or attempt != last.get("attempt")):
+        raise KitError("Attempt changed; inspect the current task status")
+    if action == "resume":
+        last.update(state="interrupted", superseded_at=timestamp, elapsed_seconds=None)
+    if action in {"start", "resume"}:
+        ticket = uuid.uuid4().hex
+        history.append({"attempt": ticket, "state": "running", "started_at": timestamp, "input": snapshot["input"]})
+    else:
+        if status != "running" or not snapshot["ready"]:
+            raise KitError("Inputs changed or stage evidence incomplete; inspect the artifacts and resume if inputs changed")
+        last.update(state="finished", finished_at=timestamp, elapsed_seconds=round(max(0, timestamp - last["started_at"]), 3),
+                    result=snapshot["result"])
+        if stage == "source":
+            task["units"] = sorted(set(task["units"]) | {u["id"] for u in units})
+            task["cases"] = sorted(set(task["cases"]) | {c["id"] for c in samples})
+    return {"status": "RECORDED", "capability": capability, "stage": stage, "attempt": ticket or attempt,
+            "elapsed_seconds": history[-1].get("elapsed_seconds")}
+
+
+def generation_tasks(root, p, action="status", capability=None, stage=None, attempt=None):
+    """Record recoverable authoring work separately from the evidence and acceptance gates."""
+    path = safe(root, GENERATION_TASKS)
+    state = read_json(path, {"tasks": {}})
+    tasks = state["tasks"]
+    review = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
+    updating = action in {"start", "resume", "finish"}
+    if not review or (not tasks and action != "open"):
+        raise KitError("Record the capability map, then run baseline behavior-tasks open")
+    map_path = safe(root, review["document"])
+    map_bytes = map_path.read_bytes()
+    mapped = json.loads(map_bytes)
+    caps = {c["id"]: c for c in mapped["capabilities"]}
+    if len(caps) != len(mapped["capabilities"]):
+        raise KitError("Duplicate capability IDs in the current map")
+    if updating:
+        # Work on a single capability without hashing unrelated production modules.
+        names = caps.get(capability, {}).get("sources", [])
+        sources = {name: digest(safe(root, name).read_bytes()) for name in names
+                   if safe(root, name).is_file() and is_behavior(name, p)
+                   and any(under(name, prefix) for prefix in p["source_paths"])
+                   and not any(under(name, prefix) for prefix in p["test_paths"]) and not excluded(name, p)}
+        current_map = False
+    else:
+        sources = capability_sources(root, p)
+        current_map = digest(map_bytes) == review["sha256"] and sources == review["sources"]
+    behavior = read_json(safe(root, ".ai/behavior-review.json"), {})
+    inventory = read_json(safe(root, behavior.get("document", p["paths"]["baseline"] + "/behavior-inventory.json")), {})
+    units = inventory.get("units", [])
+    specs = current_spec_records(root, p)
+    unit_index = {u["id"]: u for u in units if isinstance(u, dict) and isinstance(u.get("id"), str)}
+    groups = {key: [] for key in caps}
+    for u in units:
+        if not isinstance(u, dict) or not isinstance(u.get("id"), str):
+            continue
+        owner = u.get("capability")
+        if isinstance(owner, str) and owner in groups:
+            groups[owner].append(u)
+        elif u.get("requirement"):
+            for key, cap in caps.items():
+                if u["requirement"] in cap.get("requirements", []):
+                    groups[key].append(u)
+    if action == "open":
+        if not current_map:
+            raise KitError("Re-record the changed map and production scope before opening or extending the denominator")
+        for key, cap in caps.items():
+            task = tasks.setdefault(key, {"attempts": {}, "units": [], "cases": [], "kind": cap["kind"]})
+            task["units"] = sorted(set(task["units"]) | {u["id"] for u in groups[key]})
+            task["cases"] = sorted(set(task["cases"]) | {c["id"] for c in cap.get("source_cases", [])})
+    elif action != "status":
+        if capability not in tasks or stage not in GENERATION_STAGES:
+            raise KitError("Select a frozen capability ID and a source, spec or challenge stage")
+    rows, evidence, ready_work, running = [], {}, [], []
+    for key in ([capability] if updating else sorted(tasks)):
+        task = tasks[key]
+        cap = caps.get(key)
+        history = task["attempts"]
+        row = {"capability": key, "stages": {}, "attempts": history}
+        rows.append(row)
+        if cap is None:
+            row.update(state="blocked", reason="Capability removed from the frozen scope")
+            continue
+        if cap.get("status") == "excluded" or cap.get("kind") != task["kind"]:
+            reviewed_exclusion = current_map and task["kind"] == cap.get("kind") == "supporting" and bool(cap.get("reason"))
+            row.update(state="excluded" if reviewed_exclusion else "blocked", reason=cap.get("reason") or "Reconcile changed scope")
+            continue
+        try:
+            if (set(task["units"]) - {u["id"] for u in groups[key]}
+                    or set(task["cases"]) - {c["id"] for c in cap.get("source_cases", [])}):
+                raise KitError("Restore missing frozen behavior units or source cases")
+            owned = behavior_expand({**inventory, "units": groups[key]})["units"]
+            if len({u["id"] for u in owned}) != len(owned):
+                raise KitError("Duplicate owned behavior unit IDs")
+            dependencies = generation_dependencies(root, owned, unit_index, inventory)
+            evidence[key] = generation_stage_evidence(root, cap, owned, specs, sources, dependencies)
+        except (KitError, KeyError, TypeError, ValueError) as exc:
+            row.update(state="blocked", reason=str(exc))
+            continue
+        pending = None
+        for name in GENERATION_STAGES:
+            previous = history.get(name, [])
+            last = previous[-1] if previous else {}
+            snapshot = evidence[key][name]
+            if pending:
+                status = "waiting"
+            elif last.get("state") == "running":
+                status = "running" if last["input"] == snapshot["input"] else "interrupted-input-changed"
+            elif last.get("state") == "finished" and last["result"] == snapshot["result"] and snapshot["ready"]:
+                status = "current"
+            else:
+                status = "stale" if previous else "pending"
+            row["stages"][name] = status
+            if pending is None and status != "current":
+                pending = name
+                entry = {"capability": key, "stage": name}
+                if last.get("state") == "running":
+                    running.append(dict(entry, attempt=last["attempt"]))
+                else:
+                    ready_work.append(entry)
+        row.update(state=row["stages"][pending] if pending else "complete", next_stage=pending)
+    if updating:
+        result = generation_attempt(tasks[capability], rows[0], action, stage, attempt,
+                                    evidence.get(capability, {}).get(stage), groups.get(capability, []),
+                                    caps.get(capability, {}).get("source_cases", []))
+        atomic(path, dump(state))
+        return result
+    if action == "open":
+        atomic(path, dump(state))
+    excluded_count = sum(r["state"] == "excluded" for r in rows)
+    complete = sum(r["state"] == "complete" for r in rows)
+    associated = {u["id"] for group in groups.values() for u in group}
+    scope = {"map_current": current_map, "new_capability_ids": sorted(set(caps) - set(tasks)),
+             "unassigned_units": sorted(set(unit_index) - associated),
+             "invalid_or_duplicate_units": len(units) - len(unit_index),
+             "unmapped_sources": sorted(set(sources) - {name for c in caps.values() for name in c.get("sources", [])}),
+             "outside_sources": [name for f in source_scope_findings(root, p) for name in f["paths"]]}
+    complete_scope = current_map and not any(v for k, v in scope.items() if k != "map_current")
+    return {"status": "DRAFTS_COMPLETE" if rows and complete + excluded_count == len(rows) and complete_scope else "PENDING",
+            "denominator": len(rows), "complete": complete, "excluded": excluded_count, "tasks": rows, "scope": scope,
+            "next": min(ready_work, key=lambda e: GENERATION_STAGES.index(e["stage"]), default=None),
+            "running": running, "meaning": "Stage receipts track authoring and wall time. Audit, readback and executed verification remain separate."}
+
+
 def baseline_next(root, p, record=False, compact=False):
     """Derive recoverable work from existing authorities; do not create another ledger."""
     report = onboarding_status(root, p)
@@ -5407,6 +5648,14 @@ def parser():
     next_work = baseline.add_parser("next")
     next_work.add_argument("--record", action="store_true")
     next_work.add_argument("--compact", action="store_true")
+    task = baseline.add_parser("behavior-tasks").add_subparsers(dest="task_action", required=True)
+    for action in ("open", "status", "start", "resume", "finish"):
+        step = task.add_parser(action)
+        if action in ("start", "resume", "finish"):
+            step.add_argument("--capability", required=True)
+            step.add_argument("--stage", choices=GENERATION_STAGES, required=True)
+        if action in ("resume", "finish"):
+            step.add_argument("--attempt", required=True)
     packet = baseline.add_parser("work-packet")
     packet.add_argument("--capability", help="Existing capability ID; omitted selects accessible pending work")
     packet.add_argument("--max-source-bytes", type=int, default=12000)
@@ -5629,6 +5878,10 @@ def main(argv=None):
                     result = note_change(root, p, args.scope, args.kind, args.reason, args.reviewer, args.base)
             elif args.command == "baseline" and args.operation == "verify":
                 result = baseline_verify(root, p, args.selected)
+            elif args.command == "baseline" and args.operation == "behavior-tasks":
+                with generation_lock(root):
+                    result = generation_tasks(root, p, args.task_action, getattr(args, "capability", None),
+                                              getattr(args, "stage", None), getattr(args, "attempt", None))
             elif args.command == "baseline":
                 with lock(root):
                     if args.operation == "inventory":

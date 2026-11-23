@@ -26,6 +26,41 @@ and effect are described. Do not claim "indirectly covered" without an actual de
 Keep explicit exclusions and their local boundary behavior. `source_paths` is a traversal setting,
 not permission to remove production/build/config inputs from a whole-repository claim.
 
+## Resume the generation stages
+
+Run these commands through the installed `ark` or `python hack/ai/ark.py`.
+Open the task set after recording the initial capability map. Reopening adds newly reviewed IDs
+and retains the existing denominator, including blocked and explicitly excluded capabilities.
+The local receipts under `.ai/runtime/behavior-tasks.json` survive a stopped process in the
+same checkout. Keep authored facts in the capability map, behavior inventory and current Specs.
+
+```sh
+ark baseline behavior-tasks open
+ark baseline behavior-tasks status
+ark baseline behavior-tasks start --capability ID --stage source
+ark baseline work-packet --capability ID
+# Inspect the effective path and record the owned units, anchors and source cases.
+ark baseline behavior-tasks finish --capability ID --stage source --attempt TOKEN
+```
+
+Repeat start/work/finish for `spec` and `challenge`. Write the owned requirements and scenarios
+during the Spec stage. Record the concrete counterexample, competing explanation, result and
+reason in each unit during the challenge. Repair a contradicted draft and revisit affected
+stages. The final independent readback, review and execution still run across the full scope.
+
+The status report's `next` selects available unfinished or stale work. Its `running` list shows
+started attempts. Continue another capability while one author is unavailable. After confirming
+the original author has stopped, use `ark baseline behavior-tasks resume --capability ID --stage
+spec --attempt OLD_TOKEN` and finish with the new token. An old worker cannot finish the replacement
+attempt. Keep independent edits to shared inventories or Spec files coordinated.
+
+Each finished attempt reports wall-clock seconds from start to finish. A superseded attempt
+has an unknown stop time. Its elapsed value is null and its prior start remains visible.
+Changed source files or declared dependencies reopen source work and dependent stages. Changed
+requirement text reopens its owning Spec and challenge, including when another requirement
+shares the file. Challenge-only edits reopen that stage. Review scope changes in the map before
+reopening. A PENDING report can contain successfully recorded progress.
+
 ## Effective-path pass per capability
 
 1. Run `baseline discover` before reading the generated Spec outline. Review executable roots

@@ -47,6 +47,8 @@ Deterministic commands never invoke a model automatically.
 | `ark doctor` | Diagnose assets, configured commands and runtime/discovery unknowns |
 | `ark context --session <id>` | Navigation and explicit current work pointer |
 | `ark baseline inventory` | Ignore-aware paths/hashes, source version and pending coverage |
+| `ark baseline behavior-tasks open / status` | Freeze or extend the capability denominator and inspect current, running, stale and blocked work with per-stage elapsed times |
+| `ark baseline behavior-tasks start / resume / finish --capability ID --stage source\|spec\|challenge` | Record local authoring attempts. Resume and finish require the current `--attempt TOKEN`. See the [generation workflow](../skills/baseline-repo/references/generation.md). |
 | `ark baseline work-packet [--capability ID] [--max-source-bytes N] [--max-excerpts N] [--record]` | Bounded source context and unfinished draft fields; recording advances navigation without approving behavior |
 | `ark baseline verify [--check NAME ...]` | Execute confirmed policy checks without a Change; retain actual logs, native reports, input binding and unexecuted scope |
 | `ark baseline review --document <path> --files <paths...> --reviewer <id>` | Record a static review with actual explanations and valid source ranges |

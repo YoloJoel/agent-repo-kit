@@ -28,7 +28,13 @@ Reconcile lexical candidates as navigation, not one behavior per function or pro
 
 ## 2. Complete bounded source tasks and advance the remaining scope
 
-Run `baseline work-packet --record`, or select `--capability <ID>` deliberately. The packet shows
+After recording the capability map, run `baseline behavior-tasks open` to freeze the denominator.
+On a new session run `baseline behavior-tasks status`. Follow its next capability and stage.
+Start the stage, save the returned attempt ID, and finish it after writing the source, Spec
+or counterexample evidence. If an author was interrupted, continue other available tasks or
+resume the interrupted stage using its attempt ID. See `references/generation.md` for the commands.
+
+Use `baseline work-packet --capability <ID>` for the selected task. The packet shows
 pending work, bounded source excerpts, omitted context and a draft seed. It is navigation, not
 an analysis result. Read omitted callers, registrations and dependencies when they can determine
 the result. An excerpt boundary is never a behavior boundary.

@@ -770,6 +770,26 @@ discovered capability that disappears or changes from business to supporting.
 - THEN the reviewer SHALL reconcile its current module, contract, case and Spec occurrences from source
 - AND historical raw evidence SHALL remain intact
 
+### Requirement: Recover capability-scoped generation stages (REQ-GENERATION-TASKS-001)
+
+Verification: automated
+
+The default baseline workflow SHALL freeze the declared capability denominator before tracking source inspection,
+Spec drafting and counterexample review per capability. Stage completion SHALL refer to the current scoped
+artifacts and keep the duration of each finished attempt. It SHALL preserve independent current work across
+interruptions and keep lost or blocked capabilities visible.
+
+#### Scenario: Interrupt and resume one author
+- WHEN a worker stops during Spec drafting
+- THEN another capability can finish independently and the first resumes from its unfinished stage
+- AND resuming preserves the denominator, prior completed-stage receipts and the unknown end time of the interrupted attempt
+
+#### Scenario: Change source, Spec or counterexample evidence
+- WHEN one requirement changes in a shared Spec document
+- THEN its Spec and counterexample stages reopen and the independent capability stays current
+- WHEN a declared source dependency changes
+- THEN source inspection and downstream stages reopen for the affected capability
+
 ### Requirement: Bounded behavior work packets preserve unresolved obligations
 
 Verification: automated
