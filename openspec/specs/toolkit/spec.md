@@ -861,6 +861,14 @@ It SHALL NOT approve semantic correctness, update coverage or complete onboardin
 - AND remaining commands SHALL stay NOT_RUN
 - AND unavailable commands, failures and timeouts SHALL retain their actual outcomes and logs
 
+#### Scenario: A behavior challenge has a mapped executable counterexample
+- WHEN the author previews the behavior inventory
+- THEN the toolkit SHALL show test file existence, executable assertion presence, explicit mapping and NOT_RUN separately
+- WHEN the author runs baseline verification with counterexamples enabled
+- THEN the toolkit SHALL bind each mapped outcome to the exact check and observed case in that run
+- AND missing, unmapped, skipped and unexecuted cases SHALL remain NOT_RUN
+- AND a failing mapped assertion SHALL retain FAIL and changed inputs SHALL invalidate the run
+
 ### Requirement: Draft source challenges precede final evidence formatting
 
 Verification: manual
