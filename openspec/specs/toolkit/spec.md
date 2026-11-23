@@ -849,7 +849,7 @@ It SHALL NOT approve semantic correctness, update coverage or complete onboardin
 - AND command candidates SHALL NOT execute and unknown selections SHALL be rejected before execution
 
 #### Scenario: A command has no native report or observes an empty suite
-- WHEN a command exits zero without a configured native case report
+- WHEN a command exits zero without a configured native case report or an active assertion probe
 - THEN known case execution SHALL remain unassessed
 - WHEN its inspected log contains a recognized zero-selection marker
 - THEN command_status SHALL preserve PASS while verification remains PENDING
@@ -867,6 +867,7 @@ It SHALL NOT approve semantic correctness, update coverage or complete onboardin
 - WHEN the author runs baseline verification with counterexamples enabled
 - THEN the toolkit SHALL bind each mapped outcome to the exact check and observed case in that run
 - AND missing, unmapped, skipped and unexecuted cases SHALL remain NOT_RUN
+- AND the Python probe SHALL retain NOT_RUN for an assertion suspended before completion or a skipped unittest case
 - AND a failing mapped assertion SHALL retain FAIL and changed inputs SHALL invalidate the run
 
 ### Requirement: Draft source challenges precede final evidence formatting

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased on main (after the rc.13 Marketplace pin)
+
+- Bind verified readback answers from partially pending rounds and refresh linked contract/case views.
+- Resume capability-scoped generation stages and run individually mapped counterexamples.
+- Preserve NOT_RUN for suspended probes and skipped unittest cases.
+
 ## 0.4.0-rc.2 — Spec readback pilot
 
 - Derive acceptance cases from the current Spec alone and compare the same stimulus with the

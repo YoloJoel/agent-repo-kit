@@ -35,7 +35,7 @@ Normal onboarding invokes the installed initialize-repo Skill, namespaced as
 URL guide, package installation or bootstrap. It sets skill_delivery=installed and does
 not duplicate host-managed Skills in the target. Source bootstrap remains compatibility.
 
-All commands emit JSON. Examples use `ark` as shorthand for the default vendored command
+Operational reports use JSON; help and version output use plain text. Examples use `ark` as shorthand for the default vendored command
 `python hack/ai/ark.py`; installing a global CLI is optional. Put `--repo <path>` before the
 subcommand, or run within a consumer repository/subdirectory. Python 3.11+ is required.
 Deterministic commands never invoke a model automatically.
@@ -50,7 +50,8 @@ Deterministic commands never invoke a model automatically.
 | `ark baseline behavior-tasks open / status` | Freeze or extend the capability denominator and inspect current, running, stale and blocked work with per-stage elapsed times |
 | `ark baseline behavior-tasks start / resume / finish --capability ID --stage source\|spec\|challenge` | Record local authoring attempts. Resume and finish require the current `--attempt TOKEN`. See the [generation workflow](../skills/baseline-repo/references/generation.md). |
 | `ark baseline work-packet [--capability ID] [--max-source-bytes N] [--max-excerpts N] [--record]` | Bounded source context and unfinished draft fields; recording advances navigation without approving behavior |
-| `ark baseline verify [--check NAME ...]` | Execute confirmed policy checks without a Change; retain actual logs, native reports, input binding and unexecuted scope |
+| `ark baseline counterexamples` | Preview assertion presence and explicit case mappings. All execution fields start at NOT_RUN. |
+| `ark baseline verify [--counterexamples] [--check NAME ...]` | Execute confirmed policy checks without a Change; retain actual logs, native reports, input binding and unexecuted scope |
 | `ark baseline review --document <path> --files <paths...> --reviewer <id>` | Record a static review with actual explanations and valid source ranges |
 | `ark baseline spec-status [--scope <paths...>]` | Check registered contract-to-current-spec handoff; separate specification and verification mappings; no execution claim |
 | `ark baseline audit-record --report <json> --files <sources...> --artifacts <documents...> --reviewer <id>` | Record actual source-first and post-fix source recheck declarations with immutable evidence |
@@ -123,7 +124,10 @@ unavailable commands remain visible. A changed source/test/build/config/policy i
 invalidates the run and stops remaining checks. Inventory exclusions and external dependencies
 limit the binding; later reuse still requires comparing the frozen inputs.
 
-A successful command without a native case report has unassessed case execution. An explicit
+Plain baseline verification without a native case report leaves case execution unassessed.
+With `--counterexamples`, a mapped case can use either a configured native report or, for
+supported Python commands, the built-in assertion probe. A suspended assertion stays NOT_RUN
+until it completes. A skipped unittest case supplies no passing or failing assertion evidence. An explicit
 empty native test selection stays PENDING even if its process exits zero; an aggregate command
 may also run other suites, so the marker alone cannot establish a total executed count.
 Baseline command results never update coverage, source review, onboarding or semantic acceptance.
