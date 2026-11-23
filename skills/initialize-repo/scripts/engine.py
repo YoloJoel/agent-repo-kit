@@ -1695,6 +1695,30 @@ def readback_prediction_rows(reader, rows):
             raise KitError("Every prediction premise must occur in a frozen current Spec")
 
 
+def readback_outcome_difference(expected, observed, path="$"):
+    """Return the first mismatch between two typed JSON outcomes in stable path order."""
+    if isinstance(expected, dict) and isinstance(observed, dict):
+        missing = sorted(expected.keys() - observed.keys())
+        extra = sorted(observed.keys() - expected.keys())
+        if missing or extra:
+            return f"{path}: missing fields {json.dumps(missing, ensure_ascii=False)}, extra fields {json.dumps(extra, ensure_ascii=False)}"
+        for key in sorted(expected):
+            child = f"{path}[{json.dumps(key, ensure_ascii=False)}]"
+            difference = readback_outcome_difference(expected[key], observed[key], child)
+            if difference:
+                return difference
+    elif isinstance(expected, list) and isinstance(observed, list):
+        if len(expected) != len(observed):
+            return f"{path}: expected {len(expected)} items, observed {len(observed)}"
+        for index, (left, right) in enumerate(zip(expected, observed)):
+            difference = readback_outcome_difference(left, right, f"{path}[{index}]")
+            if difference:
+                return difference
+    elif dump(expected) != dump(observed):
+        return f"{path}: expected {json.dumps(expected, ensure_ascii=False, sort_keys=True)}, observed {json.dumps(observed, ensure_ascii=False, sort_keys=True)}"
+    return None
+
+
 def readback_judgment_rows(root, reader, rows, prediction, check_sources=True):
     predicted = {row["id"]: row for row in prediction["answers"]}
     for row in readback_answers(reader, rows):
@@ -1706,8 +1730,16 @@ def readback_judgment_rows(root, reader, rows, prediction, check_sources=True):
                 or check_sources and not all(behavior_anchor(root, anchor) for anchor in evidence)):
             raise KitError("Judgments need actual source evidence")
         before = predicted[row["id"]]
-        if row["status"] == "entailed" and (before.get("status") != "predicted" or "observed" not in row or dump(before["expected"]) != dump(row["observed"])):
-            raise KitError("An ambiguous or contradicted prediction cannot be adjudicated entailed")
+        if row["status"] != "entailed":
+            continue
+        if before.get("status") != "predicted":
+            difference = "the frozen prediction is ambiguous"
+        elif "observed" not in row:
+            difference = "missing observed outcome"
+        else:
+            difference = readback_outcome_difference(before["expected"], row["observed"])
+        if difference:
+            raise KitError(f"Question {row['id']} cannot be adjudicated entailed: {difference}")
 
 
 def readback_stage(root, directory, opened, reader, judge=False, check_sources=False):

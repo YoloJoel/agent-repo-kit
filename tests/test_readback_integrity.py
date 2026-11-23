@@ -10,6 +10,34 @@ import test_behavior_quality as behavior_fixtures
 class ReadbackIntegrityTests(RepositoryCase):
     prepare = quality_fixtures.FrozenReadbackTests.prepare
 
+    def test_entailed_outcome_diagnostics_and_retry(self):
+        p = self.prepare()
+        prediction = kit.read_json(self.root / 'predictions.json')
+        prediction['answers'][0]['expected'] = {'items': [{'code': 0, 'ok': True}]}
+        self.write('predictions.json', kit.dump(prediction))
+        kit.readback_record(self.root, p, 'first', 'predictions.json', 'reader')
+        directory = kit.readback_directory(self.root, p, 'first')
+        judgment = kit.read_json(self.root / 'judgment.json')
+        for observed, detail in [
+            ({'items': [{'exit_code': 0, 'ok': True}]},
+             '$["items"][0]: missing fields ["code"], extra fields ["exit_code"]'),
+            ({'items': [{'code': 2, 'ok': True}]}, '$["items"][0]["code"]: expected 0, observed 2'),
+            ({'items': [{'code': 0, 'ok': 1}]}, '$["items"][0]["ok"]: expected true, observed 1'),
+            ({'items': []}, '$["items"]: expected 1 items, observed 0'),
+        ]:
+            with self.subTest(observed=observed):
+                judgment['answers'][0]['observed'] = observed
+                self.write('judgment.json', kit.dump(judgment))
+                with self.assertRaises(kit.KitError) as error:
+                    kit.readback_record(self.root, p, 'first', 'judgment.json', 'judge', True)
+                self.assertIn('Question read cannot be adjudicated entailed', str(error.exception))
+                self.assertIn(detail, str(error.exception))
+                self.assertFalse((directory / 'judgment.json').exists())
+                self.assertFalse((directory / 'judgment-receipt.json').exists())
+        judgment['answers'][0]['observed'] = {'items': [{'ok': True, 'code': 0}]}
+        self.write('judgment.json', kit.dump(judgment))
+        self.assertEqual(kit.readback_record(self.root, p, 'first', 'judgment.json', 'judge', True)['status'], 'PASS')
+
     def test_raw_reader_output_cannot_be_adjudicated_or_reported_frozen(self):
         p = self.prepare()
         directory = kit.readback_directory(self.root, p, 'first')
