@@ -1,7 +1,8 @@
 # Bounded generation pilot candidate
 
-Status: engineering candidate, not generation-quality approval. The marketplace
-continues to point at the prior published payload while this candidate is tested.
+Status: engineering candidate, not generation-quality approval. The draft branch's
+marketplace pins its frozen candidate payload for installer checks. The default
+branch continues to publish the prior release while this candidate is tested.
 
 The new baseline flow opens the full declared scope before polishing a capability.
 `baseline work-packet` derives bounded source excerpts, omissions, pending work and
