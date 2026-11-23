@@ -446,6 +446,14 @@ Default onboarding SHALL continue from source-backed Baseline contracts to curre
 - WHEN source, contract or preservation evidence changes, or a linked requirement disappears
 - THEN the handoff reports stale PENDING or missing-requirement FAIL respectively
 
+#### Scenario: Empty verification target set
+- WHEN no promoted current requirements are evaluated in the selected contract scope
+- THEN verification status is PENDING and the evaluated requirement count is zero
+- AND unrelated promoted requirements do not supply targets for that scope
+- AND a nonempty mapping result reports its evaluated requirement count without claiming test execution
+- AND whole-repository onboarding evaluates all active current requirements, including unpromoted ones, and reports zero-target PENDING without inventing missing mappings
+- AND native REMOVED or RENAMED metadata does not count as a current requirement or qualify for promotion
+
 ### Requirement: Reopen source after baseline generation (REQ-SOURCE-AUDIT-001)
 
 Verification: automated

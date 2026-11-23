@@ -32,7 +32,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from urllib.parse import unquote
 
-VERSION = "0.4.0-rc.10"
+VERSION = "0.4.0-rc.11"
 ASSETS = Path(__file__).parent / "assets"
 POLICY = ".ai/policy.json"
 MANIFEST = ".ai/manifest.json"
@@ -2917,9 +2917,13 @@ def onboarding_status(root, p, record=False):
     required_topics = {"project-entry", "capability-coverage", "spec-self-containment"}
     if required_topics - topics:
         findings.append({"status": "PENDING", "code": "onboarding-quality-unreviewed", "topics": sorted(required_topics - topics), "message": "Explicitly review project-specific entry, major capability omissions and whether specs are independently usable without Baseline."})
-    verification = current_test_findings(root, p)
+    verification_records = current_spec_records(root, p)
+    verification = requirement_test_findings(root, p, verification_records, current=True)
+    verification_targets = [] if verification_records else [{"status": "PENDING", "code": "current-verification-no-targets",
+        "message": "No active current requirements were evaluated; an empty mapping check is not PASS."}]
     artifact_links = knowledge_link_findings(root, p)
     overall_findings = entry["findings"] + configuration + baseline_orphan_findings(root, p) + baseline_index_findings(root, p) + structure_findings(root, p) + coverage["findings"] + behaviors["findings"] + specs["findings"] + audits["findings"] + findings + verification
+    overall_findings.extend(verification_targets)
     overall_findings.extend(source_cases["findings"])
     discovery = discovery_status(root, p)
     overall_findings.extend(discovery["findings"])
@@ -2928,7 +2932,8 @@ def onboarding_status(root, p, record=False):
     overall_findings = list({dump(item): item for item in overall_findings}.values())
     result = {"status": overall(overall_findings, []), "completion": "COMPLETE_DECLARED" if not overall_findings else "PARTIAL", "source_cases": source_cases,
             "discovery": discovery, "readback": readback, "entry_status": entry["status"], "configuration_status": overall(configuration, []), "coverage": coverage, "behavior_review": behaviors, "specification_status": specs["specification_status"],
-            "audit_status": audits["status"], "artifact_link_status": overall(artifact_links, []), "verification_mapping_status": overall(verification, []), "findings": overall_findings,
+            "audit_status": audits["status"], "artifact_link_status": overall(artifact_links, []), "verification_mapping_status": overall(verification + verification_targets, []),
+            "verification_requirement_count": len(verification_records), "findings": overall_findings,
             "execution": "Not assessed by this quality declaration; cite actual build/test/external runs separately. Compilation is not business testing.",
             "verification_gaps": {"missing_mapping_count": len(verification), "missing_mapping_by_spec": {path: sum(item.get("path") == path for item in verification) for path in sorted({item.get("path", "") for item in verification})}},
             "structure_rechecked": True, "behavior_verification": "NOT_ASSESSED",
@@ -2986,9 +2991,7 @@ def baseline_spec_status(root, p, scope=None):
     documents = [item for item in knowledge_status(root, p, scope)["documents"]
                  if item["kind"] == "contract" and item["state"] != "obsolete"]
     findings, linked = baseline_orphan_findings(root, p, scope), set()
-    records = [{**item, "path": path.relative_to(root).as_posix()}
-               for path in sorted(safe(root, p["paths"]["specs"]).glob("**/*.md"))
-               for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)]
+    records = current_spec_records(root, p)
     current = {item["id"]: item for item in records}
     if not documents:
         findings.append({"status": "PENDING", "code": "baseline-contract-missing",
@@ -3017,9 +3020,15 @@ def baseline_spec_status(root, p, scope=None):
     if scope:
         spec_paths = [safe(root, name) for name in sorted({record["path"] for record in records if record["id"] in linked})]
     findings += specification_findings(root, p, spec_paths)
-    verification = requirement_test_findings(root, p, [item for item in records if item["id"] in linked], current=True)
+    verification_records = [item for item in records if item["id"] in linked]
+    verification = requirement_test_findings(root, p, verification_records, current=True)
+    if not verification_records:
+        verification.append({"status": "PENDING", "code": "baseline-verification-no-targets",
+                             "message": "No promoted current requirements were evaluated in this scope; an empty mapping check is not PASS."})
     return {"status": overall(findings + verification, []), "specification_status": overall(findings, []),
-            "verification_status": overall(verification, []), "contracts": [item["document"] for item in documents],
+            "verification_status": overall(verification, []), "verification_requirement_count": len(verification_records),
+            "verification_scope": "Promoted current requirements in the selected contract scope; excludes unpromoted clauses and business execution.",
+            "contracts": [item["document"] for item in documents],
             "requirements": sorted(linked), "findings": findings + verification,
             "scope": "Registered contracts plus independently discovered contract files/current-spec contract references; test mapping is not execution.",
             "meaning": "Declared contract/spec links and verification mappings only; not semantic completeness, owner approval or executed business tests."}
@@ -3387,10 +3396,7 @@ def requirement_test_findings(root, p, records, current=False, change=None):
 
 
 def current_test_findings(root, p):
-    records = [{**item, "path": path.relative_to(root).as_posix()}
-               for path in sorted(safe(root, p["paths"]["specs"]).glob("**/*.md"))
-               for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)]
-    return requirement_test_findings(root, p, records, current=True)
+    return requirement_test_findings(root, p, current_spec_records(root, p), current=True)
 
 
 def adr_status(text):
@@ -3936,8 +3942,10 @@ def spec_records(text, capability):
     masked = markdown_structure(text, comments=True, inline=False)
     result = []
     for match in re.finditer(r"(?ms)^### Requirement:[ \t]*([^\n]+).*?(?=^### Requirement:|^## |\Z)", masked):
-        previous = list(re.finditer(r"(?m)^## (ADDED|MODIFIED|REMOVED|RENAMED) Requirements\s*$", masked[:match.start()]))
-        section = previous[-1].group(1) if previous else "CURRENT"
+        previous = list(re.finditer(r"(?m)^##[ \t]+([^\n]+)", masked[:match.start()]))
+        heading = previous[-1].group(1).strip() if previous else ""
+        delta = re.fullmatch(r"(ADDED|MODIFIED|REMOVED|RENAMED) Requirements", heading)
+        section = delta.group(1) if delta else "CURRENT"
         label = match.group(1).strip()
         result.append({"id": requirement_identity(label, capability), "label": label,
                        "body": masked[match.start():match.end()], "raw": text[match.start():match.end()],
@@ -3947,9 +3955,16 @@ def spec_records(text, capability):
     return result
 
 
+def current_spec_records(root, p):
+    """Effective current promises; native removal/rename metadata is not a target."""
+    return [{**item, "path": path.relative_to(root).as_posix()}
+            for path in sorted(safe(root, p["paths"]["specs"]).glob("**/*.md"))
+            for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)
+            if item["section"] not in {"REMOVED", "RENAMED"}]
+
+
 def current_requirement_ids(root, p):
-    return {item["id"] for path in safe(root, p["paths"]["specs"]).glob("**/*.md")
-            for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)}
+    return {item["id"] for item in current_spec_records(root, p)}
 
 
 def spec_hashes(root, p):

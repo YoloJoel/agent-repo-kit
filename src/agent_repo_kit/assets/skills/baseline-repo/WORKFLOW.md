@@ -52,8 +52,11 @@ not an independent conclusion about the code.
    blocker, not a reason to abandon accessible static analysis of other responsibilities. Reconcile
    each batch against the whole map and all eleven behavior surfaces. Work pending unblocked rows
    automatically; preserve concrete inaccessible variants and their remaining local obligations.
-   Use the existing single decision ledger for genuine unresolved product choices. Record actual
-   preservation reasoning before `baseline promote`; do not invent owner approval or promote bugs.
+   Use the existing single decision ledger for genuine unresolved product choices. For ordinary
+   source-verified behavior within the user's current-behavior assignment, record the Agent's
+   preservation reasoning and continue `baseline promote` without additional owner approval.
+   Keep disputed intent, accepted-contract conflicts and defects pending; never invent human approval
+   or silently turn an observed bug into an accepted promise.
 6. **Stabilize and audit the complete current delivery.** Read
    `references/source-audit.md` and `references/artifact-quality.md`. Perform an actual source-first
    pass, record errors before edits, then a separate source recheck after fixes. Carry finding IDs
