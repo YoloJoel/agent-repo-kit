@@ -162,3 +162,33 @@ class ExecutableCounterexampleTests(RepositoryCase):
         self.assertEqual(result['counterexamples']['input_binding'], 'INVALIDATED')
         self.assertIn(self.document, result['inputs']['changed_paths'])
         self.assertEqual(result['checks'][1]['command_status'], 'NOT_RUN')
+
+    def test_python_probe_waits_for_assertion_completion_and_respects_native_skips(self):
+        generator = "def probe():\n    assert (yield 'ready') == 3\npending = probe()\nnext(pending)\n"
+        resumed = "\ntry:\n    pending.send({})\nexcept StopIteration:\n    pass\n"
+        skipped = ("import unittest\ndef read():\n    raise unittest.SkipTest('offline')\n"
+                   "class Sample(unittest.TestCase):\n    def test_read(self):\n        {}\n"
+                   "if __name__ == '__main__': unittest.main()\n")
+        cases = [
+            (generator, 'PASS', 'NOT_RUN'),
+            (generator + resumed.format(3), 'PASS', 'PASS'),
+            (generator + resumed.format(4), 'FAIL', 'FAIL'),
+            (skipped.format('assert read() == 3'), 'PASS', 'NOT_RUN'),
+            (skipped.format("assert 3 == 3\n        self.skipTest('offline')"), 'PASS', 'NOT_RUN'),
+        ]
+        self.units = self.units[:1]
+        name = 'tests/probe.py'
+        self.p['checks'][0]['argv'] = ['{python}', name]
+        self.configure(self.p, self.p['checks'][:1])
+        for code, command, execution in cases:
+            with self.subTest(code=code):
+                self.write(name, code)
+                line, assertion = next((n, s.strip()) for n, s in enumerate(code.splitlines(), 1)
+                                       if s.strip().startswith('assert '))
+                ref = f'{name}:L{line}'
+                self.units[0]['tests'][0].update(path=name, reference=ref, assertion=assertion, counterexample_case=ref)
+                self.save_units()
+                report, rows = self.run_checks()
+                self.assertEqual(report['checks'][0]['command_status'], command)
+                self.assertEqual(rows['default']['execution'], execution)
+                self.assertEqual(report['status'], 'PENDING' if execution == 'NOT_RUN' else execution)

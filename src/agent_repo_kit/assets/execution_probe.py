@@ -4,12 +4,15 @@ This adapter does not prove assertion semantics. It preserves failed/uncalled as
 and supports Python script, -m and the common exec(open(...).read()) command form.
 """
 import ast
+import contextvars
+import dis
 import json
 import os
 from pathlib import Path
 import runpy
 import sys
 import traceback
+import unittest
 
 
 def main():
@@ -17,7 +20,10 @@ def main():
     args = json.loads(encoded)
     root = Path(root).resolve()
     test_roots = [root / value for value in json.loads(roots)]
-    assertions, seen, failed, active = {}, set(), set(), {}
+    assertions, active = {}, {}
+    passed, failed = set(), set()
+    outcomes = contextvars.ContextVar('assertion_outcomes', default=(passed, failed))
+    original_run = unittest.TestCase.run
     inline_path = root / '@command.py'
 
     def source(filename):
@@ -45,28 +51,57 @@ def main():
         for path in ([directory] if directory.is_file() else directory.rglob('*.py')):
             source(str(path))
 
+    def run_case(test, result=None):
+        # Native unittest can skip the whole test after one of its assertions ran.
+        # Keep per-invocation observations so a skip cannot erase another run of the same line.
+        local_passed, local_failed = set(), set()
+        parent_passed, parent_failed = outcomes.get()
+        token = outcomes.set((local_passed, local_failed))
+        prior_skips = len(getattr(result, 'skipped', []))
+        try:
+            result = original_run(test, result)
+            new_skips = getattr(result, 'skipped', [])[prior_skips:]
+            if not any(skipped is test for skipped, _ in new_skips):
+                parent_passed.update(local_passed)
+                parent_failed.update(local_failed)
+            return result
+        finally:
+            outcomes.reset(token)
+
     def trace(frame, event, arg):
         path = source(frame.f_code.co_filename)
-        if path is None:
+        if path is None or frame.f_code.co_name in {'<genexpr>', '<listcomp>', '<setcomp>', '<dictcomp>', '<lambda>'}:
             return None
+        previous = active.get(frame)
         if event == 'line':
             line = frame.f_lineno
-            matches = [start for start, end in assertions[path].items() if start <= line <= end]
-            if matches:
-                key = (path, matches[0])
-                seen.add(key)
-                active[id(frame)] = key
-            else:
-                active.pop(id(frame), None)
-        elif event == 'exception' and id(frame) in active:
-            failed.add(active[id(frame)])
-        elif event == 'return':
-            active.pop(id(frame), None)
+            start = next((a for a, b in assertions[path].items() if a <= line <= b), None)
+            current = (path, start) if start is not None else None
+            if previous != current:
+                if previous is not None:
+                    outcomes.get()[0].add(active.pop(frame))
+                if current is not None:
+                    active[frame] = current
+        elif previous is not None and event in {'exception', 'return'}:
+            opcode = dis.opname[frame.f_code.co_code[frame.f_lasti]]
+            if event == 'exception':
+                exc = arg[1]
+                # Delegated iteration can finish normally inside an await/yield from.
+                if opcode == 'SEND' and isinstance(exc, StopIteration):
+                    return trace
+                active.pop(frame)
+                if not isinstance(exc, (unittest.SkipTest, GeneratorExit)):
+                    outcomes.get()[1].add(previous)
+            elif opcode != 'YIELD_VALUE':
+                active.pop(frame)
+                if opcode in {'RETURN_VALUE', 'RETURN_CONST'}:
+                    outcomes.get()[0].add(previous)
         return trace
 
     status = 0
     sys.path.insert(0, str(Path.cwd()))
     try:
+        unittest.TestCase.run = run_case
         sys.settrace(trace)
         if args[0] == '-m':
             sys.argv = args[1:]
@@ -102,8 +137,9 @@ def main():
         status = 1
     finally:
         sys.settrace(None)
+        unittest.TestCase.run = original_run
         cases = [{'id': path.relative_to(root).as_posix() + ':L' + str(line),
-                  'status': 'FAIL' if (path, line) in failed else 'PASS' if (path, line) in seen else 'NOT_RUN'}
+                  'status': 'FAIL' if (path, line) in failed else 'PASS' if (path, line) in passed else 'NOT_RUN'}
                  for path, lines in sorted(assertions.items()) for line in sorted(lines)]
         Path(output).write_text(json.dumps({'schema_version': 1, 'run_id': os.environ['ARK_RUN_ID'],
                                            'adapter': 'python-assertion-trace', 'cases': cases}), encoding='utf-8')

@@ -1,6 +1,6 @@
 # 质量评测协议
 
-rc.3 的当前实现/资格见 [quality-status.md](quality-status.md)。以下记录协议与边界，不预填真实模型分数。
+当前实现、历史候选及验收范围见 [quality-status.md](quality-status.md)。以下记录协议与边界，不预填真实模型分数。
 
 运行 `python hack/ai/assets/quality_trial.py <manifest.json> --output <report.json>` 校验成对实测记录。
 仓内开发也可直接运行 `src/agent_repo_kit/assets/quality_trial.py`。输入均相对 manifest 所在目录，

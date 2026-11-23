@@ -27,7 +27,7 @@
    使用可用的独立审阅者，或明确标注同一 Agent 的单独复核；不得虚构独立性。
    baseline audit-status 报告审计缺失、过期和未解决问题；这些保持 PENDING。
    审计必查项目入口、全仓主要能力遗漏及 spec 脱离 Baseline 后是否仍可独立验收。
-4. 运行 baseline spec-status，分别报告规格状态、测试关联和实际执行结果。没有测试时仍可形成
+4. 运行 `baseline spec-status` 查看规格状态和测试关联。运行 `baseline verify` 获取本轮命令与用例证据。使用主线反例验证时，先以 `baseline counterexamples` 预览映射，再以 `baseline verify --counterexamples` 执行。没有测试时仍可形成
    已核实行为的 Spec，但验证保持 PENDING；缺陷、冲突和未核实项不能直接成为有效承诺。
    Agent 自动判定规格路径：保留已有权威路径（包括 doc/specs），没有时采用 OpenSpec 默认布局。
    已安装且兼容的 CLI 在缺少原生配置时自动按本机帮助非交互初始化；已有配置和人工规则保持不动。

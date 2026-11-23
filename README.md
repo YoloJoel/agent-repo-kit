@@ -2,22 +2,30 @@
 
 一次接入仓库工程规范。初始化和现状分析使用 Skill；日常开发自由使用 OpenSpec、其他 Skills 或直接对话。
 
-当前版本为 **0.4.0-rc.8** 修复候选：默认生成保留全仓职责盘点，复用精确证据和冻结回读，从行为清单派生契约/用例表，区分验证债务与 Spec 编写，并诊断重复无变化的检查。rc.7 修复上下文断言、规范词字面量及空 Spec 目录标记的识别；rc.8 进一步区分原生归档后的历史审计与当前审计。rc.3 的真实仓验收发现的严重质量差距仍需独立复验；本次修改不代表已经追平人工 baseline。当前状态见[质量状态](docs/quality-status.md)，本轮边界见[归档接续记录](docs/iterations/native-archive-continuation-rc8.md)。
+### 已发布版本与主线能力
 
-现状分析按行为批次先记录源码事实，再写条款、核对实际断言并重读源码。
-注册/命令字面量、实际校验边界、时序触发、策略优先级和最后生效的生命周期处理都要有决定性证据。
-已有资产和证据协议继续复用，缺陷、未知项和缺断言保留实际状态。
-详见 [生成质量修订](docs/repairs/source-facts-0.3.1.md) 和 [质量评测协议](docs/evaluation.md)。
+| 来源 | 实际取得的内容 |
+| --- | --- |
+| Claude Marketplace | 默认安装 `0.4.0-rc.13`，固定提交 `ed21df0`，见[发布清单](.claude-plugin/marketplace.json)。 |
+| 本仓 `main` | 在 rc.13 基础上继续开发，增加已核实回读题的局部绑定、契约与用例同步刷新、分能力接续任务和可执行反例。内核仍报告同一版本号。 |
 
-本轮统一修复运行期输入失效、复合需求依赖、原生归档交接、相对执行器就绪诊断和断言位置判断，
-并完成源码/既有资产接入与升级的发布前验证。实际结果与边界见 [0.3.2 发布前收口](docs/repairs/pretest-readiness-0.3.2.md)。
+复测主线能力时，先检出并记录选定的提交。在隔离业务副本中用该检出的标准 Skills 完成接入或显式升级，然后运行：
+
+```bash
+python hack/ai/ark.py baseline --help
+python hack/ai/ark.py baseline verify --help
+```
+
+第一条应列出 `behavior-refresh-views`、`behavior-tasks` 和 `counterexamples`；第二条应列出 `--counterexamples`。
+需要复现相同结果时，同时记录工具提交和业务仓内核的 SHA256。业务仓生成质量与人工 baseline 的差距仍待同范围复验。[质量状态](docs/quality-status.md) · [评测协议](docs/evaluation.md)
 
 ## 安装与首次接入
 
 Claude Code 原生 Plugin：
 
 ```text
-/plugin install agent-repo-kit --marketplace YoloJoel/agent-repo-kit
+/plugin marketplace add YoloJoel/agent-repo-kit
+/plugin install agent-repo-kit@agent-repo-kit
 /agent-repo-kit:initialize-repo
 ```
 
@@ -29,7 +37,7 @@ claude plugin update agent-repo-kit@agent-repo-kit
 claude plugin list --json
 ```
 
-确认插件版本为 `0.4.0-rc.8`，再开启新会话或在当前会话运行 `/reload-plugins`。
+确认插件版本与上方 Marketplace 发布清单一致，再开启新会话或在当前会话运行 `/reload-plugins`。
 若旧版 Claude CLI 无法自动识别项目级安装，在 `plugin update` 后加上原安装范围
 `--scope project` 或 `--scope local`，不要切换安装范围或重复安装来覆盖已有设置。
 更新插件缓存不会自动更新业务仓内的 `hack/ai/ark.py` 和 assets；随后调用
@@ -42,6 +50,7 @@ initialize-repo 明确要求升级已有接入，保留人工内容、Spec、ID 
 npx skills@1.8.1 add YoloJoel/agent-repo-kit --skill "*" -a codex -g
 ```
 
+要固定主线复测输入，可在隔离业务副本执行 `npx skills@1.8.1 add <已检出的工具仓目录> --skill "*" -a codex --copy --yes`，按项目范围安装。
 然后在业务仓调用 `$initialize-repo`。OpenCode 使用 `-a opencode` 并调用 initialize-repo。
 套件默认提供两个 Skill：initialize-repo 接入仓库；baseline-repo 整理或更新源码现状。
 初始化助手和资源随 Skill 打包。执行内核需要 Python 3.11+ 标准库；正常使用无需 pip、全局 ark、额外源码下载、常驻服务或 MCP。
