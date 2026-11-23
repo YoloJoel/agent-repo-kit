@@ -97,6 +97,42 @@ class EvidenceAuthoringTests(RepositoryCase):
         result = kit.behavior_record(self.root, p, self.document, 'unit reviewer')
         self.assertEqual(result['status'], 'PASS', result)
 
+    def test_unselected_ambiguous_question_preserves_verified_bindings(self):
+        p, data = self.frozen()
+        unit = data['units'][0]
+        ids = [f'offline-{i}' for i in range(1, 15)]
+        bindings = [{'question': q, 'scenarios': ['Failure']} for q in ids]
+        unit['readback_bindings'] = bindings
+        path = self.write(self.document, kit.dump(data))
+        questions = [{'id': q, 'stimulus': f'send("offline") on call {i}'}
+                     for i, q in enumerate(ids, 1)]
+        questions.append({'id': 'diagnostic', 'stimulus': 'Which diagnostic accompanies failure?'})
+        self.write('questions.json', kit.dump({'questions': questions}))
+        kit.readback_open(self.root, p, 'mixed', 'questions.json', 'examiner')
+        for filename, reviewer, unresolved in [
+            ('predictions.json', 'reader', {'status': 'ambiguous', 'missing': 'No diagnostic specified.'}),
+            ('judgment.json', 'judge', {'status': 'ambiguous', 'reason': 'The Spec gives no diagnostic.',
+                                        'evidence': [unit['evidence'][-1]]}),
+        ]:
+            template = kit.read_json(self.root / filename)['answers'][0]
+            answers = [dict(template, id=q) for q in ids] + [dict(unresolved, id='diagnostic')]
+            self.write(filename, kit.dump({'answers': answers}))
+            kit.readback_record(self.root, p, 'mixed', filename, reviewer, reviewer == 'judge')
+
+        kit.behavior_bind_readback(self.root, p, self.document, 'mixed')
+        saved = kit.read_json(path)['units'][0]['acceptance_cases']
+        self.assertEqual([case['readback']['question'] for case in saved], ids)
+        self.assertEqual(kit.behavior_record(self.root, p, self.document, 'reviewer')['status'], 'PASS')
+        self.assertEqual(kit.readback_status(self.root, p, 'mixed')['status'], 'PENDING')
+
+        authored = kit.read_json(path)
+        authored['units'][0]['readback_bindings'].append({'question': 'diagnostic', 'scenarios': ['Failure']})
+        self.write(self.document, kit.dump(authored))
+        before = path.read_bytes()
+        with self.assertRaisesRegex(kit.KitError, 'source-agreeing'):
+            kit.behavior_bind_readback(self.root, p, self.document, 'mixed')
+        self.assertEqual(path.read_bytes(), before)
+
     def test_output_only_reader_quote_cannot_bind_an_unreviewed_condition(self):
         p, _ = self.frozen(incomplete_premise=True)
         original = (self.root / self.document).read_bytes()

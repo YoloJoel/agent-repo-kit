@@ -138,6 +138,11 @@ Evidence authoring SHALL support exact named anchors without local overrides or 
 - THEN typed observations, source provenance and actual Scenario hashes are copied without retyping answers
 - AND stale rounds, incomplete premises, forged copied answers and missing decisive anchors cannot close review
 
+#### Scenario: Bind verified questions while another question is ambiguous
+- WHEN a current round has complete, validated judgments and one unselected question is ambiguous
+- THEN explicitly selected entailed questions with all required evidence can be bound and reviewed
+- AND the round remains PENDING
+
 ### Requirement: Report recoverable onboarding progress (REQ-ONBOARDING-PROGRESS-001)
 
 Verification: automated

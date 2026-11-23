@@ -67,7 +67,7 @@ Challenge source locally while drafting; a new reader session after each small b
    record's time is the resubmission time. Re-adjudicate against current source. Changed reader
    inputs need new predictions, and leaked/unrecorded drafts cannot establish prior independence.
 
-After a completed current round, avoid retyping acceptance answers and hashes. In each current
+After recording judgments for a current round, avoid retyping acceptance answers and hashes. In each current
 unit, explicitly select questions and actual Scenario names:
 `"readback_bindings": [{"question":"Q-ID", "scenarios":["Actual Scenario name"]}]`.
 Run `baseline behavior-bind-readback --document <inventory> --id <round-id>`.
@@ -78,7 +78,8 @@ Incomplete Scenario premises, stale rounds or non-entailed answers cannot be bou
 hand-authored cases are preserved and require deliberate migration; the helper will not overwrite
 them. Its PASS means copied evidence only; run behavior-record after actual unit review. Frozen
 record edits invalidate the binding. Old inventories and manually recorded cases remain supported.
-The selected round must be current and PASS. Other unasked source cases keep whole-scope status
+Select only entailed questions. Unselected ambiguous or source-unknown answers keep the round
+PENDING and allow verified selections to bind. A contradicted judgment still blocks binding. Other unasked source cases keep whole-scope status
 PENDING without invalidating that round's valid local bindings. A successful local binding never
 closes those missing cases or establishes completion of the repository.
 
