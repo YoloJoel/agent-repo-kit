@@ -695,7 +695,7 @@ Existing-code onboarding SHALL require source-derived behavior review separately
 
 Verification: manual
 
-Onboarding SHALL complete each behavior batch through source facts, current clauses, assertion review and source recheck. Reviewers SHALL freeze concrete Spec-derived predictions before comparing effective source outcomes for the same stimuli. Different outcomes fail review; unclear or ungrounded cases remain pending. Older inventories SHALL remain readable without acquiring new review evidence.
+Onboarding SHALL outline the entire declared scope before polishing one capability, then complete each selected behavior batch through source facts, current clauses and a local source challenge. Assertion gaps and final readback questions SHALL remain visible while other accessible capabilities advance. Before completion, reviewers SHALL perform assertion review and source recheck, freezing concrete Spec-derived predictions before comparing effective source outcomes for the same stimuli. Different outcomes fail review; unclear or ungrounded cases remain pending. Older inventories SHALL remain readable without acquiring new review evidence.
 
 #### Scenario: Establish a fact before drafting
 - WHEN a reviewer prepares a new current clause
@@ -752,3 +752,25 @@ discovered capability that disappears or changes from business to supporting.
 - WHEN a generated fact is corrected
 - THEN the reviewer SHALL reconcile its current module, contract, case and Spec occurrences from source
 - AND historical raw evidence SHALL remain intact
+
+### Requirement: Bounded behavior work packets preserve unresolved obligations
+
+Verification: automated
+
+The baseline runtime SHALL derive a bounded source work packet from the existing capability map and behavior inventory. The packet SHALL retain the full pending denominator and explicit omitted context. It SHALL provide incomplete draft scaffolding without inventing source facts, editing authored inventory, or approving behavior.
+
+#### Scenario: A source window exceeds the configured packet budget
+- WHEN pending work has more source context than fits the byte or excerpt limit
+- THEN the packet SHALL include only bounded excerpts and identify omitted context
+- AND an excerpt boundary SHALL NOT imply that callers, dependencies or alternatives are out of scope
+
+#### Scenario: Recording navigation cannot clear unchanged evidence debt
+- WHEN a recorded packet is requested repeatedly without a substantive input change
+- THEN navigation SHALL advance through remaining eligible work and stop repeating exhausted inputs
+- AND unresolved obligations SHALL remain pending
+- AND timestamp-only review recordings SHALL NOT count as authoring progress
+
+#### Scenario: A caller requests a packet without recording
+- WHEN the packet command is invoked without --record
+- THEN the runtime SHALL leave runtime state and authored artifacts unchanged
+- AND missing draft fields SHALL remain explicitly incomplete

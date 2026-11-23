@@ -9,8 +9,10 @@ Read `source-facts.md` and `behavior-model.md` first. Draft by observable capabi
 not by directories. Every normative clause needs a discovered behavior unit, actual path
 conditions, an attempted counterexample and explicit verification gaps.
 Before writing a clause, persist its actual trigger/condition/outcome and decisive source
-expression in the batch's existing Baseline/contract table. Resolve literal lists, effective
-validation and event/timer/override behavior there. Review each scenario's real test observation.
+expression in the existing behavior inventory or established Baseline evidence record. Resolve
+literal lists, effective validation and event/timer/override behavior there. Derive contract/case
+views from these records; do not copy the same facts into another table before every draft.
+Retain assertion gaps while drafting and review real test observations before final qualification.
 
 1. Read policy.paths.specs/changes and existing requirements before writing. For an
    ungoverned repository, create real capability spec files at the mapped specs path
@@ -67,7 +69,9 @@ Use the registered Baseline contract as the stable provenance link. State the in
    State the ordering, mapping or unit a reader needs to decide the outcome. Include only
    distinctions that affect the contract. Preserve an unknown when the owning source is unavailable.
    Put the rule in this Spec. Keep source anchors and branch analysis in the evidence record.
-   Follow the acceptance_cases comparison in behavior-model.md before completing this batch.
+   Collect concrete stimuli and challenge each draft against source now. Follow the
+   acceptance_cases comparison in behavior-model.md for the stable candidate's final readback;
+   uncompleted comparison/assertion work stays pending while other accessible drafts advance.
 6. Register contract/case evidence, then `baseline promote --document <contract> --requirements <IDs> --decision <preservation-record> --reviewer <actual identity>`.
    A promotion records selected promises, not every detail in a contract. Document
    exclusions and unresolved decisions so linked IDs cannot imply total semantic coverage.

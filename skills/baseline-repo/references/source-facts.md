@@ -1,9 +1,11 @@
 # Build source facts before writing promises
 
 Read this before drafting a batch of current requirements and during both source-audit passes.
-Complete each batch through facts, specification, assertion review and source recheck before
-starting the next batch. Persist results in existing Baseline/contract/case sections and the
-behavior inventory. Reuse these records; an extra ledger or a file per claim is unnecessary.
+First outline behavior across the entire declared scope. Then complete each selected batch's
+facts, draft and local source challenge before advancing. Accumulate assertion gaps and final
+readback questions; do not repeatedly freeze or polish one batch while other accessible behavior
+has no draft. Persist results in the existing behavior inventory and derive contract/case views.
+Reuse these records; an extra ledger or a file per claim is unnecessary.
 
 ## Establish the current fact
 
@@ -30,7 +32,7 @@ Use these concrete checks for claims that commonly look plausible while reversin
 | Limit, allowed interval or safe rejection | Trace input parsing, actual validator call, allocation, loop/index and error path. Check below/at/above the claimed boundary. Record a missing bound or unsafe index as a defect. A buffer size alone cannot support “supports up to N” or “rejects N+1”. |
 | Integrity, acknowledgement, durability or cleanup | Trace the producer's actual value/write/send, the consumer's comparison/commit/read and the failure outcome. Locate the enforcement or acknowledgement event. A reserved/zero/ignored field, asynchronous call or success return alone cannot establish the guarantee. |
 | Timer, timeout, cache expiry or window | Record who wakes the work, clock/unit, threshold predicate, reset order and behavior without a subsequent event. Distinguish a scheduled timer from request-triggered or lazy processing. Inspect empty and repeated windows and the triggering input's membership. |
-| Precedence or conditional update | Write the truth table from the actual ordered branches. Include both conditions true, neither true, disabled/default paths and strict versus truthy flag comparisons. Follow resulting writes/outputs. |
+| Precedence or conditional update | Write the truth table from the actual ordered branches. Include reachable overlapping conditions, neither true, disabled/default paths and strict versus truthy flag comparisons. Explain impossible combinations instead of inventing an invalid input. Follow resulting writes/outputs. |
 | Startup, shutdown, process count or shared storage | Read launch scripts and all registration/override sites in execution order. Distinguish persistent workers, wrapper and one-shot children. Resolve the final signal/callback owner. Search actual table/file writers and readers, including common helpers. |
 
 For an important guarantee, write a concrete falsification attempt: the input/state/configuration,
