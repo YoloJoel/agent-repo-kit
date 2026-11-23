@@ -308,6 +308,13 @@ A legacy business row without a sample or an input with no grounded answer stays
 A declared comparison inconsistent with the recorded source answer fails. Updated source or Spec
 inputs require a fresh review. New-repository initialization has no historical sampling obligation.
 
+To keep a pair of Baseline views aligned, link a behavior unit to its reviewed capability
+source case using `source_case_refs`. Run `ark baseline behavior-refresh-views --document
+<inventory.json> --contract <contract.md> --cases <cases.md>`. Both outputs preserve
+unmanaged prose. Inspect `clause_findings` when the source and its reviewed interpretation
+diverge. The [behavior analysis reference](../skills/baseline-repo/references/analysis.md)
+describes the review and refresh sequence.
+
 Specs must state substantive observable contracts with concrete scenarios, provenance and
 existing current owners for essential delegated rules. A narrow pointer-only statement guard
 and explicit Depends-On checks catch deterministic mistakes; budget/payload/error completeness

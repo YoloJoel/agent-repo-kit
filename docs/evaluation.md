@@ -67,3 +67,21 @@ CI 为该探针提供 JDK，运行结果以实际记录为准，配置不等于�
 模型任务从原始项目和实际安装的 Skill 开始，生成者看不到探针预期和审阅结论。
 相同源码、测试和任务分别使用发行前后的安装资源。审阅者独立从源码核对最终条款、
 缺陷处置和断言映射，并记录两版各自的问题。样例审阅和原生探针结果按各自范围报告。
+
+
+## Readback version replay and cross-module fact change
+
+Run `python tools/replay_readback.py` in a checkout containing rc.13 and commit
+`78173e7`. Compare stdout with [the recorded results](evidence/readback-version-replay.json).
+Both versions use the same fixed drafts. The all-entailed control passes. A round with
+one ambiguous question stays pending while the number of saved acceptance cases rises
+from zero to fourteen. Both versions reject a false claim of entailment before writing a
+judgment or its receipt. Recording the contradiction yields FAIL. The newer diagnostic
+identifies the question and JSON difference. A predeclared field also catches a mismatched
+prediction before it can be frozen. These are deterministic protocol observations.
+
+Run `PYTHONPATH=src:tests python -m unittest test_behavior_views.BehaviorViewTests.test_linked_cross_module_failure_updates_both_views_and_reopens_only_its_clause`
+to replay the source mutation. The caller passes offline input to transport. Its failure
+still returns false, but now increments an attempt counter. A subprocess observes both
+states. Both derived views pick up the changed count together, and the old Spec stays
+pending until its failure scenario and the independent comparison are reconciled.

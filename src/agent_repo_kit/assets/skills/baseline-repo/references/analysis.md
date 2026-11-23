@@ -57,6 +57,22 @@ create or refresh cases after freezing and binding readback. Missing assertions 
 Review these views against source, then register them normally. They do not replace useful
 module/architecture explanations, current Specs or the existing decision ledger.
 
+For a cross-module observation, keep the entry, caller, reachable branch and failure effects
+in the inventory evidence. Record the exact stimulus, typed return value and observable state
+in the capability map's `source_cases`. Link it from the affected current unit with e.g.
+`"source_case_refs": [{"capability": "send", "case": "offline"}]`. Record the capability
+map and behavior inventory. Both views now read the sample from the reviewed map.
+
+Run `baseline behavior-refresh-views --document <inventory.json> --contract <contract.md>
+--cases <cases.md>` to refresh both views together. A PENDING response can include written
+outputs. Check `clause_findings` for the affected requirement and source case. Use the
+current Spec to predict the same input independently, reconcile its deciding premises with the
+source and update the clause or acceptance case where appropriate. After that review, put
+the finding's current `sha256` in the corresponding ref as `reviewed_sha256`, re-record the
+inventory and refresh. The digest binds the clause, source sample and deciding evidence.
+A mismatched prediction keeps the clause pending even if the digest is copied. Refresh
+preserves Spec wording. Keep runtime execution evidence separately.
+
 The managed block is checked against its canonical inventory. Changed facts require actual
 re-review and regeneration; surrounding human prose remains intact. Unmanaged documents and
 human edits inside a block are preserved, not silently overwritten. For existing native tables,
