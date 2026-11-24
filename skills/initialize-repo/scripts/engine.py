@@ -4649,7 +4649,53 @@ def generation_dependencies(root, units, unit_index, inventory):
     return dependencies
 
 
-def generation_stage_evidence(root, item, units, specs, sources, dependencies):
+def verified_challenge_counterexamples(root, p, item, owned, inputs, document):
+    """Verify a fresh, frozen baseline-verify --counterexamples run for this capability's mapped probes."""
+    plan = counterexample_plan_for_units(root, p, document, owned)
+    mapped = [row for row in plan["rows"] if row["mapped"]]
+    if not mapped:
+        return {"required": 0, "verified": []}
+    required_keys = sorted({(r["unit"], r["check"], r["case"], r["test"], r["reference"], r["assertion"]) for r in mapped})
+    policy_path = safe(root, POLICY)
+    expected_files = {POLICY: digest(policy_path.read_bytes()) if policy_path.is_file() else None, **inputs}
+    test_hashes = {}
+    for row in mapped:
+        test_path = row["test"]
+        if test_path not in test_hashes:
+            candidate = safe(root, test_path)
+            test_hashes[test_path] = digest(candidate.read_bytes()) if candidate.is_file() else None
+            expected_files[test_path] = test_hashes[test_path]
+    runs_dir = safe(root, ".ai/runtime/runs")
+    if runs_dir.is_dir():
+        for run_dir in sorted((d for d in runs_dir.iterdir() if d.is_dir()), key=lambda d: d.name, reverse=True):
+            try:
+                result = json.loads((run_dir / "result.json").read_text(encoding="utf-8"))
+                run_inputs = json.loads((run_dir / "inputs.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError, TypeError, UnicodeError):
+                continue
+            if not isinstance(result, dict) or not isinstance(run_inputs, dict):
+                continue
+            if (result.get("report_kind") != "baseline-check-execution"
+                    or (result.get("inputs") or {}).get("binding") != "UNCHANGED_DURING_RUN"):
+                continue
+            ce = result.get("counterexamples")
+            if not isinstance(ce, dict) or ce.get("input_binding") != "FROZEN":
+                continue
+            run_files = run_inputs.get("files")
+            if not isinstance(run_files, dict) or any(run_files.get(path) != sha for path, sha in expected_files.items()):
+                continue
+            passing = {
+                (r.get("unit"), r.get("check"), r.get("case"), r.get("test"), r.get("reference"), r.get("assertion"))
+                for r in ce.get("rows", [])
+                if isinstance(r, dict) and r.get("mapped") is True and r.get("execution") == "PASS"
+            }
+            if all(key in passing for key in required_keys):
+                return {"required": len(required_keys),
+                        "verified": [[*key, test_hashes[key[3]], "PASS"] for key in required_keys]}
+    return {"required": len(required_keys), "verified": None}
+
+
+def generation_stage_evidence(root, item, units, specs, sources, dependencies, p=None, inventory_doc=None):
     """Inputs exclude the outputs being authored. Receipts depend on the previous stage."""
     inputs = {path: sources.get(path) for path in item["sources"]}
     if not inputs or any(value is None for value in inputs.values()):
@@ -4679,14 +4725,25 @@ def generation_stage_evidence(root, item, units, specs, sources, dependencies):
         isinstance(c, dict) and c.get("result") == "supported"
         and all(isinstance(c.get(k), str) and c[k].strip() for k in ("counterexample", "alternative", "reason"))
         for _, c in challenges)
+    ce_gate = (verified_challenge_counterexamples(root, p, item, units, inputs,
+                                              inventory_doc or p["paths"]["baseline"] + "/behavior-inventory.json")
+               if p is not None else {"required": 0, "verified": []})
+    missing_counterexamples = ce_gate["required"] > 0 and ce_gate["verified"] is None
+    if ce_gate["required"] > 0:
+        challenge_ready = challenge_ready and not missing_counterexamples
+        challenge_output = [challenges, ce_gate["verified"]]
+    else:
+        challenge_output = challenges
     signature = digest(dump([item["id"], item["kind"], item["purpose"], inputs, dependencies]).encode())
     stages = {}
     for name, ready, output in (
             ("source", source_ready, [source_facts, sorted(samples, key=lambda c: c["id"])]),
-            ("spec", spec_ready, [clauses, bindings]), ("challenge", challenge_ready, challenges)):
+            ("spec", spec_ready, [clauses, bindings]), ("challenge", challenge_ready, challenge_output)):
         before = signature
         signature = digest(dump([before, output]).encode())
         stages[name] = {"input": before, "result": signature, "ready": ready}
+        if name == "challenge" and missing_counterexamples:
+            stages[name]["missing_counterexamples"] = True
     return stages
 
 
@@ -4714,6 +4771,11 @@ def generation_attempt(task, row, action, stage, attempt, snapshot, units, sampl
         ticket = uuid.uuid4().hex
         history.append({"attempt": ticket, "state": "running", "started_at": timestamp, "input": snapshot["input"]})
     else:
+        if stage == "challenge" and status == "running" and snapshot.get("missing_counterexamples"):
+            raise KitError(
+                f"Mapped counterexamples for capability '{capability}' lack a fresh passing execution; "
+                "run 'ark baseline verify --counterexamples' against current source and test files before finishing challenge."
+            )
         if status != "running" or not snapshot["ready"]:
             raise KitError("Inputs changed or stage evidence incomplete; inspect the artifacts and resume if inputs changed")
         last.update(state="finished", finished_at=timestamp, elapsed_seconds=round(max(0, timestamp - last["started_at"]), 3),
@@ -4799,7 +4861,10 @@ def generation_tasks(root, p, action="status", capability=None, stage=None, atte
             if len({u["id"] for u in owned}) != len(owned):
                 raise KitError("Duplicate owned behavior unit IDs")
             dependencies = generation_dependencies(root, owned, unit_index, inventory)
-            evidence[key] = generation_stage_evidence(root, cap, owned, specs, sources, dependencies)
+            evidence[key] = generation_stage_evidence(
+                root, cap, owned, specs, sources, dependencies,
+                p=p, inventory_doc=behavior.get("document", p["paths"]["baseline"] + "/behavior-inventory.json"),
+            )
         except (KitError, KeyError, TypeError, ValueError) as exc:
             row.update(state="blocked", reason=str(exc))
             continue
@@ -6030,18 +6095,14 @@ def overall(findings, checks):
     return "PASS"
 
 
-def counterexample_plan(root, p):
-    """Read authored challenges and test anchors without running commands or inferring mappings."""
-    review = read_json(safe(root, ".ai/behavior-review.json"), {})
-    document = review.get("document", p["paths"]["baseline"] + "/behavior-inventory.json")
-    path = safe(root, document)
-    inventory = behavior_expand(read_json(path, {}))
+def counterexample_plan_for_units(root, p, document, units):
+    """Build executable counterexample mappings for an explicit list of behavior units."""
     checks = {c["name"]: c for c in p["checks"] if c.get("type", "command") == "command"}
     rows = []
     seen = set()
-    if not isinstance(inventory, dict) or not isinstance(inventory.get("units", []), list):
+    if not isinstance(units, list):
         raise KitError("Expected a behavior inventory with a units array")
-    for unit in inventory.get("units", []):
+    for unit in units:
         if not isinstance(unit, dict):
             raise KitError("Expected a behavior inventory unit")
         identity = unit.get("id")
@@ -6084,6 +6145,17 @@ def counterexample_plan(root, p):
                              "assertion": test.get("assertion"), "check": binding, "case": case, "mapped": mapped,
                              "execution": "NOT_RUN"})
     return {"document": document, "rows": rows}
+
+
+def counterexample_plan(root, p):
+    """Read authored challenges and test anchors without running commands or inferring mappings."""
+    review = read_json(safe(root, ".ai/behavior-review.json"), {})
+    document = review.get("document", p["paths"]["baseline"] + "/behavior-inventory.json")
+    path = safe(root, document)
+    inventory = behavior_expand(read_json(path, {}))
+    if not isinstance(inventory, dict) or not isinstance(inventory.get("units", []), list):
+        raise KitError("Expected a behavior inventory with a units array")
+    return counterexample_plan_for_units(root, p, document, inventory.get("units", []))
 
 
 def counterexample_results(plan, checks=None, invalidated=False):

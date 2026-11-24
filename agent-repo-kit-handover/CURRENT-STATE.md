@@ -10,13 +10,13 @@
 | --- | --- |
 | GitHub 仓库 | `https://github.com/YoloJoel/agent-repo-kit` |
 | `origin/main` 代码基线与交接状态 | 代码/Skill 基线 `bdbae73944891cea8a28de6d7b52a3cbdb470717`（短哈希 `bdbae73`，PR `#48`）；文档一致性同步与 `agent-repo-kit-handover/` 交接包经用户确认后已通过 PR `#49` 并入 `main` |
-| 运行内核 `core.py` / `engine.py` SHA-256 | `647cf1ec6306c532244a0eaae12811637b279d177a06541d0eb4bbf6cc791a85` |
-| `src/agent_repo_kit/core.py` 行数 | `7,136` 行（Python 3.11+ 标准库） |
-| `openspec/specs/toolkit/spec.md` 行数 | `928` 行 |
+| 运行内核 `core.py` / `engine.py` SHA-256 | `d8afdf6f59ffc8d63b464a234d6dfe8d16d11a583fca00454d9e14337f747a00` |
+| `src/agent_repo_kit/core.py` 行数 | `7,208` 行（Python 3.11+ 标准库） |
+| `openspec/specs/toolkit/spec.md` 行数 | `933` 行 |
 | `baseline-repo` 主路径文档行数 | `178` 行（`SKILL.md` 47 行 + `references/authoring-core.md` 131 行，原为 1,632 行/16 文件） |
 | `initialize-repo/SKILL.md` 行数 | `65` 行 |
 | 原生构建校验 | `python3 tools/build_native.py --check` → `{"status": "PASS", "stale": [], "unexpected": []}` |
-| 本地单元测试 | `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests` → **401 项通过（`skipped=4`）** |
+| 本地单元测试 | `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests` → **403 项通过（`skipped=4`）** |
 | GitHub Actions CI（PR `#48`） | **8/8 全部通过**（`workflows` 6 个 OS×Python 矩阵 + `native-installers` + `behavior-probes`） |
 | Claude Marketplace 发布钉 | `0.4.0-rc.13`（固定提交 `ed21df0fa4ec8c8f4e177bb67cd83b999217fdad`，PR `#36`） |
 | GitHub Releases / Git Tags | **无正式 Release，无 Git Tag**（`gh release list` 为空，`git tag -l` 为空） |
@@ -36,6 +36,9 @@
 - **PR `#47`**（`c407af7`，**阶段 1 PR-1B**）：新增精简草稿编译器 `ark baseline behavior-compile --draft <path> [--output <path>] [--write]`（自动解析 `spec_path`、`normative_quote`、Scenario `{name, sha256}`、AST `owner`、归并 `evidence_catalog` 与 `surfaces`，未声明维度保持 `unknown` 绝不伪造 `reviewed`，不自动写 `.ai/behavior-review.json`，无损增量合并）及 `REQ-BEHAVIOR-COMPILE-001`、单测 `tests/test_behavior_compile.py`。
 - **PR `#48`**（`bdbae73`，**阶段 1 PR-1C**）：将 `baseline-repo` 主路径必读文档从 1,632 行瘦身至 178 行（`SKILL.md` 47 行 + `references/authoring-core.md` 131 行），保留原参考为按需懒加载；修复默认 `source_paths: ["."]` 根布局下 `_is_protected_output_path` 误拦 `behavior-compile --write` 与 `challenge-packet --output` 的真实缺陷；补充 `role`/`dimensions`/`surface` 三行枚举图例；完成双 `flash` 微基准冒烟并冻结记录 `docs/evidence/quality-repair/phase1c-micro-eval.json`；新增 `tests/test_workflow_diet.py`。
 - **PR `#49`**（文档同步与本地自主研发交接包）：经用户明确指令并入 `main`，同步 `README.md`、`CHANGELOG.md`、`docs/quality-status.md`、`docs/iterations/generation-efficiency-roadmap.md`、`docs/roadmap.md`、`docs/evaluation.md`、`docs/architecture.md`，并随仓提供 [agent-repo-kit-handover/](README.md) 供本地 Claude Code 直接读取接续。
+- **PR `#50`**（`0efa9e0`）：重写根 `README.md`，首屏突出产品定位、Behavior-oriented Generation、8 项原则、三步闭环与诚实边界。
+- **PR `#51`**（`cf544ff`，**`ARK-BL-001` 题干修复与私仓 CI 鉴权**）：修复 `tools/qualify_micro_eval.py` 中 `M1`/`M2`/`M7`/`M8` 题干描述（未改动冻结 `phase1c-micro-eval.json`），完成外部双 `flash` `8/8 entailed` 冒烟（`micro-eval-v2-flash.json`），并在 `.github/workflows/verify.yml` 为私有仓 `native-installers` 注入只读 `GITHUB_TOKEN` 鉴权。
+- **PR `#52`**（**`ARK-BL-002` `challenge` 阶段前置反例硬门禁**）：在 `core.py` 实现 `verified_challenge_counterexamples` 与 `generation_stage_evidence` / `generation_attempt` 门禁，当能力存在已映射可执行 `counterexample_case` 时，要求最新冻结 `baseline verify --counterexamples` 对当前策略、源码与测试文件全部 `PASS` 才允许结束 `challenge` 阶段。
 
 ### B. 已提交但未合入 `main`
 - **GitHub 上 6 个历史 Draft PR（`#19`, `#21`, `#22`, `#23`, `#24`, `#25`）**：
@@ -46,9 +49,8 @@
 - 无（工作区干净）。
 
 ### D. 仅有设计方案（或仅工作流文字指引，尚未代码硬门禁化）
-1. **`behavior-tasks finish --stage challenge` 对 `verify --counterexamples` 的程序硬门禁**：目前仅在 `authoring-core.md` / `WORKFLOW.md` 中引导在定稿前执行 `ark baseline verify --counterexamples`，`core.py` 的 `generation_stage_evidence` 仅校验 `challenge` 字段非空，尚未强制校验当存在可执行 `policy.checks` 时反例探针必须在本轮实跑过（见 `ARK-BL-002`）。
-2. **`core.py`（7,136 行）按领域模块化拆分与消费端单文件打包**：属于阶段 3 规划，尚未动工（见 `ARK-BL-010`）。
-3. **非 Python 语言的结构化 `decision_hazards` 扫描**：目前 `decision_hazards_for_source` 仅支持 Python AST，C/C++/Java/TS/Go 尚未扩展（见 `ARK-BL-011`）。
+1. **`core.py`（7,208 行）按领域模块化拆分与消费端单文件打包**：属于阶段 3 规划，尚未动工（见 `ARK-BL-010`）。
+2. **非 Python 语言的结构化 `decision_hazards` 扫描**：目前 `decision_hazards_for_source` 仅支持 Python AST，C/C++/Java/TS/Go 尚未扩展（见 `ARK-BL-011`）。
 
 ### E. 已执行但尚未达到独立产品验收门槛
 1. **`phase1c-micro-eval.json`（PR `#48`）**：双 `flash` 子代理在公开单能力夹具 `examples/task-dispatcher` 上的冒烟成绩为 `4/8 entailed`（`M3–M6` 命中；`M7–M8` 全部业务状态一致，仅 `raised_exception` 报出 `OSError('disk full')` vs 探针期望类名 `OSError`；`M1–M2` 因题目未约定 `fn` 返回值而诚实保留 `ambiguous`；`budget-or-unanswered=0`、`discovery-missed=0`）。**这仅是阶段 1 工程冒烟，且题目表述需微调，绝不替代 `schedule` / `circuitbreaker` / 模块 M**。
