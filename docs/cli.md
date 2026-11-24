@@ -51,6 +51,7 @@ Deterministic commands never invoke a model automatically.
 | `ark baseline behavior-tasks start / resume / finish --capability ID --stage source\|spec\|challenge` | Record local authoring attempts. Resume and finish require the current `--attempt TOKEN`. See the [generation workflow](../skills/baseline-repo/references/generation.md). |
 | `ark baseline work-packet [--capability ID] [--max-source-bytes N] [--max-excerpts N] [--record]` | Bounded source context and unfinished draft fields; recording advances navigation without approving behavior |
 | `ark baseline challenge-packet [--capability ID] [--max-source-bytes N] [--max-excerpts N] [--output PATH]` | Bundle drafted Specs, bounded source excerpts and decision hazards into one self-contained reviewer packet without author self-grades |
+| `ark baseline behavior-compile --draft <draft.json> [--output <inventory.json>] [--write]` | Compile a compact author draft into a full behavior inventory without fabricating unstated reviews |
 | `ark baseline counterexamples` | Preview assertion presence and explicit case mappings. All execution fields start at NOT_RUN. |
 | `ark baseline verify [--counterexamples] [--check NAME ...]` | Execute confirmed policy checks without a Change; retain actual logs, native reports, input binding and unexecuted scope |
 | `ark baseline review --document <path> --files <paths...> --reviewer <id>` | Record a static review with actual explanations and valid source ranges |

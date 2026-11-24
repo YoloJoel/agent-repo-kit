@@ -916,3 +916,13 @@ The toolkit SHALL detect stateful mutations, callback reentrancy, exception side
 #### Scenario: Assemble a source-isolated challenge packet
 - WHEN `baseline challenge-packet` bundles a scoped capability with drafted Specifications and source files
 - THEN it strips `Baseline:` links, author self-grades and `source_outcome` values, returns `READY` or `PENDING` honestly, and refuses to overwrite protected source or Specification paths
+
+### Requirement: Compile compact behavior drafts without fabricating review (REQ-BEHAVIOR-COMPILE-001)
+
+Verification: automated
+
+The toolkit SHALL compile compact capability-scoped behavior drafts into schema-valid behavior inventories by resolving existing Specifications, Scenario hashes, Python owners and duplicate anchor catalog entries deterministically. Unstated behavior dimensions and surfaces SHALL remain `unknown` without recording a review or fabricating `reviewed` or `not-applicable` status.
+
+#### Scenario: Compile a compact draft and preserve unstated gaps
+- WHEN `baseline behavior-compile` processes a compact draft with `applicable_dimensions` and `not_applicable_dimensions_reason`
+- THEN it expands normative quotes and Scenario hashes from current Specifications, merges incrementally without overwriting existing units or human keys, and keeps unstated dimensions and surfaces `unknown`
