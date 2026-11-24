@@ -902,3 +902,17 @@ for independent acceptance or the later complete source-first and source-recheck
 - THEN that reviewer SHALL NOT be represented as a source-isolated reader
 - AND unavailable fresh contexts SHALL be reported honestly without fabricating independence
 - AND focused challenge records SHALL NOT masquerade as complete formal audit passes
+
+### Requirement: Surface source decision hazards and self-contained challenge packets (REQ-CHALLENGE-PACKET-001)
+
+Verification: automated
+
+The toolkit SHALL detect stateful mutations, callback reentrancy, exception side effects and sentinel identity checks as non-blocking decision hazards in source scans and work packets. It SHALL bundle drafted Specifications, bounded source excerpts, decision hazards and outcome-free stimuli into a self-contained challenge packet without exposing author self-grades or recorded source outcomes.
+
+#### Scenario: Scan stateful and reentrant Python sources
+- WHEN `discovery_scan` or `baseline work-packet` inspects Python source with instance collection writes, callback invocations, exception handlers or sentinel comparisons
+- THEN decision hazards are surfaced with line references and review prompts without inflating unreviewed `discovery-candidate` obligations
+
+#### Scenario: Assemble a source-isolated challenge packet
+- WHEN `baseline challenge-packet` bundles a scoped capability with drafted Specifications and source files
+- THEN it strips `Baseline:` links, author self-grades and `source_outcome` values, returns `READY` or `PENDING` honestly, and refuses to overwrite protected source or Specification paths
