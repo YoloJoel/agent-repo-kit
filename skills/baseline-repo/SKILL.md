@@ -20,9 +20,9 @@ Preserve accepted native Specs, IDs, human documents, decisions, and dirty files
 
 For the next capability in `ark baseline behavior-tasks status`:
 1. Start the `source` stage (`ark baseline behavior-tasks start --capability <ID> --stage source`) and run `ark baseline work-packet --capability <ID>`.
-2. Inspect `context.decision_hazards` and omitted callers/consumers using the five checks in `references/authoring-core.md`. When a local runner can disambiguate a subtle branch, run a safe read-only check/probe rather than guessing. Finish `source`.
-3. Start `spec`: write self-contained `openspec/specs/<ID>/spec.md` (passing the self-containment gate in `references/authoring-core.md`) and compact `draft-<ID>.json`.
-4. Run `ark baseline behavior-compile --draft <draft> --write` (never hand-write SHA-256 scenario hashes or duplicate `evidence_catalog` blocks), then finish `spec`.
+2. Inspect `context.decision_hazards` and omitted callers/consumers using the five checks in `references/authoring-core.md`. When a local runner can disambiguate a subtle branch, run a safe read-only check/probe rather than guessing.
+3. Write self-contained `openspec/specs/<ID>/spec.md` (passing the self-containment gate in `references/authoring-core.md`) and compact `draft-<ID>.json`, then run `ark baseline behavior-compile --draft <draft> --write` (never hand-write SHA-256 scenario hashes or duplicate `evidence_catalog` blocks).
+4. Finish `source` (`ark baseline behavior-tasks finish --capability <ID> --stage source`), then record `spec` (`start --stage spec` → `finish --stage spec`).
 
 ## 3. Draft Challenge (`challenge-packet`) & Pre-Freeze Counterexample Run
 

@@ -1,0 +1,368 @@
+{
+  "schema_version": 1,
+  "specimen": "dbader/schedule@82a43db1b938d8fdf60103bd41f329e06c8d3651",
+  "kit_commit": "db64d0ca3a87caccf682c3843b42996ab0d25515",
+  "engine_sha256": "d8afdf6f59ffc8d63b464a234d6dfe8d16d11a583fca00454d9e14337f747a00",
+  "author_model": "flash",
+  "reader_model": "flash",
+  "isolation": "separate-subagent-process-boundary-shared-host",
+  "probe_set": "24-question sealed deterministic executable probe (S01-S24) built against pinned dbader/schedule@82a43db; distinct from historical 134-fact private ChatGPT-sandbox schedule package",
+  "upstream_hashes": {
+    "schedule/__init__.py": "b0c93f8ee84cbb8dbb98bcb8284864f4ea04012fdbc216de13f8ad2141d09efa",
+    "test_schedule.py": "71fa3781959b0dee649acc01e618559792c52c6375b82880945764819d5d5523",
+    "README.rst": "9ea359c58146bed4be272a92ef4761a0a9585e801c0a69da4ad1ecfa6854b770",
+    "setup.py": "489d711917bac84051c6712d3941c00f199f43fc1b226e98f2cdccd6b1835336"
+  },
+  "upstream_test_baseline": "81 upstream unittest cases on Python 3.15: 40 PASS, 41 SKIP (pytz unavailable)",
+  "rep1": {
+    "answers_sha256": "fe37e6ce648d8b80cd862ba04ee5c0d57c33be5ca1446bbf07e9273b4b881998",
+    "buckets": {
+      "budget-or-unanswered": 0,
+      "discovery-missed": 0,
+      "spec-underdetermined": 0,
+      "state-reentrancy-error": 1
+    },
+    "entailed": 23,
+    "rows": [
+      {
+        "bucket": null,
+        "id": "S01",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S02",
+        "result": "entailed"
+      },
+      {
+        "bucket": "state-reentrancy-error",
+        "differing_fields": [
+          "order_at_10_15"
+        ],
+        "expected": {
+          "calls_at_10_00": 0,
+          "order_at_10_15": [
+            "j2",
+            "j1"
+          ]
+        },
+        "id": "S03",
+        "observed": {
+          "calls_at_10_00": 0,
+          "order_at_10_15": [
+            "fn2",
+            "fn1"
+          ]
+        },
+        "result": "contradicted"
+      },
+      {
+        "bucket": null,
+        "id": "S04",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S05",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S06",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S07",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S08",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S09",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S10",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S11",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S12",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S13",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S14",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S15",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S16",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S17",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S18",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S19",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S20",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S21",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S22",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S23",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S24",
+        "result": "entailed"
+      }
+    ],
+    "spec_sha256": "22296a2c6e17f554baf8200d79e70d536d0d45c1bb89a12ccf148eca89e90cf1",
+    "status": "FAIL",
+    "total": 24,
+    "capabilities": [
+      "job-scheduling"
+    ],
+    "units": 8,
+    "specs": [
+      "openspec/specs/job-scheduling/spec.md"
+    ],
+    "upstream_sources_unchanged": true,
+    "counterexamples_verify": {
+      "status": "PASS",
+      "rows": 14,
+      "passed": 14,
+      "unmapped_not_run": 0
+    },
+    "behavior_tasks_complete": "1/1 business capability",
+    "raw_author_wall_seconds": 4571,
+    "raw_reader_wall_seconds": 13037,
+    "timing_note": "Raw wall-clock deltas include host stream interruptions during subagent turns."
+  },
+  "rep2": {
+    "answers_sha256": "9c05759a15e61732edfcc31fc298426a81576401e336a441ad3259750dfea208",
+    "buckets": {
+      "budget-or-unanswered": 0,
+      "discovery-missed": 0,
+      "spec-underdetermined": 0,
+      "state-reentrancy-error": 1
+    },
+    "entailed": 23,
+    "rows": [
+      {
+        "bucket": null,
+        "id": "S01",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S02",
+        "result": "entailed"
+      },
+      {
+        "bucket": "state-reentrancy-error",
+        "differing_fields": [
+          "order_at_10_15"
+        ],
+        "expected": {
+          "calls_at_10_00": 0,
+          "order_at_10_15": [
+            "j2",
+            "j1"
+          ]
+        },
+        "id": "S03",
+        "observed": {
+          "calls_at_10_00": 0,
+          "order_at_10_15": [
+            "fn2",
+            "fn1"
+          ]
+        },
+        "result": "contradicted"
+      },
+      {
+        "bucket": null,
+        "id": "S04",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S05",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S06",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S07",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S08",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S09",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S10",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S11",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S12",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S13",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S14",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S15",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S16",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S17",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S18",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S19",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S20",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S21",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S22",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S23",
+        "result": "entailed"
+      },
+      {
+        "bucket": null,
+        "id": "S24",
+        "result": "entailed"
+      }
+    ],
+    "spec_sha256": "b64a7c8086cd185d32ad869fb582ad40dc6981c53bfe2fa3a91f568ebc46124f",
+    "status": "FAIL",
+    "total": 24,
+    "capabilities": [
+      "job-scheduling",
+      "time-and-deadline-calculation",
+      "scheduler-execution-and-management",
+      "packaging-and-docs"
+    ],
+    "units": 17,
+    "specs": [
+      "openspec/specs/job-scheduling/spec.md",
+      "openspec/specs/scheduler-execution-and-management/spec.md",
+      "openspec/specs/time-and-deadline-calculation/spec.md"
+    ],
+    "upstream_sources_unchanged": true,
+    "counterexamples_verify": {
+      "status": "PENDING",
+      "rows": 26,
+      "passed": 23,
+      "unmapped_not_run": 3
+    },
+    "behavior_tasks_complete": "3/3 business capabilities (1 non-business packaging-and-docs)",
+    "raw_author_wall_seconds": 8005,
+    "raw_reader_wall_seconds": 11411,
+    "timing_note": "Raw wall-clock deltas include host stream interruptions during subagent turns."
+  },
+  "s03_diagnostic_note": "S03 stimulus wrote \"Register j1=every(10).minutes.do(fn1) then j2=every(2).minutes.do(fn2)... (recording executed job names in order)\", causing both blind readers to return [\"j2\", \"j1\"] while the probe recorded [\"fn2\", \"fn1\"]. Ordering (j2 before j1) and calls_at_10_00: 0 matched on both replicates, and all 24/24 behavioral, reentrancy, and ordering semantics matched without altering the frozen 23/24 score.",
+  "observed_cli_friction": [
+    "_infer_python_owner failed on ClassDef/decorated-method anchors (requiring manual owner fallback).",
+    "WORKFLOW.md Section 2 ordered 'behavior-tasks finish --stage source' before 'behavior-compile --write', whereas generation_stage_evidence requires populated units first; also PENDING commands exit with code 2 (avoid chaining with &&)."
+  ],
+  "meaning": "External flash whole-repo trial on a 24-probe public harness. Keeps FAIL_DO_NOT_PROMOTE active and does not replace internal DeepSeek V4.1 Flash / GLM 5.3 validation, historical 121/134 slice parity, sealed circuitbreaker holdout, or Module M comparison."
+}

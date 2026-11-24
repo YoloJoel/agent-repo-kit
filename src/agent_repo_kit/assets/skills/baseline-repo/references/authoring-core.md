@@ -1,6 +1,6 @@
 # Core Authoring Protocol (High-Signal Checklist)
 
-Use this single reference alongside `SKILL.md` on the standard drafting path. Inspect actual source code before writing clauses; never edit business code to make generated prose true.
+Use this single reference alongside `SKILL.md` on the standard drafting path. Inspect actual source code before writing clauses; never edit business code to make generated prose true. Commands reporting `PENDING` exit with code `2` (normal for incremental progress); avoid chaining them with `&&` and inspect JSON stdout instead.
 
 ## 1. Five Decisive Source & Hazard Checks
 

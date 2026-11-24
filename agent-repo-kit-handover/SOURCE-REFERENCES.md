@@ -24,13 +24,14 @@
 | **`#49`** | 阶段收尾文档同步与 `agent-repo-kit-handover/` 本地自主研发交接包 | **Merged** | `5e8446e` |
 | **`#50`** | 重写 `README.md` 突出产品定位、原则与工作流 | **Merged** | `0efa9e0` |
 | **`#51`** | 修复微基准 `M1`/`M2`/`M7`/`M8` 题干、记录 `flash` `8/8` 冒烟及私仓 CI 鉴权 | **Merged** | `cf544ff` |
-| **`#52`** | `behavior-tasks finish --stage challenge` 前置反例执行硬门禁 | **Merged** | 见 `main` 最新提交 |
+| **`#52`** | `behavior-tasks finish --stage challenge` 前置反例执行硬门禁 | **Merged** | `db64d0c` |
+| **`#53`** | `dbader/schedule@82a43db` 外部盲测证据冻结与编译/工作流摩擦修复 | 待合入 PR | 本分支 |
 
 ---
 
 ## 2. 核心源码、构建与发布清单
 
-- 运行内核（Python 3.11+ 标准库，7,208 行）：[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)
+- 运行内核（Python 3.11+ 标准库，7,212 行）：[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)
 - 包版本入口：[src/agent_repo_kit/__init__.py](../src/agent_repo_kit/__init__.py)
 - 规范 Skill 源与核心作者参考：
   - [src/agent_repo_kit/assets/skills/initialize-repo/WORKFLOW.md](../src/agent_repo_kit/assets/skills/initialize-repo/WORKFLOW.md)
@@ -41,7 +42,7 @@
   - [skills/baseline-repo/SKILL.md](../skills/baseline-repo/SKILL.md)（47 行）
   - [skills/baseline-repo/references/authoring-core.md](../skills/baseline-repo/references/authoring-core.md)（131 行）
   - [skills/initialize-repo/SKILL.md](../skills/initialize-repo/SKILL.md)（65 行）
-  - [skills/initialize-repo/scripts/engine.py](../skills/initialize-repo/scripts/engine.py)（SHA-256 `d8afdf6f59ffc8d63b464a234d6dfe8d16d11a583fca00454d9e14337f747a00`）
+  - [skills/initialize-repo/scripts/engine.py](../skills/initialize-repo/scripts/engine.py)（SHA-256 `6a42ffa0422fbc3a437c125f967d65a4228abcf67c0870ea6fed0672a6716b64`）
   - [skills/initialize-repo/scripts/resources.json](../skills/initialize-repo/scripts/resources.json)
   - [.claude-plugin/plugin.json](../.claude-plugin/plugin.json)、[.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json)
 - CI 流水线定义（8 项检查与版本锁）：[.github/workflows/verify.yml](../.github/workflows/verify.yml)
