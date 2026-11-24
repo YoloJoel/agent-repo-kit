@@ -3,7 +3,7 @@
 Current candidate capability and qualification boundaries: [quality-status.md](quality-status.md).
 The rc.3 repair adds source-only discovery, frozen readback, execution-report adapters and
 read-only evidence projections; assertion execution and trial accounting live in standalone
-stdlib assets, while the portable command/runtime contract remains in core.py.
+stdlib assets, while the portable command/runtime contract remains in core.py. Post-rc.13 additions (`behavior-tasks`, `work-packet`, `challenge-packet`, `behavior-compile`, and Python AST `decision_hazards`) currently remain in the self-contained `core.py` (7,136 lines) pending Phase 3 domain modularization behind the same vendored single-file consumer bundle.
 
 The product is a native Claude plugin plus standard standalone Skill folders, with an
 optional Python developer distribution. Project initialization vendors the same runtime/

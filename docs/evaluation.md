@@ -85,3 +85,14 @@ to replay the source mutation. The caller passes offline input to transport. Its
 still returns false, but now increments an attempt counter. A subprocess observes both
 states. Both derived views pick up the changed count together, and the old Spec stays
 pending until its failure scenario and the independent comparison are reconciled.
+
+## Phase 0/1 single-capability micro-benchmark (examples/task-dispatcher)
+
+Run `python tools/qualify_micro_eval.py --probe-only --output <empty-dir>` to verify the
+deterministic 8-question probe and 4 mutation controls on `examples/task-dispatcher`.
+Use `--prepare-workspace <dir>`, `--questions`, and `--score --spec <spec.md> --answers <answers.json> --output <dir>`
+for blind Spec-only evaluation under the four-bucket attribution framework
+(`budget-or-unanswered`, `discovery-missed`, `state-reentrancy-error`, `spec-underdetermined`).
+
+The PR `#48` two-`flash` smoke trial is frozen in [phase1c-micro-eval.json](evidence/quality-repair/phase1c-micro-eval.json)
+(`4/8 entailed`, `M3–M6` passed, `M7–M8` matched all state fields with `raised_exception` class-name vs repr formatting difference, `M1–M2` `ambiguous` due to omitted `fn` return value in stimulus). Before the next micro-eval run, clarify `M1`/`M2` `fn` return value and `M7`/`M8` `raised_exception` class-name wording in `tools/qualify_micro_eval.py` without altering the frozen PR `#48` evidence file. This micro-benchmark is a rapid diagnostic only and does not replace `schedule >= 121/134`, sealed `circuitbreaker` blind qualification, or Module M comparison.

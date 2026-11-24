@@ -1,0 +1,276 @@
+# 未完成事项清单与执行顺序（Backlog）
+
+本清单严格区分四类真实状态，**严禁将所有问题混标为 `TODO`**：
+- `尚未实现`：代码、规则或脚本尚不存在，需新增开发。
+- `已实现待验证`：代码或流程已合入 `main`，但尚未完成真实模型/大仓/宿主验证。
+- `已验证未达产品质量门槛`：已真实运行过测试或对照实验，结果明确未跨过既定退出门槛。
+- `外部条件不足暂无法验收`：依赖外部私有仓源码/数据/依赖或前置门槛封存条件，当前无法直接验收。
+
+---
+
+## 1. 依赖顺序总览
+
+```mermaid
+flowchart LR
+  BL001["ARK-BL-001: 微基准题目微调与重跑"] --> BL003["ARK-BL-003: schedule 切片 >= 121/134"]
+  BL002["ARK-BL-002: challenge 反例硬门禁(可选增强)"] --> BL003
+  BL003 --> BL004["ARK-BL-004: schedule 整仓盲测"]
+  BL004 --> BL005["ARK-BL-005: 一次性启封 circuitbreaker"]
+  BL005 --> BL006["ARK-BL-006: 模块 M R1-R8 人工对照"]
+  BL005 --> BL007["ARK-BL-007: 三入口连续变更与 L1/L2"]
+  BL005 --> BL008["ARK-BL-008: Claude/Codex/OpenCode 真宿主"]
+  BL006 --> BL009["ARK-BL-009: 正式 v0.4.0 发布与 Pin 升级"]
+  BL007 --> BL009
+  BL008 --> BL009
+  BL009 --> BL010["ARK-BL-010: core.py 模块化拆分"]
+  BL010 --> BL011["ARK-BL-011: 多语言 decision_hazards"]
+```
+
+并行可独立推进项：`ARK-BL-012`（需用户确认后关闭历史 Draft PR）、`ARK-BL-013`（11 条长条款 lint 整理）、`ARK-BL-014`（带 `setuptools` 环境的本地 wheel 校验）。
+
+---
+
+## 2. 总表
+
+| ID | 优先级 | 阶段 | 当前状态 | 简述 | 需用户决策 |
+| --- | --- | --- | --- | --- | --- |
+| `ARK-BL-001` | P0 | 阶段 1 | `尚未实现` | 修复 `qualify_micro_eval.py` M1/M2 返回值与 M7/M8 异常格式描述并用内部模型重跑 | 否 |
+| `ARK-BL-002` | P1 | 阶段 1 | `尚未实现` | `behavior-tasks finish --stage challenge` 增加前置反例执行硬门禁 | 否 |
+| `ARK-BL-003` | P0 | 阶段 1 | `已验证未达产品质量门槛` | PR `#48` 后 `schedule` 切片双副本对照复测（门槛 `>= 121/134`，零硬冲突） | 否 |
+| `ARK-BL-004` | P0 | 阶段 1 | `已实现待验证` | `schedule` 整仓生成与 Spec-only 盲读验证 | 否 |
+| `ARK-BL-005` | P0 | 阶段 1 | `外部条件不足暂无法验收` | 一次性启封并盲测留出仓 `circuitbreaker`（被 `BL-003`/`BL-004` 门禁封锁） | 否（达标后按协议启封） |
+| `ARK-BL-006` | P0 | 阶段 2 | `外部条件不足暂无法验收` | 模块 M `R1–R8` 同范围人工 baseline vs Kit 盲读对照 | **是**（需提供/挂载冻结模块 M 仓与环境） |
+| `ARK-BL-007` | P1 | 阶段 2 | `已实现待验证` | OpenSpec / Superpowers / 直接对话连续两次变更 + 大仓 L1/L2 低摩擦实测 | 否 |
+| `ARK-BL-008` | P1 | 阶段 2 | `已实现待验证` | Claude Code / Codex / OpenCode 真实模型会话、Hook 加载与有限 Stop 实测 | 否 |
+| `ARK-BL-009` | P1 | 阶段 3 | `尚未实现` | 解除 `FAIL_DO_NOT_PROMOTE`，更新 Marketplace pin 并发布 `v0.4.0` Release/Tag | **是**（发布/改远端 Pin 需批准） |
+| `ARK-BL-010` | P2 | 阶段 3 | `尚未实现` | 按领域拆分 `core.py`（7,136 行）并保持 `hack/ai/ark.py` 单文件打包与大仓性能 | 否 |
+| `ARK-BL-011` | P2 | 阶段 3 | `尚未实现` | 扩展 C/C++/Java/TS/Go 多语言 `decision_hazards` 结构化扫描 | 否 |
+| `ARK-BL-012` | P2 | 收尾 | `已实现待验证` | 关闭 GitHub 上 6 个已合入主干的历史 Draft PR（`#19`, `#21`–`#25`） | **是**（关闭远端 PR 需确认） |
+| `ARK-BL-013` | P2 | 阶段 3 | `尚未实现` | 整理 `openspec/specs/toolkit/spec.md` 中 11 条长条款 `strict` lint 警告与旧 change 清单 | 否（不弱化承诺前提下） |
+| `ARK-BL-014` | P2 | 收尾 | `外部条件不足暂无法验收` | 在具备 `setuptools` 的本地环境执行离线 wheel 安装测试（CI 已覆盖） | 否 |
+
+---
+
+## 3. 逐项详细卡片
+
+### `ARK-BL-001`：微基准题目清晰度修复与内部模型重跑（第一项立即执行任务）
+- **唯一任务 ID**：`ARK-BL-001`
+- **优先级**：P0
+- **当前状态**：`尚未实现`
+- **问题描述**：PR `#48` 的双 `flash` 微基准冒烟（[phase1c-micro-eval.json](../docs/evidence/quality-repair/phase1c-micro-eval.json)）为 `4/8 entailed`，暴露出两个测试夹具表述问题：`M1`/`M2` 题干未说明 `fn` 返回值（探针内部固定返回 `"v:1"`/`"v:2"`），导致严格不猜测的盲读读者将 `M1`/`M2` 标为 `ambiguous`；`M7`/`M8` `outcome_fields` 包含 `raised_exception` 但未注明只需填异常类名字符串（如 `"OSError"`），导致读者输出带消息的 `OSError('disk full')`。
+- **相关源码或文档位置**：[tools/qualify_micro_eval.py](../tools/qualify_micro_eval.py)、[tests/test_micro_eval.py](../tests/test_micro_eval.py)、冻结档案 [phase1c-micro-eval.json](../docs/evidence/quality-repair/phase1c-micro-eval.json)（不可修改）。
+- **已经完成的工作**：`examples/task-dispatcher` 夹具、4 类变异探针、`tools/qualify_micro_eval.py` 与 PR `#48` 初次冒烟记录已合入 `main`；`core.py` 根路径写盘守卫与 `authoring-core.md` 枚举图例已在 PR `#48` 修复。
+- **尚未完成的工作**：更新 `tools/qualify_micro_eval.py` 中 `M1`/`M2` 题干（明确 `fn` 返回 `"v:<call_index>"` 或对应输入）与 `M7`/`M8` 字段说明（明确 `raised_exception` 为异常类名字符串），补充 `tests/test_micro_eval.py` 回归检查，并在全新隔离临时工作区用 `DeepSeek V4.1 Flash`（作者）+ `GLM 5.3`（独立 Spec-only 读者与裁定）重跑微基准。
+- **前置依赖**：无（基于 `main` `bdbae73` 立即启动）。
+- **推荐执行方式**：遵循 [QUALITY-REQUIREMENTS.md](QUALITY-REQUIREMENTS.md) 三阶段 × 3 校验流程：先由 `DeepSeek V4.1 Flash` 修改题目与单测并跑通 `--probe-only`，再由隔离 `DeepSeek V4.1 Flash` 作者与隔离 `GLM 5.3` Spec-only 读者完成盲测并输出新报告（不得改写冻结的 `phase1c-micro-eval.json`）。
+- **验收标准**：`tools/qualify_micro_eval.py --probe-only` 4 类变异全部检出；`tests/test_micro_eval.py` 全绿；`DeepSeek V4.1 Flash` + `GLM 5.3` 在隔离工作区达到 `8/8 entailed`、`0` 超时、`0` 漏发现。
+- **所需独立审查**：`GLM 5.3` 独立审查修改 diff 与 Spec-only 盲读隔离性；确认冻结档案 `phase1c-micro-eval.json` 哈希未变。
+- **是否需要用户决策**：否。
+
+---
+
+### `ARK-BL-002`：`behavior-tasks finish --stage challenge` 前置反例执行硬门禁
+- **唯一任务 ID**：`ARK-BL-002`
+- **优先级**：P1
+- **当前状态**：`尚未实现`
+- **问题描述**：当前仅在 `authoring-core.md` / `WORKFLOW.md` 中通过文档提示作者在定稿前运行 `ark baseline verify --counterexamples`；`core.py` 的 `generation_stage_evidence`（约 4675–4690 行）仅校验 `challenge` 对象非空文本，若弱模型跳过反例实跑，程序层不会阻断 `finish --stage challenge`。
+- **相关源码或文档位置**：[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)（`generation_stage_evidence`、`baseline_verify`）、[tests/test_behavior_tasks.py](../tests/test_behavior_tasks.py)（或对应测试文件）、[authoring-core.md](../src/agent_repo_kit/assets/skills/baseline-repo/references/authoring-core.md)。
+- **已经完成的工作**：`ark baseline verify --counterexamples` 与 `baseline_challenge_packet` 已合入 `main`（PR `#42`–`#46`）。
+- **尚未完成的工作**：当 `.ai/policy.json` 配置了可执行 `checks` 且能力草稿存在已映射 `counterexample_case` 时，在 `challenge` 阶段完成校验中核对最近一次匹配当前源码/测试指纹的 `baseline verify --counterexamples` 执行回执（缺工具/不可运行保持诚实 `NOT_RUN` 阻塞或提示，不得强制无限循环）；更新 `build_native.py` 与单元测试。
+- **前置依赖**：无（建议与 `ARK-BL-001` 完成后、`ARK-BL-003` 之前决定是否一起合入）。
+- **推荐执行方式**：`DeepSeek V4.1 Flash` 实现最小标准库校验与正反单测，`GLM 5.3` 审查边界（确保无 `checks` 的空/纯文档仓不被误拦）。
+- **验收标准**：可执行仓跳过反例实跑时 `finish --stage challenge` 明确拒绝并给出修复命令；实跑且未通过时拒绝；无配置 `checks` 时不误拦；400+ 全量单测及 `build_native.py --check` 通过。
+- **所需独立审查**：`GLM 5.3` 架构/边界审查 + 反例子代理构造误拦反例。
+- **是否需要用户决策**：否。
+
+---
+
+### `ARK-BL-003`：阶段 1 门禁 2 — `schedule` 切片双副本对照复测（`>= 121/134`）
+- **唯一任务 ID**：`ARK-BL-003`
+- **优先级**：P0
+- **当前状态**：`已验证未达产品质量门槛`
+- **问题描述**：历史两次 `schedule` 切片实验（`rc.13` `94/134`、`81/134`；PR `#44` 后 `78/134`、`79/134`）均未达 `121/134` 门槛。PR `#46`–`#48` 已合入 `decision_hazards`、`challenge-packet`、`behavior-compile` 与 178 行工作流瘦身，急需在同范围 `schedule` 切片上验证是否跨越门槛。
+- **相关源码或文档位置**：[docs/iterations/generation-efficiency-roadmap.md](../docs/iterations/generation-efficiency-roadmap.md)、[docs/evaluation.md](../docs/evaluation.md)、[src/agent_repo_kit/assets/quality_trial.py](../src/agent_repo_kit/assets/quality_trial.py)。
+- **已经完成的工作**：阶段 1 全部工程工具与工作流瘦身（PR `#46`–`#48`）已合入 `main`；历史 `schedule` 两次实验基线已冻结。
+- **尚未完成的工作**：使用 `DeepSeek V4.1 Flash`（作者，两份独立隔离工作区副本、固定 30 分钟预算）在 `schedule` 切片执行生成；由隔离上下文的 `GLM 5.3` 执行独立 Spec-only 回读预测与裁定；运行 `quality_trial.py` 校验成对记录、四桶归因与成本统计。
+- **前置依赖**：`ARK-BL-001`（建议先确认微基准 `8/8`）。
+- **推荐执行方式**：严格隔离作者工作区与裁定上下文；严禁根据待测题库微调提示词；保存原始日志、SHA-256、wall time 与模型标识。
+- **验收标准**：双副本均稳定 **`>= 121/134`**、零硬冲突（`contradicted` 对关键条款为 0）、反例无大面积 `NOT_RUN`、`quality_trial.py` 记账校验 `PASS`。
+- **所需独立审查**：`GLM 5.3` 隔离上下文独立裁定 + 子代理核查实验账本与文件哈希。
+- **是否需要用户决策**：否（若连续两轮仍不达 `121/134`，需分析四桶归因再做一轮针对性修复，不降门槛）。
+
+---
+
+### `ARK-BL-004`：阶段 1 门禁 3 — `schedule` 整仓生成与盲读验证
+- **唯一任务 ID**：`ARK-BL-004`
+- **优先级**：P0
+- **当前状态**：`已实现待验证`
+- **问题描述**：验证阶段 1 重构后的生成流水线在 `schedule` 完整仓库范围内（而不仅是单一切片）也能保持低上下文开销、L1/L2 分层可用与高规格自足率。
+- **相关源码或文档位置**：[docs/iterations/generation-efficiency-roadmap.md](../docs/iterations/generation-efficiency-roadmap.md)。
+- **已经完成的工作**：分能力 `behavior-tasks`、`behavior-compile`、`challenge-packet` 与 `baseline-repo` 主路径已合入 `main`。
+- **尚未完成的工作**：在 `schedule` 整仓副本执行接入与完整 Baseline/Spec 生成，并由隔离 `GLM 5.3` 读者做整仓抽样/全量盲读与本地 `ark check` 校验。
+- **前置依赖**：`ARK-BL-003` 通过。
+- **推荐执行方式**：`DeepSeek V4.1 Flash` 执行整仓接入与 Baseline；`GLM 5.3` 独立盲读与跨能力冲突检查。
+- **验收标准**：整仓 `coverage-status`、`behavior-status`、`audit-status`、`readback` 全通，无未解释遗漏或硬冲突。
+- **所需独立审查**：`GLM 5.3` 独立整仓盲读与交叉审计。
+- **是否需要用户决策**：否。
+
+---
+
+### `ARK-BL-005`：阶段 1 门禁 4 — 一次性启封并盲测留出仓 `circuitbreaker`
+- **唯一任务 ID**：`ARK-BL-005`
+- **优先级**：P0
+- **当前状态**：`外部条件不足暂无法验收`（受协议门禁封存保护，禁止提前启封）
+- **问题描述**：`circuitbreaker` 是预先封存的留出测试仓，防止针对 `schedule` 过拟合。只有在 `schedule` 切片与整仓都达标后才允许**一次性启封**。
+- **相关源码或文档位置**：[docs/iterations/bounded-generation-pilot-rc12.md](../docs/iterations/bounded-generation-pilot-rc12.md)、[docs/iterations/weak-review-flow-rc13.md](../docs/iterations/weak-review-flow-rc13.md)、[docs/quality-status.md](../docs/quality-status.md)。
+- **已经完成的工作**：留出仓隔离原则与退出门禁已冻结写入路线图。
+- **尚未完成的工作**：达到前置门禁后，按盲测协议解封 `circuitbreaker` 并一次性跑完 `DeepSeek V4.1 Flash` 生成 + `GLM 5.3` 独立盲读与 `quality_trial.py` 核算。
+- **前置依赖**：`ARK-BL-003` 与 `ARK-BL-004` 均已通过。
+- **推荐执行方式**：只跑一次真实盲测，严禁提前读题或基于结果反复调优留出仓。
+- **验收标准**：`circuitbreaker` 盲测达到预设最低 entailed 比例与零硬冲突门槛，账本完整不可篡改。
+- **所需独立审查**：`GLM 5.3` 独立盲读与隔离审计；另一子代理核对首次生成与未污染证据链。
+- **是否需要用户决策**：否（达标后按既定协议直接启封；若未达标，需停止并向用户汇报）。
+
+---
+
+### `ARK-BL-006`：阶段 2 — 模块 M（`R1–R8`）同范围人工 baseline 对照盲测
+- **唯一任务 ID**：`ARK-BL-006`
+- **优先级**：P0
+- **当前状态**：`外部条件不足暂无法验收`
+- **问题描述**：需要用真实私有大仓（模块 M `R1–R8`）验证工具包生成的 Spec 与人工 baseline 在同范围、盲读者、相同独立问题集下的质量差距。当前开源工具仓不包含模块 M 冻结源码与私有依赖。
+- **相关源码或文档位置**：[docs/evaluation.md](../docs/evaluation.md#L28-L31)、[docs/iterations/quality-repair-results.md](../docs/iterations/quality-repair-results.md#L91-L96)。
+- **已经完成的工作**：`quality_trial.py` 成对评测校验器、人工/Kit 同题对照协议与分维度统计格式已合入 `main`。
+- **尚未完成的工作**：获取隔离冻结的模块 M 源码、人工 baseline、独立问题集与运行依赖；用 `DeepSeek V4.1 Flash` 生成 Kit 候选；由不看作者标签的 `GLM 5.3` 读者回答同一组独立问题并由 `quality_trial.py` 核算。
+- **前置依赖**：`ARK-BL-005`（阶段 1 全部门禁通过）+ 用户提供模块 M 冻结测试环境。
+- **推荐执行方式**：完全隔离作者与读者视图，分别输出事实错误、遗漏、不可推导、矛盾、外部待验与时间成本。
+- **验收标准**：模块 M 达到可接受对标结论且满足 `quality_trial.py` 门禁。
+- **所需独立审查**：`GLM 5.3` 盲读评审 + 独立数据核验子代理。
+- **是否需要用户决策**：**是**（需用户提供/挂载本地隔离的模块 M 源码、人工 baseline 与运行环境）。
+
+---
+
+### `ARK-BL-007`：阶段 2 — 三类入口连续两次业务变更与大仓 L1/L2 低摩擦验证
+- **唯一任务 ID**：`ARK-BL-007`
+- **优先级**：P1
+- **当前状态**：`已实现待验证`
+- **问题描述**：验证大仓初始化 L1 薄导航 + 核心模块 L2 深度基线后，分别通过 OpenSpec、Superpowers（普通文档/计划）和直接对话连续执行两次相关业务变更时，误拦率、提示成本、原始锚点保持与回归/目标测试分离效果。
+- **相关源码或文档位置**：[docs/acceptance.md](../docs/acceptance.md)、[docs/iterations/generation-efficiency-roadmap.md](../docs/iterations/generation-efficiency-roadmap.md)、[tools/qualify_openspec.py](../tools/qualify_openspec.py)。
+- **已经完成的工作**：CLI 级别 OpenSpec 两次变更脚手架检查（`qualify_openspec.py`）与普通文档映射已在 CI 跑通。
+- **尚未完成的工作**：在真实多模块仓库中由 `DeepSeek V4.1 Flash` 真实模型会话（而非脚手架脚本）分别跑完三种入口 × 连续两次变更，统计提醒次数、误拦率与人工干预时间。
+- **前置依赖**：`ARK-BL-005`。
+- **推荐执行方式**：准备 3 个隔离业务仓副本，分别用 3 种入口完成变更 1 + 归档 + 变更 2，`GLM 5.3` 审查两次变更间的知识继承与回归证据。
+- **验收标准**：三种入口均无需 `deliver-change` 或手写 `ark.json`，均能继承变更 1 的事实与 ADR，误拦率与提醒成本可控。
+- **所需独立审查**：`GLM 5.3` 独立复核 3 组变更产物与审计日志。
+- **是否需要用户决策**：否。
+
+---
+
+### `ARK-BL-008`：阶段 2 — Claude Code / Codex / OpenCode 真实宿主与 Hook 实测
+- **唯一任务 ID**：`ARK-BL-008`
+- **优先级**：P1
+- **当前状态**：`已实现待验证`
+- **问题描述**：目前 CI 仅验证了 Claude Code `2.1.322` 插件安装与 `--init-only`、Codex CLI Skills 安装、以及仓内 stdin/stdout Hook 协议单测；尚未验证三类宿主在真实多轮模型对话中的 Skill 自动发现、Hook 实际加载/信任、有限 Stop（防死循环）及跨会话/跨 worktree 接续。
+- **相关源码或文档位置**：[docs/compatibility.md](../docs/compatibility.md)、[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)（`hook_session` / `hook_stop` / `context`）。
+- **已经完成的工作**：Hook 配置生成、协议级 JSON 解析测试、Claude 插件严格校验与 Codex `npx skills` 安装已在 CI 跑通。
+- **尚未完成的工作**：在真实本地环境中分别启动 Claude Code、Codex、OpenCode 会话，实测 Hook 触发、阻塞/正常暂停行为、跨 worktree 状态隔离与切换模型后接续，并按真实实测结果定稿 `docs/compatibility.md` 支持等级矩阵。
+- **前置依赖**：`ARK-BL-005`（或可与 `ARK-BL-007` 同步在阶段 2 执行）。
+- **推荐执行方式**：逐个宿主建立隔离测试目录，保留原始会话日志与 `ark hook` 触发记录；未实测的宿主特性保持保守标注。
+- **验收标准**：至少完成 Claude Code 完整真实会话实测；Codex 与 OpenCode 按实际环境完成可测项并诚实定稿支持矩阵，确认零 Stop 死循环。
+- **所需独立审查**：`GLM 5.3` 核对 `docs/compatibility.md` 声明与原始宿主运行日志是否一一对应（无夸大支持声明）。
+- **是否需要用户决策**：否（若本地未安装 Codex/OpenCode，需诚实标注环境受限而非假称 PASS）。
+
+---
+
+### `ARK-BL-009`：阶段 3 — 正式 `v0.4.0` 发布与 Claude Marketplace Pin 升级
+- **唯一任务 ID**：`ARK-BL-009`
+- **优先级**：P1
+- **当前状态**：`尚未实现`
+- **问题描述**：当前版本锁定在 `0.4.0-rc.13`（`ed21df0`），无正式 Release/Tag。需在阶段 1–2 全部退出门槛通过后正式发布 `v0.4.0`。
+- **相关源码或文档位置**：`pyproject.toml`、`src/agent_repo_kit/core.py`（`VERSION`）、`.claude-plugin/plugin.json`、`.claude-plugin/marketplace.json`、`skills/initialize-repo/scripts/resources.json`、`CHANGELOG.md`。
+- **已经完成的工作**：CI `.github/workflows/verify.yml` 第 75 行与 `test_package_runtime_and_plugin_versions_match` 已自动化守护五处版本号及提交钉一致性。
+- **尚未完成的工作**：同步提升五处版本号至 `0.4.0`、更新 `marketplace.json` 固定提交 `sha`、运行 `tools/build_native.py`、更新 `CHANGELOG.md` 与 `docs/quality-status.md`、打 `v0.4.0` Tag 并创建 GitHub Release、验证原生更新升级路径。
+- **前置依赖**：`ARK-BL-005`、`ARK-BL-006`、`ARK-BL-007`、`ARK-BL-008` 全部通过。
+- **推荐执行方式**：先准备发布分支并在 CI 验证除远端 `sha` 外的全部测试，获用户明确批准后合入 `main`、更新 Marketplace 固定提交并打 Tag。
+- **验收标准**：8/8 CI 绿灯、`claude plugin update` 与 `npx skills` 安装升级实测通过、版本与哈希全链路一致。
+- **所需独立审查**：`GLM 5.3` 核查发布清单、版本一致性和文档诚实边界。
+- **是否需要用户决策**：**是**（正式解除 `FAIL_DO_NOT_PROMOTE`、修改远端发布钉与打正式 Tag 必须经用户批准）。
+
+---
+
+### `ARK-BL-010`：阶段 3 — `core.py`（7,136 行）按领域模块化拆分与大仓性能验证
+- **唯一任务 ID**：`ARK-BL-010`
+- **优先级**：P2
+- **当前状态**：`尚未实现`
+- **问题描述**：`src/agent_repo_kit/core.py` 已增长至 7,136 行单文件，维护成本持续上升；同时 ADR-0004/0005 要求业务仓 vendored 入口 `hack/ai/ark.py` 与 `skills/initialize-repo/scripts/engine.py` 保持零外部依赖单文件或自包含分发。
+- **相关源码或文档位置**：[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)、[tools/build_native.py](../tools/build_native.py)、[docs/architecture.md](../docs/architecture.md)。
+- **已经完成的工作**：`tools/build_native.py` 已有将源码打包为自包含 `engine.py` 的机制，并有 `--check` 漂移校验。
+- **尚未完成的工作**：将 `src/agent_repo_kit/` 拆分为清晰领域子模块（如 `policy`、`discovery`、`baseline`、`readback`、`compile`、`verify`、`hooks`、`cli`），升级 `tools/build_native.py` 将内部模块稳定合成自包含零依赖单文件 `engine.py` / `hack/ai/ark.py`（仅用 Python 3.11+ 标准库），并在千级文件大仓测量 `discovery_scan` / `check` / `behavior-status` 耗时。
+- **前置依赖**：建议在 `ARK-BL-009`（`v0.4.0` 发布）之后进行，避免在生成质量达标前引入大重构风险。
+- **推荐执行方式**：保持 CLI 与 JSON 输出契约 100% 向后兼容；每拆分一个模块即运行全量 400+ 单测与 `build_native.py --check`。
+- **验收标准**：全部单测、CI 跨平台矩阵、wheel 安装与 `build_native.py --check` 通过；消费仓单文件 `hack/ai/ark.py` 无需 pip 即可运行；大仓增量检查耗时可控。
+- **所需独立审查**：`GLM 5.3` 架构解耦审查 + 回归对抗审查。
+- **是否需要用户决策**：否。
+
+---
+
+### `ARK-BL-011`：阶段 3 — 多语言结构化 `decision_hazards` 发现线索扩展
+- **唯一任务 ID**：`ARK-BL-011`
+- **优先级**：P2
+- **当前状态**：`尚未实现`
+- **问题描述**：`decision_hazards_for_source`（PR `#46`）目前仅基于 Python `ast` 提取 `state-mutation`、`callback-or-reentrancy`、`exception-side-effect`、`default-sentinel`，C/C++/Java/TS/Go 尚无同类结构化线索。
+- **相关源码或文档位置**：[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)（`decision_hazards_for_source`）、[tests/test_discovery_hazards.py](../tests/test_discovery_hazards.py)。
+- **已经完成的工作**：Python AST 线索提取与 `work-packet` / `challenge-packet` 集成格式已稳定。
+- **尚未完成的工作**：在保持 Python 标准库零外部依赖前提下，为常见目标语言增加可确定、低误报的词法/结构化线索提取并补齐正反用例。
+- **前置依赖**：`ARK-BL-010`（建议在 `core.py` 模块化后实施）。
+- **推荐执行方式**：先覆盖真实业务仓高频语言（如 C/C++、Java），不虚构跨语言完整语义图。
+- **验收标准**：新增语言正反用例通过，未知语言仍诚实标记限制，原有 Python 行为零回归。
+- **所需独立审查**：`GLM 5.3` 审查误报率与边界诚实性。
+- **是否需要用户决策**：否。
+
+---
+
+### `ARK-BL-012`：清理 GitHub 上 6 个已合入主干的历史 Draft PR（`#19`, `#21`–`#25`）
+- **唯一任务 ID**：`ARK-BL-012`
+- **优先级**：P2
+- **当前状态**：`已实现待验证`（代码已合入主干，仅剩远端过期 PR 状态清理）
+- **问题描述**：GitHub 上仍有 6 个 2026-11-19 / 11-20 创建的历史 Draft PR（`#19`, `#21`, `#22`, `#23`, `#24`, `#25`）。经 `git merge-base --is-ancestor` 验证，这 6 个分支均已通过 PR `#26`（`ac7179f`）合入 `main`，留在列表容易误导后续 Agent 以为有未合入功能。
+- **相关源码或文档位置**：GitHub PR `#19`, `#21`, `#22`, `#23`, `#24`, `#25`。
+- **已经完成的工作**：已完成远端分支祖先校验，确认 6 个分支 100% 为 `origin/main` 祖先。
+- **尚未完成的工作**：向用户确认后，在 GitHub 关闭这 6 个 superseded Draft PR 并备注已通过 PR `#26` 合入 `main`。
+- **前置依赖**：无。
+- **推荐执行方式**：用 `gh pr close <num> --comment "Superseded / already merged into main via #26 (ac7179f)."`。
+- **验收标准**：`gh pr list --state open` 不再残留过期历史 PR。
+- **所需独立审查**：无（纯 GitHub 状态核对）。
+- **是否需要用户决策**：**是**（关闭历史 PR 属于远端状态变更，建议先征得用户同意）。
+
+---
+
+### `ARK-BL-013`：整理 `spec.md` 11 条历史长条款 `strict` lint 警告与遗留 `openspec/changes/`
+- **唯一任务 ID**：`ARK-BL-013`
+- **优先级**：P2
+- **当前状态**：`尚未实现`
+- **问题描述**：`openspec/specs/toolkit/spec.md`（928 行）存在 11 条历史长条款在原生 `openspec validate --strict` 下报警告；`openspec/changes/` 下有 3 个历史目录（`behavior-quality-repair`、`pretest-quality-closeout`、`workflow-contract-pilot`）仍有未勾完的元任务复选框。
+- **相关源码或文档位置**：[openspec/specs/toolkit/spec.md](../openspec/specs/toolkit/spec.md)、[openspec/changes/](../openspec/changes/)。
+- **已经完成的工作**：历史问题已在 `docs/iterations/quality-repair-results.md` B04 记录，遵循 `AGENTS.md` 原样保留。
+- **尚未完成的工作**：在不弱化任何已接受行为承诺、不删除既有 ID 的前提下，拆顺长条款结构并通过 `openspec validate --strict`，再由原生归档/状态核对清理遗留 change 清单。
+- **前置依赖**：建议在阶段 2 或阶段 3 收尾时一并处理。
+- **推荐执行方式**：`DeepSeek V4.1 Flash` 做纯结构性拆句，`GLM 5.3` 逐条对比拆句前后语义 100% 等价。
+- **验收标准**：`openspec validate --strict` 警告清零且全量测试与行为承诺零丢失。
+- **所需独立审查**：`GLM 5.3` 逐条语义等价性审查。
+- **是否需要用户决策**：否。
+
+---
+
+### `ARK-BL-014`：具备 `setuptools` 环境的本地离线 wheel 安装验证
+- **唯一任务 ID**：`ARK-BL-014`
+- **优先级**：P2
+- **当前状态**：`外部条件不足暂无法验收`
+- **问题描述**：当前开发机 Homebrew Python 3.15 环境未预装 `setuptools`，离线 `python3 -m pip install --no-build-isolation --no-deps .` 无法本地执行（GitHub Actions 6 组 OS×Python 矩阵每次 PR 均已实际跑通 `pip install .` + 401 tests）。
+- **相关源码或文档位置**：`pyproject.toml`、`AGENTS.md`。
+- **已经完成的工作**：CI `workflows` 6 组环境持续验证安装与消费端行为。
+- **尚未完成的工作**：在本地具备 `setuptools` 的虚拟环境或 Python 3.11/3.12 环境验证一次本地 wheel 构建与 `ark --version` / `unittest`。
+- **前置依赖**：本地提供包含 `setuptools` 的 Python 3.11+ 环境。
+- **推荐执行方式**：`python3 -m pip install --no-build-isolation --no-deps .` + `python3 -m unittest discover -s tests -v`。
+- **验收标准**：本地 wheel 安装及全量测试通过。
+- **所需独立审查**：检查执行日志与环境说明。
+- **是否需要用户决策**：否。

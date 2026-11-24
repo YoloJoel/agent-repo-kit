@@ -5,6 +5,11 @@
 - Bind verified readback answers from partially pending rounds and refresh linked contract/case views.
 - Resume capability-scoped generation stages and run individually mapped counterexamples.
 - Preserve NOT_RUN for suspended probes and skipped unittest cases.
+- Keep incomparable prose/object source observations pending and preserve predeclared readback `outcome_fields`.
+- Add the four-phase generation efficiency roadmap, package/runtime version parity guard, and `examples/task-dispatcher` micro-benchmark scaffold.
+- Surface Python AST `decision_hazards` in `discovery_scan` / `work-packet` and add `baseline challenge-packet`.
+- Add `baseline behavior-compile` for compact draft authoring with lossless incremental merge and honest `unknown` dimensions.
+- Slim the `baseline-repo` authoring critical path to 178 lines (`SKILL.md` + `references/authoring-core.md`), fix root-layout (`source_paths: ["."]`) output path guards, and record the initial `flash` micro-eval baseline.
 
 ## 0.4.0-rc.2 — Spec readback pilot
 

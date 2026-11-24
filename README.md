@@ -7,7 +7,7 @@
 | 来源 | 实际取得的内容 |
 | --- | --- |
 | Claude Marketplace | 默认安装 `0.4.0-rc.13`，固定提交 `ed21df0`，见[发布清单](.claude-plugin/marketplace.json)。 |
-| 本仓 `main` | 在 rc.13 基础上继续开发，增加已核实回读题的局部绑定、契约与用例同步刷新、分能力接续任务和可执行反例。内核仍报告同一版本号。 |
+| 本仓 `main` | 在 rc.13 基础上继续开发，增加已核实回读题的局部绑定、契约与用例同步刷新、分能力接续任务、可执行反例、源码决策风险线索、`challenge-packet`、`behavior-compile` 与精简版 `baseline-repo` 主路径。内核仍报告同一版本号。 |
 
 复测主线能力时，先检出并记录选定的提交。在隔离业务副本中用该检出的标准 Skills 完成接入或显式升级，然后运行：
 
@@ -16,7 +16,7 @@ python hack/ai/ark.py baseline --help
 python hack/ai/ark.py baseline verify --help
 ```
 
-第一条应列出 `behavior-refresh-views`、`behavior-tasks` 和 `counterexamples`；第二条应列出 `--counterexamples`。
+第一条应列出 `behavior-refresh-views`、`behavior-tasks`、`counterexamples`、`challenge-packet` 和 `behavior-compile`；第二条应列出 `--counterexamples`。
 需要复现相同结果时，同时记录工具提交和业务仓内核的 SHA256。业务仓生成质量与人工 baseline 的差距仍待同范围复验。[质量状态](docs/quality-status.md) · [评测协议](docs/evaluation.md)
 
 ## 安装与首次接入
