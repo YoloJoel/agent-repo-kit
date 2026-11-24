@@ -34,7 +34,7 @@ flowchart LR
 
 | ID | 优先级 | 阶段 | 当前状态 | 简述 | 需用户决策 |
 | --- | --- | --- | --- | --- | --- |
-| `ARK-BL-001` | P0 | 阶段 1 | `尚未实现` | 修复 `qualify_micro_eval.py` M1/M2 返回值与 M7/M8 异常格式描述并用内部模型重跑 | 否 |
+| `ARK-BL-001` | P0 | 阶段 1 | `已实现待验证` | 题干修复与外部 `flash` `8/8` 已通过（PR `#51`）；尚待内部 `DeepSeek V4.1 Flash` + `GLM 5.3` 复验 | 否 |
 | `ARK-BL-002` | P1 | 阶段 1 | `尚未实现` | `behavior-tasks finish --stage challenge` 增加前置反例执行硬门禁 | 否 |
 | `ARK-BL-003` | P0 | 阶段 1 | `已验证未达产品质量门槛` | PR `#48` 后 `schedule` 切片双副本对照复测（门槛 `>= 121/134`，零硬冲突） | 否 |
 | `ARK-BL-004` | P0 | 阶段 1 | `已实现待验证` | `schedule` 整仓生成与 Spec-only 盲读验证 | 否 |
@@ -53,14 +53,14 @@ flowchart LR
 
 ## 3. 逐项详细卡片
 
-### `ARK-BL-001`：微基准题目清晰度修复与内部模型重跑（第一项立即执行任务）
+### `ARK-BL-001`：微基准题目清晰度修复与内部模型复验
 - **唯一任务 ID**：`ARK-BL-001`
 - **优先级**：P0
-- **当前状态**：`尚未实现`
-- **问题描述**：PR `#48` 的双 `flash` 微基准冒烟（[phase1c-micro-eval.json](../docs/evidence/quality-repair/phase1c-micro-eval.json)）为 `4/8 entailed`，暴露出两个测试夹具表述问题：`M1`/`M2` 题干未说明 `fn` 返回值（探针内部固定返回 `"v:1"`/`"v:2"`），导致严格不猜测的盲读读者将 `M1`/`M2` 标为 `ambiguous`；`M7`/`M8` `outcome_fields` 包含 `raised_exception` 但未注明只需填异常类名字符串（如 `"OSError"`），导致读者输出带消息的 `OSError('disk full')`。
-- **相关源码或文档位置**：[tools/qualify_micro_eval.py](../tools/qualify_micro_eval.py)、[tests/test_micro_eval.py](../tests/test_micro_eval.py)、冻结档案 [phase1c-micro-eval.json](../docs/evidence/quality-repair/phase1c-micro-eval.json)（不可修改）。
-- **已经完成的工作**：`examples/task-dispatcher` 夹具、4 类变异探针、`tools/qualify_micro_eval.py` 与 PR `#48` 初次冒烟记录已合入 `main`；`core.py` 根路径写盘守卫与 `authoring-core.md` 枚举图例已在 PR `#48` 修复。
-- **尚未完成的工作**：更新 `tools/qualify_micro_eval.py` 中 `M1`/`M2` 题干（明确 `fn` 返回 `"v:<call_index>"` 或对应输入）与 `M7`/`M8` 字段说明（明确 `raised_exception` 为异常类名字符串），补充 `tests/test_micro_eval.py` 回归检查，并在全新隔离临时工作区用 `DeepSeek V4.1 Flash`（作者）+ `GLM 5.3`（独立 Spec-only 读者与裁定）重跑微基准。
+- **当前状态**：`已实现待验证`（题干修复与外部双 `flash` `8/8` 已通过 PR `#51`，尚待内部 `DeepSeek V4.1 Flash` + `GLM 5.3` 复验）
+- **问题描述**：PR `#48` 的双 `flash` 微基准冒烟（[phase1c-micro-eval.json](../docs/evidence/quality-repair/phase1c-micro-eval.json)）为 `4/8 entailed`，暴露出 `M1`/`M2` 题干未说明 `fn` 返回值、`M7`/`M8` `outcome_fields` 未注明 `raised_exception` 仅填异常类名字符串。
+- **相关源码或文档位置**：[tools/qualify_micro_eval.py](../tools/qualify_micro_eval.py)、[tests/test_micro_eval.py](../tests/test_micro_eval.py)、[micro-eval-v2-flash.json](../docs/evidence/quality-repair/micro-eval-v2-flash.json)、冻结档案 [phase1c-micro-eval.json](../docs/evidence/quality-repair/phase1c-micro-eval.json)（不可修改）。
+- **已经完成的工作**：PR `#51` 已完成 `tools/qualify_micro_eval.py` 题干修复与 `tests/test_micro_eval.py` 回归断言，外部双 `flash` 隔离盲测已取得 `8/8 entailed` (`PASS`，`micro-eval-v2-flash.json`)。
+- **尚未完成的工作**：使用内部模型 **`DeepSeek V4.1 Flash`（作者）+ `GLM 5.3`（独立 Spec-only 读者与裁定）** 在全新隔离工作区复跑一次微基准（**无需再改 `qualify_micro_eval.py`**）。
 - **前置依赖**：无（基于 `main` `bdbae73` 立即启动）。
 - **推荐执行方式**：遵循 [QUALITY-REQUIREMENTS.md](QUALITY-REQUIREMENTS.md) 三阶段 × 3 校验流程：先由 `DeepSeek V4.1 Flash` 修改题目与单测并跑通 `--probe-only`，再由隔离 `DeepSeek V4.1 Flash` 作者与隔离 `GLM 5.3` Spec-only 读者完成盲测并输出新报告（不得改写冻结的 `phase1c-micro-eval.json`）。
 - **验收标准**：`tools/qualify_micro_eval.py --probe-only` 4 类变异全部检出；`tests/test_micro_eval.py` 全绿；`DeepSeek V4.1 Flash` + `GLM 5.3` 在隔离工作区达到 `8/8 entailed`、`0` 超时、`0` 漏发现。

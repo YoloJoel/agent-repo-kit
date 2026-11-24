@@ -71,6 +71,11 @@ class MicroEvalTests(unittest.TestCase):
             self.assertIn("outcome_fields", q)
             self.assertNotIn("expected", q)
             self.assertNotIn("observed", q)
+        by_id = {q["id"]: q for q in questions}
+        self.assertIn("v:1", by_id["M1"]["stimulus"])
+        self.assertIn("v:1", by_id["M2"]["stimulus"])
+        self.assertIn("class name", by_id["M7"]["stimulus"])
+        self.assertIn("class name", by_id["M8"]["stimulus"])
 
     def test_ground_truth_and_four_mutations_expose_existing_test_gaps(self):
         before = micro._tree_hashes(ROOT / "examples/task-dispatcher")

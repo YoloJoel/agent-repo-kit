@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "specimen": "examples/task-dispatcher",
+  "status": "PASS",
+  "entailed": 8,
+  "total": 8,
+  "buckets": {
+    "budget-or-unanswered": 0,
+    "discovery-missed": 0,
+    "state-reentrancy-error": 0,
+    "spec-underdetermined": 0
+  },
+  "author_model": "flash",
+  "reader_model": "flash",
+  "isolation": "separate-subagent-process-boundary-shared-host",
+  "author_wall_seconds": 348.46,
+  "reader_wall_seconds": 35,
+  "upstream_sources_unchanged": true,
+  "spec_sha256": "1dd847974b43bbffa8b52a9c54b32f5977e207c6566ce130bc5cd3b6b55de580",
+  "answers_sha256": "13f4e34d89e527137c2e55b781498ee026330a796304ba4f138b23e1db15ab89",
+  "stimulus_repairs": [
+    "M1/M2 stimuli explicitly specify fn returns 'v:<call_index>' starting at 1 on a fresh dispatcher with default_retries=0",
+    "M7/M8 stimuli explicitly specify recording raised_exception as the exception class name string only"
+  ],
+  "rows": [
+    {
+      "id": "M1",
+      "result": "entailed",
+      "bucket": null,
+      "quote": "Registering the same `(topic, handler)` pair multiple times SHALL NOT deduplicate or overwrite existing entries; each call SHALL append a distinct independent entry with its own `entry_id` and preserve registration order."
+    },
+    {
+      "id": "M2",
+      "result": "entailed",
+      "bucket": null,
+      "quote": "If found, it SHALL remove only that single entry from active entries and return `True`. Any other entries (including duplicate registrations of the same `(topic, handler)`) SHALL remain active in their relative order."
+    },
+    {
+      "id": "M3",
+      "result": "entailed",
+      "bucket": null,
+      "quote": "If a handler unregisters its own `entry_id` and then raises `RuntimeError` (even when `attempts < max_attempts`), `dispatch` SHALL stop retrying that entry immediately, keep the entry unregistered, increment `self.failed_count` by `1`, set `self.last_errors[entry.id] = str(exc)`, and append `entry.id` to `failed_ids`."
+    },
+    {
+      "id": "M4",
+      "result": "entailed",
+      "bucket": null,
+      "quote": "Before beginning each entry in the snapshot, `dispatch` SHALL check whether that entry's `entry_id` is still active. If an earlier handler unregistered a later snapshot entry, that later entry SHALL be skipped entirely (zero calls, no entry in `delivered` or `failed_ids`, no counter or `last_errors` updates)."
+    },
+    {
+      "id": "M5",
+      "result": "entailed",
+      "bucket": null,
+      "quote": "2. Explicit `retries=None`: always `0` retries (`1` max attempt), unaffected by `update_default_retries`.\n  3. Omitted `retries` (`UNSET`): dynamically inherits `self.default_retries` (`1 + self.default_retries` max attempts), whether the entry was registered before or after `update_default_retries`."
+    },
+    {
+      "id": "M6",
+      "result": "entailed",
+      "bucket": null,
+      "quote": "1. Explicit `retries=k` (non-negative non-bool `int`): always `k` retries (`1 + k` max attempts), unaffected by `update_default_retries`.\n  2. Explicit `retries=None`: always `0` retries (`1` max attempt), unaffected by `update_default_retries`.\n  3. Omitted `retries` (`UNSET`): dynamically inherits `self.default_retries` (`1 + self.default_retries` max attempts), whether the entry was registered before or after `update_default_retries`."
+    },
+    {
+      "id": "M7",
+      "result": "entailed",
+      "bucket": null,
+      "quote": "If `self.audit_sink(...)` raises any `Exception`, `dispatch` SHALL increment `self.audit_failures` by `1` and re-raise that exact exception. All handler outcomes (`succeeded_count`, `failed_count`, `last_errors`) and reentrant state mutations committed during that `dispatch` SHALL remain committed without rollback."
+    },
+    {
+      "id": "M8",
+      "result": "entailed",
+      "bucket": null,
+      "quote": "If any validation fails, the dispatcher's active entries, `active_ids()`, next entry identifier counter, and all counters SHALL remain completely unchanged."
+    }
+  ],
+  "meaning": "External flash micro-benchmark smoke after PR #51 stimulus clarity fixes. Does not replace internal DeepSeek V4.1 Flash / GLM 5.3 validation, schedule >= 121/134, sealed circuitbreaker, or Module M parity."
+}

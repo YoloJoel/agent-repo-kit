@@ -24,14 +24,14 @@ QUESTIONS = [
         "id": "M1",
         "category": "duplicate-registration",
         "required_surface": "register",
-        "stimulus": "Register the exact same callable fn twice on topic 'jobs', then call dispatch('jobs', 'a').",
+        "stimulus": "On a fresh dispatcher with default_retries=0, register the exact same callable fn (returning 'v:<call_index>' starting at 1, i.e., 'v:1', 'v:2') twice on topic 'jobs', then call dispatch('jobs', 'a').",
         "outcome_fields": ["active_count", "call_count", "delivered", "succeeded_count"],
     },
     {
         "id": "M2",
         "category": "duplicate-registration",
         "required_surface": "unregister",
-        "stimulus": "Register fn twice on topic 'jobs' (ids e1, e2), unregister(e1), then call dispatch('jobs', 'b').",
+        "stimulus": "On a fresh dispatcher with default_retries=0, register fn (returning 'v:<call_index>' starting at 1, i.e., 'v:1') twice on topic 'jobs' (ids e1, e2), unregister(e1), then call dispatch('jobs', 'b').",
         "outcome_fields": ["remaining_ids", "call_count", "delivered"],
     },
     {
@@ -66,14 +66,14 @@ QUESTIONS = [
         "id": "M7",
         "category": "partial-commit-before-sink-error",
         "required_surface": "audit_sink",
-        "stimulus": "Configure audit_sink to raise OSError('disk full'). Register a succeeding handler on 'jobs' and call dispatch('jobs', 'p').",
+        "stimulus": "On a fresh dispatcher with default_retries=0, configure audit_sink to raise OSError('disk full'). Register a succeeding handler on 'jobs' and call dispatch('jobs', 'p'). Record raised_exception as the exception class name string only (e.g., 'OSError').",
         "outcome_fields": ["raised_exception", "succeeded_count", "audit_failures", "active_ids_after"],
     },
     {
         "id": "M8",
         "category": "partial-commit-before-sink-error",
         "required_surface": "register",
-        "stimulus": "Call register('jobs', fn, retries=-1) on a fresh dispatcher with default_retries=1.",
+        "stimulus": "Call register('jobs', fn, retries=-1) on a fresh dispatcher with default_retries=1. Record raised_exception as the exception class name string only (e.g., 'ValueError').",
         "outcome_fields": ["raised_exception", "active_ids_after", "failed_count"],
     },
 ]

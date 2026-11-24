@@ -14,6 +14,7 @@
 | `0.4.0-rc.13` (`ed21df0`) / PR `#43` 后 | `schedule` 切片（30 分钟预算、弱作者模型） | 覆盖 **`94/134`** 与 **`81/134`**（门槛 **`121/134`**）；条件准确率 `8/21`、`7/21` 与 `8/27`、`7/27`；存在 **3 项硬冲突**，**10 项反例 `NOT_RUN`** | 判定 **`FAIL_DO_NOT_PROMOTE`**；暴露预算倒挂（长文指令 + 巨型 JSON 挤压精读与实跑） | [generation-efficiency-roadmap.md](../docs/iterations/generation-efficiency-roadmap.md) |
 | PR `#44` (`c1d6f5b`) 后复测 | `schedule` 切片（同条件受控对照） | 实验组（`c1d6f5b`）：**`78/134`**、**`79/134`**；对照组（`2b9ff21`）：**`82/134`**、**`80/134`**（门槛 **`121/134`**） | 维持 **`FAIL_DO_NOT_PROMOTE`**；证实单纯堆叠修补 JSON 校验的边际收益为负，催生阶段 1 架构瘦身与编译器 | [quality-status.md](../docs/quality-status.md) |
 | PR `#48` (`bdbae73`) 阶段 1C | `examples/task-dispatcher` 单能力微基准（双 `flash` 子代理隔离盲测） | 作者耗时 `228s`，读者耗时 `89s`；得分 **`4/8 entailed`**（`M3`–`M6` 全中；`M7`–`M8` 全部业务状态一致仅 `raised_exception` 类名 vs repr 格式差；`M1`–`M2` 因题干未约定 `fn` 返回值而诚实标 `ambiguous`；`budget-or-unanswered=0`、`discovery-missed=0`） | 仅作阶段 1 工程冒烟，成功暴露并修复了根路径写盘守卫 bug 与缺失枚举图例；**不可替代 `schedule`、`circuitbreaker` 或模块 M** | [phase1c-micro-eval.json](../docs/evidence/quality-repair/phase1c-micro-eval.json) |
+| PR `#51` (`ARK-BL-001`) 微基准题干修复后复测 | `examples/task-dispatcher` 单能力微基准（双 `flash` 子代理隔离盲测） | 作者耗时 `348.46s`，读者耗时 `35s`；得分 **`8/8 entailed` (`PASS`)**，四桶失分均为 `0` | 外部 `flash` 冒烟通过，验证工作流瘦身 + 编译器 + 题干修复后可盲读自足；**仍待本地 `DeepSeek V4.1 Flash` + `GLM 5.3` 复验，且不可替代 `schedule` / `circuitbreaker` / 模块 M** | [micro-eval-v2-flash.json](../docs/evidence/quality-repair/micro-eval-v2-flash.json) |
 
 ---
 
