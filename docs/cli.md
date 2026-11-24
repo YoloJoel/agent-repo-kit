@@ -48,7 +48,7 @@ Deterministic commands never invoke a model automatically.
 | `ark context --session <id>` | Navigation and explicit current work pointer |
 | `ark baseline inventory` | Ignore-aware paths/hashes, source version and pending coverage |
 | `ark baseline behavior-tasks open / status` | Freeze or extend the capability denominator and inspect current, running, stale and blocked work with per-stage elapsed times |
-| `ark baseline behavior-tasks start / resume / finish --capability ID --stage source\|spec\|challenge` | Record local authoring attempts. Resume and finish require the current `--attempt TOKEN`. See the [generation workflow](../skills/baseline-repo/references/generation.md). |
+| `ark baseline behavior-tasks start / resume / finish --capability ID --stage source\|spec\|challenge` | Record local authoring attempts. Resume and finish require the current `--attempt TOKEN`, and finishing `challenge` requires a fresh passing `baseline verify --counterexamples` run when executable counterexample probes are mapped. See the [generation workflow](../skills/baseline-repo/references/generation.md). |
 | `ark baseline work-packet [--capability ID] [--max-source-bytes N] [--max-excerpts N] [--record]` | Bounded source context and unfinished draft fields; recording advances navigation without approving behavior |
 | `ark baseline challenge-packet [--capability ID] [--max-source-bytes N] [--max-excerpts N] [--output PATH]` | Bundle drafted Specs, bounded source excerpts and decision hazards into one self-contained reviewer packet without author self-grades |
 | `ark baseline behavior-compile --draft <draft.json> [--output <inventory.json>] [--write]` | Compile a compact author draft into a full behavior inventory without fabricating unstated reviews |

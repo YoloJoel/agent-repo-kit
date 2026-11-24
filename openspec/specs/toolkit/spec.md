@@ -800,6 +800,11 @@ interruptions and keep lost or blocked capabilities visible.
 - WHEN a declared source dependency changes
 - THEN source inspection and downstream stages reopen for the affected capability
 
+#### Scenario: Require fresh executable counterexamples before finishing challenge
+- WHEN a capability has mapped executable `counterexample_case` probes bound to configured `command` checks
+- THEN `baseline behavior-tasks finish --stage challenge` SHALL fail unless a fresh, frozen `baseline verify --counterexamples` run has recorded `PASS` for those probes against the current policy, capability sources, and mapped test files
+- AND mutating the mapped test or source bytes SHALL reopen the `challenge` stage while leaving unrelated capabilities unaffected
+
 ### Requirement: Bounded behavior work packets preserve unresolved obligations
 
 Verification: automated

@@ -173,3 +173,107 @@ class BehaviorTaskTests(RepositoryCase):
                                 capture_output=True, text=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue(json.loads(result.stdout)['attempt'])
+
+    def _setup_executable_counterexample(self, test_body=None):
+        self.setup_tasks()
+        self.write('tests/test_alpha.py', test_body or (
+            'import unittest\n\n'
+            'class AlphaProbeTests(unittest.TestCase):\n'
+            '    def test_absent(self):\n'
+            '        from app import dispatch\n'
+            '        assert dispatch(None) is False\n'
+        ))
+        self.configure(self.p, [{'name': 'unit', 'type': 'command', 'required': True,
+                                 'argv': [sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-v']}])
+        self.units[0]['tests'] = [{
+            'path': 'tests/test_alpha.py',
+            'reference': 'tests/test_alpha.py:L6',
+            'role': 'assertion',
+            'explains': 'Asserts dispatch(None) returns False.',
+            'input': 'dispatch(None)',
+            'expected': 'False',
+            'assertion': 'assert dispatch(None) is False',
+            'detects': 'None returns truthy instead of False.',
+            'checks': ['unit'],
+            'counterexample_case': 'tests/test_alpha.py:L6',
+        }]
+        self.save_units()
+        for stage in ('source', 'spec'):
+            self.complete('alpha', stage)
+
+    def test_mapped_counterexample_requires_fresh_verify_before_challenge_finish(self):
+        self._setup_executable_counterexample()
+        ticket = self.call('start', 'alpha', 'challenge')['attempt']
+        with self.assertRaisesRegex(kit.KitError, 'baseline verify --counterexamples'):
+            self.call('finish', 'alpha', 'challenge', ticket)
+
+        # Running baseline verify WITHOUT --counterexamples cannot satisfy the challenge gate.
+        plain_verify = kit.baseline_verify(self.root, self.p, counterexamples=False)
+        self.assertEqual(plain_verify['status'], 'PASS')
+        with self.assertRaisesRegex(kit.KitError, 'baseline verify --counterexamples'):
+            self.call('finish', 'alpha', 'challenge', ticket)
+
+        # Running baseline verify --counterexamples passes and unblocks finish --stage challenge.
+        ce_verify = kit.baseline_verify(self.root, self.p, counterexamples=True)
+        self.assertEqual(ce_verify['counterexamples']['rows'][0]['execution'], 'PASS')
+        done = self.call('finish', 'alpha', 'challenge', ticket)
+        self.assertEqual(done['status'], 'RECORDED')
+        self.assertEqual(self.call()['tasks'][0]['state'], 'complete')
+
+        # Unrelated capability edits in behavior-inventory.json keep alpha's challenge stage current.
+        self.units[1]['challenge']['reason'] += ' Confirmed independent edit.'
+        self.save_units()
+        self.assertEqual(self.call()['tasks'][0]['stages']['challenge'], 'current')
+
+        # Mutating the mapped test file reopens alpha's challenge stage and blocks until re-verified.
+        self.write('tests/test_alpha.py', (
+            'import unittest\n\n'
+            'class AlphaProbeTests(unittest.TestCase):\n'
+            '    def test_absent(self):\n'
+            '        from app import dispatch\n'
+            '        assert dispatch(None) is False\n'
+            '    def test_extra(self):\n'
+            '        self.assertTrue(True)\n'
+        ))
+        self.assertEqual(self.call()['tasks'][0]['stages']['challenge'], 'stale')
+        new_ticket = self.call('start', 'alpha', 'challenge')['attempt']
+        with self.assertRaisesRegex(kit.KitError, 'baseline verify --counterexamples'):
+            self.call('finish', 'alpha', 'challenge', new_ticket)
+        re_verify = kit.baseline_verify(self.root, self.p, counterexamples=True)
+        self.assertEqual(re_verify['counterexamples']['rows'][0]['execution'], 'PASS')
+        self.assertEqual(self.call('finish', 'alpha', 'challenge', new_ticket)['status'], 'RECORDED')
+
+    def test_skipped_or_failing_counterexample_cannot_finish_challenge(self):
+        self._setup_executable_counterexample(
+            'import unittest\n\n'
+            'class AlphaProbeTests(unittest.TestCase):\n'
+            '    @unittest.skip("deferred")\n'
+            '    def test_absent(self):\n'
+            '        from app import dispatch\n'
+            '        assert dispatch(None) is False\n'
+        )
+        self.units[0]['tests'][0]['reference'] = 'tests/test_alpha.py:L7'
+        self.units[0]['tests'][0]['counterexample_case'] = 'tests/test_alpha.py:L7'
+        self.save_units()
+        ticket = self.call('start', 'alpha', 'challenge')['attempt']
+        report = kit.baseline_verify(self.root, self.p, counterexamples=True)
+        self.assertEqual(report['counterexamples']['rows'][0]['execution'], 'NOT_RUN')
+        with self.assertRaisesRegex(kit.KitError, 'baseline verify --counterexamples'):
+            self.call('finish', 'alpha', 'challenge', ticket)
+
+        # A failing counterexample probe also blocks finish --stage challenge.
+        self.write('tests/test_alpha.py', (
+            'import unittest\n\n'
+            'class AlphaProbeTests(unittest.TestCase):\n'
+            '    def test_absent(self):\n'
+            '        from app import dispatch\n'
+            '        assert dispatch(None) is True\n'
+        ))
+        self.units[0]['tests'][0]['reference'] = 'tests/test_alpha.py:L6'
+        self.units[0]['tests'][0]['counterexample_case'] = 'tests/test_alpha.py:L6'
+        self.units[0]['tests'][0]['assertion'] = 'assert dispatch(None) is True'
+        self.save_units()
+        fail_report = kit.baseline_verify(self.root, self.p, counterexamples=True)
+        self.assertEqual(fail_report['counterexamples']['rows'][0]['execution'], 'FAIL')
+        with self.assertRaisesRegex(kit.KitError, 'baseline verify --counterexamples'):
+            self.call('finish', 'alpha', 'challenge', ticket)

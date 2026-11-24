@@ -35,7 +35,7 @@ flowchart LR
 | ID | 优先级 | 阶段 | 当前状态 | 简述 | 需用户决策 |
 | --- | --- | --- | --- | --- | --- |
 | `ARK-BL-001` | P0 | 阶段 1 | `已实现待验证` | 题干修复与外部 `flash` `8/8` 已通过（PR `#51`）；尚待内部 `DeepSeek V4.1 Flash` + `GLM 5.3` 复验 | 否 |
-| `ARK-BL-002` | P1 | 阶段 1 | `尚未实现` | `behavior-tasks finish --stage challenge` 增加前置反例执行硬门禁 | 否 |
+| `ARK-BL-002` | P1 | 阶段 1 | `已合入 main (PR #52)` | `behavior-tasks finish --stage challenge` 前置反例执行硬门禁已完成并合入 `main` | 否 |
 | `ARK-BL-003` | P0 | 阶段 1 | `已验证未达产品质量门槛` | PR `#48` 后 `schedule` 切片双副本对照复测（门槛 `>= 121/134`，零硬冲突） | 否 |
 | `ARK-BL-004` | P0 | 阶段 1 | `已实现待验证` | `schedule` 整仓生成与 Spec-only 盲读验证 | 否 |
 | `ARK-BL-005` | P0 | 阶段 1 | `外部条件不足暂无法验收` | 一次性启封并盲测留出仓 `circuitbreaker`（被 `BL-003`/`BL-004` 门禁封锁） | 否（达标后按协议启封） |
@@ -69,14 +69,14 @@ flowchart LR
 
 ---
 
-### `ARK-BL-002`：`behavior-tasks finish --stage challenge` 前置反例执行硬门禁
+### `ARK-BL-002`：~~`behavior-tasks finish --stage challenge` 前置反例执行硬门禁~~（已通过 PR `#52` 合入 `main`，勿重做）
 - **唯一任务 ID**：`ARK-BL-002`
 - **优先级**：P1
-- **当前状态**：`尚未实现`
-- **问题描述**：当前仅在 `authoring-core.md` / `WORKFLOW.md` 中通过文档提示作者在定稿前运行 `ark baseline verify --counterexamples`；`core.py` 的 `generation_stage_evidence`（约 4675–4690 行）仅校验 `challenge` 对象非空文本，若弱模型跳过反例实跑，程序层不会阻断 `finish --stage challenge`。
-- **相关源码或文档位置**：[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)（`generation_stage_evidence`、`baseline_verify`）、[tests/test_behavior_tasks.py](../tests/test_behavior_tasks.py)（或对应测试文件）、[authoring-core.md](../src/agent_repo_kit/assets/skills/baseline-repo/references/authoring-core.md)。
-- **已经完成的工作**：`ark baseline verify --counterexamples` 与 `baseline_challenge_packet` 已合入 `main`（PR `#42`–`#46`）。
-- **尚未完成的工作**：当 `.ai/policy.json` 配置了可执行 `checks` 且能力草稿存在已映射 `counterexample_case` 时，在 `challenge` 阶段完成校验中核对最近一次匹配当前源码/测试指纹的 `baseline verify --counterexamples` 执行回执（缺工具/不可运行保持诚实 `NOT_RUN` 阻塞或提示，不得强制无限循环）；更新 `build_native.py` 与单元测试。
+- **当前状态**：`已合入 main`（PR `#52` 已完成实现与单元测试，严禁重复实现）
+- **问题描述**：已完成：`core.py`（`verified_challenge_counterexamples`、`generation_stage_evidence`、`generation_attempt`）现要求当能力存在已映射可执行 `counterexample_case` 时，必须先对当前策略、源码与测试文件跑通冻结的 `baseline verify --counterexamples`（全部 `PASS`）才允许 `finish --stage challenge`。
+- **相关源码或文档位置**：[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)、[tests/test_behavior_tasks.py](../tests/test_behavior_tasks.py)、[openspec/specs/toolkit/spec.md](../openspec/specs/toolkit/spec.md)。
+- **已经完成的工作**：`verified_challenge_counterexamples` 硬门禁、跨能力隔离（编辑无关能力不失效）与测试文件/源码变更重开机制、7 项等价回归场景单测及规格更新已合入 `main`。
+- **尚未完成的工作**：无（随 `ARK-BL-003` 在 `schedule` 真实运行中自然覆盖）。
 - **前置依赖**：无（建议与 `ARK-BL-001` 完成后、`ARK-BL-003` 之前决定是否一起合入）。
 - **推荐执行方式**：`DeepSeek V4.1 Flash` 实现最小标准库校验与正反单测，`GLM 5.3` 审查边界（确保无 `checks` 的空/纯文档仓不被误拦）。
 - **验收标准**：可执行仓跳过反例实跑时 `finish --stage challenge` 明确拒绝并给出修复命令；实跑且未通过时拒绝；无配置 `checks` 时不误拦；400+ 全量单测及 `build_native.py --check` 通过。

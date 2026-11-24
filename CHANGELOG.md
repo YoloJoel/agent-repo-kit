@@ -10,6 +10,7 @@
 - Surface Python AST `decision_hazards` in `discovery_scan` / `work-packet` and add `baseline challenge-packet`.
 - Add `baseline behavior-compile` for compact draft authoring with lossless incremental merge and honest `unknown` dimensions.
 - Slim the `baseline-repo` authoring critical path to 178 lines (`SKILL.md` + `references/authoring-core.md`), fix root-layout (`source_paths: ["."]`) output path guards, and record the initial `flash` micro-eval baseline.
+- Enforce a fresh passing `baseline verify --counterexamples` run before `baseline behavior-tasks finish --stage challenge` when executable counterexample probes are mapped.
 
 ## 0.4.0-rc.2 — Spec readback pilot
 

@@ -31,7 +31,7 @@
 | 阶段 | 核心工作 | 退出门禁 |
 | --- | --- | --- |
 | **阶段 0（已完成，PR `#45`）** | 统一四桶归因框架；清理 `__version__` 与状态文档漂移；落地公开单能力微基准（`examples/task-dispatcher` + `tools/qualify_micro_eval.py`）；定稿阶段 1 技术方案 | `build_native.py --check` 通过；微基准 4 类变异探针全部检出且源码测试全绿；文档明确当前未达标边界 |
-| **阶段 1（工程已落地，质量门禁待验）** | 按 [阶段 1 技术方案](phase1-authoring-diet-design.md) 落地 `behavior-compile`、`discovery_scan` 状态/回调线索、单文件 `challenge-packet` 与工作流瘦身（PR `#46`–`#48` 已合入；`verify --counterexamples` 目前为工作流指引，尚未在 `behavior-tasks finish --stage challenge` 中硬门禁） | 1) 微基准冒烟通过；2) `schedule` 切片双副本稳定 `>= 121/134` 且零硬冲突；3) `schedule` 整仓通过；4) 一次性启封留出仓 `circuitbreaker` 盲测通过 |
+| **阶段 1（工程已落地，质量门禁待验）** | 按 [阶段 1 技术方案](phase1-authoring-diet-design.md) 落地 `behavior-compile`、`discovery_scan` 状态/回调线索、单文件 `challenge-packet`、工作流瘦身与 `behavior-tasks finish --stage challenge` 前置反例执行硬门禁（PR `#46`–`#48`、`#52` 已合入） | 1) 微基准冒烟通过；2) `schedule` 切片双副本稳定 `>= 121/134` 且零硬冲突；3) `schedule` 整仓通过；4) 一次性启封留出仓 `circuitbreaker` 盲测通过 |
 | **阶段 2（大仓与演进）** | 隔离业务仓（模块 M `R1–R8`）同范围盲读对标；三类入口（OpenSpec / Superpowers / 直接对话）连续两次业务变更低摩擦验证；Claude / Codex / OpenCode 真实会话与 Hook 实测 | 模块 M 达到可接受对标结论；日常演进误拦率与人工提醒成本可控；支持等级矩阵按真实运行态定稿 |
 | **阶段 3（发布与模块化）** | 解除 `FAIL_DO_NOT_PROMOTE`，更新 Marketplace 固定提交并发布 `v0.4.0` Release；按领域拆分 `src/agent_repo_kit/core.py`，由 `build_native.py` 维持消费端零依赖单文件打包；深化多语言结构化线索 | 正式 Tag 与 Marketplace 一致；源码拆分后全量回归、wheel 与 vendored 检查全部通过 |
 
