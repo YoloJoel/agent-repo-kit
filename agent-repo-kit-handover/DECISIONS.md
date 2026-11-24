@@ -26,4 +26,4 @@
 3. **CI 发布版本锁定约束**：`.github/workflows/verify.yml` 第 75 行强校验 `plugin.json`、`marketplace.json`、`pyproject.toml`、`core.VERSION`、`resources.json` 五者版本号完全一致。在 `FAIL_DO_NOT_PROMOTE` 解除前，**所有提交必须保持版本为 `0.4.0-rc.13`**（固定在 `ed21df0`）。
 4. **默认根路径写盘守卫决策（PR `#48`）**：在 `source_paths: ["."]`（默认初始化常见配置）下，`baseline_behavior_compile` 与 `baseline_challenge_packet` 通过 `_is_protected_output_path` 保护源码/测试/策略/Spec 目录，同时放行 `docs/baseline/behavior-inventory.json` 与 `.ai/runtime/challenge.json` 落盘。
 5. **内部模型独立自主研发决策**：本地研发完全采用 `DeepSeek V4.1 Flash`（开发）+ `GLM 5.3`（独立审查）+ Subagents/Teammates + 本地确定性测试，**不把 GPT 或任何外部大模型服务作为前置或运行依赖**。
-6. **交接隔离决策**：`handover/local-autonomous-dev` 分支仅承载交接包与文档同步，**不合入 `main`**，确保工具包主干代码与研发交接材料清晰分离。
+6. **交接直达 `main` 决策**：经用户确认（2026-11-24），将文档一致性修复与 `agent-repo-kit-handover/` 直接并入 `main`（PR `#49`），以便本地 Claude Code 无需切换分支即可直接接续研发；待阶段 3 正式发布 `v0.4.0` 时再按需归档或清理该交接目录。

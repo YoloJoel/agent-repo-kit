@@ -10,8 +10,7 @@
 
 | 分支 / 位置 | 用途与规则 |
 | --- | --- |
-| `main`（已合入最新源码：`bdbae73`） | 工程主线（含阶段 0 `#45`、阶段 1 工程实现 `#46`–`#48`）。后续代码研发基于 `main`（或从 `main` 拉取功能分支）推进。 |
-| `handover/local-autonomous-dev` | **专用交接分支**，包含：1) 文档一致性同步提交 `0df6494`；2) 本交接包 `agent-repo-kit-handover/`。**严禁直接将本交接分支整体合入 `main`**（文档修复提交 `0df6494` 可按需 cherry-pick，交接目录仅作研发交接载体）。 |
+| `main` | 工程主线（含阶段 0 `#45`、阶段 1 工程实现 `#46`–`#48` [`bdbae73`]、文档一致性同步及本交接包 `agent-repo-kit-handover/` [PR `#49`]）。后续代码研发直接基于 `main` 拉取功能分支推进。 |
 | Claude Marketplace 发布钉（`0.4.0-rc.13` / `ed21df0`） | 受 `FAIL_DO_NOT_PROMOTE` 门禁保护，在阶段 1–2 全部门槛未通过前**严禁提前提升版本号**（`.github/workflows/verify.yml` 第 75 行强校验版本一致）。 |
 
 ---
@@ -39,7 +38,8 @@ python3 tools/build_native.py --check
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-期望结果（相对 `main` `bdbae73`）：
+期望结果（代码基线 `bdbae73` / 内核未变）：
+- `git log --oneline` 包含 `bdbae73`（PR `#48`）及 PR `#49`（文档同步与交接包合入）
 - `core.py` 与 `engine.py` SHA-256 均为 `647cf1ec6306c532244a0eaae12811637b279d177a06541d0eb4bbf6cc791a85`
 - `build_native.py --check` 输出 `{"status": "PASS", "stale": [], "unexpected": []}`
 - 单元测试跑通 `401` 项（其中 `skipped=4`）

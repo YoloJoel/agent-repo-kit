@@ -11,13 +11,13 @@
    - 独立审查 Subagent / Teammate 配置为 `GLM 5.3`（严禁使用 GPT 或外部收费闭源模型作为必要链路）。
 2. **检查仓库工作区与分支**：
    - 在 `/Users/jianjunzu/Code/agent-repo-kit` 打开终端；
-   - 查看交接文档请读 `handover/local-autonomous-dev` 分支的 `agent-repo-kit-handover/` 目录（或直接将本目录复制到隔离参考路径，**代码研发请切回基于 `main` (`bdbae73`) 的新功能分支**，勿把 `agent-repo-kit-handover/` 合入 `main`）。
+   - `agent-repo-kit-handover/` 与最新文档同步已并入 `main`（PR `#49`），**直接在 `main` 读取交接文档，代码研发从 `main` 拉取新功能分支推进**。
 3. **执行 60 秒基线自检**：
    ```bash
    git checkout main
    git pull --ff-only origin main
-   git rev-parse HEAD
-   # 期望: bdbae73944891cea8a28de6d7b52a3cbdb470717
+   git log --oneline -n 3
+   # 确认包含 PR #48 (bdbae73) 及 PR #49
    shasum -a 256 src/agent_repo_kit/core.py skills/initialize-repo/scripts/engine.py
    # 期望: 647cf1ec6306c532244a0eaae12811637b279d177a06541d0eb4bbf6cc791a85
    python3 tools/build_native.py --check
@@ -55,14 +55,14 @@
 ```text
 你现在作为 agent-repo-kit 的本地自主研发主代理（主开发模型：DeepSeek V4.1 Flash；独立架构与质量审查模型：GLM 5.3），从当前检查点接手持续研发，直到达成最终产品目标。
 
-请先完整阅读交接分支 `handover/local-autonomous-dev` 上的 `agent-repo-kit-handover/` 全套文档（按 README.md -> PRODUCT-GOAL.md -> CURRENT-STATE.md -> ROADMAP.md -> BACKLOG.md -> QUALITY-REQUIREMENTS.md -> DECISIONS.md -> EXPERIMENTS.md -> SOURCE-REFERENCES.md 顺序），再对照 `main`（预期 bdbae73）运行基线自检命令。
+请先完整阅读 `main` 上 `agent-repo-kit-handover/` 的全套文档（按 README.md -> PRODUCT-GOAL.md -> CURRENT-STATE.md -> ROADMAP.md -> BACKLOG.md -> QUALITY-REQUIREMENTS.md -> DECISIONS.md -> EXPERIMENTS.md -> SOURCE-REFERENCES.md 顺序），再对照运行基线自检命令。
 
 严格遵守以下不可突破的约束：
 1. 核心目标与 8 项原则以 PRODUCT-GOAL.md 为准（Behavior-oriented Generation），不得缩减任何阶段退出门槛，不得提前解除 FAIL_DO_NOT_PROMOTE 或修改 0.4.0-rc.13 版本锁（直到阶段 3 正式发布）。
 2. 严禁重复实现已合入 main 的 PR #45–#48（behavior-compile、challenge-packet、decision_hazards、178 行工作流瘦身），也不要重复实现历史 Draft PR #19/#21-#25（已合入）。
 3. 严禁提前查看或调优留出仓 `circuitbreaker`，必须等到 `schedule` 切片双副本稳定 >= 121/134（零硬冲突）且 `schedule` 整仓通过后才允许一次性启封。
 4. 每个重要变更严格执行 QUALITY-REQUIREMENTS.md 的“修改前/修改中/修改后”三阶段 × 每阶段不少于 3 次独立检查：GLM 5.3 与 Subagents 负责独立审查与反例构造，且审查者绝对不能直接代改源码/Spec；所有模型身份、隔离方式、命令日志和 SHA-256 如实记录；不依赖 GPT。
-5. 修改运行时只能使用 Python 3.11+ 标准库，修改 skills 源后必须运行 `python3 tools/build_native.py` 与 `--check`，不可直接手改生成后的 `skills/`；不要将 `handover/local-autonomous-dev` 交接目录合入 `main`。
+5. 修改运行时只能使用 Python 3.11+ 标准库，修改 skills 源后必须运行 `python3 tools/build_native.py` 与 `--check`，不可直接手改生成后的 `skills/`。
 
 确认环境与基线自检全绿后，无需再向我询问项目历史或规划，请直接基于 `main` 创建功能分支并按三阶段校验流程执行第一项任务 `ARK-BL-001`（修复 `tools/qualify_micro_eval.py` 中 M1/M2/M7/M8 题干表述并完成 DeepSeek V4.1 Flash + GLM 5.3 微基准闭环），随后按 BACKLOG.md 顺序推进阶段 1–3，遇到需要用户提供外部私有仓（如模块 M）或批准远端发布/关闭 PR 时再暂停向我请示。
 ```

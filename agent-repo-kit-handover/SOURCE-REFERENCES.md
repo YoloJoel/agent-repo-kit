@@ -7,8 +7,8 @@
 ## 1. GitHub 仓库与关键分支 / PR
 
 - **仓库**：`https://github.com/YoloJoel/agent-repo-kit`
-- **`main` 最新提交**：`bdbae73`（PR `#48`）
-- **专用交接分支（勿合入 `main`）**：`handover/local-autonomous-dev`
+- **代码与 Skill 基线**：`bdbae73`（PR `#48`）
+- **本地自主研发交接目录（已通过 PR `#49` 并入 `main`）**：[agent-repo-kit-handover/](README.md)
 - **Marketplace 固定提交（`0.4.0-rc.13`）**：`ed21df0fa4ec8c8f4e177bb67cd83b999217fdad`（PR `#36` / `9530f1a`）
 
 | PR 编号 | 标题 / 主题 | 状态 | 合并提交 |
@@ -21,6 +21,7 @@
 | **`#46`** | 阶段 1A：`decision_hazards` 线索、`work-packet` 摘要、`baseline challenge-packet` | **Merged** | `907fdb6` |
 | **`#47`** | 阶段 1B：`baseline behavior-compile` 精简草稿编译器 | **Merged** | `c407af7` |
 | **`#48`** | 阶段 1C：178 行主路径瘦身、根路径写盘守卫、`phase1c-micro-eval.json` | **Merged** | `bdbae73` |
+| **`#49`** | 阶段收尾文档同步与 `agent-repo-kit-handover/` 本地自主研发交接包 | **Merged** | 见 `main` 最新提交 |
 
 ---
 

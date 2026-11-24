@@ -9,8 +9,7 @@
 | 维度 | 当前真实值 |
 | --- | --- |
 | GitHub 仓库 | `https://github.com/YoloJoel/agent-repo-kit` |
-| `origin/main` 最新提交 | `bdbae73944891cea8a28de6d7b52a3cbdb470717`（短哈希 `bdbae73`，PR `#48` squash-merge） |
-| 交接分支 `handover/local-autonomous-dev` | 基于 `bdbae73`，包含文档同步提交 `0df6494` 与本交接包提交（**严禁合入 `main`**） |
+| `origin/main` 代码基线与交接状态 | 代码/Skill 基线 `bdbae73944891cea8a28de6d7b52a3cbdb470717`（短哈希 `bdbae73`，PR `#48`）；文档一致性同步与 `agent-repo-kit-handover/` 交接包经用户确认后已通过 PR `#49` 并入 `main` |
 | 运行内核 `core.py` / `engine.py` SHA-256 | `647cf1ec6306c532244a0eaae12811637b279d177a06541d0eb4bbf6cc791a85` |
 | `src/agent_repo_kit/core.py` 行数 | `7,136` 行（Python 3.11+ 标准库） |
 | `openspec/specs/toolkit/spec.md` 行数 | `928` 行 |
@@ -36,10 +35,10 @@
 - **PR `#46`**（`907fdb6`，**阶段 1 PR-1A**）：`discovery_scan` 新增 Python AST 风险线索 `decision_hazards`（`state-mutation`、`callback-or-reentrancy`、`exception-side-effect`、`default-sentinel`，不膨胀 `candidates`），并在 `work-packet` 输出摘要；新增只读自包含审阅包命令 `ark baseline challenge-packet`（剥离作者自评与 `source_outcome`，拒绝覆盖受保护路径）及 `REQ-CHALLENGE-PACKET-001`、单测 `tests/test_discovery_hazards.py`。
 - **PR `#47`**（`c407af7`，**阶段 1 PR-1B**）：新增精简草稿编译器 `ark baseline behavior-compile --draft <path> [--output <path>] [--write]`（自动解析 `spec_path`、`normative_quote`、Scenario `{name, sha256}`、AST `owner`、归并 `evidence_catalog` 与 `surfaces`，未声明维度保持 `unknown` 绝不伪造 `reviewed`，不自动写 `.ai/behavior-review.json`，无损增量合并）及 `REQ-BEHAVIOR-COMPILE-001`、单测 `tests/test_behavior_compile.py`。
 - **PR `#48`**（`bdbae73`，**阶段 1 PR-1C**）：将 `baseline-repo` 主路径必读文档从 1,632 行瘦身至 178 行（`SKILL.md` 47 行 + `references/authoring-core.md` 131 行），保留原参考为按需懒加载；修复默认 `source_paths: ["."]` 根布局下 `_is_protected_output_path` 误拦 `behavior-compile --write` 与 `challenge-packet --output` 的真实缺陷；补充 `role`/`dimensions`/`surface` 三行枚举图例；完成双 `flash` 微基准冒烟并冻结记录 `docs/evidence/quality-repair/phase1c-micro-eval.json`；新增 `tests/test_workflow_diet.py`。
+- **PR `#49`**（文档同步与本地自主研发交接包）：经用户明确指令并入 `main`，同步 `README.md`、`CHANGELOG.md`、`docs/quality-status.md`、`docs/iterations/generation-efficiency-roadmap.md`、`docs/roadmap.md`、`docs/evaluation.md`、`docs/architecture.md`，并随仓提供 [agent-repo-kit-handover/](README.md) 供本地 Claude Code 直接读取接续。
 
 ### B. 已提交但未合入 `main`
-1. **本交接分支 `handover/local-autonomous-dev`**：包含安全文档一致性同步提交 `0df6494` 与本交接包目录 `agent-repo-kit-handover/`。**按用户要求不合入 `main`**。
-2. **GitHub 上 6 个历史 Draft PR（`#19`, `#21`, `#22`, `#23`, `#24`, `#25`）**：
+- **GitHub 上 6 个历史 Draft PR（`#19`, `#21`, `#22`, `#23`, `#24`, `#25`）**：
    - 均创建于 2026-11-19 / 11-20（`codex/workflow-contract-pilot` 至 `codex/source-first-acceptance-cases` 堆叠链）。
    - 经 `git merge-base --is-ancestor` 对全部 6 个远端分支逐一核实：**6 个分支均已作为 `origin/main` 的祖先提交合入主干**（主要通过 PR `#26` `ac7179f` 合入），不存在未合入 `main` 的新代码差异。**切勿重复实现或重新合并**，仅需在获得用户确认后于 GitHub 关闭这些过期 Draft PR（见 `ARK-BL-012`）。
 
