@@ -38,3 +38,7 @@ rc.6 的原始候选及评分保持冻结；修复后复查使用副本，不能
 [rc.10 证据准备与绑定修复](iterations/authoring-friction-rc10.md)处理原始刺激、冻结条款选择、原文绑定与有界导航。rc.9 公开工程试验曾因环境故障中断；从持久化检查点恢复的接续结果必须单列，不能称为一次未中断实验或 rc.10 语义资格证明。
 
 [rc.11 空集合验证状态](iterations/verification-targets-rc11.md)修复没有评估任何已提升 Requirement 却显示局部 verification PASS 的问题，并直接澄清已授权的常规当前行为记录无需重复等待 owner。当前候选仍未取得实际 Claude Code + DeepSeek V4.1 Flash 的生成资格。
+
+[rc.12 有界生成试点](iterations/bounded-generation-pilot-rc12.md)与[rc.13 草稿质询与执行证据候选](iterations/weak-review-flow-rc13.md)引入了 `work-packet`、早置源码质询、`readback` 响应契约与 `baseline verify`。Claude Marketplace 当前固定在 `0.4.0-rc.13`（`ed21df0`）；其在 `schedule` 切片上的两轮预注册弱模型生成试点判定为 `FAIL_DO_NOT_PROMOTE`。
+
+主线后续合入（PR `#37`–`#44`）补充了局部已验证回读绑定、`outcome_fields` 预声明、JSON 路径诊断、跨模块联动视图刷新、`behavior-tasks` 分能力接续、`baseline verify --counterexamples` 探针以及格式失配转 `PENDING`。PR `#44`（`c1d6f5b`）后在 `schedule` 上的受控复测仍未达到 `121/134` 门槛（实验组 `78/134`、`79/134`，对照组 `82/134`、`80/134`），生成资格保持 `FAIL_DO_NOT_PROMOTE`，留出仓 `circuitbreaker` 继续封存。后续演进见[四阶段生成效率与产品化路线图](iterations/generation-efficiency-roadmap.md)及[阶段 1 技术方案草案](iterations/phase1-authoring-diet-design.md)。
