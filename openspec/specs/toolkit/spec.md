@@ -21,6 +21,16 @@ The toolkit SHALL copy literal stimuli from the current recorded capability map 
 - THEN its valid local evidence remains usable while whole coverage retains frozen omissions
 - AND editing an unrecorded capability map cannot clear those omissions
 
+#### Scenario: Source sample declares observation fields
+- WHEN an examiner declares neutral top-level outcome fields on a source case
+- THEN the recorded source object must have exactly those fields and the prepared question carries only the ID, stimulus and field names
+- AND full-round coverage requires the same stimulus and field set, preserving the number of occurrences
+
+#### Scenario: A registered sample uses a different observation format
+- WHEN a grounded comparison agrees internally but uses prose where the source sample uses an object or array, or vice versa
+- THEN source-case reconciliation reports a pending format mismatch and leaves the case unanswered
+- AND an explicit disagreement between the prediction and its source observation still fails
+
 #### Scenario: A reader selects a complete Scenario
 - WHEN an exact frozen path, Requirement identity and unique Scenario name are selected
 - THEN recording copies the owning declaration and complete Scenario with original whitespace

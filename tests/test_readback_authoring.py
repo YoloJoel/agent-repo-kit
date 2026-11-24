@@ -35,6 +35,43 @@ class ReadbackAuthoringTests(RepositoryCase):
         self.write('extra.json', kit.dump({'questions': [{'id': 'q', 'stimulus': 'call after reset'}]}))
         self.assertEqual(len(kit.readback_questions(self.root, p, 'extra.json')['questions']), 3)
 
+    def test_declared_source_fields_survive_preparation_and_full_round_preflight(self):
+        p = self.prepare()
+        data = self.coverage(p)
+        case = data['capabilities'][0]['source_cases'][0]
+        case.update(outcome_fields=['value', 'writes'], source_outcome={'value': 'private observation', 'writes': 0})
+        data['capabilities'][0]['source_case_dispositions'] = {'read': 'Record both observables.'}
+        self.write('coverage.json', kit.dump(data))
+        kit.coverage_record(self.root, p, 'coverage.json', 'examiner')
+        questions = kit.readback_questions(self.root, p)
+        self.assertNotIn('private observation', kit.dump(questions))
+        q = next(q for q in questions['questions'] if q['stimulus'] == case['stimulus'])
+        self.assertEqual(set(q), {'id', 'stimulus', 'outcome_fields'})
+        self.assertEqual(q['outcome_fields'], ['value', 'writes'])
+        self.write('prepared.json', kit.dump(questions))
+        kit.readback_open(self.root, p, 'with-fields', 'prepared.json', 'examiner')
+        q.pop('outcome_fields')
+        self.write('prepared.json', kit.dump(questions))
+        with self.assertRaisesRegex(kit.KitError, 'Unasked'):
+            kit.readback_open(self.root, p, 'dropped-fields', 'prepared.json', 'examiner')
+        for fields in (['value'], ['value', 'writes', 'extra'], ['value', 'value'], []):
+            with self.subTest(fields=fields), self.assertRaises(kit.KitError):
+                case['outcome_fields'] = fields
+                self.write('coverage.json', kit.dump(data))
+                kit.coverage_record(self.root, p, 'coverage.json', 'examiner')
+        del case['outcome_fields']
+        self.write('coverage.json', kit.dump(data))
+        with self.assertRaisesRegex(kit.KitError, 'declared fields changed'):
+            kit.coverage_record(self.root, p, 'coverage.json', 'examiner')
+
+    def test_identical_stimuli_allocate_declared_fields_before_unconstrained_questions(self):
+        legacy = {'id': 'old', 'stimulus': 'read()'}
+        exact = {**legacy, 'id': 'structured', 'outcome_fields': ['value', 'writes']}
+        other = {**legacy, 'id': 'extra', 'outcome_fields': ['value']}
+        self.assertEqual(kit.readback_missing_questions([legacy, exact], [other, {**exact, 'outcome_fields': ['writes', 'value']}]), [])
+        self.assertEqual(kit.readback_missing_questions([legacy, exact], [legacy, other]), ['read()'])
+        self.assertEqual(kit.readback_missing_questions([legacy, exact], [exact]), ['read()'])
+
     def test_preflight_and_explicit_partial_round_preserve_active_and_global_gap(self):
         p = self.prepare(); self.coverage(p)
         active = (self.root / '.ai/readback-active.json').read_bytes()

@@ -33,6 +33,10 @@ report the requested slice and remaining repository coverage separately.
 
 Include a `source_cases` array on each business capability. A case in a read service might be
 `{"id":"missing-key","stimulus":"read absent key k from an empty store","path":"store.py","reference":"store.py:L7-L9","source_outcome":{"error":"missing","writes":0}}`.
+For object outcomes, the examiner can declare `"outcome_fields":["error","writes"]` on the case.
+Choose neutral observation names before prediction. Prepared questions carry exactly the declared
+names without values. Preserve literal return types inside named fields, such as `{"result":...}`,
+when the return type is part of the contract.
 Use real evidence and JSON values. Include the actor, starting state and precise input in each
 stimulus. Sample reachable outcomes that would change an implementer's decision. Look for
 boundaries, alternative callers and operations with side effects as well as successful requests.
@@ -45,7 +49,7 @@ If separate contexts are unavailable, record the same-agent limitation. Compare 
 source answers afterwards. Reuse each original stimulus verbatim in the linked unit's
 `acceptance_cases`. A procedure or link in Baseline cannot supply a missing Spec outcome.
 Use `onboarding-status.source_cases` to see how many recorded questions received a grounded comparison.
-When retiring a case or correcting its input/outcome, add a fresh reason to
+When retiring a case, correcting its input/outcome or dropping declared fields, add a fresh reason to
 `source_case_dispositions` keyed by the case ID on that capability. Keep unfinished questions.
 
 Reread this recorded list after each batch and fill its pending rows. For a genuine retirement,

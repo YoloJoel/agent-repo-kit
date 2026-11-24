@@ -36,7 +36,10 @@ resume the interrupted stage using its attempt ID. See `references/generation.md
 
 Use `baseline work-packet --capability <ID>` for the selected task. The packet shows
 pending work, bounded source excerpts, omitted context and a draft seed. It is navigation, not
-an analysis result. Read omitted callers, registrations and dependencies when they can determine
+an analysis result. Each displayed source case carries its own finding codes. For
+`source-case-format-mismatch`, identify the observables, declare neutral `outcome_fields`
+for an object-shaped sample and obtain a new independent prediction. Keep the frozen
+prediction intact. Read omitted callers, registrations and dependencies when they can determine
 the result. An excerpt boundary is never a behavior boundary.
 
 Read `references/source-facts.md` and `references/specification.md` for source analysis and
@@ -75,6 +78,10 @@ Keep uncertainty and accepted-contract conflicts explicit. If fresh review is un
 perform a separate source pass and record that limitation. A focused challenge does not replace
 the complete source audits below or establish independent acceptance.
 
+At an unconditional claim, run or trace the same entry twice, changing one reachable
+deciding condition. Write down both stimuli and the first guard or side effect where their
+outcomes diverge. Put that condition in the owning Requirement and its affected Scenario.
+For example, check whether a callback can mutate the state that the caller promises to preserve.
 Review defaults and partially initialized/reused state as part of the effective input domain.
 Distinguish a selected operation from a reached callback, the caller's writes from callback writes,
 and one added occurrence from final collection cardinality. Reconcile every current normative
