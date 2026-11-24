@@ -1332,6 +1332,27 @@ def _infer_python_owner(root, path, ref):
     return best[0]
 
 
+def _is_protected_output_path(root, p, out_path):
+    rel = out_path.relative_to(root).as_posix()
+    protected_roots = [
+        prefix
+        for prefix in list(p.get("source_paths", [])) + list(p.get("test_paths", []))
+        if isinstance(prefix, str) and prefix.strip("/") not in {"", "."}
+    ]
+    if (
+        under(rel, p["paths"]["specs"])
+        or rel in set(capability_sources(root, p))
+        or rel in {POLICY, MANIFEST}
+        or any(under(rel, prefix) for prefix in protected_roots)
+    ):
+        return True
+    if out_path.exists() and not rel.startswith(".ai/runtime/"):
+        code_suffixes = (SOURCE_SUFFIXES | TEST_SOURCE_SUFFIXES) - {".json"}
+        if out_path.suffix.lower() in code_suffixes or out_path.suffix.lower() == ".md":
+            return True
+    return False
+
+
 def baseline_behavior_compile(root, p, draft_path, output=None, write=False):
     """Compile a compact author draft into a full behavior inventory without fabricating review."""
     draft = read_json(safe(root, draft_path))
@@ -1340,13 +1361,7 @@ def baseline_behavior_compile(root, p, draft_path, output=None, write=False):
     target_doc = output or (p["paths"]["baseline"] + "/behavior-inventory.json")
     out_path = safe(root, target_doc)
     rel_doc = out_path.relative_to(root).as_posix()
-    protected_roots = list(p.get("source_paths", [])) + list(p.get("test_paths", []))
-    if (
-        under(rel_doc, p["paths"]["specs"])
-        or rel_doc in set(capability_sources(root, p))
-        or rel_doc in {POLICY, MANIFEST}
-        or any(under(rel_doc, prefix) for prefix in protected_roots)
-    ):
+    if _is_protected_output_path(root, p, out_path):
         raise KitError("Refusing to overwrite production source, tests, policy or specification with compiled behavior inventory")
 
     draft_sources = draft.get("sources")
@@ -4585,14 +4600,7 @@ def baseline_challenge_packet(root, p, capability=None, max_source_bytes=24000, 
     if output is not None:
         out_path = safe(root, output)
         rel_out = out_path.relative_to(root).as_posix()
-        protected_roots = list(p.get("source_paths", [])) + list(p.get("test_paths", []))
-        if (
-            under(rel_out, p["paths"]["specs"])
-            or rel_out in set(capability_sources(root, p))
-            or rel_out in {POLICY, MANIFEST}
-            or any(under(rel_out, prefix) for prefix in protected_roots)
-            or (out_path.exists() and not rel_out.startswith(".ai/runtime/") and out_path.suffix in {".py", ".c", ".cpp", ".h", ".java", ".md"})
-        ):
+        if _is_protected_output_path(root, p, out_path):
             raise KitError("Refusing to overwrite production source or specification with a challenge packet")
         atomic(out_path, dump(packet))
         packet["output"] = rel_out

@@ -208,6 +208,31 @@ class DiscoveryHazardsAndChallengePacketTests(RepositoryCase):
             self.assertIn("Refusing to overwrite", fail_proc.stdout)
             self.assertEqual((self.root / protected).read_bytes(), before_bytes)
 
+    def test_challenge_packet_allows_runtime_output_when_source_paths_is_repo_root(self):
+        for name in ("dispatcher.py", "config.py"):
+            self.write(name, (ROOT / "examples/task-dispatcher" / name).read_text(encoding="utf-8"))
+        self.write("tests/test_dispatcher.py", "assert True\n")
+        p = self.initialize("existing")
+        p["source_paths"] = ["."]
+        p["test_paths"] = ["tests"]
+        self.configure(p, [])
+        self.write(
+            "docs/baseline/capabilities.json",
+            kit.dump({"capabilities": [{"id": "dispatch", "kind": "business", "status": "specified", "purpose": "Dispatch.", "sources": ["dispatcher.py"], "requirements": ["REQ-DISP-001"]}]}),
+        )
+        kit.coverage_record(self.root, p, "docs/baseline/capabilities.json", "source reader")
+        self.write(
+            "openspec/specs/dispatch/spec.md",
+            "# Dispatch\n\n## Purpose\nDispatch.\n\n## Requirements\n\n### Requirement: REQ-DISP-001 Register\nVerification: manual\nThe dispatcher SHALL register.\n",
+        )
+        packet = kit.baseline_challenge_packet(self.root, p, "dispatch", output=".ai/runtime/challenge.json")
+        self.assertEqual(packet["status"], "READY")
+        self.assertEqual(packet["output"], ".ai/runtime/challenge.json")
+        self.assertTrue((self.root / ".ai/runtime/challenge.json").is_file())
+        for protected in ("dispatcher.py", "tests/test_dispatcher.py", "openspec/specs/dispatch/spec.md"):
+            with self.subTest(protected=protected), self.assertRaisesRegex(kit.KitError, "Refusing to overwrite"):
+                kit.baseline_challenge_packet(self.root, p, "dispatch", output=protected)
+
 
 if __name__ == "__main__":
     import unittest

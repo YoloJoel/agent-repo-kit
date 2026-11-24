@@ -338,6 +338,43 @@ class BehaviorCompileTests(RepositoryCase):
         self.assertEqual(final_inv["surfaces"]["api"]["units"], ["BEH-ALPHA-1"])
         self.assertEqual(final_inv["surfaces"]["computation"]["units"], ["BEH-BETA-1"])
 
+    def test_behavior_compile_allows_default_inventory_when_source_paths_is_repo_root(self):
+        p = self._setup_repo()
+        p["source_paths"] = ["."]
+        p["test_paths"] = ["tests"]
+        self.configure(p, [])
+        draft = {
+            "schema_version": 1,
+            "capability": "dispatch",
+            "sources": ["dispatcher.py"],
+            "units": [
+                {
+                    "id": "BEH-DISP-ROOT",
+                    "surface": "api",
+                    "requirement": "REQ-DISP-001",
+                    "scenarios": ["Duplicate registration"],
+                    "trigger": "register(fn)",
+                    "condition": "fn is callable",
+                    "outcome": "Appends fn.",
+                    "confidence": "verified",
+                    "disposition": "current",
+                    "anchors": [
+                        {"reference": "dispatcher.py:L4", "role": "entry", "explains": "Entry."},
+                        {"reference": "dispatcher.py:L5", "role": "effect", "explains": "Append."},
+                    ],
+                    "challenge": {"counterexample": "c", "alternative": "a", "result": "supported", "reason": "r"},
+                }
+            ],
+        }
+        self.write("docs/baseline/root-draft.json", kit.dump(draft))
+        res = kit.baseline_behavior_compile(self.root, p, "docs/baseline/root-draft.json", write=True)
+        self.assertEqual(res["status"], "PASS")
+        self.assertTrue(res["written"])
+        self.assertTrue((self.root / "docs/baseline/behavior-inventory.json").is_file())
+        for protected in ("dispatcher.py", ".ai/policy.json"):
+            with self.subTest(protected=protected), self.assertRaisesRegex(kit.KitError, "Refusing to overwrite"):
+                kit.baseline_behavior_compile(self.root, p, "docs/baseline/root-draft.json", output=protected, write=True)
+
 
 if __name__ == "__main__":
     import unittest

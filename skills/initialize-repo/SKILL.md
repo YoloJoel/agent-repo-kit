@@ -39,27 +39,13 @@ reproducible environment evidence. Run `engineering-status`; readiness is not ex
    the actual OpenSpec schema/context/rules and record source-backed configuration review.
    CLI setup or spec-file creation alone does not complete project configuration. Produce a project-specific seven-section AGENTS entrance, not
    a tool manual or build-file dump. Preserve native/human entry structure without duplicating it.
-5. For existing code, continue with **baseline-repo**: explain behavior, cite evidence,
-   complete the coverage/gap ledger and create/reuse source-backed current behavior specs.
-   Initialization does not end at inventory or Baseline prose; follow baseline-repo through
-   its specification handoff AND default source-first/post-fix semantic audit.
-   Before writing the first batch, finish the breadth pass over all roots and record the capability
-   map derived from actual entries and consumers, including operations, observability and build.
-   Keep pending capabilities in view throughout drafting, including separate responsibilities in one source file.
-   Give every applicable capability an initial source-grounded outline before polishing one.
-   Use baseline-repo's source-facts.md and bounded work-packet: complete each selected batch
-   through source facts, clauses, concrete stimuli and a local source challenge; advance other
-   accessible work while retaining assertion and review gaps in the same inventory.
-   Accumulate questions across batches and freeze final Spec-only predictions after the complete
-   draft, policy and native format are stable; a reader round after every small edit is unnecessary.
-   Challenge the complete draft's deciding conditions before polishing the remaining evidence.
-   Follow baseline-repo's source-review and Spec-only reader separation. Execute confirmed
-   policy checks with `baseline verify`; a knowledge-only run does not need an invented Change.
-   Report source audit, specification
-   and verification gaps separately. Save checkpoints for large repositories, then continue the next pending batch
-   automatically. Keep the whole inventory/capability map as the completion denominator;
-   never pass the first batch as the declared whole scope. Stop only for an actual blocker,
-   an execution interruption or an explicit user pause; state remaining ranges honestly.
+5. For existing code, continue with **baseline-repo**: establish the L1 whole-scope capability map
+   (`coverage-record` + `behavior-tasks open`), then advance L2 per capability using
+   `work-packet` (`decision_hazards`) → self-contained `spec.md` + `behavior-compile` →
+   `challenge-packet` + `verify --counterexamples` → frozen Spec-only `readback` → two-pass
+   `audit-record`. Keep the whole capability map as the completion denominator; never pass one
+   batch as whole-repository completion. Stop only for a real blocker, execution interruption, or
+   explicit user pause.
 6. For new code, keep historical baseline not applicable. Establish actual user goals
    and initial requirements/decisions; do not invent a product or architecture.
 7. Run vendored `python hack/ai/ark.py doctor` and `verify --phase structure`; use the
