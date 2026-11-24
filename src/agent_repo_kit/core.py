@@ -1321,10 +1321,11 @@ def _infer_python_owner(root, path, ref):
         for child in ast.iter_child_nodes(node):
             if isinstance(child, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
                 name = ".".join([*prefix, child.name])
+                start = min([child.lineno, *(d.lineno for d in getattr(child, "decorator_list", ()))])
                 end = getattr(child, "end_lineno", child.lineno) or child.lineno
-                if child.lineno <= target_line <= end:
-                    span = end - child.lineno
-                    if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) and span <= best[1]:
+                if start <= target_line <= end:
+                    span = end - start
+                    if span <= best[1]:
                         best = (name, span)
                     walk(child, [*prefix, child.name])
 
@@ -1426,7 +1427,10 @@ def baseline_behavior_compile(root, p, draft_path, output=None, write=False):
 
         owner = str(raw_unit.get("owner") or prior.get("owner") or "").strip()
         if not owner:
-            owner = _infer_python_owner(root, evidence[0]["path"], evidence[0]["reference"])
+            for ev in evidence:
+                owner = _infer_python_owner(root, ev["path"], ev["reference"])
+                if owner:
+                    break
         if not owner:
             raise KitError(f"{uid}: owner is required when it cannot be inferred from Python AST")
 

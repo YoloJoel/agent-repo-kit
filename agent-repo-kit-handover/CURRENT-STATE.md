@@ -1,6 +1,6 @@
 # 当前真实项目状态（以源码与 GitHub 为准）
 
-核对基线日期：2026-11-24（PR `#48` 合入 `main` 之后）。
+核对基线日期：2026-11-25（PR `#53` 分支验收）。
 
 ---
 
@@ -9,15 +9,15 @@
 | 维度 | 当前真实值 |
 | --- | --- |
 | GitHub 仓库 | `https://github.com/YoloJoel/agent-repo-kit` |
-| `origin/main` 代码基线与交接状态 | 代码/Skill 基线 `bdbae73944891cea8a28de6d7b52a3cbdb470717`（短哈希 `bdbae73`，PR `#48`）；文档一致性同步与 `agent-repo-kit-handover/` 交接包经用户确认后已通过 PR `#49` 并入 `main` |
-| 运行内核 `core.py` / `engine.py` SHA-256 | `d8afdf6f59ffc8d63b464a234d6dfe8d16d11a583fca00454d9e14337f747a00` |
-| `src/agent_repo_kit/core.py` 行数 | `7,208` 行（Python 3.11+ 标准库） |
+| `origin/main` 代码基线与交接状态 | 代码/Skill 基线已推进至 PR `#52` (`db64d0c`)；PR `#53` 补充 `dbader/schedule@82a43db` 外部双副本盲测证据与两项编译/工作流摩擦修复 |
+| 运行内核 `core.py` / `engine.py` SHA-256 | `6a42ffa0422fbc3a437c125f967d65a4228abcf67c0870ea6fed0672a6716b64` |
+| `src/agent_repo_kit/core.py` 行数 | `7,212` 行（Python 3.11+ 标准库） |
 | `openspec/specs/toolkit/spec.md` 行数 | `933` 行 |
 | `baseline-repo` 主路径文档行数 | `178` 行（`SKILL.md` 47 行 + `references/authoring-core.md` 131 行，原为 1,632 行/16 文件） |
 | `initialize-repo/SKILL.md` 行数 | `65` 行 |
 | 原生构建校验 | `python3 tools/build_native.py --check` → `{"status": "PASS", "stale": [], "unexpected": []}` |
-| 本地单元测试 | `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests` → **403 项通过（`skipped=4`）** |
-| GitHub Actions CI（PR `#48`） | **8/8 全部通过**（`workflows` 6 个 OS×Python 矩阵 + `native-installers` + `behavior-probes`） |
+| 本地单元测试 | `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests` → **405 项通过（`skipped=4`）** |
+| GitHub Actions CI（PR `#52` / `#53`） | **8/8 全部通过**（`workflows` 6 个 OS×Python 矩阵 + `native-installers` + `behavior-probes`） |
 | Claude Marketplace 发布钉 | `0.4.0-rc.13`（固定提交 `ed21df0fa4ec8c8f4e177bb67cd83b999217fdad`，PR `#36`） |
 | GitHub Releases / Git Tags | **无正式 Release，无 Git Tag**（`gh release list` 为空，`git tag -l` 为空） |
 | 生成资格当前判定 | **`FAIL_DO_NOT_PROMOTE`**（留出仓 `circuitbreaker` 继续封存） |
@@ -38,7 +38,8 @@
 - **PR `#49`**（文档同步与本地自主研发交接包）：经用户明确指令并入 `main`，同步 `README.md`、`CHANGELOG.md`、`docs/quality-status.md`、`docs/iterations/generation-efficiency-roadmap.md`、`docs/roadmap.md`、`docs/evaluation.md`、`docs/architecture.md`，并随仓提供 [agent-repo-kit-handover/](README.md) 供本地 Claude Code 直接读取接续。
 - **PR `#50`**（`0efa9e0`）：重写根 `README.md`，首屏突出产品定位、Behavior-oriented Generation、8 项原则、三步闭环与诚实边界。
 - **PR `#51`**（`cf544ff`，**`ARK-BL-001` 题干修复与私仓 CI 鉴权**）：修复 `tools/qualify_micro_eval.py` 中 `M1`/`M2`/`M7`/`M8` 题干描述（未改动冻结 `phase1c-micro-eval.json`），完成外部双 `flash` `8/8 entailed` 冒烟（`micro-eval-v2-flash.json`），并在 `.github/workflows/verify.yml` 为私有仓 `native-installers` 注入只读 `GITHUB_TOKEN` 鉴权。
-- **PR `#52`**（**`ARK-BL-002` `challenge` 阶段前置反例硬门禁**）：在 `core.py` 实现 `verified_challenge_counterexamples` 与 `generation_stage_evidence` / `generation_attempt` 门禁，当能力存在已映射可执行 `counterexample_case` 时，要求最新冻结 `baseline verify --counterexamples` 对当前策略、源码与测试文件全部 `PASS` 才允许结束 `challenge` 阶段。
+- **PR `#52`**（`db64d0c`，**`ARK-BL-002` `challenge` 阶段前置反例硬门禁**）：在 `core.py` 实现 `verified_challenge_counterexamples` 与 `generation_stage_evidence` / `generation_attempt` 门禁，当能力存在已映射可执行 `counterexample_case` 时，要求最新冻结 `baseline verify --counterexamples` 对当前策略、源码与测试文件全部 `PASS` 才允许结束 `challenge` 阶段。
+- **PR `#53`**（`schedule` 外部双副本试跑证据与两项摩擦修复）：冻结记录 `dbader/schedule@82a43db` 外部双 `flash` 盲测（`schedule-phase1-flash.json`，双副本均 `23/24 entailed` / `24/24` 行为语义命中），修复 `_infer_python_owner` 对 `ClassDef`/装饰器行及多锚点回退的推断，并对齐 `baseline-repo` `WORKFLOW.md` 第 2 节阶段顺序与 `authoring-core.md` `PENDING` 退出码 `2` 提示。
 
 ### B. 已提交但未合入 `main`
 - **GitHub 上 6 个历史 Draft PR（`#19`, `#21`, `#22`, `#23`, `#24`, `#25`）**：

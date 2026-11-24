@@ -375,6 +375,169 @@ class BehaviorCompileTests(RepositoryCase):
             with self.subTest(protected=protected), self.assertRaisesRegex(kit.KitError, "Refusing to overwrite"):
                 kit.baseline_behavior_compile(self.root, p, "docs/baseline/root-draft.json", output=protected, write=True)
 
+    def test_owner_inference_supports_classes_decorators_and_anchor_fallback_while_rejecting_module_only(self):
+        self.write(
+            "dispatcher.py",
+            "DEFAULT_NAME = 'x'\n"
+            "\n"
+            "class DispatchError(Exception):\n"
+            "    pass\n"
+            "\n"
+            "class Dispatcher:\n"
+            "    def __init__(self):\n"
+            "        self.entries = []\n"
+            "    @property\n"
+            "    def count(self):\n"
+            "        return len(self.entries)\n"
+            "    def register(self, fn):\n"
+            "        self.entries.append(fn)\n"
+            "        return len(self.entries)\n",
+        )
+        self.write("notes.txt", "plain text\n")
+        p = self.initialize("existing")
+        p["source_paths"] = ["dispatcher.py", "notes.txt"]
+        self.configure(p, [])
+        self.write(
+            "openspec/specs/dispatch/spec.md",
+            "# Dispatch\n\n## Purpose\nManage registrations.\n\n## Requirements\n\n"
+            "### Requirement: REQ-DISP-001 Register handlers\n"
+            "Verification: automated\n\n"
+            "The dispatcher SHALL append duplicate registrations.\n\n"
+            "#### Scenario: Duplicate registration\n"
+            "- WHEN register is called twice\n"
+            "- THEN both registrations are retained\n",
+        )
+
+        def make_draft(unit_id, anchors):
+            return {
+                "schema_version": 1,
+                "capability": "dispatch",
+                "sources": ["dispatcher.py"],
+                "units": [
+                    {
+                        "id": unit_id,
+                        "surface": "api",
+                        "requirement": "REQ-DISP-001",
+                        "scenarios": ["Duplicate registration"],
+                        "trigger": "trigger",
+                        "condition": "condition",
+                        "outcome": "outcome",
+                        "confidence": "verified",
+                        "disposition": "current",
+                        "anchors": anchors,
+                        "challenge": {"counterexample": "c", "alternative": "a", "result": "supported", "reason": "r"},
+                    }
+                ],
+            }
+
+        # 1. Class-only anchor -> DispatchError
+        self.write("docs/baseline/d-class.json", kit.dump(make_draft("BEH-CLS", [
+            {"reference": "dispatcher.py:L3-L4", "role": "definition", "explains": "Exception class."},
+        ])))
+        kit.baseline_behavior_compile(self.root, p, "docs/baseline/d-class.json", output="docs/baseline/inv-class.json", write=True)
+        self.assertEqual(kit.read_json(self.root / "docs/baseline/inv-class.json")["units"][0]["owner"], "DispatchError")
+
+        # 2. Decorator line anchor -> Dispatcher.count
+        self.write("docs/baseline/d-dec.json", kit.dump(make_draft("BEH-DEC", [
+            {"reference": "dispatcher.py:L9", "role": "entry", "explains": "Property decorator line."},
+        ])))
+        kit.baseline_behavior_compile(self.root, p, "docs/baseline/d-dec.json", output="docs/baseline/inv-dec.json", write=True)
+        self.assertEqual(kit.read_json(self.root / "docs/baseline/inv-dec.json")["units"][0]["owner"], "Dispatcher.count")
+
+        # 3. Module-level anchor[0] + method anchor[1] -> falls back to Dispatcher.register
+        self.write("docs/baseline/d-fb.json", kit.dump(make_draft("BEH-FB", [
+            {"reference": "dispatcher.py:L1", "role": "config-use", "explains": "Module constant."},
+            {"reference": "dispatcher.py:L12-L14", "role": "entry", "explains": "Register method."},
+        ])))
+        kit.baseline_behavior_compile(self.root, p, "docs/baseline/d-fb.json", output="docs/baseline/inv-fb.json", write=True)
+        self.assertEqual(kit.read_json(self.root / "docs/baseline/inv-fb.json")["units"][0]["owner"], "Dispatcher.register")
+
+        # 4. Module-level-only and non-Python anchors still reject missing owner
+        self.write("docs/baseline/d-mod.json", kit.dump(make_draft("BEH-MOD", [
+            {"reference": "dispatcher.py:L1", "role": "config-use", "explains": "Module constant only."},
+        ])))
+        with self.assertRaisesRegex(kit.KitError, "owner is required when it cannot be inferred from Python AST"):
+            kit.baseline_behavior_compile(self.root, p, "docs/baseline/d-mod.json")
+
+        bad_txt = make_draft("BEH-TXT", [
+            {"reference": "notes.txt:L1", "role": "config-use", "explains": "Non-Python file."},
+        ])
+        bad_txt["sources"] = ["notes.txt"]
+        self.write("docs/baseline/d-txt.json", kit.dump(bad_txt))
+        with self.assertRaisesRegex(kit.KitError, "owner is required when it cannot be inferred from Python AST"):
+            kit.baseline_behavior_compile(self.root, p, "docs/baseline/d-txt.json")
+
+    def test_behavior_tasks_source_and_spec_stages_succeed_after_behavior_compile(self):
+        p = self._setup_repo()
+        self.write(
+            "docs/baseline/capability-map.json",
+            kit.dump({
+                "capabilities": [
+                    {
+                        "id": "dispatch",
+                        "kind": "business",
+                        "status": "specified",
+                        "purpose": "Manage registrations.",
+                        "sources": ["dispatcher.py"],
+                        "requirements": ["REQ-DISP-001"],
+                        "source_cases": [
+                            {
+                                "id": "dup-q",
+                                "stimulus": "register twice",
+                                "path": "dispatcher.py",
+                                "reference": "dispatcher.py:L4-L6",
+                                "source_outcome": 2,
+                            }
+                        ],
+                    }
+                ]
+            }),
+        )
+        kit.coverage_record(self.root, p, "docs/baseline/capability-map.json", "author")
+        kit.generation_tasks(self.root, p, "open")
+
+        started_src = kit.generation_tasks(self.root, p, "start", capability="dispatch", stage="source")
+        src_attempt = started_src["attempt"]
+
+        self.write(
+            "docs/baseline/draft-dispatch.json",
+            kit.dump({
+                "schema_version": 1,
+                "capability": "dispatch",
+                "sources": ["dispatcher.py"],
+                "units": [
+                    {
+                        "id": "BEH-DISP-001",
+                        "surface": "api",
+                        "requirement": "REQ-DISP-001",
+                        "scenarios": ["Duplicate registration"],
+                        "trigger": "register(fn)",
+                        "condition": "fn is callable",
+                        "outcome": "Appends fn without deduplication.",
+                        "confidence": "verified",
+                        "disposition": "current",
+                        "anchors": [
+                            {"reference": "dispatcher.py:L4-L6", "role": "entry", "explains": "Entry register."},
+                            {"reference": "dispatcher.py:L5-L6", "role": "effect", "explains": "Appends fn."},
+                        ],
+                        "challenge": {"counterexample": "c", "alternative": "a", "result": "supported", "reason": "r"},
+                    }
+                ],
+            }),
+        )
+        kit.baseline_behavior_compile(self.root, p, "docs/baseline/draft-dispatch.json", write=True)
+
+        fin_src = kit.generation_tasks(self.root, p, "finish", capability="dispatch", stage="source", attempt=src_attempt)
+        self.assertEqual(fin_src["status"], "RECORDED")
+
+        started_spec = kit.generation_tasks(self.root, p, "start", capability="dispatch", stage="spec")
+        fin_spec = kit.generation_tasks(self.root, p, "finish", capability="dispatch", stage="spec", attempt=started_spec["attempt"])
+        self.assertEqual(fin_spec["status"], "RECORDED")
+
+        status_after = kit.generation_tasks(self.root, p, "status")
+        row = next(r for r in status_after["tasks"] if r["capability"] == "dispatch")
+        self.assertEqual(row["next_stage"], "challenge")
+
 
 if __name__ == "__main__":
     import unittest

@@ -91,7 +91,7 @@ flowchart LR
 - **当前状态**：`已验证未达产品质量门槛`
 - **问题描述**：历史两次 `schedule` 切片实验（`rc.13` `94/134`、`81/134`；PR `#44` 后 `78/134`、`79/134`）均未达 `121/134` 门槛。PR `#46`–`#48` 已合入 `decision_hazards`、`challenge-packet`、`behavior-compile` 与 178 行工作流瘦身，急需在同范围 `schedule` 切片上验证是否跨越门槛。
 - **相关源码或文档位置**：[docs/iterations/generation-efficiency-roadmap.md](../docs/iterations/generation-efficiency-roadmap.md)、[docs/evaluation.md](../docs/evaluation.md)、[src/agent_repo_kit/assets/quality_trial.py](../src/agent_repo_kit/assets/quality_trial.py)。
-- **已经完成的工作**：阶段 1 全部工程工具与工作流瘦身（PR `#46`–`#48`）已合入 `main`；历史 `schedule` 两次实验基线已冻结。
+- **已经完成的工作**：阶段 1 全部工程工具与工作流瘦身（PR `#46`–`#53`）已合入 `main`；历史 `schedule` 两次 134 题切片实验基线已冻结；PR `#52` 后在公开 24 题可执行探针上完成外部双 `flash` 全仓盲测（双副本均 `23/24 entailed`、`24/24` 行为语义一致，见 [schedule-phase1-flash.json](../docs/evidence/quality-repair/schedule-phase1-flash.json)）。
 - **尚未完成的工作**：使用 `DeepSeek V4.1 Flash`（作者，两份独立隔离工作区副本、固定 30 分钟预算）在 `schedule` 切片执行生成；由隔离上下文的 `GLM 5.3` 执行独立 Spec-only 回读预测与裁定；运行 `quality_trial.py` 校验成对记录、四桶归因与成本统计。
 - **前置依赖**：`ARK-BL-001`（建议先确认微基准 `8/8`）。
 - **推荐执行方式**：严格隔离作者工作区与裁定上下文；严禁根据待测题库微调提示词；保存原始日志、SHA-256、wall time 与模型标识。
@@ -107,7 +107,7 @@ flowchart LR
 - **当前状态**：`已实现待验证`
 - **问题描述**：验证阶段 1 重构后的生成流水线在 `schedule` 完整仓库范围内（而不仅是单一切片）也能保持低上下文开销、L1/L2 分层可用与高规格自足率。
 - **相关源码或文档位置**：[docs/iterations/generation-efficiency-roadmap.md](../docs/iterations/generation-efficiency-roadmap.md)。
-- **已经完成的工作**：分能力 `behavior-tasks`、`behavior-compile`、`challenge-packet` 与 `baseline-repo` 主路径已合入 `main`。
+- **已经完成的工作**：分能力 `behavior-tasks`、`behavior-compile`、`challenge-packet` 与 `baseline-repo` 主路径已合入 `main`；PR `#52` 后在 `dbader/schedule@82a43db` 全仓完成外部双 `flash` 24 题盲测（`23/24 entailed`，`24/24` 行为语义命中，见 [schedule-phase1-flash.json](../docs/evidence/quality-repair/schedule-phase1-flash.json)）。
 - **尚未完成的工作**：在 `schedule` 整仓副本执行接入与完整 Baseline/Spec 生成，并由隔离 `GLM 5.3` 读者做整仓抽样/全量盲读与本地 `ark check` 校验。
 - **前置依赖**：`ARK-BL-003` 通过。
 - **推荐执行方式**：`DeepSeek V4.1 Flash` 执行整仓接入与 Baseline；`GLM 5.3` 独立盲读与跨能力冲突检查。
