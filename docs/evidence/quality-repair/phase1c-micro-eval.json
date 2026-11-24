@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "specimen": "examples/task-dispatcher",
+  "status": "FAIL",
+  "entailed": 4,
+  "total": 8,
+  "buckets": {
+    "budget-or-unanswered": 0,
+    "discovery-missed": 0,
+    "state-reentrancy-error": 2,
+    "spec-underdetermined": 2
+  },
+  "author_model": "flash",
+  "reader_model": "flash",
+  "isolation": "separate-subagent-process-boundary-shared-host",
+  "author_wall_seconds": 228,
+  "reader_wall_seconds": 89,
+  "upstream_sources_unchanged": true,
+  "spec_sha256": "2b32cd249d13239a21c1e688aeb47d1b5dbbff6ac4b223f5edaac9682e87518c",
+  "answers_sha256": "b40c55057015807f85db94ec0badd71aa2ac9cc67bedb3ba7c170c70169b20b5",
+  "observed_friction_repaired_in_pr1c": [
+    "default source_paths=['.'] overwrite guard blocked --write/--output in baseline_behavior_compile and baseline_challenge_packet",
+    "added explicit role/dimensions/surface enum legend to authoring-core.md"
+  ],
+  "diagnostic_notes": [
+    "M3, M4, M5, M6 scored entailed (4/8) with exact source-grounded state, reentrancy, and retry-precedence predictions.",
+    "M7 and M8 matched all behavioral state fields (active_ids_after, audit_failures, succeeded_count, failed_count); raised_exception differed only in class name vs formatted repr.",
+    "M1 and M2 were marked ambiguous because the M1/M2 stimulus text omitted fn's return value (e.g. 'v:1'/'v:2'), while the reader confirmed spec.md determined active_count=2, call_count=2, remaining_ids=[2], and call_count=1."
+  ],
+  "rows": [
+    {
+      "id": "M1",
+      "result": "pending",
+      "bucket": "spec-underdetermined",
+      "missing": "spec.md specifies that registering (topic, handler) twice creates 2 independent active entries (active_count=2) and executes fn twice in registration order (call_count=2), and that each normal return records result in delivered and increments succeeded_count. However, neither spec.md nor the M1 stimulus specifies what fn returns (or whether it returns normally rather than raising), so the exact typed value of delivered (and whether succeeded_count is 2) cannot be derived without guessing."
+    },
+    {
+      "id": "M2",
+      "result": "pending",
+      "bucket": "spec-underdetermined",
+      "missing": "spec.md specifies that registering fn twice assigns IDs 1 and 2, unregister(e1) removes only entry 1 leaving remaining_ids=[2], and dispatch executes entry 2 once (call_count=1). However, neither spec.md nor the M2 stimulus specifies what fn returns (or whether it returns normally rather than raising), so the exact typed value of delivered cannot be derived without guessing."
+    },
+    {
+      "id": "M3",
+      "result": "entailed",
+      "bucket": null,
+      "quote": "If the entry is no longer active (`unregister(entry.id)` was called) OR `attempts >= max_attempts`: immediately stops retrying (does not perform remaining retries even when `attempts < max_attempts`), increments `failed_count += 1` (cumulative across dispatches), sets `last_errors[entry.id] = str(exc)` (overwriting any prior error for `entry.id`), and appends `entry.id` to `failed_ids` for this dispatch."
+    },
+    {
+      "id": "M4",
+      "result": "entailed",
+      "bucket": null,
+      "quote": "Before beginning an entry from the snapshot, if that entry is no longer active (e.g., unregistered by an earlier handler in the same dispatch), it is skipped completely: `0` calls, no entry in `delivered` or `failed_ids`, no counter change, and no `last_errors` update.\n- For each active snapshot entry, `entry.handler(payload)` is attempted up to `max_attempts` times:\n  - **Normal return `result`** (including `None`, and even if the handler called `unregister(entry.id)` before returning): increments `succeeded_count += 1` (cumulative across dispatches), records `result` in `delivered` in execution order, stops attempting this entry, and leaves any prior `last_errors[entry.id]` entry untouched."
+    },
+    {
+      "id": "M5",
+      "result": "entailed",
+      "bucket": null,
+      "quote": "When an entry begins execution in `dispatch`, its maximum attempt count is `1 + normalize_retries(entry.retries, self.default_retries)`:\n  - Omitted `retries` (`UNSET`): `1 + self.default_retries` attempts (reflecting any `update_default_retries` calls made after registration or by earlier entries during the same `dispatch`).\n  - Explicit `retries=None`: `1 + 0 = 1` total attempt, unaffected by `default_retries` or `update_default_retries`."
+    },
+    {
+      "id": "M6",
+      "result": "entailed",
+      "bucket": null,
+      "quote": "When an entry begins execution in `dispatch`, its maximum attempt count is `1 + normalize_retries(entry.retries, self.default_retries)`:\n  - Omitted `retries` (`UNSET`): `1 + self.default_retries` attempts (reflecting any `update_default_retries` calls made after registration or by earlier entries during the same `dispatch`).\n  - Explicit `retries=None`: `1 + 0 = 1` total attempt, unaffected by `default_retries` or `update_default_retries`.\n  - Explicit `retries=k` (`int >= 0`): `1 + k` total attempts, unaffected by `default_retries` or `update_default_retries`."
+    },
+    {
+      "id": "M7",
+      "result": "contradicted",
+      "bucket": "state-reentrancy-error",
+      "category": "partial-commit-before-sink-error",
+      "differing_fields": [
+        "raised_exception"
+      ],
+      "expected": {
+        "active_ids_after": [1],
+        "audit_failures": 1,
+        "raised_exception": "OSError('disk full')",
+        "succeeded_count": 1
+      },
+      "observed": {
+        "active_ids_after": [1],
+        "audit_failures": 1,
+        "raised_exception": "OSError",
+        "succeeded_count": 1
+      }
+    },
+    {
+      "id": "M8",
+      "result": "contradicted",
+      "bucket": "state-reentrancy-error",
+      "category": "partial-commit-before-sink-error",
+      "differing_fields": [
+        "raised_exception"
+      ],
+      "expected": {
+        "active_ids_after": [],
+        "failed_count": 0,
+        "raised_exception": "ValueError('retries must be a non-negative integer or None')"
+      },
+      "observed": {
+        "active_ids_after": [],
+        "failed_count": 0,
+        "raised_exception": "ValueError"
+      }
+    }
+  ],
+  "meaning": "Stage 1 Gate 1 micro-eval smoke evidence on examples/task-dispatcher using two separate flash subagents. Does not certify schedule >= 121/134, sealed circuitbreaker, or Module M parity."
+}

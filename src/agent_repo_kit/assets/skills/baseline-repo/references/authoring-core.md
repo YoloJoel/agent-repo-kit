@@ -1,0 +1,131 @@
+# Core Authoring Protocol (High-Signal Checklist)
+
+Use this single reference alongside `SKILL.md` on the standard drafting path. Inspect actual source code before writing clauses; never edit business code to make generated prose true.
+
+## 1. Five Decisive Source & Hazard Checks
+
+Pair every `decision_hazards` clue from `baseline discover` or `baseline work-packet` with these five checks:
+
+1. **Entry & Validation Order:** Trace from the public entry/registration through every guard. Verify whether invalid arguments raise *before* mutating instance state, IDs, or counters.
+2. **Collection Cardinality & Duplicate Registration (`state-mutation`):** Check whether registering or adding the same `(topic, handler)` or key twice appends a second independent entry, overwrites, or deduplicates. Trace what removing one `entry_id` leaves active.
+3. **Omitted Sentinel vs Explicit `None` (`default-sentinel`):** Check private sentinels (`UNSET = object()`) vs `None` vs explicit values—both at registration time and after dynamic default updates (`update_default_*`). State clearly which entries inherit later default changes and which stay pinned.
+4. **Callback Reentrancy & Retry Cancellation (`callback-or-reentrancy`):** Check snapshot vs live collection iteration during dispatch. Trace what happens when callback 1 unregisters callback 2, or unregisters its own `entry_id` and then raises an error: do retries stop immediately, does the entry stay removed, and how do failure counters and error maps update?
+5. **Partial Commit Before Downstream Failure (`exception-side-effect`):** Trace mutations committed before a later callback or audit/transport sink raises. State explicitly whether prior state/counters remain committed or roll back and which exception propagates.
+
+## 2. Spec Self-Containment Gate (Preventing `ambiguous` Blind Readback)
+
+Re-read `openspec/specs/<capability>/spec.md` with source hidden. A blind Spec-only reader MUST be able to derive every observable outcome without guessing:
+- Exact input types/validation rules, initial defaults, and dynamic update precedence.
+- Duplicate registration cardinality, ordering, and unregister return values (`True`/`False`).
+- Reentrancy rules (snapshot vs live check, self-unregister + error retry stopping, counter deltas).
+- Return dictionary/value shapes, side effects, and propagated exception types.
+- Keep file/line citations out of Spec prose; use `Baseline: docs/baseline/contracts/<cap>.md` (or mapped contract path) for provenance.
+
+## 3. Compact Authoring Templates
+
+### A. Capability Map (`docs/baseline/capability-map.json`)
+```json
+{
+  "capabilities": [
+    {
+      "id": "task-dispatch",
+      "kind": "business",
+      "status": "specified",
+      "purpose": "Register, unregister, configure retries, and dispatch topic handlers.",
+      "sources": ["dispatcher.py", "config.py"],
+      "requirements": ["REQ-DISP-001"],
+      "source_cases": [
+        {
+          "id": "dup-reg",
+          "stimulus": "Register fn twice on 'jobs' then dispatch('jobs', 'a').",
+          "path": "dispatcher.py",
+          "reference": "dispatcher.py:L31-L40",
+          "outcome_fields": ["active_count", "call_count", "delivered"],
+          "source_outcome": {"active_count": 2, "call_count": 2, "delivered": ["v:1", "v:2"]}
+        }
+      ]
+    }
+  ]
+}
+```
+
+### B. Compact Draft (`docs/baseline/draft-<cap>.json` for `baseline behavior-compile`)
+```json
+{
+  "schema_version": 1,
+  "capability": "task-dispatch",
+  "sources": ["dispatcher.py", "config.py"],
+  "not_applicable_surfaces": {
+    "messages": "In-memory synchronous dispatcher; no external broker."
+  },
+  "units": [
+    {
+      "id": "BEH-DISP-001",
+      "surface": "api",
+      "requirement": "REQ-DISP-001",
+      "scenarios": ["Duplicate registration"],
+      "trigger": "register(topic, handler, retries=UNSET)",
+      "condition": "topic is non-empty str and handler is callable",
+      "outcome": "Appends new entry_id without deduplicating (topic, handler).",
+      "confidence": "verified",
+      "disposition": "current",
+      "anchors": [
+        {"reference": "dispatcher.py:L31-L40", "role": "entry", "explains": "Validates and appends entry."},
+        {"reference": "dispatcher.py:L39", "role": "effect", "explains": "Appends _Entry unconditionally."}
+      ],
+      "applicable_dimensions": ["normal", "boundary"],
+      "not_applicable_dimensions_reason": {
+        "concurrency": "Single-threaded in-memory dispatcher."
+      },
+      "challenge": {
+        "counterexample": "Register same fn twice and dispatch once.",
+        "alternative": "Second call could deduplicate.",
+        "result": "supported",
+        "reason": "Two distinct entry_id entries remain active and both execute."
+      },
+      "readback_questions": ["dup-reg"],
+      "tests": [
+        {
+          "reference": "tests/test_dispatcher.py:L15",
+          "input": "register twice then dispatch",
+          "expected": "2 calls",
+          "assertion": "assert len(res['delivered']) == 2",
+          "detects": "Deduplicating returns 1 call.",
+          "checks": ["unit"],
+          "counterexample_case": "tests/test_dispatcher.py:L15"
+        }
+      ]
+    }
+  ]
+}
+```
+- **Valid `role`:** `entry`, `branch`, `call`, `effect`, `definition`, `config-use`
+- **Valid `dimensions`:** `normal`, `negative`, `boundary`, `recovery`, `concurrency`, `resources`, `compatibility`
+- **Valid `surface`:** `api`, `messages`, `configuration`, `lifecycle`, `computation`, `upgrade`, `storage`, `background`, `operations`, `observability`, `build`
+*Unstated dimensions and surfaces stay `unknown` automatically; never fabricate `reviewed` without inspecting them.*
+
+### C. Discovery Reconciliation (`docs/baseline/discovery-review.json`)
+```json
+{
+  "schema_version": 1,
+  "candidates": [
+    {"id": "SRC-...", "source_sha256": "...", "disposition": "specified", "reason": "Covered by REQ-DISP-001.", "requirements": ["REQ-DISP-001"], "source_cases": ["dup-reg"]}
+  ]
+}
+```
+
+### D. Two-Pass Source Audit (`docs/baseline/source-audit.json`)
+```json
+{
+  "review_mode": "same-agent-separate-pass",
+  "passes": [
+    {"kind": "source-first", "sources": [{"path": "dispatcher.py", "evidence": "dispatcher.py:L1-L99", "checked": "All branches and hazards"}], "artifacts": [{"path": "openspec/specs/task-dispatch/spec.md", "checked": "Clauses and scenarios"}], "findings": []},
+    {"kind": "source-recheck", "sources": [{"path": "dispatcher.py", "evidence": "dispatcher.py:L1-L99", "checked": "Post-fix recheck"}], "artifacts": [{"path": "openspec/specs/task-dispatch/spec.md", "checked": "Rechecked scenarios"}], "findings": []}
+  ],
+  "quality_checks": [
+    {"topic": "project-entry", "status": "PASS", "checked": "AGENTS entrance checked."},
+    {"topic": "capability-coverage", "status": "PASS", "checked": "All 7 surfaces mapped."},
+    {"topic": "spec-self-containment", "status": "PASS", "checked": "Spec readable without source."}
+  ]
+}
+```

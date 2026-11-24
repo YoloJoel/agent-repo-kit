@@ -1,6 +1,6 @@
 # 阶段 1 技术方案：高信噪比生成链路与作者减负设计
 
-> 状态：阶段 1 **拟议技术方案（尚未合入运行时实现）**。当前主线 `c1d6f5b` 仍保留既有协议，不预先假定本方案已提升生成分数；所有改动须经微基准与 `schedule` 受控对照实测验证。
+> 状态：阶段 1 工程实现（PR-1A `#46`、PR-1B `#47`、PR-1C 工作流瘦身与默认根路径写盘修复）已落地。双 `flash` 子代理在 `examples/task-dispatcher` 微基准上的隔离盲测结果见 [phase1c-micro-eval.json](../evidence/quality-repair/phase1c-micro-eval.json)（`entailed 4/8`，其中 `M3–M6` 全中、`M7–M8` 全部状态字段一致仅 `raised_exception` 格式串与类名差异、`M1–M2` 因题目未约定 `fn` 返回值而保留 `ambiguous`）。`schedule`（`>= 121/134`）、封存留出仓 `circuitbreaker` 与模块 M 仍保持明确待验门禁，不因工程落地或微基准冒烟而提前宣称达标。
 
 ## 1. 量化设计目标
 
