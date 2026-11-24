@@ -1573,12 +1573,275 @@ def behavior_view_findings(root, p, documents):
     return findings
 
 
+_MUTATING_COLLECTION_METHODS = {"append", "extend", "insert", "remove", "pop", "discard", "clear", "update", "setdefault"}
+_CALLBACK_ATTR_NAMES = {"handler", "callback", "fn", "func", "hook", "listener", "sink", "observer"}
+_CALLBACK_ATTR_SUFFIXES = ("_handler", "_callback", "_sink", "_hook")
+
+
+def _is_self_attr_or_subscript(node):
+    while isinstance(node, ast.Subscript):
+        node = node.value
+    return isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "self"
+
+
+def _self_attr_name(node):
+    while isinstance(node, ast.Subscript):
+        node = node.value
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "self":
+        return node.attr
+    return None
+
+
+def _targets_self_state(node):
+    if isinstance(node, ast.Assign):
+        return any(_is_self_attr_or_subscript(target) for target in node.targets)
+    if isinstance(node, (ast.AnnAssign, ast.AugAssign)):
+        return _is_self_attr_or_subscript(node.target)
+    if isinstance(node, ast.Delete):
+        return any(_is_self_attr_or_subscript(target) for target in node.targets)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in _MUTATING_COLLECTION_METHODS:
+        return _is_self_attr_or_subscript(node.func.value)
+    return False
+
+
+def _is_callback_call(node, param_names, class_methods):
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    if isinstance(func, ast.Name):
+        return func.id in param_names
+    if isinstance(func, ast.Attribute):
+        if isinstance(func.value, ast.Name) and func.value.id == "self":
+            return func.attr not in class_methods
+        return func.attr in _CALLBACK_ATTR_NAMES or func.attr.endswith(_CALLBACK_ATTR_SUFFIXES)
+    return False
+
+
+def decision_hazards_for_source(path, text, source_sha256):
+    """Surface deterministic state-mutation, reentrancy, exception and sentinel clues."""
+    hazards = []
+    seen = set()
+
+    def record(line, kind, expression, prompt, owner=""):
+        key = (line, kind, expression)
+        if key in seen:
+            return
+        seen.add(key)
+        hazards.append({
+            "id": "HAZ-" + digest(dump([path, owner, kind, line, expression]).encode())[:20],
+            "path": path,
+            "reference": f"{path}:L{line}",
+            "line": line,
+            "owner": owner,
+            "kind": kind,
+            "expression": expression,
+            "prompt": prompt,
+            "source_sha256": source_sha256,
+        })
+
+    if Path(path).suffix == ".py":
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            return []
+
+        class HazardVisitor(ast.NodeVisitor):
+            def __init__(self):
+                self.owner = []
+                self.class_stack = []
+                self.param_stack = []
+                self.func_nodes = []
+
+            def _current_owner(self):
+                return ".".join(self.owner)
+
+            def _current_methods(self):
+                return self.class_stack[-1] if self.class_stack else set()
+
+            def _current_params(self):
+                return self.param_stack[-1] if self.param_stack else set()
+
+            def _has_membership_guard(self, attr_name):
+                if not self.func_nodes or not attr_name:
+                    return False
+                for node in ast.walk(self.func_nodes[-1]):
+                    if isinstance(node, ast.Compare) and any(isinstance(op, (ast.In, ast.NotIn, ast.Eq, ast.NotEq)) for op in node.ops):
+                        for sub in ast.walk(node):
+                            if _self_attr_name(sub) == attr_name:
+                                return True
+                return False
+
+            def visit_ClassDef(self, node):
+                methods = {item.name for item in node.body if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))}
+                self.owner.append(node.name)
+                self.class_stack.append(methods)
+                self.generic_visit(node)
+                self.class_stack.pop()
+                self.owner.pop()
+
+            def visit_FunctionDef(self, node):
+                params = {
+                    arg.arg
+                    for arg in (*getattr(node.args, "posonlyargs", ()), *node.args.args, *node.args.kwonlyargs)
+                    if arg.arg not in {"self", "cls"}
+                }
+                if node.args.vararg and node.args.vararg.arg not in {"self", "cls"}:
+                    params.add(node.args.vararg.arg)
+                if node.args.kwarg and node.args.kwarg.arg not in {"self", "cls"}:
+                    params.add(node.args.kwarg.arg)
+                self.owner.append(node.name)
+                self.param_stack.append(params)
+                self.func_nodes.append(node)
+                self.generic_visit(node)
+                self.func_nodes.pop()
+                self.param_stack.pop()
+                self.owner.pop()
+
+            visit_AsyncFunctionDef = visit_FunctionDef
+
+            def visit_Assign(self, node):
+                if (isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Name)
+                        and node.value.func.id == "object" and not node.value.args and not node.value.keywords):
+                    record(
+                        node.lineno,
+                        "default-sentinel",
+                        ast.unparse(node),
+                        "Sentinel identity check; verify how omitted arguments differ from explicit None and explicit values when defaults later change.",
+                        self._current_owner(),
+                    )
+                if self.func_nodes and not self._current_owner().endswith(".__init__") and _targets_self_state(node):
+                    record(
+                        node.lineno,
+                        "state-mutation",
+                        ast.unparse(node),
+                        "Instance state write; verify ordering relative to input validation, callbacks, and raised exceptions.",
+                        self._current_owner(),
+                    )
+                self.generic_visit(node)
+
+            def visit_AnnAssign(self, node):
+                if self.func_nodes and not self._current_owner().endswith(".__init__") and _targets_self_state(node):
+                    record(
+                        node.lineno,
+                        "state-mutation",
+                        ast.unparse(node),
+                        "Instance state write; verify ordering relative to input validation, callbacks, and raised exceptions.",
+                        self._current_owner(),
+                    )
+                self.generic_visit(node)
+
+            def visit_AugAssign(self, node):
+                if self.func_nodes and not self._current_owner().endswith(".__init__") and _targets_self_state(node):
+                    record(
+                        node.lineno,
+                        "state-mutation",
+                        ast.unparse(node),
+                        "Instance state write; verify ordering relative to input validation, callbacks, and raised exceptions.",
+                        self._current_owner(),
+                    )
+                self.generic_visit(node)
+
+            def visit_Delete(self, node):
+                if self.func_nodes and not self._current_owner().endswith(".__init__") and _targets_self_state(node):
+                    record(
+                        node.lineno,
+                        "state-mutation",
+                        ast.unparse(node),
+                        "Instance state write; verify ordering relative to input validation, callbacks, and raised exceptions.",
+                        self._current_owner(),
+                    )
+                self.generic_visit(node)
+
+            def visit_Compare(self, node):
+                if any(isinstance(op, (ast.Is, ast.IsNot)) for op in node.ops):
+                    operands = [node.left, *node.comparators]
+                    if any(isinstance(op, ast.Name) and op.id not in {"None", "True", "False"} for op in operands):
+                        record(
+                            node.lineno,
+                            "default-sentinel",
+                            ast.unparse(node),
+                            "Sentinel identity check; verify how omitted arguments differ from explicit None and explicit values when defaults later change.",
+                            self._current_owner(),
+                        )
+                self.generic_visit(node)
+
+            def visit_Call(self, node):
+                owner = self._current_owner()
+                if (self.func_nodes and not owner.endswith(".__init__")
+                        and isinstance(node.func, ast.Attribute) and node.func.attr in _MUTATING_COLLECTION_METHODS
+                        and _is_self_attr_or_subscript(node.func.value)):
+                    method = node.func.attr
+                    attr_name = _self_attr_name(node.func.value)
+                    if method in {"append", "extend", "insert"}:
+                        prompt = ("Guarded collection insertion on instance state; verify duplicate versus distinct entry behavior."
+                                  if self._has_membership_guard(attr_name)
+                                  else "Unconditional collection append on instance state; verify duplicate registration/insertion cardinality and dispatch ordering.")
+                    elif method in {"remove", "pop", "discard", "clear"}:
+                        prompt = "Instance collection removal/reset; verify absent-key return value and effect on in-progress iteration."
+                    else:
+                        prompt = "Instance mapping mutation; verify overwrite precedence and existing-key preservation."
+                    record(node.lineno, "state-mutation", ast.unparse(node), prompt, owner)
+                if self.func_nodes and _is_callback_call(node, self._current_params(), self._current_methods()):
+                    record(
+                        node.lineno,
+                        "callback-or-reentrancy",
+                        ast.unparse(node),
+                        "External or registered callable invocation; verify reentrant state changes (such as self-unregister during callback), snapshot versus live iteration, and retry conditions.",
+                        owner,
+                    )
+                self.generic_visit(node)
+
+            def visit_Try(self, node):
+                params = self._current_params()
+                methods = self._current_methods()
+                has_state_or_cb = any(
+                    _targets_self_state(sub) or _is_callback_call(sub, params, methods)
+                    for branch in (*node.body, *node.handlers, *node.finalbody)
+                    for sub in ast.walk(branch)
+                )
+                if has_state_or_cb:
+                    for handler in node.handlers:
+                        expr = "except " + (ast.unparse(handler.type) if handler.type else "Exception")
+                        record(
+                            handler.lineno,
+                            "exception-side-effect",
+                            expr,
+                            "Exception path around stateful or callback operations; verify which prior state writes remain committed, whether retries stop when an entry is removed, and whether the exception propagates.",
+                            self._current_owner(),
+                        )
+                self.generic_visit(node)
+
+        HazardVisitor().visit(tree)
+    else:
+        masked = assertion_code_mask(text, Path(path).suffix.lower()) or ""
+        for number, line in enumerate(masked.splitlines(), 1):
+            stripped = line.strip()
+            if re.search(r"\b(?:callback|handler|listener|hook|sink)\s*\(|(?:->|\.)\s*(?:callback|handler|on_\w+|sink)\s*\(", stripped):
+                record(
+                    number,
+                    "callback-or-reentrancy",
+                    stripped,
+                    "External or registered callable invocation; verify reentrant state changes (such as self-unregister during callback), snapshot versus live iteration, and retry conditions.",
+                )
+            if re.search(r"\bcatch\s*\(", stripped):
+                record(
+                    number,
+                    "exception-side-effect",
+                    stripped,
+                    "Exception path around stateful or callback operations; verify which prior state writes remain committed, whether retries stop when an entry is removed, and whether the exception propagates.",
+                )
+
+    hazards.sort(key=lambda item: (item["line"], item["kind"], item["expression"]))
+    return hazards
+
+
 def discovery_scan(root, p):
     """Produce source-only candidates, without reading the author's Spec or inventory."""
     sources = capability_sources(root, p)
-    candidates, imports, limitations = [], [], []
+    candidates, imports, limitations, hazards = [], [], [], []
     for path in sorted(sources):
         text = safe(root, path).read_text(encoding="utf-8", errors="replace")
+        hazards.extend(decision_hazards_for_source(path, text, sources[path]))
         counts = {}
         def add(kind, line, expression, owner=""):
             key = dump([path, owner, kind, expression])
@@ -1645,6 +1908,7 @@ def discovery_scan(root, p):
              for item in imports if item["module"] in modules and modules[item["module"]] != item["consumer"]]
     return {"schema_version": 1, "status": "PENDING", "sources": sources, "candidates": candidates,
             "edges": edges, "limitations": limitations, "scope_findings": source_scope_findings(root, p),
+            "decision_hazards": hazards,
             "meaning": "Source-only review candidates, not exhaustive behavior discovery or a verified call graph."}
 
 
@@ -3558,6 +3822,16 @@ def baseline_work_packet(root, p, capability=None, max_source_bytes=12000, max_e
             requests.append({"path": case["path"], "reference": case.get("reference"), "origin": "source-case/" + str(case.get("id"))})
     task_paths = sorted(selected_item.get("sources", [])) if selected else sorted(set(unmapped_paths + outside))
     requests.extend({"path": path, "origin": "capability-source" if selected else "unmapped-source"} for path in task_paths)
+    task_hazards = []
+    for path in task_paths:
+        if hashes.get(path) is not None:
+            task_hazards.extend(
+                decision_hazards_for_source(
+                    path,
+                    safe(root, path).read_text(encoding="utf-8", errors="replace"),
+                    hashes[path],
+                )
+            )
     context = work_packet_excerpts(root, requests, hashes, max_source_bytes, max_excerpts)
     dependencies = sorted({identity for unit in selected_units for identity in unit.get("depends_on", [])} - shown_ids)
     cards = [{"id": unit["id"], "pending": unit["id"] in unit_pending, "finding_codes": unit_findings[unit["id"]],
@@ -3616,6 +3890,8 @@ def baseline_work_packet(root, p, capability=None, max_source_bytes=12000, max_e
                      "draft": work_packet_draft(behavior_document, selected_id, shown_units[0] if shown_units else None) if selected else None},
             "context": {**context, "units": cards, "unshown_unit_ids": [unit["id"] for unit in selected_units if unit["id"] not in shown_ids],
                         "unshown_dependency_ids": dependencies, "unknown_dependency_ids": sorted(set(dependencies) - set(by_unit)),
+                        "decision_hazards": task_hazards[:24],
+                        "unshown_decision_hazard_count": max(0, len(task_hazards) - 24),
                         "dependency_discovery": "NOT_ASSESSED: declared edges only; inspect callers, consumers and build variants."},
             "scope": scopes, "remaining_work": rows, "authority_issues": issues,
             "inputs": {"sha256": signature, "files": hashes, "policy_sha256": digest(dump(p).encode()),
@@ -3628,6 +3904,182 @@ def baseline_work_packet(root, p, capability=None, max_source_bytes=12000, max_e
             "meaning": "Bounded source-guided work, not semantic approval or a second fact ledger. All pending/blocked IDs remain in scope; no validators, tests, audits or acceptance gates are waived."}
     if checkpoint is not None: atomic(checkpoint_path, dump(checkpoint))
     return result
+
+
+def baseline_challenge_packet(root, p, capability=None, max_source_bytes=24000, max_excerpts=16, output=None):
+    """Bundle drafted Specs, bounded source excerpts and decision hazards into one self-contained reviewer packet."""
+    if not 1 <= max_source_bytes <= 262144 or not 1 <= max_excerpts <= 64:
+        raise KitError("Challenge packets allow 1..262144 source bytes and 1..64 excerpts")
+    map_review = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
+    mapped = (
+        read_json(safe(root, map_review["document"]), {})
+        if map_review.get("document") and safe(root, map_review["document"]).is_file()
+        else {}
+    )
+    capabilities = mapped.get("capabilities", []) if isinstance(mapped.get("capabilities"), list) else []
+    if capability is not None:
+        matched = next((item for item in capabilities if isinstance(item, dict) and item.get("id") == capability), None)
+        if matched is None:
+            raise KitError(f"Unknown capability ID: {capability}; use IDs from the recorded map")
+        selected_caps = [matched]
+    else:
+        selected_caps = [item for item in capabilities if isinstance(item, dict) and item.get("status") != "excluded"]
+
+    if selected_caps:
+        scoped_sources = sorted({
+            src
+            for item in selected_caps
+            for src in item.get("sources", [])
+            if isinstance(src, str) and safe(root, src).is_file()
+        })
+    else:
+        scoped_sources = sorted(capability_sources(root, p))
+
+    all_spec_hashes = spec_hashes(root, p)
+    all_records = current_spec_records(root, p)
+    if capability is not None:
+        declared_reqs = {
+            req
+            for req in selected_caps[0].get("requirements", [])
+            if isinstance(req, str)
+        }
+        behavior_review = read_json(safe(root, ".ai/behavior-review.json"), {})
+        behavior_document = behavior_review.get("document", p["paths"]["baseline"] + "/behavior-inventory.json")
+        authored = read_json(safe(root, behavior_document), {}) if safe(root, behavior_document).is_file() else {}
+        unit_spec_paths = set()
+        for unit in authored.get("units", []) if isinstance(authored.get("units"), list) else []:
+            if isinstance(unit, dict) and unit.get("capability") == capability:
+                if isinstance(unit.get("spec_path"), str) and unit["spec_path"]:
+                    unit_spec_paths.add(unit["spec_path"])
+                if isinstance(unit.get("requirement"), str) and unit["requirement"]:
+                    declared_reqs.add(unit["requirement"])
+        scoped_spec_paths = sorted(
+            path
+            for path in all_spec_hashes
+            if Path(path).parent.name == capability
+            or path in unit_spec_paths
+            or any(rec["path"] == path and rec["id"] in declared_reqs for rec in all_records)
+        )
+    else:
+        scoped_spec_paths = sorted(all_spec_hashes)
+
+    specs_map = {
+        path: readback_spec_text(safe(root, path).read_text(encoding="utf-8"), True)
+        for path in scoped_spec_paths
+    }
+    requirements_index = []
+    for path in scoped_spec_paths:
+        cap_name = Path(path).parent.name
+        for rec in spec_records(specs_map[path], cap_name):
+            if rec["section"] in {"REMOVED", "RENAMED"}:
+                continue
+            scenarios = [
+                m.group(1).strip()
+                for m in re.finditer(r"(?m)^#### Scenario:[ \t]*([^\n]+)", markdown_structure(rec["body"], comments=True))
+            ]
+            requirements_index.append({
+                "id": rec["id"],
+                "label": rec["label"],
+                "path": path,
+                "line": rec["line"],
+                "scenarios": scenarios,
+            })
+
+    hashes = {path: digest(safe(root, path).read_bytes()) for path in scoped_sources}
+    hazards = [
+        h
+        for path in scoped_sources
+        for h in decision_hazards_for_source(
+            path,
+            safe(root, path).read_text(encoding="utf-8", errors="replace"),
+            hashes[path],
+        )
+    ]
+    requests = [
+        {"path": h["path"], "reference": h["reference"], "origin": "hazard/" + h["kind"]}
+        for h in hazards
+    ]
+    requests.extend({"path": path, "origin": "capability-source"} for path in scoped_sources)
+    excerpts = work_packet_excerpts(root, requests, hashes, max_source_bytes, max_excerpts)
+
+    stimuli = [
+        {
+            "capability": item.get("id"),
+            "id": case.get("id"),
+            "stimulus": work_packet_text(case.get("stimulus")),
+            **({"outcome_fields": case["outcome_fields"]} if "outcome_fields" in case else {}),
+        }
+        for item in selected_caps
+        for case in item.get("source_cases", [])
+        if isinstance(case, dict) and isinstance(case.get("id"), str)
+    ]
+
+    packet = {
+        "schema_version": 1,
+        "status": "READY" if specs_map and scoped_sources else "PENDING",
+        "capability": capability,
+        "capabilities_in_scope": [
+            {
+                "id": item.get("id"),
+                "kind": item.get("kind"),
+                "purpose": work_packet_text(item.get("purpose", "")),
+                "sources": item.get("sources", []),
+                "requirements": item.get("requirements", []),
+            }
+            for item in selected_caps
+        ],
+        "specs": specs_map,
+        "requirements": requirements_index,
+        "stimuli": stimuli,
+        "source_context": {
+            **excerpts,
+            "decision_hazards": hazards,
+        },
+        "inputs": {
+            "sources": hashes,
+            "specs": {path: digest(safe(root, path).read_bytes()) for path in scoped_spec_paths},
+        },
+        "response_contract": {
+            "role": "fresh-source-challenger",
+            "rules": [
+                "Compare drafted Specification clauses directly against supplied source excerpts and decision_hazards.",
+                "Return concrete findings only; do NOT rewrite Specification prose or supply unverified defaults.",
+                "Vary one reachable deciding condition per claim (duplicate registration, callback reentrancy or self-removal, omitted versus explicit None, partial state commit before error) and report any divergence.",
+            ],
+            "output_schema": {
+                "findings": [
+                    {
+                        "id": "CHAL-001",
+                        "severity": "contradiction | missing-condition | omitted-surface | ambiguity",
+                        "spec_path": "openspec/specs/<capability>/spec.md",
+                        "requirement": "REQ-...",
+                        "scenario": "Optional Scenario name",
+                        "stimulus": "Concrete reachable input or call sequence",
+                        "spec_implies": "Outcome implied by literal Specification text",
+                        "source_outcome": "Outcome established from source",
+                        "deciding_reference": "path:Lx-Ly",
+                    }
+                ]
+            },
+        },
+        "meaning": "Source-isolated draft challenge input; excludes author self-grades and recorded source_outcome values. Creating this packet does not record an audit or certify behavior.",
+    }
+
+    if output is not None:
+        out_path = safe(root, output)
+        rel_out = out_path.relative_to(root).as_posix()
+        protected_roots = list(p.get("source_paths", [])) + list(p.get("test_paths", []))
+        if (
+            under(rel_out, p["paths"]["specs"])
+            or rel_out in set(capability_sources(root, p))
+            or rel_out in {POLICY, MANIFEST}
+            or any(under(rel_out, prefix) for prefix in protected_roots)
+            or (out_path.exists() and not rel_out.startswith(".ai/runtime/") and out_path.suffix in {".py", ".c", ".cpp", ".h", ".java", ".md"})
+        ):
+            raise KitError("Refusing to overwrite production source or specification with a challenge packet")
+        atomic(out_path, dump(packet))
+        packet["output"] = rel_out
+    return packet
 
 
 GENERATION_STAGES = ("source", "spec", "challenge")
@@ -5810,6 +6262,11 @@ def parser():
     packet.add_argument("--max-source-bytes", type=int, default=12000)
     packet.add_argument("--max-excerpts", type=int, default=8)
     packet.add_argument("--record", action="store_true", help="Save navigation only; never record semantic approval")
+    challenge_pkt = baseline.add_parser("challenge-packet")
+    challenge_pkt.add_argument("--capability")
+    challenge_pkt.add_argument("--max-source-bytes", type=int, default=24000)
+    challenge_pkt.add_argument("--max-excerpts", type=int, default=16)
+    challenge_pkt.add_argument("--output", help="Optional repo-relative path to write the self-contained challenge packet JSON")
     baseline.add_parser("discovery-status")
     baseline.add_parser("readback-questions").add_argument("--document", help="Optional additional Scenario questions; copies source-case stimuli from the recorded map")
     readback = baseline.add_parser("readback-open")
@@ -6043,6 +6500,8 @@ def main(argv=None):
                         result = baseline_next(root, p, args.record, args.compact)
                     elif args.operation == "work-packet":
                         result = baseline_work_packet(root, p, args.capability, args.max_source_bytes, args.max_excerpts, args.record)
+                    elif args.operation == "challenge-packet":
+                        result = baseline_challenge_packet(root, p, args.capability, args.max_source_bytes, args.max_excerpts, args.output)
                     elif args.operation == "readback-questions":
                         result = readback_questions(root, p, args.document)
                     elif args.operation == "readback-open":
