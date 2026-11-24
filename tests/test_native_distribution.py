@@ -8,7 +8,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
+
+import agent_repo_kit
+from agent_repo_kit import core as kit
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -143,6 +147,29 @@ class NativeDistributionTests(unittest.TestCase):
         bad = subprocess.run(command, capture_output=True, encoding="utf-8")
         self.assertEqual(bad.returncode, 1)
         self.assertIn("skills/initialize-repo/scripts/engine.py", json.loads(bad.stdout)["stale"])
+
+    def test_package_runtime_and_plugin_versions_match(self):
+        pyproject_version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+        plugin_version = json.loads((ROOT / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
+        resources_version = json.loads(
+            (ROOT / "skills/initialize-repo/scripts/resources.json").read_text(encoding="utf-8")
+        )["version"]
+        self.assertEqual(
+            {
+                "package": agent_repo_kit.__version__,
+                "core": kit.VERSION,
+                "pyproject": pyproject_version,
+                "plugin": plugin_version,
+                "resources": resources_version,
+            },
+            {
+                "package": kit.VERSION,
+                "core": kit.VERSION,
+                "pyproject": kit.VERSION,
+                "plugin": kit.VERSION,
+                "resources": kit.VERSION,
+            },
+        )
 
 
 if __name__ == "__main__":

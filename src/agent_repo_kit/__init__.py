@@ -1,3 +1,5 @@
 """Agent Repo Kit: deterministic tooling around agent-owned workflows."""
 
-__version__ = "0.4.0-rc.10"
+from .core import VERSION as __version__
+
+__all__ = ["__version__"]
