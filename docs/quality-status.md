@@ -1,6 +1,6 @@
 # 当前能力、修复进度与产品资格
 
-Marketplace 候选为 `0.4.0-rc.13`（固定提交 `ed21df0`）。主线具有后续回读、分能力接续和可执行反例改进，复测时记录所用提交与内核哈希。安装渠道和能力自检见 [README](../README.md)。
+Marketplace 候选为 `0.4.0-rc.13`（固定提交 `ed21df0`）。主线具有后续回读、分能力接续、可执行反例、`decision_hazards`、`challenge-packet`、`behavior-compile` 与 178 行精简生成主路径改进，复测时记录所用提交与内核哈希。安装渠道和能力自检见 [README](../README.md)。
 rc.3 的真实消费者验收已经完成：只能作为明确子集的部分行为参考，未达到全范围静态行为基线目标。
 当前主线仍待同范围复验，工程检查与开发样本不能替代消费者复验。
 本页是当前状态入口；旧 roadmap、acceptance 和迭代报告保留各自历史范围。
@@ -41,4 +41,4 @@ rc.6 的原始候选及评分保持冻结；修复后复查使用副本，不能
 
 [rc.12 有界生成试点](iterations/bounded-generation-pilot-rc12.md)与[rc.13 草稿质询与执行证据候选](iterations/weak-review-flow-rc13.md)引入了 `work-packet`、早置源码质询、`readback` 响应契约与 `baseline verify`。Claude Marketplace 当前固定在 `0.4.0-rc.13`（`ed21df0`）；其在 `schedule` 切片上的两轮预注册弱模型生成试点判定为 `FAIL_DO_NOT_PROMOTE`。
 
-主线后续合入（PR `#37`–`#44`）补充了局部已验证回读绑定、`outcome_fields` 预声明、JSON 路径诊断、跨模块联动视图刷新、`behavior-tasks` 分能力接续、`baseline verify --counterexamples` 探针以及格式失配转 `PENDING`。PR `#44`（`c1d6f5b`）后在 `schedule` 上的受控复测仍未达到 `121/134` 门槛（实验组 `78/134`、`79/134`，对照组 `82/134`、`80/134`），生成资格保持 `FAIL_DO_NOT_PROMOTE`，留出仓 `circuitbreaker` 继续封存。后续演进见[四阶段生成效率与产品化路线图](iterations/generation-efficiency-roadmap.md)及[阶段 1 技术方案草案](iterations/phase1-authoring-diet-design.md)。
+主线后续合入（PR `#37`–`#48`）补充了局部已验证回读绑定、`outcome_fields` 预声明、JSON 路径诊断、跨模块联动视图刷新、`behavior-tasks` 分能力接续、`baseline verify --counterexamples` 探针、格式失配转 `PENDING`，以及阶段 0/1 工程落地（`examples/task-dispatcher` 微基准、`decision_hazards`、`challenge-packet`、`behavior-compile` 与 178 行精简主路径）。PR `#44`（`c1d6f5b`）后在 `schedule` 上的受控复测仍未达到 `121/134` 门槛（实验组 `78/134`、`79/134`，对照组 `82/134`、`80/134`）；PR `#48`（`bdbae73`）后在 `examples/task-dispatcher` 上进行了双 `flash` 盲测冒烟（`4/8 entailed`，见 [phase1c-micro-eval.json](evidence/quality-repair/phase1c-micro-eval.json)）。`schedule` 新一轮受控复测尚未执行，生成资格保持 `FAIL_DO_NOT_PROMOTE`，留出仓 `circuitbreaker` 继续封存。后续演进见[四阶段生成效率与产品化路线图](iterations/generation-efficiency-roadmap.md)及[阶段 1 技术方案](iterations/phase1-authoring-diet-design.md)。
