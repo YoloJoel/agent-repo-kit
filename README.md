@@ -1,27 +1,56 @@
 # agent-repo-kit
 
-一次接入仓库工程规范。初始化和现状分析使用 Skill；日常开发自由使用 OpenSpec、其他 Skills 或直接对话。
+> 面向存量与新建软件仓库的 AI 工程基础设施——以 **Behavior-oriented Generation（面向可观察行为的生成）** 为核心，通过标准化的知识模型、工程工作流、Agent Skills、质量约束与确定性验证，让 AI 持续参与软件理解、架构演进、代码变更与质量保障，并使全过程**可追溯、可审计、可验证**。
 
-### 已发布版本与主线能力
+---
 
-| 来源 | 实际取得的内容 |
-| --- | --- |
-| Claude Marketplace | 默认安装 `0.4.0-rc.13`，固定提交 `ed21df0`，见[发布清单](.claude-plugin/marketplace.json)。 |
-| 本仓 `main` | 在 rc.13 基础上继续开发，增加已核实回读题的局部绑定、契约与用例同步刷新、分能力接续任务、可执行反例、源码决策风险线索、`challenge-packet`、`behavior-compile` 与精简版 `baseline-repo` 主路径。内核仍报告同一版本号。 |
+## 为什么需要 agent-repo-kit
 
-复测主线能力时，先检出并记录选定的提交。在隔离业务副本中用该检出的标准 Skills 完成接入或显式升级，然后运行：
+AI 辅助研发在真实软件仓库中常常失真，根源不在于代码补全不够快，而在于工程基础设施缺失：
 
-```bash
-python hack/ai/ark.py baseline --help
-python hack/ai/ark.py baseline verify --help
+- **存量仓失忆**：只按文件或函数罗列说明，无法回答“某个输入条件变化时，状态、异常传播与外部副作用究竟会怎样”。
+- **Spec 不可独立验收**：规格夹杂源码片段或模糊措辞，脱离作者与源码就无法推导预期结果。
+- **自写自审虚假 PASS**：同一上下文既写代码/Spec 又做裁定，或把格式校验、空跑命令、正则匹配当成语义正确。
+- **绑定单一工作流或宿主**：更换开发工具（OpenSpec / 其他 Skills / 直接对话）、切换模型、换会话或切 worktree 后进度断档。
+
+`agent-repo-kit` 将“知识整理与语义规范”和“本地确定性校验内核”解耦：用户侧只安装两个默认 Skill，日常研发不强迫使用私有流程，所有工程约束由仓内规则与本地 Python 标准库内核持续守门。
+
+---
+
+## 核心原则
+
+1. **行为优先，而非文件优先**：以可观察业务行为（输入、前提、分支、状态变化、副作用、异常与可观察输出）组织知识，源码与行号仅作溯源锚点。
+2. **事实与未知严格分层**：明确区分**当前有效行为、历史基线、已发现缺陷、推断与未知事实**；未核实项保持 `unknown` / `PENDING` / `defect`，不把推断或旧账伪装成承诺。
+3. **Spec 完整自足、可盲读验收**：独立读者在不看源码、测试与作者自评的前提下，仅凭当前 `openspec/specs/` 即可推导出给定刺激下的精确结果。
+4. **独立验收不可替代**：作者自审只用于自检修补；正式语义裁定（`readback`）、架构审查与产品验收必须由隔离上下文的独立审查者完成。
+5. **工程校验与业务语义分离**：确定性脚本核查结构、指纹、引用、反例实跑与命令退出状态；语义正确性由源码审查、独立盲读与真实行为测试承担。
+6. **开发入口自由**：接入后可自由使用原生 **OpenSpec**、其他开发 Skills（如 **Superpowers**）或**直接对话**；不要求 `deliver-change` 或手写 `ark.json`。
+7. **跨会话、跨 Agent、跨 worktree 可接续**：通过仓内规则、分能力任务账本与哈希绑定指纹，在更换模型、会话或分支工作区时无歧义恢复进度。
+8. **不依赖外部闭源模型或托管平台**：业务仓无需 GitHub 或远端 CI 即可本地运行全部校验；工具包设计支持内部模型独立完成研发闭环。
+
+---
+
+## 工作方式
+
+```mermaid
+flowchart LR
+  A["1. initialize-repo<br/>一次接入项目规则与本地内核"] --> B["2. baseline-repo<br/>L1 全仓薄导航 + L2 深度行为 Spec"]
+  B --> C["3. 日常自由开发<br/>OpenSpec / 其他 Skills / 直接对话"]
+  C --> D["本地 ark check / CI<br/>真实差异、同步与证据守门"]
+  D -.->|"行为演进或知识过期"| B
 ```
 
-第一条应列出 `behavior-refresh-views`、`behavior-tasks`、`counterexamples`、`challenge-packet` 和 `behavior-compile`；第二条应列出 `--counterexamples`。
-需要复现相同结果时，同时记录工具提交和业务仓内核的 SHA256。业务仓生成质量与人工 baseline 的差距仍待同范围复验。[质量状态](docs/quality-status.md) · [评测协议](docs/evaluation.md)
+1. **一次接入（`initialize-repo`）**：识别新仓、普通存量仓或已有治理资产的仓库，保留原人工规则、OpenSpec 原生结构、编号与脏文件；写入简洁的 `AGENTS.md` / `CLAUDE.md` 入口、路径与验证命令映射（`.ai/policy.json`）及自包含运行内核（`hack/ai/ark.py`）。
+2. **行为基线与独立回读（`baseline-repo`）**：
+   - **L1（全仓薄导航）**：建立全仓能力覆盖地图、七段入口与真实 `policy.checks`，立即支撑日常变更影响分析。
+   - **L2（能力级深度自足 Spec）**：通过 `work-packet`（含 Python AST 风险线索 `decision_hazards`）→ `spec.md` 与精简 `draft.json` → `behavior-compile` 编译补全 → `challenge-packet` 只读质询 → `baseline verify --counterexamples` 反例实跑 → 隔离 `readback` 盲读裁定，逐批沉淀可独立验收的规格。
+3. **日常开发与本地守门**：开发者和 Agent 沿用自己喜欢的工具推进 Change，归档交由原生工具完成；本地 `python hack/ai/ark.py check --base <ref>` 持续校验受影响 Spec 同步、真实测试执行与证据新鲜度。
 
-## 安装与首次接入
+---
 
-Claude Code 原生 Plugin：
+## 快速开始
+
+### 1. Claude Code（原生 Plugin）
 
 ```text
 /plugin marketplace add YoloJoel/agent-repo-kit
@@ -29,7 +58,10 @@ Claude Code 原生 Plugin：
 /agent-repo-kit:initialize-repo
 ```
 
-已安装旧版时，先在终端更新 Marketplace 索引，再更新已安装插件：
+<details>
+<summary>已有安装升级与主线能力自检命令</summary>
+
+更新 Marketplace 索引与已安装插件：
 
 ```bash
 claude plugin marketplace update agent-repo-kit
@@ -37,38 +69,52 @@ claude plugin update agent-repo-kit@agent-repo-kit
 claude plugin list --json
 ```
 
-确认插件版本与上方 Marketplace 发布清单一致，再开启新会话或在当前会话运行 `/reload-plugins`。
-若旧版 Claude CLI 无法自动识别项目级安装，在 `plugin update` 后加上原安装范围
-`--scope project` 或 `--scope local`，不要切换安装范围或重复安装来覆盖已有设置。
-更新插件缓存不会自动更新业务仓内的 `hack/ai/ark.py` 和 assets；随后调用
-initialize-repo 明确要求升级已有接入，保留人工内容、Spec、ID 和历史。
-模块 M 验收时仅升级隔离业务副本，并核对 runtime 版本及内核哈希。
+确认插件版本与 [.claude-plugin/marketplace.json](.claude-plugin/marketplace.json) 一致后开启新会话或执行 `/reload-plugins`（若旧版 CLI 需指定原安装范围，请追加 `--scope project` 或 `--scope local`）。更新插件缓存不会自动覆盖业务仓内 `hack/ai/ark.py`，随后在业务仓调用 `initialize-repo` 显式升级即可保留人工内容、Spec、ID 与历史。
 
-其他运行器通过标准 Skills 安装，例如 Codex：
+复测主线能力时，可在隔离业务副本接入或升级后运行：
 
 ```bash
-npx skills@1.8.1 add YoloJoel/agent-repo-kit --skill "*" -a codex -g
+python hack/ai/ark.py baseline --help
+python hack/ai/ark.py baseline verify --help
 ```
 
-要固定主线复测输入，可在隔离业务副本执行 `npx skills@1.8.1 add <已检出的工具仓目录> --skill "*" -a codex --copy --yes`，按项目范围安装。
-然后在业务仓调用 `$initialize-repo`。OpenCode 使用 `-a opencode` 并调用 initialize-repo。
-套件默认提供两个 Skill：initialize-repo 接入仓库；baseline-repo 整理或更新源码现状。
-初始化助手和资源随 Skill 打包。执行内核需要 Python 3.11+ 标准库；正常使用无需 pip、全局 ark、额外源码下载、常驻服务或 MCP。
+第一条应列出 `behavior-refresh-views`、`behavior-tasks`、`counterexamples`、`challenge-packet` 和 `behavior-compile`；第二条应列出 `--counterexamples`。复现实验时需同时记录工具提交与业务仓 `hack/ai/ark.py` 的 SHA256。
 
-## 日常开发
+</details>
 
-继续使用你选择的开发工具。仓内 AGENTS、工程规范和本地检查维护共同要求，不要求 deliver-change、手写 ark.json 或另一套 Change 生命周期。
+### 2. Codex / OpenCode（标准 Skills）
 
-- OpenSpec：复用原生 proposal、specs、tasks、可选 design 和原生归档；同步由原生工具负责。
-- 其他工具：通过 `.ai/policy.json` 映射规格和变更目录，复用普通文档。
-- 直接对话：Agent 按风险补齐必要资产，使用项目真实测试命令。
-- 文案/机械修改：采用有理由、绑定内容的轻量记录，不强制完整 Change。
+```bash
+# Codex 全局安装
+npx skills@1.8.1 add YoloJoel/agent-repo-kit --skill "*" -a codex -g
 
-活动变更的 delta 是拟议行为；原生归档后检查当前 Spec 的同步。校验器不会把目标方案当成现状，也不替原生工具合并 delta。
+# 在隔离业务仓按项目固定版本复测
+npx skills@1.8.1 add <已检出的工具仓目录> --skill "*" -a codex --copy --yes
+```
 
-## 不依赖托管平台或 CI
+安装后在业务仓调用 `$initialize-repo`（OpenCode 使用 `-a opencode` 并调用 `initialize-repo`）。
 
-业务仓可以位于 GitLab、Gitee、内部 Git 服务，或仅保留本地工作目录。所有核心检查在本地执行：
+> 套件默认仅暴露 `initialize-repo` 与 `baseline-repo` 两个 Skill；初始化助手与运行内核随 Skill 打包，仅需 **Python 3.11+ 标准库**，日常使用无需 `pip`、全局 CLI、常驻服务或 MCP。
+
+---
+
+## 仓内资产与本地验证
+
+初始化后在目标仓库维护以下清晰分工的资产，**无需托管平台或远端 CI 即可运行全部核心校验**：
+
+| 位置 | 职责 |
+| --- | --- |
+| `AGENTS.md` / `CLAUDE.md` | 核心规则与上下文导航（严格保留人工区块） |
+| `docs/engineering-standard.md` | 风险分级、工程工作要求与完成标准 |
+| `docs/baseline/` | 模块、契约、源码证据、覆盖地图与缺口台账 |
+| `docs/adr/` | 长期架构决策记录 |
+| `openspec/specs/` | 当前有效可观察行为规格（Spec） |
+| `openspec/changes/` | 原生或普通文档组织的变更计划与归档历史 |
+| `.ai/policy.json` | 路径映射、真实验证命令与适用规则 |
+| `hack/ai/` | 可独立执行的仓内 Python 标准库检查内核 |
+| `.ai/runtime/` | 被忽略的执行日志、证据与可恢复工作区缓存 |
+
+常用本地验证命令（由 Agent 调用，用户无需记忆）：
 
 ```bash
 python hack/ai/ark.py doctor
@@ -76,64 +122,34 @@ python hack/ai/ark.py check
 python hack/ai/ark.py check --base <提交或分支>
 ```
 
-由 Agent 使用这些仓内命令，用户无需记忆 CLI。必需业务命令在 policy.checks 中确认，未运行、缺失、失败或过期证据不能汇总成完整交付 PASS。
-没有远端或 CI 不影响核心使用。CI 可以调用同一入口增强独立复验，初始化默认不生成 GitHub Actions；仅明确选择 `--ci github` 时生成。远端合并约束需另外配置，未配置不能宣称存在。
+必需业务命令在 `policy.checks` 中确认；未运行（`NOT_RUN`）、缺失、失败或过期证据不会被汇总为完整交付 `PASS`。仅明确指定 `--ci github` 时才生成可选 CI 配置。
 
-## 仓内资产
+---
 
-| 位置 | 职责 |
-| --- | --- |
-| AGENTS.md / CLAUDE.md | 核心规则和导航，保留人工内容 |
-| docs/engineering-standard.md | 工作要求与完成标准 |
-| docs/baseline/ | 模块、契约、来源、覆盖和缺口 |
-| docs/adr/ | 长期架构决策 |
-| openspec/specs/ | 当前有效行为 |
-| openspec/changes/ | 原生或普通文件组织的计划与历史 |
-| .ai/policy.json | 路径映射、真实验证命令和适用规则 |
-| hack/ai/ | 可独立执行的仓内检查内核 |
-| .ai/runtime/ | 被忽略的执行日志、证据和工作区缓存 |
+## 当前阶段状态与诚实边界
 
-初始化保留原规则、现有 OpenSpec、CI、编号及脏文件；重复执行保持幂等。源码盘点、Agent 静态分析和真实测试执行分别报告。
+| 渠道 / 基线 | 当前状态 | 说明与边界 |
+| --- | --- | --- |
+| **Claude Marketplace** | 固定在 `0.4.0-rc.13`（[`ed21df0`](.claude-plugin/marketplace.json)） | 已通过跨平台安装与工程 CI；因弱模型生成未过既定门槛，发布钉保持冻结 |
+| **本仓 `main`** | 已合入阶段 0 与阶段 1 工程重构（PR `#45`–`#48`） | 新增微基准脚手架、`decision_hazards`、`challenge-packet`、`behavior-compile` 与 178 行精简生成主路径；内核版本仍保留 `0.4.0-rc.13` |
+| **生成质量门禁** | **`FAIL_DO_NOT_PROMOTE`** | PR `#44` 后 `schedule` 切片复测未达 `121/134`；PR `#48` 后仅完成 `examples/task-dispatcher` 微基准冒烟（`4/8`），`schedule` 复测、留出仓 `circuitbreaker` 与模块 M 对照仍待验收 |
 
-## 开发与验证
+- **工程校验不等于语义认证**：本仓 400+ 项单测与 8 项 CI 检查验证工具机制与确定性反例，**不替代**真实业务仓生成质量与独立盲读验收。
+- **详细记录与退出门槛**：参见 [当前能力与质量状态](docs/quality-status.md)、[四阶段生成效率与产品化路线图](docs/iterations/generation-efficiency-roadmap.md)、[质量评测协议](docs/evaluation.md) 与 [支持矩阵与边界](docs/compatibility.md)。
+
+---
+
+## 开发本仓库与文档导航
 
 ```bash
 python -m pip install -e .
 python tools/build_native.py
 python tools/build_native.py --check
-python -m unittest discover -s tests -v
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python -m unittest discover -s tests -v
 ```
 
-原生发布目录 skills/ 从 assets/skills/*/WORKFLOW.md、内核和资源生成。不要手改生成副本。
+> 根 `skills/` 与 `.claude-plugin/` 中的分发产物由 [build_native.py](tools/build_native.py) 从 `src/agent_repo_kit/assets/skills/*/WORKFLOW.md`、内核与资源生成，请勿直接手改生成副本。贡献规范见 [AGENTS.md](AGENTS.md)。
 
-[架构](docs/architecture.md) · [CLI](docs/cli.md) · [支持状态](docs/compatibility.md) · [迭代计划](docs/roadmap.md) · [执行记录](docs/iterations/IT-01.md)
-
-## 完成状态与使用说明
-
-以下为历史版本能力记录；本节记录截至 0.3.2 的能力，生成质量与评测边界见上方链接。
-
-0.2.4 默认只提供两个接入 Skill。日常开发入口自由，本地检查是基础；Plugin/Skills 安装、
-原生 OpenSpec 两次交付与归档、存量 Java/Maven 仓的实施前验证和回归、0.1 升级均有实际记录。
-
-- [新仓 / 存量仓 / 已有 OpenSpec 的使用方式](docs/getting-started.md)
-- [实仓对标与最终验收](docs/acceptance.md)
-- [本地反馈、可选 Git Hook 与其他流水线](docs/local-operation.md)
-- [逐项支持和未实测边界](docs/compatibility.md)
-
-自动检查验证可确定的结构、关联、状态和执行证据；业务解释、用例完整性及断言质量仍需源码分析和审阅。
-
-0.2.1 修复配置变更漏检、有效规格失去测试关联和说明过期仍通过交付的问题。
-未知文件保守检查，受影响的知识需复核；已有仓使用更新后的 initialize-repo 显式升级。
-
-0.2.2 的存量仓接入默认从 Baseline 继续生成或复用有源码依据的当前行为 Spec，
-不需要额外提示词或预先运行 OpenSpec。缺陷/未知项单列，缺少测试保持验证 PENDING。
-OpenSpec CLI 的安装及原生命令初始化仍是独立步骤。
-
-0.2.3 在生成 Baseline/spec 后默认重新从源码复核：先从代码重建覆盖清单，
-双向检查遗漏与错误，记录问题并处理，再重新打开源码复核修复和相邻路径。
-审计记录绑定源码、产物和报告；未解决或过期保持 PENDING，不能用格式检查代替语义复核。
-
-0.2.4 将 AGENTS 生成为项目化的七段入口，完整构建清单留在上下文；
-存量接入按主要业务能力建立覆盖图，spec 正文须能脱离 Baseline 独立理解和验收。
-Agent 使用 onboarding-status 汇总当前入口、全仓范围、规格和审计质量，局部 PASS 不代表全仓完成。
-初始化报告是带时间的历史快照；编译结果与业务测试结果分别报告。
+- **使用与设计**：[接入指南](docs/getting-started.md) · [系统架构](docs/architecture.md) · [CLI 参考](docs/cli.md) · [本地运行与 Hook](docs/local-operation.md)
+- **验收与演进**：[实仓对标与最终验收](docs/acceptance.md) · [支持状态](docs/compatibility.md) · [历史路线图](docs/roadmap.md) · [Changelog](CHANGELOG.md)
+- **本地自主研发交接**：[agent-repo-kit-handover/](agent-repo-kit-handover/README.md)（面向本地 Claude Code + `DeepSeek V4.1 Flash` / `GLM 5.3` 接续研发的完整检查点、Backlog 与三阶段独立校验规范）
