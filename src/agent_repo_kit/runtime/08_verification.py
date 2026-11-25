@@ -1,0 +1,1091 @@
+def apply_format_exceptions(root, p, findings):
+    """Only explicit, content-bound, expiring format debt can become WARN."""
+    allowed = {"requirement-wording", "scenario-conditions", "verification-type"}
+    rules = p.get("format_exceptions", [])
+    if not isinstance(rules, list):
+        raise KitError("policy.format_exceptions must be an array")
+    result = []
+    for finding in findings:
+        entry = dict(finding)
+        for rule in rules:
+            if not isinstance(rule, dict):
+                raise KitError("Format exceptions must be objects")
+            if rule.get("code") != entry.get("code") or rule.get("path") != entry.get("path"):
+                continue
+            valid = rule.get("code") in allowed and all(isinstance(rule.get(key), str) and rule[key].strip() for key in ("owner", "reason", "expires", "decision", "sha256", "decision_sha256"))
+            try:
+                valid = valid and date.fromisoformat(rule["expires"]) >= datetime.now(timezone.utc).date()
+                source, decision = safe(root, rule["path"]), safe(root, rule["decision"])
+                valid = valid and source.is_file() and decision.is_file() and digest(source.read_bytes()) == rule["sha256"] and digest(decision.read_bytes()) == rule["decision_sha256"]
+            except (KitError, ValueError, KeyError):
+                valid = False
+            if valid:
+                entry.update(status="WARN", exception={key: rule[key] for key in ("owner", "reason", "expires", "decision")})
+            else:
+                entry["exception_rejected"] = "Expired, unsafe, unsupported, incomplete or changed content/decision."
+        result.append(entry)
+    return result
+
+
+def verification_document(existing, generated):
+    managed = VERIFY_START + "\n" + generated.rstrip() + "\n" + VERIFY_END
+    if VERIFY_START not in existing and VERIFY_END not in existing:
+        return existing + ("\n\n" if existing else "") + managed + "\n"
+    if existing.count(VERIFY_START) != 1 or existing.count(VERIFY_END) != 1 or existing.index(VERIFY_END) < existing.index(VERIFY_START):
+        return existing
+    return existing[:existing.index(VERIFY_START)] + managed + existing[existing.index(VERIFY_END) + len(VERIFY_END):]
+
+
+def structure_findings(root, p):
+    findings = []
+    manifest = read_json(safe(root, MANIFEST))
+    if manifest.get("kit_version") != VERSION or p.get("kit_version") != VERSION:
+        findings.append({"status": "FAIL", "code": "version", "message": "Installed runtime, manifest and policy differ; explicitly migrate."})
+    for relative, expected in manifest.get("files", {}).items():
+        path = safe(root, relative)
+        if not path.is_file() or digest(path.read_bytes()) != expected:
+            findings.append({"status": "FAIL", "code": "managed-drift", "message": f"Managed file missing or changed: {relative}"})
+    agents = safe(root, "AGENTS.md").read_text(encoding="utf-8")
+    if agents.count(START) != 1 or agents.count(END) != 1:
+        findings.append({"status": "FAIL", "code": "agents", "message": "Managed routing block is missing or malformed."})
+    elif digest(agents[agents.index(START):agents.index(END) + len(END)].encode()) != manifest.get("agents_block"):
+        findings.append({"status": "FAIL", "code": "agents-drift", "message": "Managed routing block differs from the installed version."})
+    if "claude" in p.get("agents", []):
+        claude = safe(root, "CLAUDE.md")
+        if not claude.is_file() or "@AGENTS.md" not in claude.read_text(encoding="utf-8").splitlines():
+            findings.append({"status": "FAIL", "code": "claude-entry", "message": "CLAUDE.md compatibility import is missing."})
+    for path in sorted(safe(root, p["paths"]["adr"]).glob("[0-9]*.md")):
+        text = safe(root, path.relative_to(root).as_posix()).read_text(encoding="utf-8")
+        if any(heading not in text for heading in ("## Context", "## Decision", "## Alternatives", "## Consequences")):
+            findings.append({"status": "FAIL", "code": "adr-structure", "message": f"ADR missing required sections: {path.relative_to(root)}"})
+    return apply_format_exceptions(root, p, findings + specification_findings(root, p) + engineering_relations(root, p)) + current_test_findings(root, p) + knowledge_link_findings(root, p)
+
+
+def scoped_sources(root, p, scope):
+    return {path: item["sha256"] for path, item in inventory_files(root, p).items()
+            if is_behavior(path, p) and any(under(path, prefix) for prefix in scope)
+            and not any(under(path, prefix) for prefix in p["test_paths"])}
+
+
+def established_behavior(root, p, metadata, change):
+    """Observe retained behavior, including code delivered after an empty initialization."""
+    records = read_json(safe(root, ".ai/established.json"), {"files": {}})["files"]
+    result = {}
+    for path, item in records.items():
+        original = item.get("previous") if item.get("change") == change else item
+        if original and any(under(path, prefix) for prefix in metadata["scope"]):
+            result[path] = original["sha256"]
+    listed = git(root, "ls-tree", "-r", "--name-only", "-z", "HEAD", optional=True)
+    dirty = set(changed_files(root)) if listed is not None else set()
+    for raw in (listed or b"").split(b"\0"):
+        path = raw.decode("utf-8")
+        if not path or excluded(path, p) or not is_behavior(path, p) or any(under(path, prefix) for prefix in p["test_paths"]):
+            continue
+        if any(under(path, prefix) for prefix in metadata["scope"]) and records.get(path, {}).get("change") != change:
+            content = git(root, "show", "HEAD:" + path, optional=True)
+            if content is not None:
+                # Git can store LF while the unchanged checkout uses CRLF. Keep raw
+                # workspace fingerprints; use Git's actual diff to identify that
+                # unchanged checkout instead of treating line endings as late work.
+                current = safe(root, path)
+                original = current.read_bytes() if path not in dirty and current.is_file() else content
+                result.setdefault(path, digest(original))
+    return result
+
+
+def behavior_plan(root, p, change):
+    directory, _ = change_at(root, p, change)
+    relative = p.get("behavior_plans", {}).get(change, (directory / "behavior-plan.json").relative_to(root).as_posix())
+    path = safe(root, relative)
+    plan = read_json(path, {"cases": []})
+    if not isinstance(plan, dict) or not isinstance(plan.get("cases"), list):
+        raise KitError("Behavior plan must contain a cases array")
+    names = {item["name"] for item in p["checks"] if item.get("required", True)}
+    seen = set()
+    for case in plan["cases"]:
+        if not isinstance(case, dict) or any(not isinstance(case.get(key), str) or not case[key].strip() for key in ("id", "effect", "source", "expected")):
+            raise KitError("Every behavior case needs id, effect, source and expected outcome")
+        if case["id"] in seen or case["effect"] not in {"preserve", "target"}:
+            raise KitError("Behavior case IDs must be unique; effect is preserve or target")
+        seen.add(case["id"])
+        for key in ("checks", "before_checks"):
+            values = case.get(key, [])
+            if not isinstance(values, list) or any(name not in names for name in values):
+                raise KitError("Behavior cases must reference configured required checks")
+        if not case.get("checks"):
+            raise KitError("Behavior cases need actual required verification checks")
+        observations = case.get("observations", {})
+        if (not isinstance(observations, dict) or set(observations) - names
+                or any(not isinstance(ids, list) or not ids or any(not isinstance(x, str) or not x for x in ids) for ids in observations.values())):
+            raise KitError("Behavior observations map required check names to actual case/assertion identities")
+        if case["effect"] == "preserve":
+            if not isinstance(case.get("fixtures"), list) or not case["fixtures"]:
+                raise KitError("Preserved behavior needs actual fixture/test source paths")
+            for relative in case["fixtures"]:
+                if not safe(root, relative).is_file():
+                    raise KitError("Missing preserved behavior fixture: " + relative)
+        if case.get("replaces"):
+            if not case.get("before_checks") or not case.get("before_expected") or not safe(root, case.get("decision")).is_file():
+                raise KitError("Intentional replacement needs before checks/outcome and an actual compatibility decision")
+    return plan
+
+
+def behavior_signature(root, p, change):
+    plan = behavior_plan(root, p, change)
+    before = {name for case in plan["cases"] for name in (case["checks"] if case["effect"] == "preserve" else case.get("before_checks", []))}
+    fixtures = {relative: digest(safe(root, relative).read_bytes()) for case in plan["cases"] for relative in case.get("fixtures", [])}
+    definitions = [item for item in p["checks"] if item["name"] in before]
+    return {"plan": plan, "before_checks": sorted(before), "definitions": definitions, "fixtures": fixtures,
+            "sha256": digest(dump({"plan": plan, "definitions": definitions, "fixtures": fixtures}).encode())}
+
+
+def behavior_findings(root, p, change, phase):
+    directory, metadata = change_at(root, p, change)
+    if metadata["kind"] == "docs" or phase not in {"ready", "delivery"}:
+        return []
+    prior = established_behavior(root, p, metadata, change)
+    signature = behavior_signature(root, p, change)
+    findings = []
+    if prior and not signature["before_checks"]:
+        findings.append({"status": "PENDING", "code": "behavior-plan", "message": "Map retained behavior or deliberate replacements to real pre-change checks and fixture sources before implementation."})
+    if phase == "ready":
+        previous = read_json(directory / "baseline-anchor.json", {})
+        if previous and previous.get("ready_fingerprint") != fingerprint(root, p, change):
+            findings.append({"status": "PENDING", "code": "baseline-anchored", "message": "Original executed evidence is already anchored; preserve it and verify delivery instead of replacing it."})
+        if prior and not safe(root, p["paths"]["baseline"] + "/coverage.json").is_file():
+            findings.append({"status": "PENDING", "code": "baseline-static", "message": "Inventory and explain affected original behavior before recording characterization."})
+        current = scoped_sources(root, p, metadata["scope"])
+        late = [path for path, sha in prior.items() if current.get(path) != sha]
+        if late:
+            findings.append({"status": "PENDING", "code": "baseline-late", "message": f"Affected original inputs already differ: {late}. Run pre-change characterization on the original version; do not relabel modified code as a baseline."})
+    elif prior or (directory / "baseline-anchor.json").is_file():
+        anchor = read_json(directory / "baseline-anchor.json", {})
+        snapshot = anchor.get("snapshot")
+        raw = safe(root, snapshot) if snapshot else None
+        record = read_json(raw, {}) if raw and raw.is_file() else {}
+        valid = (anchor.get("scope") == metadata["scope"] and anchor.get("signature") == signature["sha256"]
+                 and raw and raw.is_file() and digest(raw.read_bytes()) == anchor.get("snapshot_sha256")
+                 and record.get("status") == "PASS" and record.get("source_files")
+                 and set(record.get("source_files", {})).issuperset(prior)
+                 and {item["name"] for item in record.get("checks", []) if item["status"] == "PASS"}.issuperset(signature["before_checks"]))
+        if not valid:
+            findings.append({"status": "PENDING", "code": "baseline-anchor", "message": "Fresh, executed pre-change characterization is missing or its plan/fixtures/checks changed. Preserve the original evidence and re-establish it on original inputs."})
+    return findings
+
+
+def behavior_results(root, p, change, checks):
+    directory, _ = change_at(root, p, change)
+    anchor = read_json(directory / "baseline-anchor.json", {})
+    original = read_json(safe(root, anchor["snapshot"]), {}) if anchor.get("snapshot") else {}
+    before = {item["name"]: item["status"] for item in original.get("checks", [])}
+    current = {item["name"]: item["status"] for item in checks}
+    return [{"id": case["id"], "effect": case["effect"], "source": case["source"], "expected": case["expected"],
+             "before": {name: before.get(name, "NOT_RUN") for name in (case["checks"] if case["effect"] == "preserve" else case.get("before_checks", []))},
+             "current": {name: current.get(name, "NOT_RUN") for name in case["checks"]}}
+            for case in behavior_plan(root, p, change)["cases"]]
+
+
+def matching_artifact_rules(p, paths):
+    return {name for name, rule in p.get("artifact_rules", {}).items()
+            if any(under(path, pattern) or fnmatch.fnmatchcase(path, pattern)
+                   for path in paths for pattern in rule.get("paths", []))}
+
+
+def rule_record(root, p, reviewer):
+    if not reviewer.strip(): raise KitError("Name the reviewer who reconciled project rules with their sources")
+    rules = p.get("artifact_rules", {})
+    record = {"schema_version": 1, "reviewer": reviewer, "recorded_at": now(), "rules": rules,
+              "sources": {rule["source"]: digest(safe(root, rule["source"]).read_bytes()) for rule in rules.values()}}
+    transact(root, {".ai/rule-review.json": dump(record), evidence_root(p) + "/rules/" + digest(dump(record).encode()) + ".json": dump(record)})
+    return rule_status(root, p)
+
+
+def rule_status(root, p):
+    rules = p.get("artifact_rules", {})
+    record = read_json(safe(root, ".ai/rule-review.json"), {})
+    findings = []
+    for identity, rule in rules.items():
+        path = safe(root, rule["source"])
+        if (record.get("rules", {}).get(identity) != rule or not path.is_file()
+                or record.get("sources", {}).get(rule["source"]) != digest(path.read_bytes())):
+            findings.append({"status": "PENDING", "code": "rule-source-unreviewed", "rule": identity, "path": rule["source"],
+                             "message": "Reconcile the structured rule with its current source, then run rules record; existence alone does not prove equivalence."})
+    return {"status": overall(findings, []), "findings": findings, "reviewer": record.get("reviewer")}
+
+
+def external_record(root, p, document, reviewer):
+    data = read_json(safe(root, document))
+    dependencies = data.get("dependencies")
+    if not reviewer.strip() or not isinstance(dependencies, list) or not dependencies:
+        raise KitError("External dependencies need explicit local roots, file scopes and a reviewer")
+    aliases, records, snapshots = set(), [], {}
+    for dependency in dependencies:
+        alias = dependency.get("alias", "")
+        if not isinstance(alias, str) or not ID.fullmatch(alias) or alias in aliases:
+            raise KitError("Use unique external repository aliases to disambiguate names")
+        aliases.add(alias)
+        source = Path(dependency.get("root", "")).expanduser()
+        if not source.is_absolute() or not source.is_dir(): raise KitError("External roots must be explicit existing absolute directories")
+        source = source.resolve()
+        paths = dependency.get("files", [])
+        if not isinstance(paths, list) or not paths: raise KitError("List explicit external contract/source files; do not scan an entire external repository")
+        hashes = {}
+        for path in paths:
+            file = safe(source, path)
+            if not file.is_file() or file.stat().st_size > 4 * 1024 * 1024: raise KitError("External snapshot file missing or over 4 MiB")
+            content = file.read_bytes(); hashes[path] = digest(content)
+            snapshots[evidence_root(p) + "/external/" + hashes[path] + "/" + alias + "/" + path] = content
+        records.append({"alias": alias, "root": str(source), "files": hashes})
+    record = {"schema_version": 1, "reviewer": reviewer, "document": document,
+              "document_sha256": digest(dump(data).encode()), "recorded_at": now(), "dependencies": records}
+    transact(root, {**snapshots, ".ai/external-review.json": dump(record)})
+    return external_status(root, p)
+
+
+def external_status(root, p):
+    record = read_json(safe(root, ".ai/external-review.json"), {})
+    findings, files = [], {}
+    if record:
+        document = safe(root, record["document"])
+        if not document.is_file() or digest(dump(read_json(document)).encode()) != record["document_sha256"]:
+            findings.append({"status": "PENDING", "code": "external-map-stale", "message": "External dependency mapping changed; reconcile scopes explicitly."})
+    for dependency in record.get("dependencies", []):
+        for path, expected in dependency["files"].items():
+            file = safe(Path(dependency["root"]), path)
+            actual = digest(file.read_bytes()) if file.is_file() else None
+            key = dependency["alias"] + "::" + path
+            files[key] = actual
+            if actual != expected:
+                findings.append({"status": "PENDING", "code": "external-source-stale", "source": key,
+                                 "message": "External contract/source changed or is unavailable; recheck its consumers before recording again."})
+    return {"status": overall(findings, []), "files": files, "findings": findings,
+            "scope": "Explicit local external snapshots only; deployed compatibility, remote freshness and undeclared dependencies are NOT_ASSESSED."}
+
+
+def explain(root, p, identity):
+    _, inventory = behavior_data(root, p)
+    units = [unit for unit in inventory.get("units", []) if identity in {unit["id"], unit.get("requirement")}]
+    rules = p.get("artifact_rules", {})
+    change = None
+    try:
+        directory, metadata = change_at(root, p, identity)
+        impact = behavior_impact(root, p, metadata["scope"])
+        units = [unit for unit in inventory.get("units", []) if unit["id"] in impact["units"] or unit.get("requirement") in metadata.get("requirements", [])]
+        verification = read_json(directory / "verification.json", {})
+        proposal = (directory / "proposal.md").read_text(encoding="utf-8") if (directory / "proposal.md").is_file() else ""
+        change = {"metadata": metadata, "path": directory.relative_to(root).as_posix(), "impact": impact,
+                  "target_specs": sorted(path.relative_to(root).as_posix() for path in directory.glob("specs/**/*.md")),
+                  "adr": proposal_field(proposal, "ADR"), "verification": verification,
+                  "verification_current": bool(verification) and verification.get("fingerprint") == fingerprint(root, p, identity)}
+    except KitError:
+        pass
+    return {"status": "PASS" if units or identity in rules or change else "PENDING", "query": identity, "change": change,
+            "units": [{"id": unit["id"], "requirement": unit.get("requirement"), "spec_path": unit.get("spec_path"),
+                       "evidence": unit.get("evidence", []), "tests": unit.get("tests", []),
+                       "depends_on": unit.get("depends_on", []), "disposition": unit["disposition"],
+                       "confidence": unit["confidence"], "contract_facts": unit.get("contract_facts", [])} for unit in units],
+            "rule": rules.get(identity), "rule_currency": rule_status(root, p),
+            "behavior_currency": behavior_status(root, p), "external_currency": external_status(root, p),
+            "meaning": "Read-only navigation of recorded evidence and gaps; PASS means a matching record exists, not semantic approval."}
+
+
+def project_obligations(root, p, directory, metadata, phase, paths, deltas):
+    """Combine actual scoped paths with the project's recorded semantic risk assessment."""
+    findings = rule_status(root, p)["findings"] + external_status(root, p)["findings"]
+    proposal = directory / "proposal.md"
+    text = proposal.read_text(encoding="utf-8") if proposal.is_file() else ""
+    kind = metadata["kind"]
+    current = current_requirement_ids(root, p)
+    claimed = set(proposal_field(text, "Current-Requirements").split())
+    if claimed - current:
+        findings.append({"status": "FAIL", "code": "unknown-current-requirement",
+                         "message": f"Current-Requirements refers to missing current specifications: {sorted(claimed - current)}"})
+    if kind == "unclassified" and phase in {"ready", "delivery"}:
+        findings.append({"status": "PENDING", "code": "change-intent",
+                         "message": "Declare the change intent in the proposal (Kind: feature/fix/refactor/maintenance/docs). Supply a delta for new behavior, or identify the preserved contract."})
+    if kind == "maintenance" and metadata.get("origin") == "files" and paths and not deltas and not claimed and not proposal_field(text, "Preserves"):
+        plan = behavior_plan(root, p, metadata["id"])
+        if not any(case["effect"] == "preserve" for case in plan["cases"]):
+            findings.append({"status": "PENDING", "code": "maintenance-rationale",
+                         "message": "For production maintenance, explain the unchanged observable behavior in Preserves: or cite Current-Requirements:."})
+    rules = p.get("artifact_rules", {})
+    selected = set(proposal_field(text, "Risks").split())
+    if selected - {"none"} - rules.keys() or ("none" in selected and len(selected) != 1):
+        findings.append({"status": "FAIL", "code": "invalid-risks", "message": "Risks: must name configured project rule IDs or none alone."})
+    if paths and any(not rule.get("paths") for rule in rules.values()) and not selected:
+        findings.append({"status": "PENDING", "code": "risk-assessment", "message": "Assess the repository's semantic artifact rules in Risks: before delivery."})
+    if selected == {"none"} and not proposal_field(text, "Risk-Reason"):
+        findings.append({"status": "PENDING", "code": "risk-rationale", "message": "Explain the assessment in Risk-Reason:."})
+    applicable = (selected & rules.keys()) | matching_artifact_rules(p, paths)
+    required = {asset for name in applicable for asset in rules[name]["requires"]}
+    if kind == "feature":
+        required.add("spec")
+    if "spec" in required and not any(spec_records(path.read_text(encoding="utf-8"), path.parent.name) for path in deltas):
+        findings.append({"status": "PENDING", "code": "required-delta", "message": "Add the observable behavior and its scenarios to the Change delta."})
+    if "design" in required:
+        design, _ = workflow_document(root, directory, "design.md")
+        if not design.strip() or FILL in design:
+            findings.append({"status": "PENDING", "code": "required-design", "message": f"Project rules {sorted(applicable)} require a filled Change design.md."})
+    if "adr" in required:
+        reference = proposal_field(text, "ADR").strip("`")
+        adr = safe(root, reference) if reference else None
+        status = None
+        if adr and under(reference, p["paths"]["adr"]) and adr.suffix == ".md" and adr.is_file():
+            body = adr.read_text(encoding="utf-8")
+            if FILL not in body:
+                status = adr_status(body)
+        if not status or status[0] not in ({"Accepted", "Proposed"} if phase == "specification" else {"Accepted"}):
+            findings.append({"status": "PENDING", "code": "required-adr", "message": "Reference an applicable ADR with ADR: <repo-relative path>. Implementation requires an Accepted decision; specification can cite a Proposed one."})
+    return findings
+
+
+def change_findings(root, p, change, phase, changed=None):
+    directory, metadata = change_at(root, p, change)
+    findings = []
+    report_path = directory / "verify-report.md"
+    if report_path.is_file():
+        report_text = report_path.read_text(encoding="utf-8")
+        if VERIFY_START in report_text or VERIFY_END in report_text:
+            if report_text.count(VERIFY_START) != 1 or report_text.count(VERIFY_END) != 1 or report_text.index(VERIFY_END) < report_text.index(VERIFY_START):
+                findings.append({"status": "FAIL", "code": "verification-block", "message": "Repair malformed verification markers; human report has been preserved."})
+    names = ["proposal.md", "tasks.md"]
+    if metadata.get("origin") != "files" or (directory / "design.md").exists() or metadata["kind"] == "refactor" or any(Path(scope).name in {"pom.xml", "package.json", "go.mod", "build.gradle", "Cargo.toml"} for scope in metadata["scope"]):
+        names.append("design.md")
+    for name in names:
+        path = directory / name
+        if not path.is_file():
+            findings.append({"status": "FAIL", "code": "missing-artifact", "message": f"Missing {change}/{name}"})
+        elif phase != "structure" and (FILL in (workflow_document(root, directory, name)[0]
+                if name in {"design.md", "tasks.md"} else path.read_text(encoding="utf-8"))):
+            findings.append({"status": "PENDING", "code": "draft-artifact", "message": f"Fill {change}/{name} or explain why its sections do not apply."})
+    deltas = list(directory.glob("specs/**/*.md"))
+    if phase != "structure":
+        paths = metadata["scope"] if changed is None else changed
+        production = [path for path in paths if path == "." or (
+            any(under(path, scope) for scope in metadata["scope"])
+            and is_behavior(path, p) and not excluded(path, p)
+            and not any(under(path, test) for test in p["test_paths"]))]
+        # Concrete paths stated in an active proposal also matter before the first edit.
+        declared = [path for path in metadata["scope"] if path != "." and is_behavior(path, p) and not excluded(path, p)
+                    and not any(under(path, test) for test in p["test_paths"])]
+        findings += project_obligations(root, p, directory, metadata, phase, production + declared, deltas)
+        findings += apply_format_exceptions(root, p, specification_findings(root, p, deltas))
+        if metadata["kind"] in {"feature", "fix", "refactor"} and not metadata.get("requirements"):
+            findings.append({"status": "PENDING", "code": "missing-requirements", "message": "Declare affected requirements in current/delta specifications before implementation."})
+        for path in deltas:
+            text = path.read_text(encoding="utf-8")
+            needs_scenarios = any(item["section"] not in {"REMOVED", "RENAMED"} for item in spec_records(text, path.parent.name))
+            if FILL in text or needs_scenarios and "#### Scenario:" not in text:
+                findings.append({"status": "PENDING", "code": "delta-scenarios", "message": f"Fill observable scenarios in {path.relative_to(root)}"})
+        if metadata["kind"] == "docs" and any(is_behavior(x, p) and not x.startswith("docs/") for x in metadata["scope"] if x != "."):
+            findings.append({"status": "FAIL", "code": "task-classification", "message": "A docs change cannot declare source/configuration file scope."})
+    if phase == "ready" and metadata["kind"] != "docs":
+        findings += baseline_findings(root, p, list(established_behavior(root, p, metadata, change))) if established_behavior(root, p, metadata, change) else []
+    findings += behavior_findings(root, p, change, phase)
+    if phase == "delivery":
+        findings += behavior_scope_findings(root, p, metadata["scope"], change)
+        findings += delivery_knowledge_findings(root, p, metadata["scope"])
+        tasks, _ = workflow_document(root, directory, "tasks.md")
+        if re.search(r"^\s*[-*] \[ \]", markdown_structure(tasks), re.MULTILINE):
+            findings.append({"status": "PENDING", "code": "unfinished-tasks", "message": "Change tasks still contain unchecked items."})
+        records = [item for path in deltas for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)]
+        declared = current_requirement_ids(root, p) | {item["id"] for item in records}
+        for requirement in metadata.get("requirements", []):
+            if requirement not in declared:
+                findings.append({"status": "FAIL", "code": "requirement-spec", "message": f"{requirement} has no specification reference."})
+        findings += requirement_test_findings(root, p, records, change=change)
+        if deltas and metadata.get("origin") == "files" and directory.parent.name == "archive":
+            current_blocks = {re.sub(r"\s+", " ", block).strip() for path in safe(root, p["paths"]["specs"]).glob("**/*.md")
+                              for block in requirement_blocks(path.read_text(encoding="utf-8"))}
+            for path in deltas:
+                section = ""
+                for part in re.split(r"(?m)(?=^## )", path.read_text(encoding="utf-8")):
+                    if part.startswith("## "):
+                        section = part.splitlines()[0]
+                    if section in {"## ADDED Requirements", "## MODIFIED Requirements"}:
+                        for block in requirement_blocks(part):
+                            if re.sub(r"\s+", " ", block).strip() not in current_blocks:
+                                findings.append({"status": "PENDING", "code": "spec-sync", "message": f"Synchronize and review current specifications using the selected workflow: {path.relative_to(root)}"})
+            current_labels = {(path.parent.name, item["label"]) for path in safe(root, p["paths"]["specs"]).glob("**/*.md") for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)}
+            for path in deltas:
+                for old, new in rename_pairs(path.read_text(encoding="utf-8")):
+                    if (path.parent.name, new) not in current_labels or old != new and (path.parent.name, old) in current_labels:
+                        findings.append({"status": "PENDING", "code": "spec-sync", "message": f"Native rename not reflected in current specifications: {old} -> {new}"})
+            for requirement in metadata.get("removed_requirements", []):
+                if requirement in current_requirement_ids(root, p):
+                    findings.append({"status": "PENDING", "code": "spec-sync", "message": f"Retired requirement remains current: {requirement}"})
+        elif deltas and metadata.get("origin") != "files":
+            sync = read_json(directory / "spec-sync.json", {})
+            actual_deltas = {path.relative_to(directory).as_posix(): digest(path.read_bytes()) for path in deltas}
+            actual_specs = spec_hashes(root, p)
+            if sync.get("deltas") != actual_deltas or sync.get("specs") != actual_specs or not artifact_valid(root, sync):
+                findings.append({"status": "PENDING", "code": "spec-sync", "message": "Synchronize deltas using the native OpenSpec workflow, review the result, and record-sync before delivery verification."})
+    return findings
+
+
+def markdown_structure(text, comments=False, inline=True):
+    """Mask fenced examples; optionally comments and inline code, keeping offsets."""
+    pattern = r"(?P<fence>^ {0,3}(?P<marker>\x60{3,}|~{3,})(?P<info>[^\r\n]*)(?:\r?\n|$))"
+    if comments:
+        pattern += r"|(?P<comment>(?<!\\)<!--)|(?P<inline>(?<![\\`])`+(?!`))"
+    token = re.compile(pattern, re.M)
+    chunks, offset = [], 0
+    while match := token.search(text, offset):
+        start, end = match.span()
+        if match.group("fence"):
+            marker, info = match.group("marker"), match.group("info")
+            if marker[0] == "`" and "`" in info:
+                chunks.append(text[offset:end])
+                offset = end
+                continue
+            closing = re.compile(r"^ {0,3}" + re.escape(marker[0]) + "{" + str(len(marker)) + r",}[ \t]*(?:\r?\n|$)", re.M).search(text, end)
+            end = closing.end() if closing else len(text)
+        elif match.group("comment"):
+            closing = text.find("-->", end)
+            end = closing + 3 if closing >= 0 else len(text)
+        else:
+            closing = re.compile(r"(?<!`)`{" + str(len(match.group("inline"))) + r"}(?!`)").search(text, end)
+            if not closing:
+                chunks.append(text[offset:end])
+                offset = end
+                continue
+            end = closing.end()
+            if not inline:
+                chunks.append(text[offset:end])
+                offset = end
+                continue
+        chunks.append(text[offset:start])
+        chunks.append("".join(char if char in "\r\n" else " " for char in text[start:end]))
+        offset = end
+    chunks.append(text[offset:])
+    return "".join(chunks)
+
+
+def markdown_prose(text):
+    """Mask fenced and inline code only for detecting prose; retain source offsets."""
+    text = markdown_structure(text, comments=True)
+    return re.sub(r"(?<![\\`])(`+)(?!`)(.*?)(?<!`)\1(?!`)",
+                  lambda match: "".join("\n" if char == "\n" else " " for char in match.group()),
+                  text, flags=re.S)
+
+
+def requirement_blocks(text):
+    return [text[m.start():m.end()] for m in re.finditer(r"(?ms)^### Requirement:.*?(?=^### Requirement:|^## |\Z)", markdown_structure(text))]
+
+
+def requirement_identity(label, capability):
+    identifier = DECLARED_ID.search(label) or REQ.search(label)
+    return identifier.group() if identifier else capability + "::" + label.strip()
+
+
+def rename_pairs(text):
+    result = []
+    for section in re.split(r"(?m)^## ", markdown_structure(text)):
+        if not section.startswith("RENAMED Requirements"):
+            continue
+        pending = None
+        for match in re.finditer(r"(?m)^\s*-?\s*(FROM|TO):\s*(.+)$", section):
+            label = match.group(2).strip().strip("\x60").removeprefix("### Requirement:").strip()
+            if match.group(1) == "FROM":
+                pending = label
+            elif pending:
+                result.append((pending, label))
+                pending = None
+    return result
+
+
+def spec_records(text, capability):
+    masked = markdown_structure(text, comments=True, inline=False)
+    result = []
+    for match in re.finditer(r"(?ms)^### Requirement:[ \t]*([^\n]+).*?(?=^### Requirement:|^## |\Z)", masked):
+        previous = list(re.finditer(r"(?m)^##[ \t]+([^\n]+)", masked[:match.start()]))
+        heading = previous[-1].group(1).strip() if previous else ""
+        delta = re.fullmatch(r"(ADDED|MODIFIED|REMOVED|RENAMED) Requirements", heading)
+        section = delta.group(1) if delta else "CURRENT"
+        label = match.group(1).strip()
+        result.append({"id": requirement_identity(label, capability), "label": label,
+                       "body": masked[match.start():match.end()], "raw": text[match.start():match.end()],
+                       "section": section, "line": text.count("\n", 0, match.start()) + 1})
+    for _, label in rename_pairs(text):
+        result.append({"id": requirement_identity(label, capability), "label": label, "body": "", "raw": "", "section": "RENAMED", "line": 1})
+    return result
+
+
+def current_spec_records(root, p):
+    """Effective current promises; native removal/rename metadata is not a target."""
+    return [{**item, "path": path.relative_to(root).as_posix()}
+            for path in sorted(safe(root, p["paths"]["specs"]).glob("**/*.md"))
+            for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)
+            if item["section"] not in {"REMOVED", "RENAMED"}]
+
+
+def current_requirement_ids(root, p):
+    return {item["id"] for item in current_spec_records(root, p)}
+
+
+def spec_hashes(root, p):
+    return {path.relative_to(root).as_posix(): digest(safe(root, path.relative_to(root).as_posix()).read_bytes()) for path in sorted(safe(root, p["paths"]["specs"]).glob("**/*.md"))}
+
+
+def artifact_valid(root, record):
+    if not record.get("artifact") or not record.get("artifact_sha256") or not record.get("reviewer"):
+        return False
+    path = safe(root, record["artifact"])
+    return path.is_file() and digest(path.read_bytes()) == record["artifact_sha256"]
+
+
+def record_sync(root, p, change, artifact, reviewer, method="reviewed"):
+    directory, metadata = change_at(root, p, change)
+    path = safe(root, artifact)
+    if not path.is_file() or not path.read_bytes().strip() or FILL in path.read_text(encoding="utf-8"):
+        raise KitError("Provide a filled review artifact documenting actual OpenSpec synchronization and its method.")
+    current = "\n".join(safe(root, relative).read_text(encoding="utf-8") for relative in spec_hashes(root, p))
+    current_ids = set(REQ.findall(current))
+    missing = [x for x in metadata["requirements"] if x not in metadata.get("removed_requirements", []) and x not in current_ids]
+    if missing:
+        raise KitError(f"Requirements are missing from current specifications: {missing}")
+    unexpected = [x for x in metadata.get("removed_requirements", []) if x in current_ids]
+    if unexpected:
+        raise KitError(f"Removed requirements are still in current specifications: {unexpected}")
+    data = {"method": method, "reviewer": reviewer, "recorded_at": now(), "artifact": artifact, "artifact_sha256": digest(path.read_bytes()), "deltas": {f.relative_to(directory).as_posix(): digest(f.read_bytes()) for f in directory.glob("specs/**/*.md")}, "specs": spec_hashes(root, p), "meaning": "Reviewed synchronization declaration; hashes check freshness, not semantic equivalence. Reviewed file synchronization does not assert execution of the native CLI."}
+    atomic(directory / "spec-sync.json", dump(data))
+    return {"status": "PASS", "change": change, "record": str((directory / "spec-sync.json").relative_to(root))}
+
+
+def empty_native_test_output(text):
+    """Recognize explicit zero-selection output; never infer successful coverage from a count."""
+    return bool(re.search(r"(?m)^\s*\[=+\]\s+Running\s+0\s+tests?\s+from\s+0\s+test\s+(?:suites?|cases?)\b", text)
+                or re.search(r"(?mi)^\s*(?:Ran 0 tests? in [0-9.]+s|NO TESTS RAN|No tests were found!!!)\s*$", text))
+
+
+def execution_cases(path, kind, run_id):
+    if not path.is_file() or path.stat().st_size > 16 * 1024 * 1024:
+        raise KitError("This run did not produce a bounded test report")
+    if kind == "junit":
+        tree = ET.fromstring(path.read_bytes())
+        cases = []
+        for node in tree.iter("testcase"):
+            skipped = (node.find("skipped") is not None or node.get("status", "").lower() in {"notrun", "disabled", "skipped"}
+                       or node.get("result", "").lower() in {"suppressed", "skipped"}
+                       or node.get("disabled", "").lower() == "true")
+            output = "\n".join(child.text or "" for child in node if child.tag in {"system-out", "system-err"})
+            empty = empty_native_test_output(output)
+            cases.append({"id": (node.get("classname", "") + "::" + node.get("name", "")).strip(":"),
+                          "status": "FAIL" if node.find("failure") is not None or node.find("error") is not None
+                          else "NOT_RUN" if skipped or empty else "PASS"})
+    elif kind == "ark-json":
+        data = read_json(path)
+        if data.get("schema_version") != 1 or data.get("run_id") != run_id:
+            raise KitError("Test report must identify this exact ARK_RUN_ID")
+        cases = data.get("cases")
+    else:
+        raise KitError("Test report format must be junit or ark-json")
+    if not isinstance(cases, list):
+        raise KitError("Test report needs a cases array")
+    identities = set()
+    for case in cases:
+        if (not isinstance(case, dict) or not isinstance(case.get("id"), str) or not case["id"]
+                or case["id"] in identities or case.get("status") not in {"PASS", "FAIL", "NOT_RUN"}):
+            raise KitError("Test report case identities must be unique with PASS/FAIL/NOT_RUN states")
+        identities.add(case["id"])
+    return cases
+
+
+def python_probe_supported(argv):
+    return (bool(re.fullmatch(r"python(?:\d+(?:\.\d+)?)?(?:\.exe)?", Path(sys.executable if argv[0] == "{python}" else argv[0]).name.lower()))
+                        and len(argv) > 1 and (argv[1] in {"-c", "-m"} and len(argv) > 2 or not argv[1].startswith("-")))
+
+
+def run_check(root, check, run_dir, observations=None, test_paths=None):
+    result = {"name": check["name"], "type": check.get("type", "command"), "required": check.get("required", True), "started_at": now()}
+    argv = [sys.executable if part == "{python}" else part for part in check["argv"]]
+    cwd = root if check.get("cwd", ".") == "." else safe(root, check["cwd"])
+    result.update(argv=argv, cwd=str(cwd))
+    log = run_dir / (check["name"] + ".log")
+    started = time.monotonic()
+    report_config = check.get("case_report")
+    report_path = run_dir / (check["name"] + ".cases." + ("xml" if report_config and report_config.get("format") == "junit" else "json"))
+    preexisting_report = report_path.exists()
+    run_id = run_dir.name
+    executed_argv = [part.replace("{case_report}", str(report_path)).replace("{run_dir}", str(run_dir)) for part in argv]
+    report_kind = report_config.get("format") if report_config else None
+    if observations is not None and not report_config and python_probe_supported(argv):
+        executed_argv = [argv[0], str(ASSETS / "execution_probe.py"), str(report_path), str(root), dump(argv[1:]), dump(test_paths or ["tests", "src/test"])]
+        report_kind = "ark-json"
+    result["executed_argv"] = executed_argv
+    try:
+        with log.open("wb") as stream:
+            completed = subprocess.run(executed_argv, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT, timeout=check.get("timeout", 300), check=False, env={**os.environ, "ARK_VERIFY_ACTIVE": "1", "ARK_RUN_ID": run_id, "ARK_CASE_REPORT": str(report_path), "PYTHONPYCACHEPREFIX": str(run_dir / "bytecode")})
+        result.update(status="PASS" if completed.returncode == 0 else "FAIL", exit_code=completed.returncode)
+        if completed.returncode < 0:
+            try: result["termination"] = signal.Signals(-completed.returncode).name
+            except ValueError: result["termination"] = "unknown-signal"
+    except FileNotFoundError as exc:
+        result.update(status="NOT_RUN", reason=str(exc))
+    except subprocess.TimeoutExpired:
+        result.update(status="FAIL", reason="timeout")
+    except OSError as exc:
+        result.update(status="NOT_RUN", reason=str(exc))
+    result["command_status"] = result["status"]
+    # CTest can report a passing target even when its GoogleTest filter selected no
+    # cases. Exit zero remains a command result, not behavior execution evidence.
+    empty_selection = False
+    if log.is_file():
+        with log.open("rb") as stream:
+            stream.seek(max(0, log.stat().st_size - 1024 * 1024))
+            empty_selection = empty_native_test_output(stream.read().decode("utf-8", errors="replace"))
+    if empty_selection:
+        result["empty_test_selection"] = True
+        if result["status"] == "PASS":
+            result.update(status="PENDING", reason="Native test output reports a zero-case selection; reconcile the actual filter and case report.")
+    if observations is not None or report_config:
+        try:
+            if preexisting_report:
+                raise KitError("Refusing a test report path that existed before this invocation")
+            cases = execution_cases(report_path, report_kind, run_id)
+            by_id = {case["id"]: case["status"] for case in cases}
+            required = set((report_config or {}).get("required_cases", [])) | set((observations or {}).get("cases", []))
+            missing = sorted(identity for identity in required if by_id.get(identity) != "PASS")
+            fixtures = (observations or {}).get("fixtures", [])
+            unobserved = [path for path in fixtures if not any(case["id"].startswith(path + ":L") and case["status"] == "PASS" for case in cases)] if not report_config else []
+            failed = any(case["status"] == "FAIL" for case in cases)
+            passed = sum(case["status"] == "PASS" for case in cases)
+            state = "FAIL" if failed else "PENDING" if missing or unobserved or not passed else "PASS"
+            result["case_execution"] = {"status": state, "cases": cases, "required": sorted(required), "missing": missing,
+                                        "unobserved_fixtures": unobserved, "executed": sum(case["status"] != "NOT_RUN" for case in cases),
+                                        "report": report_path.relative_to(root).as_posix(), "sha256": digest(report_path.read_bytes()),
+                                        "meaning": "Observed case/assertion execution; semantic adequacy is reviewed separately."}
+            result["status"] = overall([{ "status": result["status"]}, {"status": state}], [])
+        except (KitError, ET.ParseError, ValueError, TypeError) as exc:
+            result["case_execution"] = {"status": "PENDING", "executed": 0, "reason": str(exc)}
+            if result["status"] == "PASS":
+                result.update(status="PENDING", reason="Command passed, but required behavior case execution is unproven: " + str(exc))
+    result.update(duration_seconds=round(time.monotonic() - started, 3), finished_at=now(), log=log.relative_to(root).as_posix(),
+                  log_sha256=digest(log.read_bytes()) if log.is_file() else None,
+                  environment={"platform": sys.platform, "python": sys.version.split()[0]})
+    return result
+
+
+def overall(findings, checks):
+    statuses = [x["status"] for x in findings] + [x["status"] for x in checks if x.get("required", True)]
+    if "FAIL" in statuses:
+        return "FAIL"
+    if any(s in {"PENDING", "NOT_RUN"} for s in statuses):
+        return "PENDING"
+    return "PASS"
+
+
+def counterexample_plan_for_units(root, p, document, units):
+    """Build executable counterexample mappings for an explicit list of behavior units."""
+    checks = {c["name"]: c for c in p["checks"] if c.get("type", "command") == "command"}
+    rows = []
+    seen = set()
+    if not isinstance(units, list):
+        raise KitError("Expected a behavior inventory with a units array")
+    for unit in units:
+        if not isinstance(unit, dict):
+            raise KitError("Expected a behavior inventory unit")
+        identity = unit.get("id")
+        if not isinstance(identity, str) or not identity.strip() or identity in seen:
+            raise KitError("Executable counterexamples need distinct behavior unit IDs")
+        seen.add(identity)
+        challenge_record = unit.get("challenge") or {}
+        if not isinstance(challenge_record, dict):
+            raise KitError(f"{identity}: expected a challenge object")
+        challenge = challenge_record.get("counterexample")
+        tests = unit.get("tests", [])
+        if not isinstance(tests, list) or not all(isinstance(test, dict) for test in tests):
+            raise KitError(f"{identity}: expected a list of test anchors")
+        # Keep ordinary test anchors visible when a unit has no explicit probe mapping.
+        probes = [test for test in tests if "counterexample_case" in test]
+        for test in probes or tests or [{}]:
+            name = test.get("path")
+            in_scope = isinstance(name, str) and any(under(name, prefix) for prefix in p["test_paths"])
+            exists = bool(in_scope and safe(root, name).is_file())
+            valid = exists and behavior_assertion_valid(root, test)
+            case = test.get("counterexample_case")
+            bindings = test.get("checks", []) if case else []
+            if not isinstance(bindings, list) or any(not isinstance(c, str) for c in bindings):
+                raise KitError(f"{identity}: expected a list of configured check names")
+            for binding in bindings or [None]:
+                check = checks.get(binding)
+                mapped = bool(valid and isinstance(challenge, str) and challenge.strip()
+                              and isinstance(case, str) and case.strip() and check)
+                # Without a native report, the Python probe observes exact assertion lines.
+                # Only accept a standalone, single-line assert with that exact identity.
+                if mapped and not check.get("case_report"):
+                    match = re.fullmatch(re.escape(name) + r":L([1-9][0-9]*)", case)
+                    mapped = bool(python_probe_supported(check["argv"]) and match and name.endswith(".py") and case == test.get("reference")
+                                  and test["assertion"].strip().startswith("assert ")
+                                  and safe(root, name).read_text(encoding="utf-8").splitlines()[int(match[1])-1].strip()
+                                  == test["assertion"].strip())
+                rows.append({"unit": identity, "requirement": unit.get("requirement"), "challenge": challenge,
+                             "test": name, "reference": test.get("reference"), "test_file_exists": exists,
+                             "assertion_present": valid, "input": test.get("input"), "expected": test.get("expected"),
+                             "assertion": test.get("assertion"), "check": binding, "case": case, "mapped": mapped,
+                             "execution": "NOT_RUN"})
+    return {"document": document, "rows": rows}
+
+
+def counterexample_plan(root, p):
+    """Read authored challenges and test anchors without running commands or inferring mappings."""
+    review = read_json(safe(root, ".ai/behavior-review.json"), {})
+    document = review.get("document", p["paths"]["baseline"] + "/behavior-inventory.json")
+    path = safe(root, document)
+    inventory = behavior_expand(read_json(path, {}))
+    if not isinstance(inventory, dict) or not isinstance(inventory.get("units", []), list):
+        raise KitError("Expected a behavior inventory with a units array")
+    return counterexample_plan_for_units(root, p, document, inventory.get("units", []))
+
+
+def counterexample_results(plan, checks=None, invalidated=False):
+    observed = {c["name"]: {case["id"]: case["status"] for case in c.get("case_execution", {}).get("cases", [])}
+                for c in (checks or [])}
+    rows = []
+    for entry in plan["rows"]:
+        row = dict(entry)
+        if row["mapped"]:
+            row["execution"] = observed.get(row["check"], {}).get(row["case"], "NOT_RUN")
+        rows.append(row)
+    status = overall([{"status": r["execution"]} for r in rows], []) if rows else "PENDING"
+    return {"status": "FAIL" if invalidated else status, "document": plan["document"], "rows": rows,
+            "input_binding": "INVALIDATED" if invalidated else "FROZEN" if checks is not None else "PREVIEW",
+            "meaning": "Each result refers to this run's exact configured check and case. Mapping adequacy requires reviewing the stimulus and assertion."}
+
+
+def baseline_verification_inputs(root, p, counterexamples=False):
+    """Freeze the existing ignore-aware source/test/build inventory and actual policy bytes."""
+    files = {name: item["sha256"] for name, item in inventory_files(root, p).items()
+             if not under(name, ".ai/runtime")}
+    observed_policy = None
+    for name in (POLICY, MANIFEST):
+        path = safe(root, name)
+        content = path.read_bytes() if path.is_file() else None
+        files[name] = digest(content) if content is not None else None
+        if name == POLICY and content is not None:
+            try: observed_policy = json.loads(content)
+            except (ValueError, UnicodeError): pass
+    extra = {}
+    if counterexamples:
+        plan = counterexample_plan(root, p)
+        extra["counterexamples"] = plan
+        paths = {".ai/behavior-review.json", plan["document"]}
+        paths.update(row["test"] for row in plan["rows"] if row["test_file_exists"])
+        for name in paths:
+            path = safe(root, name)
+            files[name] = digest(path.read_bytes()) if path.is_file() else None
+    return {"schema_version": 1, **extra, "files": dict(sorted(files.items())), "policy": observed_policy,
+            "scope": "Repository inventory under existing ignore/exclude policy, plus policy and installation manifest. External dependencies and ignored inputs are not asserted captured."}
+
+
+def baseline_verify(root, p, selected=None, counterexamples=False):
+    """Run configured checks without inventing a Change or advancing any semantic gate."""
+    declared = policy_at(root)
+    if declared != p: raise KitError("Policy changed before verification; reload the configured checks")
+    if os.environ.get("ARK_VERIFY_ACTIVE"):
+        raise KitError("Recursive verification detected; a check cannot run its own baseline verifier")
+    names = {check["name"] for check in p["checks"]}
+    if selected is not None and (not isinstance(selected, list) or not selected
+            or any(not isinstance(name, str) for name in selected) or len(set(selected)) != len(selected)
+            or set(selected) - names):
+        raise KitError("Select distinct configured --check names; command candidates and unknown checks cannot execute")
+    selected_names = set(selected) if selected is not None else names
+    # Selection and policy validation precede even lock/run-directory mutations.
+    with lock(root, "verification"):
+        if policy_at(root) != p: raise KitError("Policy changed before verification; reload the configured checks")
+        before = baseline_verification_inputs(root, p, counterexamples)
+        if before["policy"] != p: raise KitError("Policy changed while freezing verification inputs; reload the configured checks")
+        signature = digest(dump(before).encode())
+        run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
+        run_dir = safe(root, ".ai/runtime/runs/" + run_id)
+        run_dir.mkdir(parents=True)
+        atomic(run_dir / "inputs.json", dump(before))
+        checks, findings, changed, after_signature = [], [], [], signature
+        for check in p["checks"]:
+            stub = {"name": check["name"], "type": check.get("type", "command"), "required": check.get("required", True)}
+            reason = ("Not selected; this run leaves the configured check unexecuted." if check["name"] not in selected_names else
+                      "Inputs changed during execution; rerun against stable source and policy." if changed else
+                      "Manual/external check requires actual outside evidence; this command does not supply it." if stub["type"] != "command" else None)
+            if reason:
+                checks.append({**stub, "status": "NOT_RUN", "command_status": "NOT_RUN", "reason": reason})
+                continue
+            obligations = [row["case"] for row in before.get("counterexamples", {}).get("rows", [])
+                           if row["mapped"] and row["check"] == check["name"]]
+            observations = {"cases": obligations} if obligations else None
+            result = run_check(root, check, run_dir, observations, p["test_paths"])
+            result.setdefault("exit_code", None)
+            result.setdefault("case_execution", {"status": "PENDING", "executed": None, "empty_selection_observed": True,
+                               "meaning": "Native output contains an explicit zero-test selection. A command may contain other suites; aggregate execution count and case IDs remain unknown without a native case report."} if result.get("empty_test_selection") else
+                              {"status": "NOT_ASSESSED", "executed": None,
+                               "meaning": "No configured native case_report; command exit is not known test-case execution."})
+            try:
+                after = baseline_verification_inputs(root, p, counterexamples)
+                after_signature = digest(dump(after).encode())
+                changed = sorted(name for name in set(before["files"]) | set(after["files"])
+                                 if before["files"].get(name) != after["files"].get(name))
+                if counterexamples and after["counterexamples"] != before["counterexamples"] and not changed:
+                    changed = [before["counterexamples"]["document"]]
+            except (KitError, OSError, ValueError, TypeError, KeyError, IndexError) as exc:
+                changed, after_signature = ["@input-inventory-unavailable"], None
+                findings.append({"status": "FAIL", "code": "baseline-verification-inputs-unreadable", "message": str(exc)})
+            result["input_binding"] = "INVALIDATED" if changed else "UNCHANGED_DURING_CHECK"
+            checks.append(result)
+        if not p["checks"]:
+            findings.append({"status": "PENDING", "code": "baseline-verification-unconfigured",
+                             "message": "No confirmed policy.checks; command candidates were not executed."})
+        if changed:
+            findings.append({"status": "FAIL", "code": "baseline-verification-inputs-changed", "paths": changed,
+                             "message": "Source/test/build/config/policy inputs changed while checks ran; preserve these observations and rerun. They cannot establish current execution evidence."})
+        report = {"schema_version": 1, "report_kind": "baseline-check-execution", "phase": "baseline", "change": None,
+                  "run_id": run_id, "created_at": now(), "kit_version": VERSION,
+                  "source_ref": (git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None,
+                  "selected_checks": sorted(selected_names), "configured_checks": sorted(names), "checks": checks, "findings": findings,
+                  "status": overall(findings + [{"status": item["status"]} for item in checks], []),
+                  "inputs": {"path": (run_dir / "inputs.json").relative_to(root).as_posix(), "sha256": signature,
+                             "after_sha256": after_signature, "changed_paths": changed,
+                             "binding": "INVALIDATED" if changed else "UNCHANGED_DURING_RUN"},
+                  "result": (run_dir / "result.json").relative_to(root).as_posix(),
+                  "onboarding_complete": False, "coverage_updated": False, "semantic_correctness": "NOT_ASSESSED",
+                  "meaning": "Configured command execution only. NOT_RUN and failures remain visible, including partial selections. Native case reports establish only their observed cases; command PASS, runtime metadata and input hashes do not certify semantic correctness, coverage or acceptance. Later reuse requires checking the frozen inputs again."}
+        if counterexamples:
+            evidence = counterexample_results(before["counterexamples"], checks, bool(changed))
+            report["counterexamples"] = evidence
+            report["status"] = overall([report, evidence], [])
+        atomic(run_dir / "result.json", dump(report))
+        return report
+
+
+def verify(root, p, phase="structure", change=None, base=None, selected=None, peer_scopes=None, candidate_paths=None):
+    findings = structure_findings(root, p)
+    metadata = None
+    if change:
+        _, metadata = change_at(root, p, change)
+        if candidate_paths is None:
+            candidate_paths = changed_files(root, base)
+            if not candidate_paths and git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None:
+                candidate_paths = list(inventory_files(root, p))
+        findings += change_findings(root, p, change, phase, candidate_paths)
+        if base:
+            outside = [x for x in changed_files(root, base) if is_behavior(x, p) and not excluded(x, p) and not any(under(x, scope) for scope in metadata["scope"] + (peer_scopes or []))]
+            if outside:
+                findings.append({"status": "FAIL", "code": "scope", "message": f"Behavior/config changes outside declared scope: {outside}"})
+    elif phase != "structure":
+        raise KitError("A ready/delivery verification needs --change ID")
+    start_fingerprint = fingerprint(root, p, change)
+    run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
+    run_dir = safe(root, ".ai/runtime/runs/" + run_id)
+    run_dir.mkdir(parents=True)
+    checks = []
+    if phase in {"ready", "delivery"}:
+        if os.environ.get("ARK_VERIFY_ACTIVE"):
+            raise KitError("Recursive verification detected; a check cannot run its own delivery verifier.")
+        if selected and set(selected) - {x["name"] for x in p["checks"]}:
+            raise KitError("Unknown --check selection")
+        external = read_json(change_at(root, p, change)[0] / "evidence.json", {"checks": {}})
+        before_names = set(behavior_signature(root, p, change)["before_checks"]) if phase == "ready" else None
+        planned_cases = behavior_plan(root, p, change)["cases"]
+        for check in p["checks"]:
+            if phase not in check.get("phases", ["ready", "delivery"]):
+                continue
+            if before_names is not None and check["name"] not in before_names:
+                continue
+            if selected and check["name"] not in selected:
+                checks.append({"name": check["name"], "required": check.get("required", True), "status": "NOT_RUN", "reason": "Not selected; partial execution cannot satisfy required delivery checks."})
+            elif check.get("type", "command") == "command":
+                relevant = [case for case in planned_cases if check["name"] in
+                            (case["checks"] if phase == "delivery" or case["effect"] == "preserve" else case.get("before_checks", []))]
+                observations = {"cases": sorted({identity for case in relevant for identity in case.get("observations", {}).get(check["name"], [])}),
+                                "fixtures": sorted({path for case in relevant if phase == "ready" or case["effect"] == "preserve" for path in case.get("fixtures", [])})} if relevant else None
+                checks.append(run_check(root, check, run_dir, observations, p["test_paths"]))
+            else:
+                evidence = external.get("checks", {}).get(check["name"], {})
+                valid = evidence.get("fingerprint") == start_fingerprint and artifact_valid(root, evidence)
+                checks.append({"name": check["name"], "type": check["type"], "required": check.get("required", True), "status": evidence.get("status", "NOT_RUN") if valid else "NOT_RUN", "reason": evidence.get("summary", "No current external/manual evidence")})
+        if phase == "delivery" and not any(x.get("required", True) for x in checks) and metadata["kind"] != "docs":
+            checks.append({"name": "behavioral-verification", "required": True, "status": "NOT_RUN", "reason": "Confirm real project checks in policy.checks; command candidates are not executed automatically."})
+    if phase in {"ready", "delivery"}:
+        required_names = (set(behavior_signature(root, p, change)["before_checks"]) if phase == "ready"
+                          else {name for case in behavior_plan(root, p, change)["cases"] for name in case["checks"]})
+        for name in sorted(required_names - {item["name"] for item in checks}):
+            checks.append({"name": name, "required": True, "status": "NOT_RUN", "reason": "The behavior plan requires this check at this phase; check.phases excluded it."})
+    if fingerprint(root, p, change) != start_fingerprint:
+        findings.append({"status": "FAIL", "code": "inputs-changed", "message": "Verification inputs changed while checks were running; inspect generated files and rerun."})
+    report = {"schema_version": 1, "run_id": run_id, "phase": phase, "change": change, "created_at": now(), "kit_version": VERSION, "python": sys.version.split()[0], "platform": sys.platform, "source_ref": (git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None, "fingerprint": start_fingerprint, "base": base, "findings": findings, "checks": checks, "status": overall(findings, checks)}
+    if phase == "structure":
+        report["scope"] = "Asset integrity and declared specification structure/mapping only; empty specifications do not establish onboarding completion."
+        report["onboarding_complete"] = False
+    if change and metadata.get("origin") == "files":
+        report["specification_state"] = "current-after-archive" if change_at(root, p, change)[0].parent.name == "archive" else "proposed; native tool owns synchronization and archive"
+    if change:
+        report["behavior"] = behavior_results(root, p, change, checks)
+    atomic(run_dir / "result.json", dump(report))
+    if change:
+        directory, change_metadata = change_at(root, p, change)
+        if phase == "ready" and report["status"] == "PASS" and change_metadata["kind"] != "docs":
+            signature = behavior_signature(root, p, change)
+            if signature["before_checks"]:
+                anchor_path = directory / "baseline-anchor.json"
+                previous = read_json(anchor_path, {})
+                if previous and previous.get("ready_fingerprint") != start_fingerprint:
+                    raise KitError("A different pre-change baseline is already anchored; preserve history and characterize the original version.")
+                if not previous:
+                    coverage = read_json(safe(root, p["paths"]["baseline"] + "/coverage.json"), {"files": {}})
+                    record = {"status": report["status"], "source_ref": report["source_ref"], "source_files": scoped_sources(root, p, change_metadata["scope"]),
+                              "fingerprint": start_fingerprint, "signature": signature, "checks": checks, "python": report["python"], "platform": report["platform"],
+                              "logs": {item["name"]: safe(root, item["log"]).read_text(encoding="utf-8", errors="replace") for item in checks if item.get("log")}}
+                    snapshot = evidence_root(p) + "/behavior/" + digest(dump(record).encode()) + ".json"
+                    transact(root, {snapshot: dump(record), anchor_path.relative_to(root).as_posix(): dump({"scope": change_metadata["scope"], "source_ref": report["source_ref"],
+                        "ready_fingerprint": start_fingerprint, "signature": signature["sha256"], "snapshot": snapshot, "snapshot_sha256": digest(dump(record).encode()),
+                        "run_id": run_id, "reviewed_files": {path: item for path, item in coverage["files"].items() if path in record["source_files"]}})})
+        if phase == "delivery" and report["status"] == "PASS" and change_metadata["kind"] != "docs":
+            established_path = safe(root, ".ai/established.json")
+            established = read_json(established_path, {"files": {}})
+            original = established_behavior(root, p, change_metadata, change)
+            for relative, sha in scoped_sources(root, p, change_metadata["scope"]).items():
+                previous = established["files"].get(relative, {})
+                prior = previous.get("previous") if previous.get("change") == change else ({"sha256": original[relative]} if relative in original else None)
+                established["files"][relative] = {"sha256": sha, "change": change, "previous": prior}
+            atomic(established_path, dump(established))
+        atomic(directory / "verification.json", dump(report))
+        lines = [f"# Verification: {change}", "", f"Conclusion: {report['status']}", f"Phase: {phase}", f"Fingerprint: {start_fingerprint}", f"Run: {run_id}", "", "## Findings", ""]
+        lines += [f"- {x['status']}: {x['message']}" for x in findings] or ["- No structural findings. This does not establish semantic completeness."]
+        lines += ["", "## Checks", ""] + [f"- {x['name']}: {x['status']} — {x.get('reason', x.get('log', ''))}" for x in checks]
+        lines += ["", "## Evidence", "", f"Runtime evidence: `.ai/runtime/runs/{run_id}/result.json`. Verify the candidate locally; optional CI can independently run the same checks.", ""]
+        report_path = directory / "verify-report.md"
+        existing = report_path.read_text(encoding="utf-8") if report_path.is_file() else ""
+        atomic(report_path, verification_document(existing, "\n".join(lines)))
+    return report
+
+
+def record_evidence(root, p, change, check, artifact, reviewer, status, summary):
+    directory, _ = change_at(root, p, change)
+    definition = next((x for x in p["checks"] if x["name"] == check and x.get("type") in {"manual", "external"}), None)
+    if not definition:
+        raise KitError("Evidence must name a configured manual/external check")
+    path = safe(root, artifact)
+    if not path.is_file() or not path.read_bytes().strip():
+        raise KitError("A nonempty existing evidence artifact is required")
+    data = read_json(directory / "evidence.json", {"schema_version": 1, "checks": {}})
+    data["checks"][check] = {"status": status, "summary": summary, "reviewer": reviewer, "artifact": artifact, "artifact_sha256": digest(path.read_bytes()), "fingerprint": fingerprint(root, p, change), "recorded_at": now()}
+    atomic(directory / "evidence.json", dump(data))
+    return {"status": "PASS", "meaning": "Evidence declaration recorded, not independently certified", "check": check}
+
+
+def close_change(root, p, change):
+    directory, metadata = change_at(root, p, change)
+    result = read_json(directory / "verification.json", {})
+    # The ignored local run is required: a committed PASS JSON alone is not enough.
+    run_id = result.get("run_id", "")
+    if not re.fullmatch(r"[0-9]{8}T[0-9]{6}-[a-f0-9]{8}", run_id):
+        raise KitError("Run a fresh delivery verification in this workspace before closing")
+    runtime = read_json(safe(root, f".ai/runtime/runs/{run_id}/result.json"), {})
+    if result != runtime or result.get("phase") != "delivery" or result.get("status") != "PASS" or result.get("fingerprint") != fingerprint(root, p, change):
+        raise KitError("Fresh PASS delivery evidence is required; stale/partial/committed reports cannot close a change")
+    findings = [item for item in structure_findings(root, p) + change_findings(root, p, change, "delivery") if item["status"] in {"FAIL", "PENDING", "NOT_RUN"}]
+    if findings:
+        raise KitError("Change completion conditions no longer hold: " + findings[0]["message"])
+    if metadata.get("origin") == "files":
+        return {"status": "PENDING", "change": change, "state": "native-archive-required",
+                "message": "Delivery verification passed. Synchronize and archive using the repository's native workflow, then run the local check; the toolkit does not create ark.json or archive native changes."}
+    archive = safe(root, p["paths"]["changes"] + "/archive/" + datetime.now(timezone.utc).strftime("%Y-%m-%d-") + change)
+    if archive.exists():
+        raise KitError("Archive destination already exists")
+    if directory.parent.name == "archive":
+        raise KitError("Change is already archived")
+    metadata["state"] = "complete"
+    metadata["completed_at"] = now()
+    old_prefix = directory.relative_to(root).as_posix()
+    new_prefix = archive.relative_to(root).as_posix()
+    writes = {old_prefix + "/ark.json": dump(metadata)}
+    for name in ("spec-sync.json", "evidence.json"):
+        path = directory / name
+        if not path.is_file():
+            continue
+        record = read_json(path)
+        items = record.get("checks", {}).values() if name == "evidence.json" else [record]
+        for item in items:
+            artifact = item.get("artifact", "")
+            if under(artifact, old_prefix):
+                item["artifact"] = new_prefix + artifact[len(old_prefix):]
+        writes[old_prefix + "/" + name] = dump(record)
+    before = {relative: safe(root, relative).read_bytes() for relative in writes}
+    transact(root, writes)
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        directory.rename(archive)
+    except OSError:
+        transact(root, before)
+        raise
+    branch = (git(root, "symbolic-ref", "--short", "HEAD", optional=True) or b"detached").decode().strip()
+    for pointer in safe(root, ".ai/runtime/contexts").glob("*.json"):
+        item = read_json(pointer)
+        if item.get("change") == change and item.get("branch", branch) == branch:
+            pointer.unlink()
+    return {"status": "PASS", "change": change, "state": "archived", "path": archive.relative_to(root).as_posix()}
+
+
+def checkpoint(root, p, change, summary, next_step, blocked=False, paused=False):
+    directory, metadata = change_at(root, p, change)
+    state = "blocked" if blocked else "paused" if paused else "implementing"
+    writes = {(directory / "checkpoint.md").relative_to(root).as_posix(): f"# Checkpoint: {change}\n\nStatus: {state}\nUpdated: {now()}\n\n## Completed / current state\n\n{summary}\n\n## Next step\n\n{next_step}\n"}
+    if metadata.get("origin") != "files":
+        metadata.update(state=state, updated_at=now())
+        writes[(directory / "ark.json").relative_to(root).as_posix()] = dump(metadata)
+    transact(root, writes)
+    return {"status": "PENDING", "change": change, "state": state}
+
+
+def doctor(root, p):
+    findings = structure_findings(root, p)
+    adapters = []
+    for agent in p.get("agents", []):
+        executable = shutil.which("claude" if agent == "claude" else agent)
+        configured = False
+        if agent in {"codex", "claude"}:
+            config_path = ".codex/hooks.json" if agent == "codex" else ".claude/settings.json"
+            settings = read_json(safe(root, config_path), {})
+            hooks_map = settings.get("hooks", {})
+            configured = all(any(is_kit_hook(h.get("command"), action, agent) for entry in hooks_map.get(event, []) for h in entry.get("hooks", [])) for event, action in (("SessionStart", "session"), ("Stop", "stop")))
+        skill_delivery = p.get("skill_delivery", "repository")
+        skill_files = all(safe(root, AGENT_DIRS[agent] + "/" + skill + "/SKILL.md").is_file() for skill in SKILLS) if skill_delivery == "repository" else None
+        adapters.append({"agent": agent, "executable": executable, "skill_delivery": skill_delivery, "skill_files": skill_files, "live_loading": "NOT_VERIFIED", "hook_trust": "NOT_VERIFIED", "hooks": ("CONFIGURATION_ONLY" if configured else "NOT_CONFIGURED") if agent in {"codex", "claude"} else "NOT_IMPLEMENTED"})
+    return {"status": overall(findings, []), "kit_version": VERSION, "mode": p["mode"], "python": sys.version.split()[0], "git": shutil.which("git"), "ark_on_path": shutil.which("ark"), "findings": findings, "adapters": adapters, "branch_protection": "NOT_VERIFIED", "checks_configured": len(p["checks"]), "unconfirmed_command_candidates": [x for x in p.get("command_candidates", []) if not x.get("confirmed", False)], "baseline_findings": baseline_findings(root, p)}
+
+
+def work_selection(root, p, changed=None, behavior=None):
+    changed = changed_files(root) if changed is None else changed
+    behavior = [path for path in changed if is_behavior(path, p) and not excluded(path, p)] if behavior is None else behavior
+    candidates, catalog = [], []
+    associations = p.get("change_associations", {})
+    def owner(path):
+        prefixes = [prefix for prefix in associations if under(path, prefix)]
+        return associations[max(prefixes, key=len)] if prefixes else None
+    for directory in change_directories(root, p, archived=True):
+        metadata = read_json(directory / "ark.json") if (directory / "ark.json").is_file() else file_change_metadata(root, p, directory)
+        relative = directory.relative_to(root).as_posix()
+        if directory.parent.name != "archive":
+            catalog.append(metadata["id"])
+        elif not any(under(path, relative) for path in changed):
+            continue
+        matched = [path for path in behavior if any(under(path, scope) for scope in metadata["scope"]) and owner(path) in {None, metadata["id"]}]
+        linked = set()
+        if directory.parent.name != "archive":
+            for name in ("design.md", "tasks.md"):
+                wrapper = directory / name
+                if wrapper.is_file():
+                    linked.add(proposal_field(wrapper.read_text(encoding="utf-8"), "Workflow-Source").strip("`"))
+        if matched or linked.intersection(changed) or any(under(path, relative) for path in changed):
+            candidates.append({"id": metadata["id"], "path": relative, "files": matched, "scope": metadata["scope"], "scope_source": metadata.get("scope_source", "declared")})
+    overlaps = {path: [item["id"] for item in candidates if path in item["files"]] for path in behavior}
+    overlaps = {path: names for path, names in overlaps.items() if len(names) > 1}
+    return {"candidates": candidates, "catalog": catalog, "overlaps": overlaps,
+            "ambiguous": bool(overlaps), "changed_files": changed, "behavior_files": behavior}
+
+
+def knowledge_navigation(root, p, changed):
+    index = read_json(safe(root, p["paths"]["baseline"] + "/knowledge.json"), {"documents": {}})
+    return [document for document, item in index["documents"].items()
+            if item.get("state") != "obsolete" and (document in changed or item.get("decision") in changed
+                                                     or any(path in changed for path in item.get("sources", {})))]
+
+

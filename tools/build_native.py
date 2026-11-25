@@ -8,7 +8,15 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "src/agent_repo_kit"
+RUNTIME_DIR = PACKAGE / "runtime"
 ASSETS = PACKAGE / "assets"
+
+
+def assemble_runtime():
+    parts = sorted(RUNTIME_DIR.glob("[0-9][0-9]_*.py"))
+    if not parts:
+        raise RuntimeError(f"No runtime modules found in {RUNTIME_DIR}")
+    return "".join(path.read_text(encoding="utf-8") for path in parts).encode("utf-8")
 
 
 def canonical(value):
@@ -23,7 +31,7 @@ def native_files():
             if relative.endswith("/WORKFLOW.md"):
                 relative = relative[:-len("WORKFLOW.md")] + "SKILL.md"
             files["skills/" + relative] = path.read_text(encoding="utf-8").encode("utf-8")
-    engine = (PACKAGE / "core.py").read_text(encoding="utf-8").encode("utf-8")
+    engine = assemble_runtime()
     version = json.loads((ROOT / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
     assets = {path.relative_to(ASSETS).as_posix(): path.read_text(encoding="utf-8") for path in sorted(ASSETS.rglob("*")) if path.is_file() and "__pycache__" not in path.parts}
     bundle = {
@@ -32,6 +40,7 @@ def native_files():
         "resources_sha256": hashlib.sha256(canonical(assets)).hexdigest(), "files": assets,
     }
     prefix = "skills/initialize-repo/scripts/"
+    files["src/agent_repo_kit/core.py"] = engine
     files[prefix + "engine.py"] = engine
     files[prefix + "initialize.py"] = (ROOT / "tools/native_initialize.py").read_text(encoding="utf-8").encode("utf-8")
     files[prefix + "resources.json"] = (json.dumps(bundle, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")

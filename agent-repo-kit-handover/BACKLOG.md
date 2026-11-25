@@ -43,7 +43,7 @@ flowchart LR
 | `ARK-BL-007` | P1 | 阶段 2 | `部分完成（外部 flash 已通，待内部大仓复验）` | 外部三入口（`OpenSpec`/`Superpowers`/`Direct`）`flash` 连续两次变更与 4 项负向反例已通过（PR `#55`）；尚待内部 `DeepSeek V4.1 Flash` + `GLM 5.3` 大仓 L1/L2 复验 | 否 |
 | `ARK-BL-008` | P1 | 阶段 2 | `部分完成（Claude 与跨 worktree 已通；Codex 额度受限/OpenCode 未装）` | `Claude 2.1.226` 插件与 `SessionStart`、双宿主有限 `Stop` 协议及跨 worktree `PASS`（PR `#56`）；`Codex 0.169.0` 真实模型会话因外部额度受限、`OpenCode` 本机未安装 | 否 |
 | `ARK-BL-009` | P1 | 阶段 3 | `尚未实现` | 解除 `FAIL_DO_NOT_PROMOTE`，更新 Marketplace pin 并发布 `v0.4.0` Release/Tag | **是**（发布/改远端 Pin 需批准） |
-| `ARK-BL-010` | P2 | 阶段 3 | `尚未实现` | 按领域拆分 `core.py`（7,136 行）并保持 `hack/ai/ark.py` 单文件打包与大仓性能 | 否 |
+| `ARK-BL-010` | P2 | 阶段 3 | `已完成 (PR #59)` | 已将 `core.py` 拆分为 `src/agent_repo_kit/runtime/` 9 个领域模块，升级 `build_native.py` 组装单文件 `core.py`/`engine.py`，并完成 1,000 模块大仓性能实测 | 否 |
 | `ARK-BL-011` | P2 | 阶段 3 | `尚未实现` | 扩展 C/C++/Java/TS/Go 多语言 `decision_hazards` 结构化扫描 | 否 |
 | `ARK-BL-012` | P2 | 收尾 | `已完成` | 已核对祖先提交并关闭 GitHub 上 6 个已合入主干的历史 Draft PR（`#19`, `#21`–`#25`），open PR 清零 | 否 |
 | `ARK-BL-013` | P2 | 阶段 3 | `已完成 (PR #54)` | `openspec/specs/toolkit/spec.md` 3 条长条款已完成无损精简并通过 `openspec validate toolkit --strict` 零警告；历史未归档 `openspec/changes/*` 依 `AGENTS.md` 保留 | 否（不弱化承诺前提下） |
@@ -197,14 +197,14 @@ flowchart LR
 
 ---
 
-### `ARK-BL-010`：阶段 3 — `core.py`（7,136 行）按领域模块化拆分与大仓性能验证
+### `ARK-BL-010`：~~阶段 3 — `core.py` 按领域模块化拆分与大仓性能验证~~（已完成 `PR #59`）
 - **唯一任务 ID**：`ARK-BL-010`
 - **优先级**：P2
-- **当前状态**：`尚未实现`
-- **问题描述**：`src/agent_repo_kit/core.py` 已增长至 7,136 行单文件，维护成本持续上升；同时 ADR-0004/0005 要求业务仓 vendored 入口 `hack/ai/ark.py` 与 `skills/initialize-repo/scripts/engine.py` 保持零外部依赖单文件或自包含分发。
-- **相关源码或文档位置**：[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)、[tools/build_native.py](../tools/build_native.py)、[docs/architecture.md](../docs/architecture.md)。
-- **已经完成的工作**：`tools/build_native.py` 已有将源码打包为自包含 `engine.py` 的机制，并有 `--check` 漂移校验。
-- **尚未完成的工作**：将 `src/agent_repo_kit/` 拆分为清晰领域子模块（如 `policy`、`discovery`、`baseline`、`readback`、`compile`、`verify`、`hooks`、`cli`），升级 `tools/build_native.py` 将内部模块稳定合成自包含零依赖单文件 `engine.py` / `hack/ai/ark.py`（仅用 Python 3.11+ 标准库），并在千级文件大仓测量 `discovery_scan` / `check` / `behavior-status` 耗时。
+- **当前状态**：`已完成 (PR #59)`
+- **问题描述**：`src/agent_repo_kit/core.py` 已增长至 7,226 行单文件，维护成本持续上升；同时 ADR-0004/0005 要求业务仓 vendored 入口 `hack/ai/ark.py` 与 `skills/initialize-repo/scripts/engine.py` 保持零外部依赖单文件分发。
+- **相关源码或文档位置**：[src/agent_repo_kit/runtime/](../src/agent_repo_kit/runtime/)、[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)、[tools/build_native.py](../tools/build_native.py)、[phase3-large-repo-perf.json](../docs/evidence/quality-repair/phase3-large-repo-perf.json)。
+- **已经完成的工作**：`core.py` 已无损拆分为 `01_foundation.py`–`09_cli_and_hooks.py` 9 个领域模块；`tools/build_native.py` 已升级为自动组装 `core.py` 与 `engine.py` 并检测双端漂移（`test_runtime_modules_parse_cleanly_and_detect_core_and_engine_drift`）；1,000 模块合成大仓实测全命令均在 1 秒内完成。
+- **尚未完成的工作**：无。
 - **前置依赖**：建议在 `ARK-BL-009`（`v0.4.0` 发布）之后进行，避免在生成质量达标前引入大重构风险。
 - **推荐执行方式**：保持 CLI 与 JSON 输出契约 100% 向后兼容；每拆分一个模块即运行全量 400+ 单测与 `build_native.py --check`。
 - **验收标准**：全部单测、CI 跨平台矩阵、wheel 安装与 `build_native.py --check` 通过；消费仓单文件 `hack/ai/ark.py` 无需 pip 即可运行；大仓增量检查耗时可控。

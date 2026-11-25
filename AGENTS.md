@@ -3,7 +3,7 @@
 This repository builds a generic toolkit; keep business domains, programming languages,
 model providers and runtime adapters separate. The user's requested scope takes priority.
 
-- Runtime implementation: `src/agent_repo_kit/core.py`, Python 3.11+ standard library only.
+- Runtime implementation: authoritative domain modules in `src/agent_repo_kit/runtime/` (`01_*.py`–`09_*.py`, Python 3.11+ standard library only); `python tools/build_native.py` deterministically assembles both `src/agent_repo_kit/core.py` and `skills/initialize-repo/scripts/engine.py` (vendored as `hack/ai/ark.py`). Never hand-edit generated `core.py` or `engine.py`.
 - Distribution assets: `src/agent_repo_kit/assets/`. Native installers manage Skills;
   project initialization writes rules/runtime and preserves installer-owned folders;
   editing these does not install a personal ChatGPT skill or authorize changing global settings.
