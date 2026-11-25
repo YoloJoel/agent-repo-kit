@@ -32,7 +32,7 @@
 | **`#57`** | `ARK-BL-005` `fabfuel/circuitbreaker@f7f216c` 外部双 `flash` 一次性盲测证据冻结 | **Merged** | `6b62a1a` |
 | **`#58`** | `ARK-BL-012` 关闭历史 Draft PR 与 `readback_questions` slug/视图顺序修复 | **Merged** | `4b2a4a5` |
 | **`#59`** | `ARK-BL-010` `core.py` 9 领域模块拆分、`build_native.py` 组装与千文件性能实测 | **Merged** | `bd0f95a` |
-| **`#60`** | `ARK-BL-011` C/C++/Java/TS/JS/Go 结构化 `decision_hazards` 扩展与正反单测 | 待合入 PR | 本分支 |
+| **`#60`** | `ARK-BL-011` C/C++/Java/TS/JS/Go 结构化 `decision_hazards` 扩展与正反单测（本地全量通过，远端 Actions 额度耗尽 `NOT_RUN`） | **Merged** | 见 `origin/main` |
 
 ---
 

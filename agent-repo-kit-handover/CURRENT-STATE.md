@@ -17,7 +17,7 @@
 | `initialize-repo/SKILL.md` 行数 | `65` 行 |
 | 原生构建校验 | `python3 tools/build_native.py --check` → `{"status": "PASS", "stale": [], "unexpected": []}` |
 | 本地单元测试 | `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests` → **413 项通过（`skipped=4`）** |
-| GitHub Actions CI（PR `#52` / `#53`） | **8/8 全部通过**（`workflows` 6 个 OS×Python 矩阵 + `native-installers` + `behavior-probes`） |
+| GitHub Actions CI（PR `#52`–`#59`） | **8/8 全部通过**（`workflows` 6 个 OS×Python 矩阵 + `native-installers` + `behavior-probes`）；PR `#60` 因私仓 Actions 免费额度耗尽未启动远端执行（`NOT_RUN`），改以本地全量 413 项单测与探针验证 |
 | Claude Marketplace 发布钉 | `0.4.0-rc.13`（固定提交 `ed21df0fa4ec8c8f4e177bb67cd83b999217fdad`，PR `#36`） |
 | GitHub Releases / Git Tags | **无正式 Release，无 Git Tag**（`gh release list` 为空，`git tag -l` 为空） |
 | 生成资格当前判定 | **`FAIL_DO_NOT_PROMOTE`**（留出仓 `circuitbreaker` 继续封存） |
@@ -46,7 +46,7 @@
 - **PR `#57`**（`6b62a1a`，**`ARK-BL-005` 外部 `circuitbreaker` 一次性启封盲测**）：在 `fabfuel/circuitbreaker@f7f216c`（`2.1.3`）上使用 24 题密封确定性可执行探针完成双 `flash` 隔离盲测，`rep1` 取得 **`23/24 PASS`**（`C18` 因 `_circuit_breaker` 属性名未写出而诚实标 `ambiguous`）、`rep2` 取得 **`24/24 PASS`**，48/48 行为/重入零矛盾、上游源码与测试 100% 未改动，冻结于 `docs/evidence/quality-repair/circuitbreaker-holdout-flash.json`。
 - **PR `#58`**（`4b2a4a5`，**`ARK-BL-012` 与 `circuitbreaker` 摩擦修复**）：关闭 6 个已通过 `#26` 合入的历史 Draft PR（`#19`、`#21`–`#25`，远端 open PR 清零），修复 `baseline behavior-compile` 自动将 `capability-map.json` `source_cases[].id` slug 解析为 `source-<sha256>` ID，并调整 `baseline-repo` `WORKFLOW.md` 第 4 节将 `behavior-view`/`behavior-refresh-views` 置于 `behavior-record` 之后。
 - **PR `#59`**（`bd0f95a`，**`ARK-BL-010`**：运行内核模块化拆分与大仓性能验证）：将 `core.py` 无损拆分为 `src/agent_repo_kit/runtime/` 下 9 个领域模块（`01_foundation.py`–`09_cli_and_hooks.py`），升级 `tools/build_native.py` 自动组装 `core.py` 与 `engine.py` 并检测双端漂移，实测 1,000 模块合成大仓全命令亚秒级完成（`discover` `0.665s`、`inventory` `0.26s`、`check` `0.974s`、`behavior-status` `0.139s`、`check` 增量 `0.994s`，见 `docs/evidence/quality-repair/phase3-large-repo-perf.json`）。
-- **PR `#60`**（**`ARK-BL-011`**：多语言结构化 `decision_hazards` 扩展）：在保持 Python 3.11+ 标准库零外部依赖及 Python AST 行为不变的前提下，为 C/C++、Java、TypeScript/JavaScript、Go 扩展注释与字面量掩码后的结构化词法 `decision_hazards`（覆盖 `state-mutation`、`callback-or-reentrancy`、`exception-side-effect`、`default-sentinel`），并诚实标记不支持语言限制；新增正反单测覆盖真实 `examples/control-hub` C 源码、C++、Java、TS/JS、Go 与不支持语言边界。
+- **PR `#60`**（**`ARK-BL-011`**：多语言结构化 `decision_hazards` 扩展）：在保持 Python 3.11+ 标准库零外部依赖及 Python AST 行为不变的前提下，为 C/C++、Java、TypeScript/JavaScript、Go 扩展注释与字面量掩码后的结构化词法 `decision_hazards`（覆盖 `state-mutation`、`callback-or-reentrancy`、`exception-side-effect`、`default-sentinel`），并诚实标记不支持语言限制；新增正反单测覆盖真实 `examples/control-hub` C 源码、C++、Java、TS/JS、Go 与不支持语言边界。本地 413 项 `unittest`、`build_native.py --check`、`openspec validate --strict`、`qualify_delivery_feedback`、`qualify_openspec` 及 C/C++/Python `qualify_behavior` 全部通过（远端 GitHub Actions 因私仓额度耗尽为 `NOT_RUN`，Java/Linux 专属探针本地缺 JDK/Linux 未跑）。
 
 ### B. 已提交但未合入 `main`
 - 无（GitHub 上已无过期 open Draft PR）。
