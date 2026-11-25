@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "kit_commit": "0bfa0af63df113289864f3ef3fa2cef6b162e0aa",
+  "engine_sha256": "6a42ffa0422fbc3a437c125f967d65a4228abcf67c0870ea6fed0672a6716b64",
+  "global_host_configs_untouched": true,
+  "claude_code": {
+    "version": "2.1.226",
+    "plugin_validate": "PASS",
+    "live_plugin_skill_discovery": [
+      "agent-repo-kit:baseline-repo",
+      "agent-repo-kit:initialize-repo"
+    ],
+    "live_session_start_hook": {
+      "status": "PASS",
+      "hook_event": "SessionStart:startup",
+      "exit_code": 0,
+      "outcome": "success",
+      "model_echoed": {
+        "kit_version": "0.4.0-rc.13",
+        "active_change": null,
+        "mode": "existing"
+      },
+      "num_turns": 4,
+      "is_error": false
+    },
+    "live_stop_hook_warn_1turn": {
+      "status": "TERMINATED_CLEANLY",
+      "exit_code": 0,
+      "is_error": false,
+      "num_turns": 1,
+      "result": "OK",
+      "note": "In --print --tools '' mode, Claude Code 2.1.226 terminated cleanly in 1 turn with zero loop and emitted SessionStart:startup without emitting a Stop hook event in stream-json."
+    },
+    "exact_settings_json_bounded_stop_protocol": {
+      "status": "PASS",
+      "session_start": {
+        "exit_code": 0,
+        "keys": [
+          "hookSpecificOutput"
+        ]
+      },
+      "stop_enforce_call1": {
+        "exit_code": 0,
+        "decision": "block"
+      },
+      "stop_enforce_call2_same_turn": {
+        "exit_code": 0,
+        "decision": null,
+        "systemMessage_contains": "Automatic continuation already used"
+      },
+      "stop_hook_active_true": {
+        "exit_code": 0,
+        "output": {}
+      },
+      "stop_paused_checkpoint": {
+        "exit_code": 0,
+        "output": {}
+      }
+    }
+  },
+  "codex_cli": {
+    "version": "0.169.0",
+    "project_skills_install": {
+      "status": "PASS",
+      "installer": "npx skills@1.8.1 add ... --skill * -a codex -y",
+      "installed_paths": [
+        ".agents/skills/baseline-repo",
+        ".agents/skills/initialize-repo"
+      ]
+    },
+    "exact_hooks_json_bounded_stop_protocol": {
+      "status": "PASS",
+      "session_start": {
+        "exit_code": 0,
+        "keys": [
+          "hookSpecificOutput"
+        ]
+      },
+      "stop_enforce_call1": {
+        "exit_code": 0,
+        "decision": "block"
+      },
+      "stop_enforce_call2_same_turn": {
+        "exit_code": 0,
+        "decision": null,
+        "systemMessage_present": true
+      },
+      "stop_hook_active_true": {
+        "exit_code": 0,
+        "output": {}
+      },
+      "stop_paused_checkpoint": {
+        "exit_code": 0,
+        "output": {}
+      }
+    },
+    "live_model_session": {
+      "status": "BLOCKED_EXTERNAL_QUOTA",
+      "exit_code": 1,
+      "reason": "External ChatGPT usage limit hit until Nov 26, 2026 10:23 AM.",
+      "cli_diagnostics_observed": [
+        "[features].codex_hooks is deprecated in Codex CLI 0.169.0; use [features].hooks (--enable hooks) instead.",
+        "Untrusted project-local configuration is disabled unless trusted or --dangerously-bypass-hook-trust is passed."
+      ]
+    }
+  },
+  "opencode": {
+    "status": "NOT_INSTALLED_LOCALLY",
+    "live_verified": false
+  },
+  "cross_worktree_and_session": {
+    "status": "PASS",
+    "main_worktree_active_change": "enforce-stop-test",
+    "linked_worktree_active_change": "wt-branch-change",
+    "linked_worktree_new_session_handoff": "wt-branch-change",
+    "cross_worktree_leakage": false
+  },
+  "meaning": "Sanitized Phase 2 host/hook/worktree verification on Claude Code 2.1.226 and Codex CLI 0.169.0. Claude live plugin discovery, SessionStart, exact .claude/settings.json bounded Stop protocol, Codex project skills install + exact .codex/hooks.json bounded Stop protocol, and cross-worktree isolation all passed; live Codex model invocation was blocked by external ChatGPT quota and OpenCode is not installed locally. Keeps FAIL_DO_NOT_PROMOTE, 0.4.0-rc.13 pin, and sealed circuitbreaker intact."
+}

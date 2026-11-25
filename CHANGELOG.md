@@ -14,6 +14,7 @@
 - Support Python AST `ClassDef`, decorated method/function lines, and multi-anchor fallback in `baseline behavior-compile` owner inference, clarify `behavior-tasks` `source`/`spec` stage order and `PENDING` exit code `2` in `baseline-repo`, and freeze the external `dbader/schedule@82a43db` dual-replicate `flash` trial evidence (`23/24` strict, `24/24` behavioral semantics).
 - Tighten the three >500-character Requirement preambles in `openspec/specs/toolkit/spec.md` without altering normative promises so `openspec validate toolkit --strict` passes with zero warnings.
 - Record external `flash` three-entry (`OpenSpec`, `Superpowers`, `Direct`) continuous two-change evolution verification on `examples/config-relay` with four negative controls (`phase2-three-entry-evolution.json`).
+- Record Phase 2 host, hook, bounded Stop, and cross-worktree verification (`phase2-live-hosts.json`) across Claude Code `2.1.226`, Codex CLI `0.169.0` (project skills & `.codex/hooks.json` protocol verified; live model invocation blocked by external quota), and OpenCode (`NOT_INSTALLED_LOCALLY`), updating `docs/compatibility.md` strictly to observed evidence.
 
 ## 0.4.0-rc.2 — Spec readback pilot
 
