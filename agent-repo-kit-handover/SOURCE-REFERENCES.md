@@ -29,13 +29,14 @@
 | **`#54`** | `ARK-BL-013`：`openspec/specs/toolkit/spec.md` 长条款精简并通过 `strict` 零警告 | **Merged** | `397bda6` |
 | **`#55`** | `ARK-BL-007` 外部三入口（`OpenSpec`/`Superpowers`/`Direct`）连续两次演进变更证据 | **Merged** | `0bfa0af` |
 | **`#56`** | `ARK-BL-008` `Claude 2.1.226` / `Codex 0.169.0` / 跨 worktree 宿主实测与兼容矩阵定稿 | **Merged** | `701458f` |
-| **`#57`** | `ARK-BL-005` `fabfuel/circuitbreaker@f7f216c` 外部双 `flash` 一次性盲测证据冻结 | 待合入 PR | 本分支 |
+| **`#57`** | `ARK-BL-005` `fabfuel/circuitbreaker@f7f216c` 外部双 `flash` 一次性盲测证据冻结 | **Merged** | `6b62a1a` |
+| **`#58`** | `ARK-BL-012` 关闭历史 Draft PR 与 `readback_questions` slug/视图顺序修复 | 待合入 PR | 本分支 |
 
 ---
 
 ## 2. 核心源码、构建与发布清单
 
-- 运行内核（Python 3.11+ 标准库，7,212 行）：[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)
+- 运行内核（Python 3.11+ 标准库，7,226 行）：[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)
 - 包版本入口：[src/agent_repo_kit/__init__.py](../src/agent_repo_kit/__init__.py)
 - 规范 Skill 源与核心作者参考：
   - [src/agent_repo_kit/assets/skills/initialize-repo/WORKFLOW.md](../src/agent_repo_kit/assets/skills/initialize-repo/WORKFLOW.md)
@@ -46,7 +47,7 @@
   - [skills/baseline-repo/SKILL.md](../skills/baseline-repo/SKILL.md)（47 行）
   - [skills/baseline-repo/references/authoring-core.md](../skills/baseline-repo/references/authoring-core.md)（131 行）
   - [skills/initialize-repo/SKILL.md](../skills/initialize-repo/SKILL.md)（65 行）
-  - [skills/initialize-repo/scripts/engine.py](../skills/initialize-repo/scripts/engine.py)（SHA-256 `6a42ffa0422fbc3a437c125f967d65a4228abcf67c0870ea6fed0672a6716b64`）
+  - [skills/initialize-repo/scripts/engine.py](../skills/initialize-repo/scripts/engine.py)（SHA-256 `6e66d027402b8f1a3a166b48a880c381cba4681060035afdf9d4f4166ebb5d01`）
   - [skills/initialize-repo/scripts/resources.json](../skills/initialize-repo/scripts/resources.json)
   - [.claude-plugin/plugin.json](../.claude-plugin/plugin.json)、[.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json)
 - CI 流水线定义（8 项检查与版本锁）：[.github/workflows/verify.yml](../.github/workflows/verify.yml)

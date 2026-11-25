@@ -45,7 +45,7 @@ flowchart LR
 | `ARK-BL-009` | P1 | 阶段 3 | `尚未实现` | 解除 `FAIL_DO_NOT_PROMOTE`，更新 Marketplace pin 并发布 `v0.4.0` Release/Tag | **是**（发布/改远端 Pin 需批准） |
 | `ARK-BL-010` | P2 | 阶段 3 | `尚未实现` | 按领域拆分 `core.py`（7,136 行）并保持 `hack/ai/ark.py` 单文件打包与大仓性能 | 否 |
 | `ARK-BL-011` | P2 | 阶段 3 | `尚未实现` | 扩展 C/C++/Java/TS/Go 多语言 `decision_hazards` 结构化扫描 | 否 |
-| `ARK-BL-012` | P2 | 收尾 | `已实现待验证` | 关闭 GitHub 上 6 个已合入主干的历史 Draft PR（`#19`, `#21`–`#25`） | **是**（关闭远端 PR 需确认） |
+| `ARK-BL-012` | P2 | 收尾 | `已完成` | 已核对祖先提交并关闭 GitHub 上 6 个已合入主干的历史 Draft PR（`#19`, `#21`–`#25`），open PR 清零 | 否 |
 | `ARK-BL-013` | P2 | 阶段 3 | `已完成 (PR #54)` | `openspec/specs/toolkit/spec.md` 3 条长条款已完成无损精简并通过 `openspec validate toolkit --strict` 零警告；历史未归档 `openspec/changes/*` 依 `AGENTS.md` 保留 | 否（不弱化承诺前提下） |
 | `ARK-BL-014` | P2 | 收尾 | `外部条件不足暂无法验收` | 在具备 `setuptools` 的本地环境执行离线 wheel 安装测试（CI 已覆盖） | 否 |
 
@@ -229,10 +229,10 @@ flowchart LR
 
 ---
 
-### `ARK-BL-012`：清理 GitHub 上 6 个已合入主干的历史 Draft PR（`#19`, `#21`–`#25`）
+### `ARK-BL-012`：~~清理 GitHub 上 6 个已合入主干的历史 Draft PR（`#19`, `#21`–`#25`）~~（已完成）
 - **唯一任务 ID**：`ARK-BL-012`
 - **优先级**：P2
-- **当前状态**：`已实现待验证`（代码已合入主干，仅剩远端过期 PR 状态清理）
+- **当前状态**：`已完成`（6 个已通过 `#26` `ac7179f` 合入的过期 Draft PR 已全部关闭，open PR 清零）
 - **问题描述**：GitHub 上仍有 6 个 2026-11-19 / 11-20 创建的历史 Draft PR（`#19`, `#21`, `#22`, `#23`, `#24`, `#25`）。经 `git merge-base --is-ancestor` 验证，这 6 个分支均已通过 PR `#26`（`ac7179f`）合入 `main`，留在列表容易误导后续 Agent 以为有未合入功能。
 - **相关源码或文档位置**：GitHub PR `#19`, `#21`, `#22`, `#23`, `#24`, `#25`。
 - **已经完成的工作**：已完成远端分支祖先校验，确认 6 个分支 100% 为 `origin/main` 祖先。
