@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "kit_commit": "4b2a4a5b3e27cdcd9d6d44809f72bf66eae40c50",
+  "engine_sha256": "6e66d027402b8f1a3a166b48a880c381cba4681060035afdf9d4f4166ebb5d01",
+  "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+  "python_version": "3.15.0",
+  "synthetic_modules_count": 1000,
+  "packages_count": 20,
+  "timings_seconds": {
+    "baseline_discover": {
+      "seconds": 0.665,
+      "exit_code": 2
+    },
+    "baseline_inventory": {
+      "seconds": 0.26,
+      "exit_code": 2
+    },
+    "local_check_clean": {
+      "seconds": 0.974,
+      "exit_code": 0
+    },
+    "baseline_behavior_status": {
+      "seconds": 0.139,
+      "exit_code": 2
+    },
+    "local_check_incremental_1file": {
+      "seconds": 0.994,
+      "exit_code": 1
+    }
+  },
+  "meaning": "Synthetic 1,000-module single-file vendored hack/ai/ark.py performance baseline on macOS/Python 3.15 after ARK-BL-010 domain modularization."
+}

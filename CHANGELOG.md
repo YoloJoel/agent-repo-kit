@@ -17,6 +17,7 @@
 - Record Phase 2 host, hook, bounded Stop, and cross-worktree verification (`phase2-live-hosts.json`) across Claude Code `2.1.226`, Codex CLI `0.169.0` (project skills & `.codex/hooks.json` protocol verified; live model invocation blocked by external quota), and OpenCode (`NOT_INSTALLED_LOCALLY`), updating `docs/compatibility.md` strictly to observed evidence.
 - Record the one-shot external `flash` blind holdout evaluation on `fabfuel/circuitbreaker@f7f216c` (`rep1: 23/24 PASS`, `rep2: 24/24 PASS`, zero behavioral contradictions across 48/48 probes, `circuitbreaker-holdout-flash.json`).
 - Resolve `capability-map.json` `source_cases[].id` slugs to `source-<sha256>` IDs inside `baseline behavior-compile`, order `baseline-repo` Section 4 views derivation after `behavior-record`, and close the 6 superseded historical Draft PRs (`#19`, `#21`–`#25`).
+- Modularize the runtime into 9 domain modules under `src/agent_repo_kit/runtime/` (`01_foundation.py`–`09_cli_and_hooks.py`), upgrade `tools/build_native.py` to deterministically assemble both `src/agent_repo_kit/core.py` and `skills/initialize-repo/scripts/engine.py`, and record 1,000-module single-file vendored performance benchmarks (`phase3-large-repo-perf.json`, sub-second across `discover`, `inventory`, `behavior-status`, and `check`).
 
 ## 0.4.0-rc.2 — Spec readback pilot
 

@@ -3,7 +3,7 @@
 Current candidate capability and qualification boundaries: [quality-status.md](quality-status.md).
 The rc.3 repair adds source-only discovery, frozen readback, execution-report adapters and
 read-only evidence projections; assertion execution and trial accounting live in standalone
-stdlib assets, while the portable command/runtime contract remains in core.py. Post-rc.13 additions (`behavior-tasks`, `work-packet`, `challenge-packet`, `behavior-compile`, and Python AST `decision_hazards`) currently remain in the self-contained `core.py` (7,136 lines) pending Phase 3 domain modularization behind the same vendored single-file consumer bundle.
+stdlib assets, while the portable command/runtime contract is authored in 9 domain modules under `src/agent_repo_kit/runtime/` (`01_foundation.py`–`09_cli_and_hooks.py`) and deterministically assembled by `tools/build_native.py` into the single-file `src/agent_repo_kit/core.py` and vendored `skills/initialize-repo/scripts/engine.py` / `hack/ai/ark.py` (7,226 lines). Post-rc.13 additions (`behavior-tasks`, `work-packet`, `challenge-packet`, `behavior-compile`, and Python AST `decision_hazards`) are organized across these domain modules while keeping the zero-dependency single-file consumer bundle.
 
 The product is a native Claude plugin plus standard standalone Skill folders, with an
 optional Python developer distribution. Project initialization vendors the same runtime/

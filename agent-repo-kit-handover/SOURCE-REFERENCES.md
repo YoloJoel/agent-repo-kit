@@ -30,13 +30,15 @@
 | **`#55`** | `ARK-BL-007` 外部三入口（`OpenSpec`/`Superpowers`/`Direct`）连续两次演进变更证据 | **Merged** | `0bfa0af` |
 | **`#56`** | `ARK-BL-008` `Claude 2.1.226` / `Codex 0.169.0` / 跨 worktree 宿主实测与兼容矩阵定稿 | **Merged** | `701458f` |
 | **`#57`** | `ARK-BL-005` `fabfuel/circuitbreaker@f7f216c` 外部双 `flash` 一次性盲测证据冻结 | **Merged** | `6b62a1a` |
-| **`#58`** | `ARK-BL-012` 关闭历史 Draft PR 与 `readback_questions` slug/视图顺序修复 | 待合入 PR | 本分支 |
+| **`#58`** | `ARK-BL-012` 关闭历史 Draft PR 与 `readback_questions` slug/视图顺序修复 | **Merged** | `4b2a4a5` |
+| **`#59`** | `ARK-BL-010` `core.py` 9 领域模块拆分、`build_native.py` 组装与千文件性能实测 | 待合入 PR | 本分支 |
 
 ---
 
 ## 2. 核心源码、构建与发布清单
 
-- 运行内核（Python 3.11+ 标准库，7,226 行）：[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)
+- 运行内核源码模块（9 个领域模块，Python 3.11+ 标准库）：[src/agent_repo_kit/runtime/](../src/agent_repo_kit/runtime/)
+- 组装后的单文件运行内核（7,226 行，勿手改）：[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)
 - 包版本入口：[src/agent_repo_kit/__init__.py](../src/agent_repo_kit/__init__.py)
 - 规范 Skill 源与核心作者参考：
   - [src/agent_repo_kit/assets/skills/initialize-repo/WORKFLOW.md](../src/agent_repo_kit/assets/skills/initialize-repo/WORKFLOW.md)

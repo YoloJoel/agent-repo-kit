@@ -171,6 +171,36 @@ class NativeDistributionTests(unittest.TestCase):
             },
         )
 
+    def test_runtime_modules_parse_cleanly_and_detect_core_and_engine_drift(self):
+        import ast
+
+        runtime_dir = ROOT / "src/agent_repo_kit/runtime"
+        modules = sorted(runtime_dir.glob("[0-9][0-9]_*.py"))
+        self.assertGreaterEqual(len(modules), 9)
+        for mod in modules:
+            text = mod.read_text(encoding="utf-8")
+            ast.parse(text)
+            self.assertLessEqual(len(text.splitlines()), 1500, f"{mod.name} exceeded 1500 lines")
+
+        clone = self.workspace / "runtime-drift"
+        for name in ("src", "skills", "tools", ".claude-plugin"):
+            shutil.copytree(ROOT / name, clone / name, ignore=shutil.ignore_patterns("__pycache__", "*.egg-info"))
+        first_mod = sorted((clone / "src/agent_repo_kit/runtime").glob("[0-9][0-9]_*.py"))[0]
+        first_mod.write_text(first_mod.read_text(encoding="utf-8") + "\n# runtime drift probe\n", encoding="utf-8")
+
+        check_cmd = [sys.executable, str(clone / "tools/build_native.py"), "--check"]
+        build_cmd = [sys.executable, str(clone / "tools/build_native.py")]
+        bad = subprocess.run(check_cmd, capture_output=True, encoding="utf-8")
+        self.assertEqual(bad.returncode, 1)
+        stale = json.loads(bad.stdout)["stale"]
+        self.assertIn("src/agent_repo_kit/core.py", stale)
+        self.assertIn("skills/initialize-repo/scripts/engine.py", stale)
+
+        rebuilt = subprocess.run(build_cmd, capture_output=True, encoding="utf-8")
+        self.assertEqual(rebuilt.returncode, 0, rebuilt.stdout + rebuilt.stderr)
+        good = subprocess.run(check_cmd, capture_output=True, encoding="utf-8")
+        self.assertEqual(good.returncode, 0, good.stdout + good.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

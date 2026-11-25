@@ -1,0 +1,416 @@
+def baseline_inventory(root, p):
+    path = p["paths"]["baseline"] + "/coverage.json"
+    old = read_json(safe(root, path), {"files": {}})
+    files = inventory_files(root, p)
+    reviewed = {}
+    for relative, details in files.items():
+        if not any(under(relative, prefix) for prefix in p.get("source_paths", ["."])):
+            continue
+        previous = old.get("files", {}).get(relative, {})
+        state = previous.get("status", "unreviewed") if previous.get("sha256") == details["sha256"] else ("stale" if previous else "unreviewed")
+        reviewed[relative] = {**details, "status": state, "document": previous.get("document"), "document_sha256": previous.get("document_sha256"), "reviewer": previous.get("reviewer"), "reviewed_at": previous.get("reviewed_at"), "level": previous.get("level"), "module": relative.split("/")[0] if "/" in relative else "root"}
+    source = git(root, "rev-parse", "HEAD", optional=True)
+    coverage = {"schema_version": 1, "source_ref": source.decode().strip() if source else None, "source_fingerprint": digest(dump(files).encode()), "files": reviewed, "removed": sorted(set(old.get("files", {})) - set(reviewed))}
+    snapshot = evidence_root(p) + "/inventory-" + coverage["source_fingerprint"][:16] + ".json"
+    writes = {path: dump(coverage)}
+    if not safe(root, snapshot).exists():
+        writes[snapshot] = dump(coverage)
+    transact(root, writes)
+    return {"status": "PENDING", "files": len(reviewed), "reviewed": sum(x["status"] == "reviewed" for x in reviewed.values()), "coverage": path, "meaning": "Inventory is evidence navigation, not semantic approval."}
+
+
+def source_reference_valid(text, relative, content):
+    text = html.unescape(text)
+    try:
+        lines = len(content.decode("utf-8").splitlines()) if b"\0" not in content else 0
+    except UnicodeError:
+        lines = 0
+    if not lines:
+        return bool(re.search(r"(?<![\w./-])" + re.escape(relative + "@sha256:" + digest(content)) + r"(?![a-f0-9])", text))
+    refs = re.findall(r"(?<![\w./-])" + re.escape(relative) + r":L(\d+)(?:-L?(\d+))?\b", text)
+    return bool(refs) and all(1 <= int(a) <= int(b or a) <= lines for a, b in refs)
+
+
+def baseline_review(root, p, document, files, reviewer):
+    path = safe(root, document)
+    if not path.is_file():
+        raise KitError("Write the module explanation before recording a review.")
+    text = path.read_text(encoding="utf-8")
+    if FILL in text or not knowledge_sections_present(p, "module", text):
+        raise KitError("Module explanation must fill the module template: Purpose, Flow, State and failure, Evidence, Gaps.")
+    coverage_path = safe(root, p["paths"]["baseline"] + "/coverage.json")
+    coverage = read_json(coverage_path)
+    for relative in files:
+        source = safe(root, relative)
+        if relative not in coverage["files"] or not source.is_file():
+            raise KitError(f"File is not in the current inventory: {relative}")
+        if digest(source.read_bytes()) != coverage["files"][relative]["sha256"]:
+            raise KitError(f"Inventory is stale for {relative}; refresh it first.")
+        if not source_reference_valid(text, relative, source.read_bytes()):
+            raise KitError(f"Provide valid file:L1-LN evidence for {relative}; empty/binary inputs use file@sha256:<actual digest>")
+    for relative in files:
+        coverage["files"][relative].update(status="reviewed", document=document, document_sha256=digest(path.read_bytes()), reviewer=reviewer, level="static", reviewed_at=now())
+    atomic(coverage_path, dump(coverage))
+    knowledge_record(root, p, "module", document, files, reviewer)
+    return {"status": "PASS", "meaning": "Static review declaration recorded; semantic correctness still requires review and behavioral verification.", "files": files}
+
+
+def knowledge_sections_present(p, kind, text):
+    aliases = {
+        "module": {"purpose": ["## Purpose", "## 职责", "## 模块职责"], "flow": ["## Flow", "## 流程", "## 业务流程", "## 处理流程"], "state": ["## State and failure", "## 状态与异常"], "evidence": ["## Evidence", "## 证据", "## 源码证据"], "gaps": ["## Gaps", "## 缺口", "## 未核实项"]},
+        "contract": {"evidence": ["## Source version and evidence", "## 来源与证据"], "interface": ["## Inputs and outputs", "## 输入与输出"], "failure": ["## Timing and failure", "## 时序与异常"], "promotion": ["## Compatibility and promotion", "## 兼容与晋升"]},
+        "cases": {"scope": ["## Scope and source", "## 范围与来源"], "cases": ["## Cases", "## 用例"]},
+    }
+    if kind not in aliases:
+        return False
+    mapped = p.get("knowledge_sections", {}).get(kind, {})
+    return all(any(heading in text for heading in ([mapped[role]] if role in mapped else names)) for role, names in aliases[kind].items())
+
+
+def knowledge_record(root, p, kind, document, files, reviewer):
+    """Record an explained artifact with immutable source/document snapshots, not approval."""
+    if not reviewer.strip() or not files:
+        raise KitError("Knowledge needs a reviewer identity and actual source scope")
+    headings = {
+        "module": ("## Purpose", "## Flow", "## State and failure", "## Evidence", "## Gaps"),
+        "contract": ("## Source version and evidence", "## Inputs and outputs", "## Timing and failure", "## Compatibility and promotion"),
+        "cases": ("## Scope and source", "## Cases"),
+    }
+    if kind not in headings:
+        raise KitError("Knowledge kind must be module, contract or cases")
+    path = safe(root, document)
+    text = path.read_text(encoding="utf-8")
+    if FILL in text or not knowledge_sections_present(p, kind, text):
+        raise KitError(f"Fill the {kind} explanation before recording it")
+    sources = {}
+    for relative in files:
+        source = safe(root, relative)
+        if not source.is_file() or excluded(relative, p):
+            raise KitError(f"Knowledge source is absent or excluded: {relative}")
+        if not source_reference_valid(text, relative, source.read_bytes()):
+            raise KitError(f"Provide valid source evidence for {relative}; empty/binary inputs use file@sha256:<actual digest>")
+        sources[relative] = digest(source.read_bytes())
+    cases = []
+    if kind == "cases":
+        for line in text.splitlines():
+            cells = [cell.strip() for cell in line.strip().strip('|').split('|')]
+            if line.startswith('|') and len(cells) >= 6 and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]*", cells[0]) and any(x.isdigit() for x in cells[0]):
+                if any(not cell for cell in cells[:6]):
+                    raise KitError("Each behavior case needs preconditions, input, expected result, evidence and verification")
+                cases.append(cells[0])
+        if not cases or len(cases) != len(set(cases)):
+            raise KitError("Behavior cases need actual, uniquely identified scenarios")
+    base = p["paths"]["baseline"]
+    index_path = safe(root, base + "/knowledge.json")
+    index = read_json(index_path, {"schema_version": 1, "documents": {}})
+    record = {"kind": kind, "document": document, "document_sha256": digest(path.read_bytes()), "sources": sources,
+              "reviewer": reviewer, "level": "static-declared", "state": "reviewed", "cases": cases, "promoted_to": []}
+    identity = digest(dump(record).encode())
+    snapshot = evidence_root(p) + "/reviews/" + identity
+    record.update(snapshot=snapshot, source_ref=(git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None)
+    previous = index["documents"].get(document)
+    if previous and previous.get("snapshot") == snapshot:
+        return {"status": "PASS", "meaning": "Unchanged static declaration retained", "document": document, "snapshot": snapshot}
+    index["documents"][document] = record
+    writes = {base + "/knowledge.json": dump(index)}
+    if not safe(root, snapshot + "/record.json").exists():
+        writes[snapshot + "/record.json"] = dump(record)
+        writes[snapshot + "/document.md"] = text
+    transact(root, writes)
+    baseline_index_refresh(root, p)
+    return {"status": "PASS", "meaning": "Static declaration recorded; case execution and semantic review are separate", "document": document, "snapshot": snapshot}
+
+
+def knowledge_status(root, p, scope=None):
+    index = read_json(safe(root, p["paths"]["baseline"] + "/knowledge.json"), {"documents": {}})
+    documents = []
+    for name, item in index["documents"].items():
+        if scope and not any(under(name, prefix) or item.get("decision") and under(item["decision"], prefix)
+                             or any(under(path, prefix) for path in item["sources"]) for prefix in scope):
+            continue
+        stale = []
+        if item.get("state") != "obsolete":
+            evidence = {name: item["document_sha256"], **item["sources"]}
+            if item.get("decision"):
+                evidence[item["decision"]] = item["decision_sha256"]
+            for relative, expected in evidence.items():
+                path = safe(root, relative)
+                if not path.is_file() or digest(path.read_bytes()) != expected:
+                    stale.append(relative)
+            if not stale and item["kind"] in {"contract", "cases"} and behavior_view_findings(root, p, {name}):
+                stale.append(name)
+        documents.append({**item, "freshness": "stale" if stale else "historical" if item.get("state") == "obsolete" else "current", "changed": stale})
+    return {"status": "PENDING" if any(item["freshness"] == "stale" for item in documents) else "PASS", "documents": documents,
+            "meaning": "Source/document currency and declared coverage, not certified semantic completeness or executed cases"}
+
+
+def baseline_audit_record(root, p, report, files, artifacts, reviewer):
+    """Bind a source-first audit and its rechecks to exact inputs, without certifying semantics."""
+    if not reviewer.strip() or not files or not artifacts:
+        raise KitError("A source audit needs an actual reviewer, source scope and reviewed artifacts")
+    if set(files) & set(artifacts) or report in files or report in artifacts:
+        raise KitError("Keep source, generated artifacts and audit report distinct")
+    paths = sorted(set(files + artifacts + [report]))
+    for relative in paths:
+        if not safe(root, relative).is_file():
+            raise KitError(f"Audit input missing: {relative}")
+    data = read_json(safe(root, report))
+    if not isinstance(data, dict) or data.get("review_mode") not in {"same-agent-separate-pass", "independent-reviewer"}:
+        raise KitError("Declare actual same-agent-separate-pass or independent-reviewer mode")
+    passes = data.get("passes", [])
+    if not isinstance(passes, list) or len(passes) < 2:
+        raise KitError("Record source-first and source-recheck passes in order")
+    previous_ids = set()
+    for index, audit in enumerate(passes):
+        expected_kind = "source-first" if index == 0 else "source-recheck"
+        if not isinstance(audit, dict) or audit.get("kind") != expected_kind:
+            raise KitError("Record source-first followed by source-recheck passes in order")
+        sources, reviewed = audit.get("sources", []), audit.get("artifacts", [])
+        if not isinstance(sources, list) or not isinstance(reviewed, list):
+            raise KitError("Audit passes need explicit source and artifact coverage")
+        if not all(isinstance(item, dict) and isinstance(item.get("path"), str) for item in sources + reviewed):
+            raise KitError("Audit coverage entries need actual paths")
+        if {item.get("path") for item in sources} != set(files) or {item.get("path") for item in reviewed} != set(artifacts):
+            raise KitError("Every audit pass must account for the complete selected source and artifact scope")
+        for item in sources:
+            if not isinstance(item.get("checked"), str) or not item["checked"].strip() or not source_reference_valid(item.get("evidence", ""), item["path"], safe(root, item["path"]).read_bytes()):
+                raise KitError("Describe actual source branches checked with valid source evidence in each pass")
+        if any(not isinstance(item.get("checked"), str) or not item["checked"].strip() for item in reviewed):
+            raise KitError("Describe the claims or omissions checked in every artifact")
+        findings = audit.get("findings")
+        if not isinstance(findings, list):
+            raise KitError("Each pass needs actual findings (an empty list means none found)")
+        ids = set()
+        for finding in findings:
+            if not isinstance(finding, dict):
+                raise KitError("Audit findings must be objects")
+            identity = finding.get("id")
+            if not isinstance(identity, str) or not identity.strip() or identity in ids:
+                raise KitError("Audit findings need unique stable IDs within each pass")
+            ids.add(identity)
+            if not all(isinstance(finding.get(key), str) and finding[key].strip() for key in ("issue", "evidence")):
+                raise KitError("Findings need an actual issue and source evidence")
+            if not any(source_reference_valid(finding["evidence"], name, safe(root, name).read_bytes()) for name in files):
+                raise KitError(f"Audit pass {index + 1}, finding {identity}: Finding evidence must reference actual scoped source; got {finding['evidence']!r}. Use complete repository-relative paths from the selected source scope.")
+            if finding.get("status") not in {"open", "fixed", "rejected"}:
+                raise KitError("Finding status must be open, fixed or rejected")
+            if index == 0 and finding["status"] != "open":
+                raise KitError("Persist first-pass findings as open before fixes/dispositions")
+            if index > 0 and identity not in previous_ids and finding["status"] != "open":
+                raise KitError("New recheck findings stay open until a further scoped source review")
+            if finding["status"] != "open" and not str(finding.get("resolution", "")).strip():
+                raise KitError("Fixed/rejected findings need resolution and recheck reasoning")
+        if not previous_ids.issubset(ids):
+            raise KitError("Recheck must retain every prior finding with its actual disposition")
+        previous_ids = ids
+    open_ids = sorted(finding["id"] for finding in passes[-1]["findings"] if finding["status"] == "open")
+    record = {"report": report, "reviewer": reviewer, "files": sorted(set(files)), "artifacts": sorted(set(artifacts)),
+              "review_mode": data["review_mode"], "pass_count": len(passes),
+              "inputs": {name: digest(safe(root, name).read_bytes()) for name in paths}, "open_findings": open_ids,
+              "level": "agent-declared-source-audit", "recorded_at": now()}
+    base = p["paths"]["baseline"]
+    ledger = read_json(safe(root, base + "/audits.json"), {"schema_version": 1, "reports": {}})
+    earlier_open = set(ledger["reports"].get(report, {}).get("open_findings", []))
+    missing = earlier_open - previous_ids
+    if missing:
+        raise KitError("Retain previously recorded open findings: " + ", ".join(sorted(missing)))
+    ledger["reports"][report] = record
+    snapshot = evidence_root(p) + "/audits/" + digest(dump(record).encode())
+    transact(root, {base + "/audits.json": dump(ledger), snapshot + "/record.json": dump(record),
+                    snapshot + "/report.json": dump(data)})
+    return baseline_audit_status(root, p, report)
+
+
+def archived_audit_report(root, p, item):
+    """Locate an unchanged audit moved by native archive, without rebasing its evidence."""
+    changes = safe(root, p["paths"]["changes"])
+    original = safe(root, item["report"])
+    try:
+        parts = original.relative_to(changes).parts
+    except ValueError:
+        return None
+    if len(parts) < 2 or parts[0] == "archive" or (changes / parts[0]).exists():
+        return None
+    archive = changes / "archive"
+    matches = [path for path in archive.iterdir() if path.is_dir()
+               and re.fullmatch(r"\d{4}-\d{2}-\d{2}-" + re.escape(parts[0]), path.name)] if archive.is_dir() else []
+    if len(matches) != 1 or not any((matches[0] / name).is_file() for name in ("proposal.md", "ark.json")):
+        return None
+    moved = safe(root, matches[0].joinpath(*parts[1:]).relative_to(root).as_posix())
+    if moved.is_file() and digest(moved.read_bytes()) == item["inputs"].get(item["report"]):
+        return moved.relative_to(root).as_posix()
+    return None
+
+
+def baseline_audit_status(root, p, report=None):
+    ledger = read_json(safe(root, p["paths"]["baseline"] + "/audits.json"), {"reports": {}})
+    records = [item for name, item in ledger["reports"].items() if report is None or name == report]
+    findings, rounds, current, historical = [], [], [], []
+    for item in records:
+        archived = archived_audit_report(root, p, item)
+        if archived and not item["open_findings"]:
+            historical.append({**item, "archived_report": archived, "status": "HISTORICAL",
+                               "meaning": "Closed native Change audit retained as history; it does not establish current baseline freshness."})
+            if report is not None:
+                findings.append({"status": "PENDING", "code": "source-audit-historical", "path": item["report"],
+                                 "archived_report": archived, "message": "This closed audit belongs to an archived Change; review current inputs for a current audit."})
+            continue
+        current.append(item)
+        source_report = read_json(safe(root, archived or item["report"]), {})
+        previous_open = set()
+        for number, review_pass in enumerate(source_report.get("passes", []), 1):
+            open_ids = {finding["id"] for finding in review_pass.get("findings", []) if finding.get("status") == "open"}
+            rounds.append({"report": item["report"], "round": number, "kind": review_pass.get("kind"),
+                           "open": sorted(open_ids), "new_or_reopened": sorted(open_ids - previous_open),
+                           "closed": sorted(previous_open - open_ids),
+                           "diagnostic": "Repeated unresolved findings; inspect missing evidence/root cause and checkpoint if blocked." if open_ids and open_ids == previous_open else None})
+            previous_open = open_ids
+        changed = [name for name, expected in item["inputs"].items() if not safe(root, name).is_file() or digest(safe(root, name).read_bytes()) != expected]
+        if changed:
+            findings.append({"status": "PENDING", "code": "source-audit-stale", "path": item["report"], "changed": changed,
+                             "message": "Source, generated artifacts or audit report changed; recheck the affected scope and record fresh evidence."})
+        if item["open_findings"]:
+            findings.append({"status": "PENDING", "code": "source-audit-open", "path": item["report"], "ids": item["open_findings"],
+                             "message": "Unresolved source-audit findings remain; do not claim audit closure."})
+    if not current and not findings:
+        findings.append({"status": "PENDING", "code": "source-audit-missing", "message": "Run the source-first audit and post-fix source recheck; structural checks and historical Change audits do not replace a current audit."})
+    return {"status": overall(findings, []), "findings": findings, "reports": current, "historical_reports": historical, "rounds": rounds,
+            "meaning": "Checks declared source-first/recheck coverage, dispositions and freshness; cannot prove rereading occurred or certify semantic correctness/zero defects."}
+
+
+def capability_sources(root, p):
+    return {name: item["sha256"] for name, item in inventory_files(root, p).items()
+            if is_behavior(name, p) and any(under(name, prefix) for prefix in p["source_paths"])
+            and not any(under(name, prefix) for prefix in p["test_paths"])}
+
+
+def source_scope_findings(root, p):
+    """A curated source root must not silently define the whole-repository denominator."""
+    review_documents = {read_json(safe(root, name), {}).get("document") for name in
+                        (".ai/capability-coverage-review.json", ".ai/discovery-review.json", ".ai/behavior-review.json")}
+    outside = sorted(name for name in inventory_files(root, p)
+                     if name != ".gitignore" and name not in review_documents and is_behavior(name, p)
+                     and not any(under(name, prefix) for prefix in p["test_paths"])
+                     and not any(under(name, prefix) for prefix in p["source_paths"]))
+    return ([{"status": "PENDING", "code": "capability-source-roots-narrowed", "paths": outside,
+              "message": "Production/build/config inputs remain outside source_paths. Reconcile them or report limited scope; mapped files alone cannot establish whole-repository coverage."}]
+            if outside else [])
+
+
+def validate_source_cases(root, item, production_sources):
+    cases = item.get("source_cases", [])
+    if not isinstance(cases, list):
+        raise KitError("Capability source cases must be a list")
+    if not isinstance(item.get("source_case_dispositions", {}), dict):
+        raise KitError("source_case_dispositions must map case IDs to reasons")
+    ids, stimuli = set(), set()
+    for case in cases:
+        if not isinstance(case, dict) or not all(isinstance(case.get(k), str) and case[k].strip()
+                                                for k in ("id", "stimulus", "path", "reference")) or "source_outcome" not in case:
+            raise KitError("Each source case needs an ID, concrete stimulus, source anchor and typed outcome")
+        if case["id"] in ids or case["stimulus"] in stimuli:
+            raise KitError("Each source case within a capability needs a distinct ID and stimulus")
+        if "outcome_fields" in case:
+            validate_readback_question({k: case[k] for k in ("id", "stimulus", "outcome_fields")})
+            check_readback_outcome_fields(case, case["source_outcome"], "source_outcome")
+        ids.add(case["id"])
+        stimuli.add(case["stimulus"])
+        if case["path"] not in production_sources or case["path"] not in item["sources"] or not source_reference_valid(
+                case["reference"], case["path"], safe(root, case["path"]).read_bytes()):
+            raise KitError(f"Invalid capability source case anchor: {case['id']}")
+
+
+def coverage_record(root, p, document, reviewer):
+    data = read_json(safe(root, document))
+    if not reviewer.strip() or not isinstance(data, dict) or not isinstance(data.get("capabilities"), list) or not data["capabilities"]:
+        raise KitError("Map actual business/supporting capabilities with a reviewer before recording coverage")
+    identities = set()
+    inputs = capability_sources(root, p)
+    for item in data["capabilities"]:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not item["id"].strip() or item["id"] in identities:
+            raise KitError("Capability map needs unique stable IDs")
+        identities.add(item["id"])
+        if item.get("kind") not in {"business", "supporting"} or item.get("status") not in {"specified", "pending", "excluded"}:
+            raise KitError("Declare business/supporting kind and specified/pending/excluded status")
+        if not isinstance(item.get("purpose"), str) or not item["purpose"].strip() or not isinstance(item.get("sources"), list) or not item["sources"]:
+            raise KitError("Every capability needs actual responsibility and source files")
+        for name in item["sources"]:
+            if not isinstance(name, str) or not safe(root, name).is_file():
+                raise KitError("Capability source is missing or unsafe")
+        if item["status"] == "excluded" and not str(item.get("reason", "")).strip():
+            raise KitError("Exclusions need a concrete scope/supporting/generated/vendor rationale")
+        if not isinstance(item.get("requirements", []), list) or any(not isinstance(identity, str) for identity in item.get("requirements", [])):
+            raise KitError("Requirements must be actual declared IDs/titles")
+        validate_source_cases(root, item, inputs)
+    ledger = ".ai/capability-coverage-review.json"
+    previous = read_json(safe(root, ledger), {})
+    if previous:
+        # Compare with the reviewed bytes, including snapshots written by older versions.
+        # The live map is normally already being edited at this point.
+        prior_path = evidence_root(p) + "/capabilities/" + digest(dump(previous).encode()) + "/map.json"
+        prior_file = safe(root, prior_path)
+        if not prior_file.is_file():
+            prior_file = safe(root, previous["document"])
+            if not prior_file.is_file() or digest(prior_file.read_bytes()) != previous["sha256"]:
+                raise KitError("Previous capability snapshot unavailable; restore the recorded map before replacing its scope")
+        by_id = {item["id"]: item for item in data["capabilities"]}
+        dispositions = data.get("capability_dispositions", {})
+        if not isinstance(dispositions, dict):
+            raise KitError("capability_dispositions must map prior capability IDs to their review reasons")
+        for prior in read_json(prior_file)["capabilities"]:
+            key = prior["id"]
+            current = by_id.get(key)
+            if current is None or (prior["kind"] == "business" and current["kind"] == "supporting"):
+                if not isinstance(dispositions.get(key), str) or not dispositions[key].strip():
+                    raise KitError(f"Capability {key} was removed or reclassified; retain it as pending or record its disposition")
+                continue
+            cases = {case["id"]: case for case in current.get("source_cases", [])}
+            reasons = current.get("source_case_dispositions", {})
+            for old in prior.get("source_cases", []):
+                case = cases.get(old["id"])
+                if (case is None or case["stimulus"] != old["stimulus"]
+                        or dump(case["source_outcome"]) != dump(old["source_outcome"])
+                        or ("outcome_fields" in old and "outcome_fields" not in case)):
+                    reason = reasons.get(old["id"])
+                    if not isinstance(reason, str) or not reason.strip() or reason == prior.get("source_case_dispositions", {}).get(old["id"]):
+                        raise KitError(f"Record why source case {key}/{old['id']} was retired or its input, outcome or declared fields changed")
+    record = {"document": document, "sha256": digest(safe(root, document).read_bytes()), "sources": inputs,
+              "reviewer": reviewer, "recorded_at": now(), "level": "agent-declared-capability-map"}
+    snapshot = evidence_root(p) + "/capabilities/" + digest(dump(record).encode())
+    transact(root, {ledger: dump(record), snapshot + "/record.json": dump(record), snapshot + "/map.json": dump(data)})
+    return coverage_status(root, p)
+
+
+def coverage_status(root, p):
+    record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
+    current_sources = capability_sources(root, p)
+    findings, capabilities, mapped, included = source_scope_findings(root, p), [], set(), set()
+    current = current_requirement_ids(root, p)
+    if not record:
+        findings.append({"status": "PENDING", "code": "capability-map-missing", "message": "Build a source-derived business capability map, not just a few lifecycle/cross-cutting specs."})
+    else:
+        path = safe(root, record["document"])
+        if not path.is_file() or digest(path.read_bytes()) != record["sha256"] or record["sources"] != current_sources:
+            findings.append({"status": "PENDING", "code": "capability-map-stale", "message": "Map or production-source inventory changed; reconcile scope before re-recording."})
+        data = read_json(path, {"capabilities": []}) if path.is_file() else {"capabilities": []}
+        for item in data["capabilities"]:
+            sources = set(item["sources"]) & set(current_sources)
+            mapped |= sources
+            capabilities.append({"id": item["id"], "kind": item["kind"], "status": item["status"], "source_files": len(sources), "requirements": item.get("requirements", [])})
+            if item["status"] == "pending" or item["status"] == "excluded" and item["kind"] == "business":
+                findings.append({"status": "PENDING", "code": "capability-incomplete", "message": f"Business scope is not fully specified: {item['id']}"})
+            if item["status"] != "excluded":
+                included |= sources
+            if item["kind"] == "business" and item["status"] == "specified" and (not item.get("requirements") or not set(item["requirements"]).issubset(current)):
+                findings.append({"status": "PENDING", "code": "capability-spec-missing", "message": f"{item['id']} needs real current requirements; a baseline link or future uncreated owner is not a spec."})
+        if included:
+            findings += baseline_findings(root, p, sorted(included))
+    missing = sorted(set(current_sources) - mapped)
+    if missing:
+        findings.append({"status": "PENDING", "code": "capability-unmapped-sources", "count": len(missing), "sample": missing[:10], "message": "Production/build/config sources are outside the declared capability coverage."})
+    return {"status": overall(findings, []), "production_files": len(current_sources), "mapped_files": len(mapped),
+            "unmapped_files": len(missing), "capabilities": capabilities, "findings": findings,
+            "meaning": "Declared source/capability/current-requirement coverage; counts and mappings do not prove semantic completeness or assertion quality."}
+
+
+
