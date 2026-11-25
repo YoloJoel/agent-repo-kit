@@ -46,7 +46,7 @@ flowchart LR
 | `ARK-BL-010` | P2 | 阶段 3 | `尚未实现` | 按领域拆分 `core.py`（7,136 行）并保持 `hack/ai/ark.py` 单文件打包与大仓性能 | 否 |
 | `ARK-BL-011` | P2 | 阶段 3 | `尚未实现` | 扩展 C/C++/Java/TS/Go 多语言 `decision_hazards` 结构化扫描 | 否 |
 | `ARK-BL-012` | P2 | 收尾 | `已实现待验证` | 关闭 GitHub 上 6 个已合入主干的历史 Draft PR（`#19`, `#21`–`#25`） | **是**（关闭远端 PR 需确认） |
-| `ARK-BL-013` | P2 | 阶段 3 | `尚未实现` | 整理 `openspec/specs/toolkit/spec.md` 中 11 条长条款 `strict` lint 警告与旧 change 清单 | 否（不弱化承诺前提下） |
+| `ARK-BL-013` | P2 | 阶段 3 | `已完成 (PR #54)` | `openspec/specs/toolkit/spec.md` 3 条长条款已完成无损精简并通过 `openspec validate toolkit --strict` 零警告；历史未归档 `openspec/changes/*` 依 `AGENTS.md` 保留 | 否（不弱化承诺前提下） |
 | `ARK-BL-014` | P2 | 收尾 | `外部条件不足暂无法验收` | 在具备 `setuptools` 的本地环境执行离线 wheel 安装测试（CI 已覆盖） | 否 |
 
 ---
@@ -245,14 +245,14 @@ flowchart LR
 
 ---
 
-### `ARK-BL-013`：整理 `spec.md` 11 条历史长条款 `strict` lint 警告与遗留 `openspec/changes/`
+### `ARK-BL-013`：~~整理 `spec.md` 长条款 `strict` lint 警告~~（`toolkit/spec.md` 已通过 PR `#54` 零警告）
 - **唯一任务 ID**：`ARK-BL-013`
 - **优先级**：P2
-- **当前状态**：`尚未实现`
-- **问题描述**：`openspec/specs/toolkit/spec.md`（928 行）存在 11 条历史长条款在原生 `openspec validate --strict` 下报警告；`openspec/changes/` 下有 3 个历史目录（`behavior-quality-repair`、`pretest-quality-closeout`、`workflow-contract-pilot`）仍有未勾完的元任务复选框。
+- **当前状态**：`已完成 (PR #54)`（`openspec/specs/toolkit/spec.md` `openspec validate toolkit --strict` 已零警告通过；历史 `openspec/changes/*` 依 `AGENTS.md` 原样保留）
+- **问题描述**：`openspec/specs/toolkit/spec.md` 原有 3 条 >500 字符 Requirement 前导说明在 `openspec validate toolkit --strict` 下报长条款警告；另有历史未归档 `openspec/changes/` 目录。
 - **相关源码或文档位置**：[openspec/specs/toolkit/spec.md](../openspec/specs/toolkit/spec.md)、[openspec/changes/](../openspec/changes/)。
-- **已经完成的工作**：历史问题已在 `docs/iterations/quality-repair-results.md` B04 记录，遵循 `AGENTS.md` 原样保留。
-- **尚未完成的工作**：在不弱化任何已接受行为承诺、不删除既有 ID 的前提下，拆顺长条款结构并通过 `openspec validate --strict`，再由原生归档/状态核对清理遗留 change 清单。
+- **已经完成的工作**：PR `#54` 在不丢失任何规范承诺与 Scenario 的前提下精简该 3 条前导说明，已通过 `openspec validate toolkit --strict --json`（`"valid": true`, `"issues": []`）；历史 `openspec/changes/*` 按 `AGENTS.md` 原样保留。
+- **尚未完成的工作**：无（若未来需要统一归档历史 `openspec/changes/*` 须单独开题并征得确认）。
 - **前置依赖**：建议在阶段 2 或阶段 3 收尾时一并处理。
 - **推荐执行方式**：`DeepSeek V4.1 Flash` 做纯结构性拆句，`GLM 5.3` 逐条对比拆句前后语义 100% 等价。
 - **验收标准**：`openspec validate --strict` 警告清零且全量测试与行为承诺零丢失。

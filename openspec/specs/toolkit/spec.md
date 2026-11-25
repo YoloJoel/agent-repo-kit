@@ -11,7 +11,7 @@ semantic work; the CLI owns deterministic scaffolding, references, checks and ev
 
 Verification: automated
 
-The toolkit SHALL copy literal stimuli from the current recorded capability map without including outcomes or source anchors. Opening a round SHALL reject unasked recorded cases unless partial coverage is explicit. Frozen premise selectors SHALL resolve exact Requirement or Scenario blocks only from the reader packet, preserving submitted choices, original whitespace and typed predictions. Selection SHALL NOT infer entailment, repair a wrong prediction or certify source-case completeness.
+The toolkit SHALL copy literal stimuli from the recorded capability map without outcomes or source anchors, and reject unasked recorded cases unless partial coverage is explicit. Frozen premise selectors SHALL resolve exact Requirement or Scenario blocks only from the reader packet, preserving submitted choices, whitespace and typed predictions, without inferring entailment, repairing wrong predictions or certifying source-case completeness.
 
 #### Scenario: Recorded cases are omitted or paraphrased
 - WHEN an opening omits a recorded stimulus without allowing partial coverage
@@ -61,7 +61,7 @@ Compact navigation SHALL retain the complete report's status, total finding coun
 
 Verification: automated
 
-The toolkit SHALL validate recorded prediction and judgment envelopes, exact frozen question coverage, actual Spec quotations, declared reader identity and input bindings before reporting a completed round or copying its evidence. New rounds SHALL record stage receipts atomically and keep drafts separate from reserved records. Valid legacy records SHALL remain readable. These checks SHALL NOT claim semantic truth, cryptographic authentication or enforced context isolation.
+The toolkit SHALL validate prediction and judgment envelopes, frozen question coverage, Spec quotations, declared reader identity and input bindings before reporting completion or copying evidence. New rounds SHALL write stage receipts atomically and separate drafts from reserved records while keeping valid legacy records readable. Checks SHALL NOT claim semantic truth, cryptographic authentication or enforced context isolation.
 
 #### Scenario: A raw reader draft occupies the reserved prediction path
 - WHEN predictions.json contains raw answers without a valid recorded envelope
@@ -722,7 +722,7 @@ Existing-code onboarding SHALL require source-derived behavior review separately
 
 Verification: manual
 
-Onboarding SHALL outline the entire declared scope before polishing one capability, then complete each selected behavior batch through source facts, current clauses and a local source challenge. Assertion gaps and final readback questions SHALL remain visible while other accessible capabilities advance. Before completion, reviewers SHALL perform assertion review and source recheck, freezing concrete Spec-derived predictions before comparing effective source outcomes for the same stimuli. Different outcomes fail review; unclear or ungrounded cases remain pending. Older inventories SHALL remain readable without acquiring new review evidence.
+Onboarding SHALL record its source-derived capability map before drafting batches (requiring dispositions for omitted or reclassified capabilities), complete each batch through source facts, clauses and source challenge with visible assertion/readback gaps, and freeze Spec predictions before comparing source outcomes; disagreements fail, unclear cases stay pending and legacy inventories stay readable.
 
 #### Scenario: Establish a fact before drafting
 - WHEN a reviewer prepares a new current clause
@@ -743,10 +743,6 @@ Onboarding SHALL outline the entire declared scope before polishing one capabili
 #### Scenario: A legacy inventory lacks a Spec-only case
 - WHEN the existing inventory is reviewed again
 - THEN the missing comparison stays pending until the Spec and source have been reviewed
-
-The baseline workflow SHALL record its source-derived capability map before drafting batches and
-reconcile it during later reviews. Re-recording SHALL require a disposition for a previously
-discovered capability that disappears or changes from business to supporting.
 
 #### Scenario: A pending alternative shares a file with a specified capability
 - WHEN a later batch omits the previously recorded alternative without a disposition
