@@ -41,7 +41,7 @@ flowchart LR
 | `ARK-BL-005` | P0 | 阶段 1 | `外部条件不足暂无法验收` | 一次性启封并盲测留出仓 `circuitbreaker`（被 `BL-003`/`BL-004` 门禁封锁） | 否（达标后按协议启封） |
 | `ARK-BL-006` | P0 | 阶段 2 | `外部条件不足暂无法验收` | 模块 M `R1–R8` 同范围人工 baseline vs Kit 盲读对照 | **是**（需提供/挂载冻结模块 M 仓与环境） |
 | `ARK-BL-007` | P1 | 阶段 2 | `部分完成（外部 flash 已通，待内部大仓复验）` | 外部三入口（`OpenSpec`/`Superpowers`/`Direct`）`flash` 连续两次变更与 4 项负向反例已通过（PR `#55`）；尚待内部 `DeepSeek V4.1 Flash` + `GLM 5.3` 大仓 L1/L2 复验 | 否 |
-| `ARK-BL-008` | P1 | 阶段 2 | `已实现待验证` | Claude Code / Codex / OpenCode 真实模型会话、Hook 加载与有限 Stop 实测 | 否 |
+| `ARK-BL-008` | P1 | 阶段 2 | `部分完成（Claude 与跨 worktree 已通；Codex 额度受限/OpenCode 未装）` | `Claude 2.1.226` 插件与 `SessionStart`、双宿主有限 `Stop` 协议及跨 worktree `PASS`（PR `#56`）；`Codex 0.169.0` 真实模型会话因外部额度受限、`OpenCode` 本机未安装 | 否 |
 | `ARK-BL-009` | P1 | 阶段 3 | `尚未实现` | 解除 `FAIL_DO_NOT_PROMOTE`，更新 Marketplace pin 并发布 `v0.4.0` Release/Tag | **是**（发布/改远端 Pin 需批准） |
 | `ARK-BL-010` | P2 | 阶段 3 | `尚未实现` | 按领域拆分 `core.py`（7,136 行）并保持 `hack/ai/ark.py` 单文件打包与大仓性能 | 否 |
 | `ARK-BL-011` | P2 | 阶段 3 | `尚未实现` | 扩展 C/C++/Java/TS/Go 多语言 `decision_hazards` 结构化扫描 | 否 |
@@ -168,11 +168,11 @@ flowchart LR
 ### `ARK-BL-008`：阶段 2 — Claude Code / Codex / OpenCode 真实宿主与 Hook 实测
 - **唯一任务 ID**：`ARK-BL-008`
 - **优先级**：P1
-- **当前状态**：`已实现待验证`
+- **当前状态**：`部分完成（Claude 与跨 worktree 已通；Codex 额度受限/OpenCode 未装）`
 - **问题描述**：目前 CI 仅验证了 Claude Code `2.1.322` 插件安装与 `--init-only`、Codex CLI Skills 安装、以及仓内 stdin/stdout Hook 协议单测；尚未验证三类宿主在真实多轮模型对话中的 Skill 自动发现、Hook 实际加载/信任、有限 Stop（防死循环）及跨会话/跨 worktree 接续。
-- **相关源码或文档位置**：[docs/compatibility.md](../docs/compatibility.md)、[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)（`hook_session` / `hook_stop` / `context`）。
-- **已经完成的工作**：Hook 配置生成、协议级 JSON 解析测试、Claude 插件严格校验与 Codex `npx skills` 安装已在 CI 跑通。
-- **尚未完成的工作**：在真实本地环境中分别启动 Claude Code、Codex、OpenCode 会话，实测 Hook 触发、阻塞/正常暂停行为、跨 worktree 状态隔离与切换模型后接续，并按真实实测结果定稿 `docs/compatibility.md` 支持等级矩阵。
+- **相关源码或文档位置**：[docs/compatibility.md](../docs/compatibility.md)、[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)（`hook_session` / `hook_stop` / `context`）、[phase2-live-hosts.json](../docs/evidence/quality-repair/phase2-live-hosts.json)。
+- **已经完成的工作**：PR `#56` 完成 `Claude Code 2.1.226` 插件校验/真实发现/`SessionStart`、`.claude/settings.json` 与 `.codex/hooks.json` 有限 `Stop` 子进程协议、`npx skills@1.8.1` Codex 安装与跨 worktree/跨会话接续实测，并按实测更新 `docs/compatibility.md`（`Codex 0.169.0` 真实模型会话记录为 `BLOCKED_EXTERNAL_QUOTA`，`OpenCode` 记录为 `NOT_INSTALLED_LOCALLY`）。
+- **尚未完成的工作**：待外部 Codex 额度恢复后补测一次带 `--enable hooks` 的真实 `codex exec` 模型会话，并在具备 `OpenCode` 的环境补测 Skill 发现。
 - **前置依赖**：`ARK-BL-005`（或可与 `ARK-BL-007` 同步在阶段 2 执行）。
 - **推荐执行方式**：逐个宿主建立隔离测试目录，保留原始会话日志与 `ark hook` 触发记录；未实测的宿主特性保持保守标注。
 - **验收标准**：至少完成 Claude Code 完整真实会话实测；Codex 与 OpenCode 按实际环境完成可测项并诚实定稿支持矩阵，确认零 Stop 死循环。
