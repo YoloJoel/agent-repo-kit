@@ -9,10 +9,10 @@
 | 维度 | 当前真实值 |
 | --- | --- |
 | GitHub 仓库 | `https://github.com/YoloJoel/agent-repo-kit` |
-| `origin/main` 代码基线与交接状态 | 代码/Skill 基线已推进至 PR `#52` (`db64d0c`)；PR `#53` 补充 `dbader/schedule@82a43db` 外部双副本盲测证据与两项编译/工作流摩擦修复 |
+| `origin/main` 代码基线与交接状态 | 代码/Skill 基线已推进至 PR `#53` (`21380e9`)；PR `#54` 清理 `openspec/specs/toolkit/spec.md` 长条款以通过 `openspec validate toolkit --strict` |
 | 运行内核 `core.py` / `engine.py` SHA-256 | `6a42ffa0422fbc3a437c125f967d65a4228abcf67c0870ea6fed0672a6716b64` |
 | `src/agent_repo_kit/core.py` 行数 | `7,212` 行（Python 3.11+ 标准库） |
-| `openspec/specs/toolkit/spec.md` 行数 | `933` 行 |
+| `openspec/specs/toolkit/spec.md` 行数 | `929` 行（`openspec validate toolkit --strict` 零警告通过） |
 | `baseline-repo` 主路径文档行数 | `178` 行（`SKILL.md` 47 行 + `references/authoring-core.md` 131 行，原为 1,632 行/16 文件） |
 | `initialize-repo/SKILL.md` 行数 | `65` 行 |
 | 原生构建校验 | `python3 tools/build_native.py --check` → `{"status": "PASS", "stale": [], "unexpected": []}` |

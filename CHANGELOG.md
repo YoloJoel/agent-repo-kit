@@ -12,6 +12,7 @@
 - Slim the `baseline-repo` authoring critical path to 178 lines (`SKILL.md` + `references/authoring-core.md`), fix root-layout (`source_paths: ["."]`) output path guards, and record the initial `flash` micro-eval baseline.
 - Enforce a fresh passing `baseline verify --counterexamples` run before `baseline behavior-tasks finish --stage challenge` when executable counterexample probes are mapped.
 - Support Python AST `ClassDef`, decorated method/function lines, and multi-anchor fallback in `baseline behavior-compile` owner inference, clarify `behavior-tasks` `source`/`spec` stage order and `PENDING` exit code `2` in `baseline-repo`, and freeze the external `dbader/schedule@82a43db` dual-replicate `flash` trial evidence (`23/24` strict, `24/24` behavioral semantics).
+- Tighten the three >500-character Requirement preambles in `openspec/specs/toolkit/spec.md` without altering normative promises so `openspec validate toolkit --strict` passes with zero warnings.
 
 ## 0.4.0-rc.2 — Spec readback pilot
 
