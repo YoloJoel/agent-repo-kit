@@ -538,6 +538,122 @@ class BehaviorCompileTests(RepositoryCase):
         row = next(r for r in status_after["tasks"] if r["capability"] == "dispatch")
         self.assertEqual(row["next_stage"], "challenge")
 
+    def test_readback_questions_resolves_capability_map_source_case_slugs_and_preserves_explicit_ids(self):
+        p = self._setup_repo()
+        self.write(
+            "docs/baseline/capability-map.json",
+            kit.dump({
+                "capabilities": [
+                    {
+                        "id": "dispatch",
+                        "kind": "business",
+                        "status": "specified",
+                        "purpose": "Manage registrations.",
+                        "sources": ["dispatcher.py"],
+                        "requirements": ["REQ-DISP-001"],
+                        "source_cases": [
+                            {
+                                "id": "dup-reg",
+                                "stimulus": "register twice",
+                                "path": "dispatcher.py",
+                                "reference": "dispatcher.py:L4-L6",
+                                "source_outcome": 2,
+                            }
+                        ],
+                    }
+                ]
+            }),
+        )
+        kit.coverage_record(self.root, p, "docs/baseline/capability-map.json", "author")
+        expected_qid = kit.readback_questions(self.root, p)["questions"][0]["id"]
+        self.assertTrue(expected_qid.startswith("source-"), expected_qid)
+
+        draft = {
+            "schema_version": 1,
+            "capability": "dispatch",
+            "sources": ["dispatcher.py"],
+            "not_applicable_surfaces": {
+                name: "In-memory single-process helper; surface not used."
+                for name in sorted(kit.BEHAVIOR_SURFACES - {"api"})
+            },
+            "units": [
+                {
+                    "id": "BEH-DISP-SLUG",
+                    "surface": "api",
+                    "requirement": "REQ-DISP-001",
+                    "scenarios": ["Duplicate registration"],
+                    "trigger": "register(fn)",
+                    "condition": "fn is callable",
+                    "outcome": "Appends fn without deduplication.",
+                    "confidence": "verified",
+                    "disposition": "current",
+                    "anchors": [
+                        {"reference": "dispatcher.py:L4-L6", "role": "entry", "explains": "Entry register."},
+                        {"reference": "dispatcher.py:L5-L6", "role": "effect", "explains": "Appends fn."},
+                    ],
+                    "applicable_dimensions": ["normal"],
+                    "not_applicable_dimensions_reason": {
+                        d: "Out of scope for unit." for d in sorted(kit.BEHAVIOR_DIMENSIONS - {"normal"})
+                    },
+                    "challenge": {"counterexample": "c", "alternative": "a", "result": "supported", "reason": "r"},
+                    "readback_questions": ["dup-reg", expected_qid, "custom-q"],
+                    "tests": [
+                        {
+                            "reference": "tests/test_disp.py:L5",
+                            "input": "register twice",
+                            "expected": "2",
+                            "assertion": "assert d.register(lambda: 1) == 2",
+                            "detects": "Deduplication returns 1.",
+                            "checks": ["unit"],
+                        }
+                    ],
+                }
+            ],
+        }
+        self.write("docs/baseline/draft-slug.json", kit.dump(draft))
+        kit.baseline_behavior_compile(self.root, p, "docs/baseline/draft-slug.json", write=True)
+        inv = kit.read_json(self.root / "docs/baseline/behavior-inventory.json")
+        self.assertEqual(
+            [b["question"] for b in inv["units"][0]["readback_bindings"]],
+            [expected_qid, expected_qid, "custom-q"],
+        )
+
+        # Verify full readback bind & behavior_record using the resolved slug binding (single expected_qid).
+        draft["units"][0]["readback_questions"] = ["dup-reg"]
+        self.write("docs/baseline/draft-slug.json", kit.dump(draft))
+        kit.baseline_behavior_compile(self.root, p, "docs/baseline/draft-slug.json", write=True)
+        self.write("questions.json", kit.dump(kit.readback_questions(self.root, p)))
+        kit.readback_open(self.root, p, "r-slug", "questions.json", "examiner")
+        scen_body = kit.spec_scenarios((self.root / "openspec/specs/dispatch/spec.md").read_text(encoding="utf-8"))[0]["body"]
+        self.write(
+            "predictions.json",
+            kit.dump({
+                "answers": [{
+                    "id": expected_qid,
+                    "status": "predicted",
+                    "expected": 2,
+                    "premises": [{"path": "openspec/specs/dispatch/spec.md", "quote": scen_body}],
+                }]
+            }),
+        )
+        self.write(
+            "judgment.json",
+            kit.dump({
+                "answers": [{
+                    "id": expected_qid,
+                    "status": "entailed",
+                    "observed": 2,
+                    "reason": "Both registrations retained.",
+                    "evidence": [{"path": "dispatcher.py", "reference": "dispatcher.py:L5-L6", "role": "effect", "explains": "Appends."}],
+                }]
+            }),
+        )
+        kit.readback_record(self.root, p, "r-slug", "predictions.json", "reader")
+        kit.readback_record(self.root, p, "r-slug", "judgment.json", "judge", True)
+        kit.behavior_bind_readback(self.root, p, "docs/baseline/behavior-inventory.json", "r-slug")
+        recorded = kit.behavior_record(self.root, p, "docs/baseline/behavior-inventory.json", "author")
+        self.assertEqual(recorded["status"], "PASS", recorded)
+
 
 if __name__ == "__main__":
     import unittest

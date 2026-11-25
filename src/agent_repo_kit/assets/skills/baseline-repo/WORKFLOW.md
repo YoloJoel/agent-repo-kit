@@ -33,8 +33,8 @@ For the next capability in `ark baseline behavior-tasks status`:
 
 ## 4. Views, Blind Readback & Two-Pass Audit Closure
 
-1. Reconcile source candidates with `ark baseline discovery-record`; derive/refresh views (`ark baseline behavior-view --write` / `behavior-refresh-views`) and `ark baseline index-refresh`.
-2. Run frozen Spec-only readback: `readback-questions` → `readback-open` → fresh reader predicts from `reader.json` alone → `readback-judge` → `behavior-bind-readback` → `ark baseline behavior-record`.
+1. Reconcile source candidates with `ark baseline discovery-record`, then run frozen Spec-only readback: `readback-questions` → `readback-open` → fresh reader predicts from `reader.json` alone → `readback-judge` → `behavior-bind-readback` → `ark baseline behavior-record`.
+2. After `behavior-record` succeeds, derive/refresh views (`ark baseline behavior-view --write` / `behavior-refresh-views`) and `ark baseline index-refresh`.
 3. Perform the two-pass audit (`source-audit.json`), run `ark baseline audit-record` and `ark onboarding-status --record` (and `ark baseline next --record --compact` if any gaps remain).
 
 ## On-Demand Specialized References (Load Only When Triggered)

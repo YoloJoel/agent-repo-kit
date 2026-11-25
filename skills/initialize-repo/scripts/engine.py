@@ -1392,6 +1392,19 @@ def baseline_behavior_compile(root, p, draft_path, output=None, write=False):
         raise KitError("All merged inventory sources must exist in the repository")
 
     spec_by_id = {rec["id"]: rec for rec in current_spec_records(root, p)}
+    source_case_ids = {}
+    cov_review = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
+    cov_doc = cov_review.get("document") if isinstance(cov_review, dict) else None
+    if isinstance(cov_doc, str) and cov_doc.strip() and safe(root, cov_doc).is_file():
+        cov_data = read_json(safe(root, cov_doc), {})
+        for cap_entry in cov_data.get("capabilities", []) if isinstance(cov_data, dict) else []:
+            if isinstance(cap_entry, dict) and isinstance(cap_entry.get("id"), str):
+                cid = cap_entry["id"]
+                source_case_ids[cid] = {
+                    case["id"]: "source-" + digest(dump([cid, case["id"]]).encode())[:24]
+                    for case in cap_entry.get("source_cases", [])
+                    if isinstance(case, dict) and isinstance(case.get("id"), str) and case["id"].strip()
+                }
     compiled_by_id = {}
 
     for raw_unit in draft_units:
@@ -1556,8 +1569,9 @@ def baseline_behavior_compile(root, p, draft_path, output=None, write=False):
             if raw_unit.get("readback_questions"):
                 if not scenario_names:
                     raise KitError(f"{uid}: readback_questions requires at least one bound Scenario name")
+                cap_cases = source_case_ids.get(cap, {})
                 compiled_unit["readback_bindings"] = [
-                    {"question": q, "scenarios": list(scenario_names)}
+                    {"question": cap_cases.get(q, q), "scenarios": list(scenario_names)}
                     for q in raw_unit["readback_questions"]
                 ]
             elif "readback_bindings" in raw_unit:

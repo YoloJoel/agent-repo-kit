@@ -16,6 +16,7 @@
 - Record external `flash` three-entry (`OpenSpec`, `Superpowers`, `Direct`) continuous two-change evolution verification on `examples/config-relay` with four negative controls (`phase2-three-entry-evolution.json`).
 - Record Phase 2 host, hook, bounded Stop, and cross-worktree verification (`phase2-live-hosts.json`) across Claude Code `2.1.226`, Codex CLI `0.169.0` (project skills & `.codex/hooks.json` protocol verified; live model invocation blocked by external quota), and OpenCode (`NOT_INSTALLED_LOCALLY`), updating `docs/compatibility.md` strictly to observed evidence.
 - Record the one-shot external `flash` blind holdout evaluation on `fabfuel/circuitbreaker@f7f216c` (`rep1: 23/24 PASS`, `rep2: 24/24 PASS`, zero behavioral contradictions across 48/48 probes, `circuitbreaker-holdout-flash.json`).
+- Resolve `capability-map.json` `source_cases[].id` slugs to `source-<sha256>` IDs inside `baseline behavior-compile`, order `baseline-repo` Section 4 views derivation after `behavior-record`, and close the 6 superseded historical Draft PRs (`#19`, `#21`–`#25`).
 
 ## 0.4.0-rc.2 — Spec readback pilot
 
