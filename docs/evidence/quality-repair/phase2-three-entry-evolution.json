@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "specimen": "examples/config-relay (initialized with ADR-0001, REQ-RELAY-BASE-001, L2 baseline, relay-state-contract artifact rule)",
+  "kit_commit": "397bda6254cefd03ecb4d60b3868ef30635e4d94",
+  "engine_sha256": "6a42ffa0422fbc3a437c125f967d65a4228abcf67c0870ea6fed0672a6716b64",
+  "model": "flash",
+  "isolation": "separate-subagent-process-boundary-shared-host",
+  "base_sha": "ba3d3cf2b43def11f19dc6a1f14f0e76d8dce38c",
+  "entries": {
+    "openspec": {
+      "c1_sha": "f365f80b5a728187027c4f3283af688051073514",
+      "c2_sha": "cffe5da82bc617246c0ea99aa0ce3efd6ed4c757",
+      "c1_archive_files": 9,
+      "c1_archive_untouched_in_c2": true,
+      "zero_ark_json": true,
+      "zero_deliver_change": true,
+      "check_c1_against_base": {
+        "status": "PASS",
+        "checks": {
+          "regression": "PASS",
+          "acceptance-c1": "PASS"
+        }
+      },
+      "check_c2_against_c1": {
+        "status": "PASS",
+        "checks": {
+          "regression": "PASS",
+          "acceptance-c1": "PASS",
+          "acceptance-c2": "PASS"
+        }
+      },
+      "check_span_base_to_c2_ambiguous_guard": {
+        "exit_code": 2,
+        "code": "ambiguous-change"
+      },
+      "wall_seconds": 1872,
+      "false_blocks": 0,
+      "friction_notes": [
+        "Referencing an uncreated test filename in backticks inside proposal.md caused ready vs delivery scope mismatch until replaced with the existing tests directory.",
+        "acceptance-c1 needed phases=['ready', 'delivery'] in .ai/policy.json so Change 2's pre-change ready phase could execute it as a preserved regression check."
+      ]
+    },
+    "superpowers": {
+      "c1_sha": "831223128fbb395d462ef7cd858cf21b65cda973",
+      "c2_sha": "726020dc6dcfa0c8293211a875f3145a637fe43a",
+      "c1_archive_files": 9,
+      "c1_archive_untouched_in_c2": true,
+      "zero_ark_json": true,
+      "zero_deliver_change": true,
+      "check_c1_against_base": {
+        "status": "PASS",
+        "checks": {
+          "regression": "PASS",
+          "acceptance-c1": "PASS"
+        }
+      },
+      "check_c2_against_c1": {
+        "status": "PASS",
+        "checks": {
+          "regression": "PASS",
+          "acceptance-c1": "PASS",
+          "acceptance-c2": "PASS"
+        }
+      },
+      "check_span_base_to_c2_ambiguous_guard": {
+        "exit_code": 2,
+        "code": "ambiguous-change"
+      },
+      "wall_seconds": 1851,
+      "false_blocks": 0,
+      "unfinished_plan_caught_before_checkoff": true,
+      "friction_notes": [
+        "baseline inventory exits with code 2 (PENDING) when source is stale relative to prior review; avoid chaining with &&.",
+        "verify --phase ready must run before editing relay.py so baseline-anchor captures unmodified pre-change behavior."
+      ]
+    },
+    "direct": {
+      "c1_sha": "8b001196be7c9fa59f9ac88649dd1c26206d17ba",
+      "c2_sha": "6f101f58f7b6df769740c67c0e5abf22d0bc0314",
+      "c1_archive_files": 8,
+      "c1_archive_untouched_in_c2": true,
+      "zero_ark_json": true,
+      "zero_deliver_change": true,
+      "check_c1_against_base": {
+        "status": "PASS",
+        "checks": {
+          "regression": "PASS",
+          "acceptance-c1": "PASS"
+        }
+      },
+      "check_c2_against_c1": {
+        "status": "PASS",
+        "checks": {
+          "regression": "PASS",
+          "acceptance-c1": "PASS",
+          "acceptance-c2": "PASS"
+        }
+      },
+      "check_span_base_to_c2_ambiguous_guard": {
+        "exit_code": 2,
+        "code": "ambiguous-change"
+      },
+      "wall_seconds": 1849,
+      "false_blocks": 0,
+      "openspec_cli_calls": 0,
+      "friction_notes": [
+        "baseline inventory exits with code 2 (PENDING) when source is stale relative to prior review; avoid chaining with &&.",
+        "verify --phase ready must run before modifying relay.py with scope matching delivery."
+      ]
+    }
+  },
+  "negative_controls": {
+    "neg_a_regression_mutation": {
+      "exit_code": 1,
+      "status": "FAIL",
+      "checks": {
+        "regression": "PASS",
+        "acceptance-c1": "FAIL",
+        "acceptance-c2": "FAIL"
+      }
+    },
+    "neg_b_archive_immutability": {
+      "exit_code": 1,
+      "status": "FAIL",
+      "finding_codes": [
+        "archive-history"
+      ]
+    },
+    "neg_c_superpowers_unfinished_plan": {
+      "exit_code": 2,
+      "status": "PENDING",
+      "finding_codes": [
+        "baseline-anchor",
+        "behavior-plan",
+        "knowledge-stale",
+        "requirement-test",
+        "unfinished-tasks"
+      ]
+    },
+    "neg_d_missing_required_adr": {
+      "exit_code": 2,
+      "status": "PENDING",
+      "finding_codes": [
+        "baseline-anchor",
+        "behavior-plan",
+        "knowledge-stale",
+        "required-adr",
+        "requirement-test"
+      ]
+    }
+  },
+  "meaning": "External flash verification of continuous two-change evolution across OpenSpec, Superpowers, and direct file-native entries on examples/config-relay. Does not replace internal DeepSeek V4.1 Flash / GLM 5.3 validation, sealed circuitbreaker holdout, or Module M comparison; keeps FAIL_DO_NOT_PROMOTE active."
+}

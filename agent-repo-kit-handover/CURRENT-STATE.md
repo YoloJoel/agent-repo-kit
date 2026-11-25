@@ -9,7 +9,7 @@
 | 维度 | 当前真实值 |
 | --- | --- |
 | GitHub 仓库 | `https://github.com/YoloJoel/agent-repo-kit` |
-| `origin/main` 代码基线与交接状态 | 代码/Skill 基线已推进至 PR `#53` (`21380e9`)；PR `#54` 清理 `openspec/specs/toolkit/spec.md` 长条款以通过 `openspec validate toolkit --strict` |
+| `origin/main` 代码基线与交接状态 | 代码/Skill 基线已推进至 PR `#54` (`397bda6`)；PR `#55` 冻结 `examples/config-relay` 三入口连续两次演进变更外部 `flash` 实测证据（`ARK-BL-007` 外部部分完成） |
 | 运行内核 `core.py` / `engine.py` SHA-256 | `6a42ffa0422fbc3a437c125f967d65a4228abcf67c0870ea6fed0672a6716b64` |
 | `src/agent_repo_kit/core.py` 行数 | `7,212` 行（Python 3.11+ 标准库） |
 | `openspec/specs/toolkit/spec.md` 行数 | `929` 行（`openspec validate toolkit --strict` 零警告通过） |
@@ -39,7 +39,9 @@
 - **PR `#50`**（`0efa9e0`）：重写根 `README.md`，首屏突出产品定位、Behavior-oriented Generation、8 项原则、三步闭环与诚实边界。
 - **PR `#51`**（`cf544ff`，**`ARK-BL-001` 题干修复与私仓 CI 鉴权**）：修复 `tools/qualify_micro_eval.py` 中 `M1`/`M2`/`M7`/`M8` 题干描述（未改动冻结 `phase1c-micro-eval.json`），完成外部双 `flash` `8/8 entailed` 冒烟（`micro-eval-v2-flash.json`），并在 `.github/workflows/verify.yml` 为私有仓 `native-installers` 注入只读 `GITHUB_TOKEN` 鉴权。
 - **PR `#52`**（`db64d0c`，**`ARK-BL-002` `challenge` 阶段前置反例硬门禁**）：在 `core.py` 实现 `verified_challenge_counterexamples` 与 `generation_stage_evidence` / `generation_attempt` 门禁，当能力存在已映射可执行 `counterexample_case` 时，要求最新冻结 `baseline verify --counterexamples` 对当前策略、源码与测试文件全部 `PASS` 才允许结束 `challenge` 阶段。
-- **PR `#53`**（`schedule` 外部双副本试跑证据与两项摩擦修复）：冻结记录 `dbader/schedule@82a43db` 外部双 `flash` 盲测（`schedule-phase1-flash.json`，双副本均 `23/24 entailed` / `24/24` 行为语义命中），修复 `_infer_python_owner` 对 `ClassDef`/装饰器行及多锚点回退的推断，并对齐 `baseline-repo` `WORKFLOW.md` 第 2 节阶段顺序与 `authoring-core.md` `PENDING` 退出码 `2` 提示。
+- **PR `#53`**（`21380e9`，`schedule` 外部双副本试跑证据与两项摩擦修复）：冻结记录 `dbader/schedule@82a43db` 外部双 `flash` 盲测（`schedule-phase1-flash.json`，双副本均 `23/24 entailed` / `24/24` 行为语义命中），修复 `_infer_python_owner` 对 `ClassDef`/装饰器行及多锚点回退的推断，并对齐 `baseline-repo` `WORKFLOW.md` 第 2 节阶段顺序与 `authoring-core.md` `PENDING` 退出码 `2` 提示。
+- **PR `#54`**（`397bda6`，**`ARK-BL-013`**：`openspec/specs/toolkit/spec.md` 长条款精简）：无损精简 3 条 >500 字符前导说明，`openspec validate toolkit --strict --json` 零警告通过。
+- **PR `#55`**（**`ARK-BL-007` 外部三入口连续两次演进变更实测**）：在 `examples/config-relay` 隔离副本上由三个独立 `flash` 会话跑通 `OpenSpec`、`Superpowers`（`Workflow-Source:`）与 `Direct`（零 `openspec` CLI）连续两次相关变更及 4 项负向反例对照，冻结记录于 `docs/evidence/quality-repair/phase2-three-entry-evolution.json`。
 
 ### B. 已提交但未合入 `main`
 - **GitHub 上 6 个历史 Draft PR（`#19`, `#21`, `#22`, `#23`, `#24`, `#25`）**：
