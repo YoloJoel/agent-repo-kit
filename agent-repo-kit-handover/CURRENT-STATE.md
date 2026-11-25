@@ -9,7 +9,7 @@
 | 维度 | 当前真实值 |
 | --- | --- |
 | GitHub 仓库 | `https://github.com/YoloJoel/agent-repo-kit` |
-| `origin/main` 代码基线与交接状态 | 代码/Skill 基线已推进至 PR `#55` (`0bfa0af`)；PR `#56` 冻结 `Claude Code 2.1.226` / `Codex CLI 0.169.0` / 跨 worktree 真实宿主与 Hook 实测证据（`ARK-BL-008` 外部可测项已完成） |
+| `origin/main` 代码基线与交接状态 | 代码/Skill 基线已推进至 PR `#56` (`701458f`)；PR `#57` 完成 `fabfuel/circuitbreaker@f7f216c` 外部双 `flash` 一次性启封盲测并冻结证据（`rep1: 23/24 PASS`、`rep2: 24/24 PASS`） |
 | 运行内核 `core.py` / `engine.py` SHA-256 | `6a42ffa0422fbc3a437c125f967d65a4228abcf67c0870ea6fed0672a6716b64` |
 | `src/agent_repo_kit/core.py` 行数 | `7,212` 行（Python 3.11+ 标准库） |
 | `openspec/specs/toolkit/spec.md` 行数 | `929` 行（`openspec validate toolkit --strict` 零警告通过） |
@@ -42,7 +42,8 @@
 - **PR `#53`**（`21380e9`，`schedule` 外部双副本试跑证据与两项摩擦修复）：冻结记录 `dbader/schedule@82a43db` 外部双 `flash` 盲测（`schedule-phase1-flash.json`，双副本均 `23/24 entailed` / `24/24` 行为语义命中），修复 `_infer_python_owner` 对 `ClassDef`/装饰器行及多锚点回退的推断，并对齐 `baseline-repo` `WORKFLOW.md` 第 2 节阶段顺序与 `authoring-core.md` `PENDING` 退出码 `2` 提示。
 - **PR `#54`**（`397bda6`，**`ARK-BL-013`**：`openspec/specs/toolkit/spec.md` 长条款精简）：无损精简 3 条 >500 字符前导说明，`openspec validate toolkit --strict --json` 零警告通过。
 - **PR `#55`**（`0bfa0af`，**`ARK-BL-007` 外部三入口连续两次演进变更实测**）：在 `examples/config-relay` 隔离副本上由三个独立 `flash` 会话跑通 `OpenSpec`、`Superpowers`（`Workflow-Source:`）与 `Direct`（零 `openspec` CLI）连续两次相关变更及 4 项负向反例对照，冻结记录于 `docs/evidence/quality-repair/phase2-three-entry-evolution.json`。
-- **PR `#56`**（**`ARK-BL-008` 真实宿主、Hook 与跨 worktree 实测**）：完成 `Claude Code 2.1.226` 真实插件发现与 `SessionStart`、`.claude/settings.json` 与 `.codex/hooks.json` 有限 `Stop` 协议、`npx skills@1.8.1` Codex 安装与跨 worktree/跨会话状态隔离实测；`Codex CLI 0.169.0` 真实模型会话因外部额度受限、`OpenCode` 本机未安装如实留空，证据见 `docs/evidence/quality-repair/phase2-live-hosts.json` 并同步 `docs/compatibility.md`。
+- **PR `#56`**（`701458f`，**`ARK-BL-008` 真实宿主、Hook 与跨 worktree 实测**）：完成 `Claude Code 2.1.226` 真实插件发现与 `SessionStart`、`.claude/settings.json` 与 `.codex/hooks.json` 有限 `Stop` 协议、`npx skills@1.8.1` Codex 安装与跨 worktree/跨会话状态隔离实测；`Codex CLI 0.169.0` 真实模型会话因外部额度受限、`OpenCode` 本机未安装如实留空，证据见 `docs/evidence/quality-repair/phase2-live-hosts.json` 并同步 `docs/compatibility.md`。
+- **PR `#57`**（**`ARK-BL-005` 外部 `circuitbreaker` 一次性启封盲测**）：在 `fabfuel/circuitbreaker@f7f216c`（`2.1.3`）上使用 24 题密封确定性可执行探针完成双 `flash` 隔离盲测，`rep1` 取得 **`23/24 PASS`**（`C18` 因 `_circuit_breaker` 属性名未写出而诚实标 `ambiguous`）、`rep2` 取得 **`24/24 PASS`**，48/48 行为/重入零矛盾、上游源码与测试 100% 未改动，冻结于 `docs/evidence/quality-repair/circuitbreaker-holdout-flash.json`。
 
 ### B. 已提交但未合入 `main`
 - **GitHub 上 6 个历史 Draft PR（`#19`, `#21`, `#22`, `#23`, `#24`, `#25`）**：

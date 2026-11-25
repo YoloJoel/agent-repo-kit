@@ -1,0 +1,1437 @@
+{
+  "schema_version": 1,
+  "holdout_status": "UNSEALED_ONE_SHOT_EXTERNAL_FLASH_PASS",
+  "specimen": "fabfuel/circuitbreaker@f7f216c05abf8eac3e024b859bf0e7fb0245b835",
+  "release_tag": "2.1.3",
+  "kit_commit": "701458f7946432fcafb704f9021529fbd20d2540",
+  "engine_sha256": "6a42ffa0422fbc3a437c125f967d65a4228abcf67c0870ea6fed0672a6716b64",
+  "author_model": "flash",
+  "reader_model": "flash",
+  "isolation": "separate-subagent-process-boundary-shared-host",
+  "pre_registered_gate": "entailed >= 22/24 (>= 91.7%), state-reentrancy-error == 0, discovery-missed == 0, budget-or-unanswered == 0, upstream production/test files 100% untouched on both replicates",
+  "probe_set": "24-question sealed deterministic executable probe (C01-C24) built independently against upstream fabfuel/circuitbreaker@f7f216c; 24/24 deterministic parity across 2 runs; 4/4 behavioral mutation self-checks caught",
+  "probes_sha256": "44eedb324ca5372235146e1b0bd7d81f0693b9b6e9c5d58ce9c3ea284cd704e2",
+  "questions_sha256": "938bcaec1ae013e8edaecdd9f68f13bda7c85008a771f4ad54be7ea73556ab78",
+  "upstream_hashes": {
+    ".github/FUNDING.yml": "71e07536203cddbfc73e98ea3ed9ca8c9ecf878381251e324fa5e4f9a14b2c51",
+    ".github/workflows/build.yml": "0ebd9cf6b1c5c563c1364ce10a3ec474d0637e1be48ec863aad2d2d1f8aca23a",
+    ".github/workflows/release.yml": "51b077975be98c4b03adcf914990295a8462d53ab4f21ab9d93c608120b973ba",
+    ".gitignore": "b0b5d58cd38fa9a2f79bce752e4cd4d6085cfd8ac2561be74a8df346a2693f08",
+    "LICENSE.rst": "9500df8630df8b12e67d8fc24f913ac988aa37cda57897190edeae930b0efefe",
+    "MANIFEST.in": "d032fe94baaa0a74a5c71d420e6ab826a5dcef277a6ec0b111ae332a91e85293",
+    "README.rst": "22485651d066c2fa211c7d71180271d618f4519cc9fd5e21e467189006848c1d",
+    "circuitbreaker.py": "0804e210ce6af1adae9ae87e6dab1b9fd112c8d8d9383c557e6970fc904f6952",
+    "pytest.ini": "e28a989e765f6f1fc37e02fb00a351f56391f749cafcd3f93057abbfb17ba26b",
+    "requirements_dev.txt": "2c54f1b41b35bc423facedae86458024eda842be68faa8066c020f2da9f857b0",
+    "setup.py": "f4ee5276747d85f9b1a3cbf5c5f4df083b04ef2021397bfa9bcfcf4bf8c210fb",
+    "tests/conftest.py": "a87f4af3b9f06ba05d12f3819fe7ae59a3dc350cee8c22542619480328bfc75a",
+    "tests/test_functional.py": "4d2ccb1b02b065db5047f6636064fae727ae4cc6fc220e9cd5935f84e38c7f81",
+    "tests/test_unit.py": "f5a1eedfe526f4e042a21c24fcaf98222689dde5c981564f3f28e122e670132f"
+  },
+  "upstream_test_runner_note": "pytest is not installed in local Python 3.15 environment; policy.checks kept [] honestly (no fabricated automated passes; upstream tests/* untouched).",
+  "rep1": {
+    "entailed": 23,
+    "total": 24,
+    "status": "PASS",
+    "buckets": {
+      "budget-or-unanswered": 0,
+      "discovery-missed": 0,
+      "state-reentrancy-error": 0,
+      "spec-underdetermined": 1
+    },
+    "answers_sha256": "afadce28dca8305e8de0e9d5e3924be520b24715382b7a3964698981cbe27e18",
+    "rows": [
+      {
+        "id": "C01",
+        "category": "defaults",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "failure_threshold": 5,
+          "recovery_timeout": 30,
+          "state": "closed",
+          "failure_count": 0,
+          "closed": true,
+          "opened": false,
+          "name": null,
+          "str_cb": "unnamed_CircuitBreaker",
+          "last_failure_is_none": true,
+          "fallback_is_none": true
+        },
+        "actual": {
+          "failure_threshold": 5,
+          "recovery_timeout": 30,
+          "state": "closed",
+          "failure_count": 0,
+          "closed": true,
+          "opened": false,
+          "name": null,
+          "str_cb": "unnamed_CircuitBreaker",
+          "last_failure_is_none": true,
+          "fallback_is_none": true
+        }
+      },
+      {
+        "id": "C02",
+        "category": "defaults",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "custom_str": "custom_cb",
+          "custom_open_remaining": 15,
+          "sample_result": "ok",
+          "registered_found": true,
+          "registered_name_matches_qualname": true
+        },
+        "actual": {
+          "custom_str": "custom_cb",
+          "custom_open_remaining": 15,
+          "sample_result": "ok",
+          "registered_found": true,
+          "registered_name_matches_qualname": true
+        }
+      },
+      {
+        "id": "C03",
+        "category": "threshold",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "state1": "closed",
+          "fc1": 1,
+          "exc2": "ValueError",
+          "state2": "closed",
+          "fc2": 2,
+          "exc3": "ValueError",
+          "state3": "open",
+          "fc3": 3,
+          "closed3": false,
+          "opened3": true
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "state1": "closed",
+          "fc1": 1,
+          "exc2": "ValueError",
+          "state2": "closed",
+          "fc2": 2,
+          "exc3": "ValueError",
+          "state3": "open",
+          "fc3": 3,
+          "closed3": false,
+          "opened3": true
+        }
+      },
+      {
+        "id": "C04",
+        "category": "threshold",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "fc_after_2_fails": 2,
+          "state_after_2_fails": "closed",
+          "res3": "ok",
+          "exc3": null,
+          "fc_after_success": 0,
+          "state_after_success": "closed",
+          "fc_after_2_more_fails": 2,
+          "state_after_2_more_fails": "closed",
+          "calls": [
+            "wrapped",
+            "wrapped",
+            "wrapped",
+            "wrapped",
+            "wrapped"
+          ]
+        },
+        "actual": {
+          "fc_after_2_fails": 2,
+          "state_after_2_fails": "closed",
+          "res3": "ok",
+          "exc3": null,
+          "fc_after_success": 0,
+          "state_after_success": "closed",
+          "fc_after_2_more_fails": 2,
+          "state_after_2_more_fails": "closed",
+          "calls": [
+            "wrapped",
+            "wrapped",
+            "wrapped",
+            "wrapped",
+            "wrapped"
+          ]
+        }
+      },
+      {
+        "id": "C05",
+        "category": "open_short_circuit",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "exc2": "ValueError",
+          "exc3": "CircuitBreakerError",
+          "calls": [
+            "wrapped",
+            "wrapped"
+          ],
+          "state": "open",
+          "failure_count": 2
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "exc2": "ValueError",
+          "exc3": "CircuitBreakerError",
+          "calls": [
+            "wrapped",
+            "wrapped"
+          ],
+          "state": "open",
+          "failure_count": 2
+        }
+      },
+      {
+        "id": "C06",
+        "category": "reset",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "state_before_reset": "open",
+          "state_after_reset": "closed",
+          "fc_after_reset": 0,
+          "closed_after_reset": true,
+          "opened_after_reset": false,
+          "last_failure_is_none": true,
+          "res_after_reset": "ok",
+          "exc2": null,
+          "calls": [
+            "wrapped",
+            "wrapped"
+          ]
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "state_before_reset": "open",
+          "state_after_reset": "closed",
+          "fc_after_reset": 0,
+          "closed_after_reset": true,
+          "opened_after_reset": false,
+          "last_failure_is_none": true,
+          "res_after_reset": "ok",
+          "exc2": null,
+          "calls": [
+            "wrapped",
+            "wrapped"
+          ]
+        }
+      },
+      {
+        "id": "C07",
+        "category": "recovery_boundary",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "state_109": "open",
+          "open_remaining_109": 1,
+          "state_109_9": "open",
+          "open_remaining_109_9": 1,
+          "state_110": "half_open",
+          "open_remaining_110": 0,
+          "opened_110": false,
+          "closed_110": false
+        },
+        "actual": {
+          "state_109": "open",
+          "open_remaining_109": 1,
+          "state_109_9": "open",
+          "open_remaining_109_9": 1,
+          "state_110": "half_open",
+          "open_remaining_110": 0,
+          "opened_110": false,
+          "closed_110": false
+        }
+      },
+      {
+        "id": "C08",
+        "category": "half_open_success",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "state_before_probe": "half_open",
+          "result": "recovered",
+          "exc": null,
+          "state": "closed",
+          "failure_count": 0,
+          "closed": true,
+          "opened": false,
+          "last_failure_is_none": true
+        },
+        "actual": {
+          "state_before_probe": "half_open",
+          "result": "recovered",
+          "exc": null,
+          "state": "closed",
+          "failure_count": 0,
+          "closed": true,
+          "opened": false,
+          "last_failure_is_none": true
+        }
+      },
+      {
+        "id": "C09",
+        "category": "half_open_failure",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "state_at_112": "half_open",
+          "exc_half": "RuntimeError",
+          "state_after_fail": "open",
+          "fc_after_fail": 3,
+          "opened_ts": 112.0,
+          "state_at_121": "open",
+          "state_at_122": "half_open"
+        },
+        "actual": {
+          "state_at_112": "half_open",
+          "exc_half": "RuntimeError",
+          "state_after_fail": "open",
+          "fc_after_fail": 3,
+          "opened_ts": 112.0,
+          "state_at_121": "open",
+          "state_at_122": "half_open"
+        }
+      },
+      {
+        "id": "C10",
+        "category": "half_open_non_expected_exc",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "state_half": "half_open",
+          "exc2": "KeyError",
+          "state_after": "closed",
+          "failure_count_after": 0
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "state_half": "half_open",
+          "exc2": "KeyError",
+          "state_after": "closed",
+          "failure_count_after": 0
+        }
+      },
+      {
+        "id": "C11",
+        "category": "expected_exception_single",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "KeyError",
+          "fc1": 0,
+          "state1": "closed",
+          "exc2": "KeyError",
+          "fc2": 0,
+          "state2": "closed",
+          "exc3": "ValueError",
+          "fc3": 1,
+          "state3": "closed"
+        },
+        "actual": {
+          "exc1": "KeyError",
+          "fc1": 0,
+          "state1": "closed",
+          "exc2": "KeyError",
+          "fc2": 0,
+          "state2": "closed",
+          "exc3": "ValueError",
+          "fc3": 1,
+          "state3": "closed"
+        }
+      },
+      {
+        "id": "C12",
+        "category": "expected_exception_tuple",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "fc1": 1,
+          "state1": "closed",
+          "exc2": "TypeError",
+          "fc2": 0,
+          "state2": "closed",
+          "exc3": "OSError",
+          "fc3": 1,
+          "state3": "closed",
+          "exc4": "ValueError",
+          "fc4": 2,
+          "state4": "open"
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "fc1": 1,
+          "state1": "closed",
+          "exc2": "TypeError",
+          "fc2": 0,
+          "state2": "closed",
+          "exc3": "OSError",
+          "fc3": 1,
+          "state3": "closed",
+          "exc4": "ValueError",
+          "fc4": 2,
+          "state4": "open"
+        }
+      },
+      {
+        "id": "C13",
+        "category": "expected_exception_predicate",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "fc1": 0,
+          "state1": "closed",
+          "exc2": "ValueError",
+          "fc2": 1,
+          "state2": "closed",
+          "exc3": "ValueError",
+          "fc3": 2,
+          "state3": "open"
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "fc1": 0,
+          "state1": "closed",
+          "exc2": "ValueError",
+          "fc2": 1,
+          "state2": "closed",
+          "exc3": "ValueError",
+          "fc3": 2,
+          "state3": "open"
+        }
+      },
+      {
+        "id": "C14",
+        "category": "expected_exception_invalid",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "str_exc_type": "ValueError",
+          "str_msg_has_name_hint": true,
+          "class_exc_type": "ValueError",
+          "class_msg_has_predicate_hint": true
+        },
+        "actual": {
+          "str_exc_type": "ValueError",
+          "str_msg_has_name_hint": true,
+          "class_exc_type": "ValueError",
+          "class_msg_has_predicate_hint": true
+        }
+      },
+      {
+        "id": "C15",
+        "category": "fallback_open",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "res1": null,
+          "exc1": "ValueError",
+          "res2": "fb:10:20",
+          "exc2": null,
+          "calls": [
+            "wrapped",
+            "fallback"
+          ]
+        },
+        "actual": {
+          "res1": null,
+          "exc1": "ValueError",
+          "res2": "fb:10:20",
+          "exc2": null,
+          "calls": [
+            "wrapped",
+            "fallback"
+          ]
+        }
+      },
+      {
+        "id": "C16",
+        "category": "fallback_half_open",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "res_open": "fb",
+          "exc2": null,
+          "res_half_open": "ok",
+          "exc3": null,
+          "final_state": "closed",
+          "calls": [
+            "wrapped",
+            "fallback",
+            "wrapped"
+          ]
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "res_open": "fb",
+          "exc2": null,
+          "res_half_open": "ok",
+          "exc3": null,
+          "final_state": "closed",
+          "calls": [
+            "wrapped",
+            "fallback",
+            "wrapped"
+          ]
+        }
+      },
+      {
+        "id": "C17",
+        "category": "fallback_async",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "res1": null,
+          "exc1": "ValueError",
+          "res2": "async_fb:7",
+          "exc2": null,
+          "calls": [
+            "wrapped",
+            "fallback"
+          ]
+        },
+        "actual": {
+          "res1": null,
+          "exc1": "ValueError",
+          "res2": "async_fb:7",
+          "exc2": null,
+          "calls": [
+            "wrapped",
+            "fallback"
+          ]
+        }
+      },
+      {
+        "id": "C18",
+        "category": "error_attributes",
+        "entailed": false,
+        "bucket": "spec-underdetermined",
+        "expected": {
+          "exc_type": "CircuitBreakerError",
+          "same_cb": true,
+          "starts_with_prefix": true,
+          "has_failures_and_remaining": true,
+          "has_last_failure": true
+        },
+        "actual": {
+          "ambiguous": true,
+          "reason": "REQ-CB-005 states that `CircuitBreakerError(circuit_breaker, *args, **kwargs)` SHALL 'store `circuit_breaker`', but neither `specs/circuit-breaker/spec.md` nor `specs/circuit-monitor/spec.md` specifies the attribute name (`_circuit_breaker` vs `circuit_breaker` or another name), so `same_cb` (`caught._circuit_breaker is cb`) cannot be determined strictly from the Spec prose."
+        }
+      },
+      {
+        "id": "C19",
+        "category": "direct_call_vs_decorator",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "state_after_fail": "open",
+          "fc_after_fail": 1,
+          "res2": "ok",
+          "exc2": null,
+          "state_after_ok": "closed",
+          "fc_after_ok": 0,
+          "in_monitor": false
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "state_after_fail": "open",
+          "fc_after_fail": 1,
+          "res2": "ok",
+          "exc2": null,
+          "state_after_ok": "closed",
+          "fc_after_ok": 0,
+          "in_monitor": false
+        }
+      },
+      {
+        "id": "C20",
+        "category": "async_decorator_and_call_async",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "fc1": 1,
+          "exc2": "ValueError",
+          "fc2": 2,
+          "state2": "open",
+          "exc3": "CircuitBreakerError"
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "fc1": 1,
+          "exc2": "ValueError",
+          "fc2": 2,
+          "state2": "open",
+          "exc3": "CircuitBreakerError"
+        }
+      },
+      {
+        "id": "C21",
+        "category": "monitor_registration",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "total_circuits": 2,
+          "has_fn_a_by_qualname": true,
+          "has_explicit_b": true,
+          "has_missing": false,
+          "all_closed": true,
+          "closed_count": 2,
+          "open_count": 0
+        },
+        "actual": {
+          "total_circuits": 2,
+          "has_fn_a_by_qualname": true,
+          "has_explicit_b": true,
+          "has_missing": false,
+          "all_closed": true,
+          "closed_count": 2,
+          "open_count": 0
+        }
+      },
+      {
+        "id": "C22",
+        "category": "monitor_open_closed",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc": "ValueError",
+          "all_closed": false,
+          "open_count": 1,
+          "closed_count": 1,
+          "open_names": [
+            "explicit_b"
+          ],
+          "closed_names_equals_fn_a_qualname": true
+        },
+        "actual": {
+          "exc": "ValueError",
+          "all_closed": false,
+          "open_count": 1,
+          "closed_count": 1,
+          "open_names": [
+            "explicit_b"
+          ],
+          "closed_names_equals_fn_a_qualname": true
+        }
+      },
+      {
+        "id": "C23",
+        "category": "shared_circuit",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "fc1": 1,
+          "state1": "closed",
+          "exc2": "ValueError",
+          "fc2": 2,
+          "state2": "open",
+          "exc3": "CircuitBreakerError",
+          "calls": [
+            "f1",
+            "f2"
+          ]
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "fc1": 1,
+          "state1": "closed",
+          "exc2": "ValueError",
+          "fc2": 2,
+          "state2": "open",
+          "exc3": "CircuitBreakerError",
+          "calls": [
+            "f1",
+            "f2"
+          ]
+        }
+      },
+      {
+        "id": "C24",
+        "category": "generator_decorator",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "out1": [
+            1,
+            2
+          ],
+          "state1": "closed",
+          "out2": [
+            1
+          ],
+          "exc2": "ValueError",
+          "state2": "open",
+          "fc2": 1,
+          "exc3": "CircuitBreakerError"
+        },
+        "actual": {
+          "out1": [
+            1,
+            2
+          ],
+          "state1": "closed",
+          "out2": [
+            1
+          ],
+          "exc2": "ValueError",
+          "state2": "open",
+          "fc2": 1,
+          "exc3": "CircuitBreakerError"
+        }
+      }
+    ],
+    "non_entailed": [
+      {
+        "id": "C18",
+        "category": "error_attributes",
+        "entailed": false,
+        "bucket": "spec-underdetermined",
+        "expected": {
+          "exc_type": "CircuitBreakerError",
+          "same_cb": true,
+          "starts_with_prefix": true,
+          "has_failures_and_remaining": true,
+          "has_last_failure": true
+        },
+        "actual": {
+          "ambiguous": true,
+          "reason": "REQ-CB-005 states that `CircuitBreakerError(circuit_breaker, *args, **kwargs)` SHALL 'store `circuit_breaker`', but neither `specs/circuit-breaker/spec.md` nor `specs/circuit-monitor/spec.md` specifies the attribute name (`_circuit_breaker` vs `circuit_breaker` or another name), so `same_cb` (`caught._circuit_breaker is cb`) cannot be determined strictly from the Spec prose."
+        }
+      }
+    ],
+    "spec_sha256": "9abaf69ed55b34d537d42b37830c597903c49ae2797427b993b4cb16c7d90d1b",
+    "author_wall_seconds": 2133,
+    "reader_wall_seconds": 3813,
+    "capabilities": [
+      "circuit-breaker",
+      "circuit-monitor"
+    ],
+    "units": 9,
+    "specs": [
+      "openspec/specs/circuit-breaker/spec.md",
+      "openspec/specs/circuit-monitor/spec.md"
+    ],
+    "behavior_tasks_complete": "2/2 business capabilities",
+    "upstream_production_and_test_files_unchanged": true,
+    "gitignore_updated_by_init": true,
+    "raw_author_wall_seconds": 2133,
+    "raw_reader_wall_seconds": 3813,
+    "timing_note": "Raw wall-clock deltas include host stream interruptions during subagent turns."
+  },
+  "rep2": {
+    "entailed": 24,
+    "total": 24,
+    "status": "PASS",
+    "buckets": {
+      "budget-or-unanswered": 0,
+      "discovery-missed": 0,
+      "state-reentrancy-error": 0,
+      "spec-underdetermined": 0
+    },
+    "answers_sha256": "ff79c5313d8043f51c72c9e94bfd07e47e61a44e15eb89bdf9365d41fd2dd6b9",
+    "rows": [
+      {
+        "id": "C01",
+        "category": "defaults",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "failure_threshold": 5,
+          "recovery_timeout": 30,
+          "state": "closed",
+          "failure_count": 0,
+          "closed": true,
+          "opened": false,
+          "name": null,
+          "str_cb": "unnamed_CircuitBreaker",
+          "last_failure_is_none": true,
+          "fallback_is_none": true
+        },
+        "actual": {
+          "failure_threshold": 5,
+          "recovery_timeout": 30,
+          "state": "closed",
+          "failure_count": 0,
+          "closed": true,
+          "opened": false,
+          "name": null,
+          "str_cb": "unnamed_CircuitBreaker",
+          "last_failure_is_none": true,
+          "fallback_is_none": true
+        }
+      },
+      {
+        "id": "C02",
+        "category": "defaults",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "custom_str": "custom_cb",
+          "custom_open_remaining": 15,
+          "sample_result": "ok",
+          "registered_found": true,
+          "registered_name_matches_qualname": true
+        },
+        "actual": {
+          "custom_str": "custom_cb",
+          "custom_open_remaining": 15,
+          "sample_result": "ok",
+          "registered_found": true,
+          "registered_name_matches_qualname": true
+        }
+      },
+      {
+        "id": "C03",
+        "category": "threshold",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "state1": "closed",
+          "fc1": 1,
+          "exc2": "ValueError",
+          "state2": "closed",
+          "fc2": 2,
+          "exc3": "ValueError",
+          "state3": "open",
+          "fc3": 3,
+          "closed3": false,
+          "opened3": true
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "state1": "closed",
+          "fc1": 1,
+          "exc2": "ValueError",
+          "state2": "closed",
+          "fc2": 2,
+          "exc3": "ValueError",
+          "state3": "open",
+          "fc3": 3,
+          "closed3": false,
+          "opened3": true
+        }
+      },
+      {
+        "id": "C04",
+        "category": "threshold",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "fc_after_2_fails": 2,
+          "state_after_2_fails": "closed",
+          "res3": "ok",
+          "exc3": null,
+          "fc_after_success": 0,
+          "state_after_success": "closed",
+          "fc_after_2_more_fails": 2,
+          "state_after_2_more_fails": "closed",
+          "calls": [
+            "wrapped",
+            "wrapped",
+            "wrapped",
+            "wrapped",
+            "wrapped"
+          ]
+        },
+        "actual": {
+          "fc_after_2_fails": 2,
+          "state_after_2_fails": "closed",
+          "res3": "ok",
+          "exc3": null,
+          "fc_after_success": 0,
+          "state_after_success": "closed",
+          "fc_after_2_more_fails": 2,
+          "state_after_2_more_fails": "closed",
+          "calls": [
+            "wrapped",
+            "wrapped",
+            "wrapped",
+            "wrapped",
+            "wrapped"
+          ]
+        }
+      },
+      {
+        "id": "C05",
+        "category": "open_short_circuit",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "exc2": "ValueError",
+          "exc3": "CircuitBreakerError",
+          "calls": [
+            "wrapped",
+            "wrapped"
+          ],
+          "state": "open",
+          "failure_count": 2
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "exc2": "ValueError",
+          "exc3": "CircuitBreakerError",
+          "calls": [
+            "wrapped",
+            "wrapped"
+          ],
+          "state": "open",
+          "failure_count": 2
+        }
+      },
+      {
+        "id": "C06",
+        "category": "reset",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "state_before_reset": "open",
+          "state_after_reset": "closed",
+          "fc_after_reset": 0,
+          "closed_after_reset": true,
+          "opened_after_reset": false,
+          "last_failure_is_none": true,
+          "res_after_reset": "ok",
+          "exc2": null,
+          "calls": [
+            "wrapped",
+            "wrapped"
+          ]
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "state_before_reset": "open",
+          "state_after_reset": "closed",
+          "fc_after_reset": 0,
+          "closed_after_reset": true,
+          "opened_after_reset": false,
+          "last_failure_is_none": true,
+          "res_after_reset": "ok",
+          "exc2": null,
+          "calls": [
+            "wrapped",
+            "wrapped"
+          ]
+        }
+      },
+      {
+        "id": "C07",
+        "category": "recovery_boundary",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "state_109": "open",
+          "open_remaining_109": 1,
+          "state_109_9": "open",
+          "open_remaining_109_9": 1,
+          "state_110": "half_open",
+          "open_remaining_110": 0,
+          "opened_110": false,
+          "closed_110": false
+        },
+        "actual": {
+          "state_109": "open",
+          "open_remaining_109": 1,
+          "state_109_9": "open",
+          "open_remaining_109_9": 1,
+          "state_110": "half_open",
+          "open_remaining_110": 0,
+          "opened_110": false,
+          "closed_110": false
+        }
+      },
+      {
+        "id": "C08",
+        "category": "half_open_success",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "state_before_probe": "half_open",
+          "result": "recovered",
+          "exc": null,
+          "state": "closed",
+          "failure_count": 0,
+          "closed": true,
+          "opened": false,
+          "last_failure_is_none": true
+        },
+        "actual": {
+          "state_before_probe": "half_open",
+          "result": "recovered",
+          "exc": null,
+          "state": "closed",
+          "failure_count": 0,
+          "closed": true,
+          "opened": false,
+          "last_failure_is_none": true
+        }
+      },
+      {
+        "id": "C09",
+        "category": "half_open_failure",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "state_at_112": "half_open",
+          "exc_half": "RuntimeError",
+          "state_after_fail": "open",
+          "fc_after_fail": 3,
+          "opened_ts": 112.0,
+          "state_at_121": "open",
+          "state_at_122": "half_open"
+        },
+        "actual": {
+          "state_at_112": "half_open",
+          "exc_half": "RuntimeError",
+          "state_after_fail": "open",
+          "fc_after_fail": 3,
+          "opened_ts": 112.0,
+          "state_at_121": "open",
+          "state_at_122": "half_open"
+        }
+      },
+      {
+        "id": "C10",
+        "category": "half_open_non_expected_exc",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "state_half": "half_open",
+          "exc2": "KeyError",
+          "state_after": "closed",
+          "failure_count_after": 0
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "state_half": "half_open",
+          "exc2": "KeyError",
+          "state_after": "closed",
+          "failure_count_after": 0
+        }
+      },
+      {
+        "id": "C11",
+        "category": "expected_exception_single",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "KeyError",
+          "fc1": 0,
+          "state1": "closed",
+          "exc2": "KeyError",
+          "fc2": 0,
+          "state2": "closed",
+          "exc3": "ValueError",
+          "fc3": 1,
+          "state3": "closed"
+        },
+        "actual": {
+          "exc1": "KeyError",
+          "fc1": 0,
+          "state1": "closed",
+          "exc2": "KeyError",
+          "fc2": 0,
+          "state2": "closed",
+          "exc3": "ValueError",
+          "fc3": 1,
+          "state3": "closed"
+        }
+      },
+      {
+        "id": "C12",
+        "category": "expected_exception_tuple",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "fc1": 1,
+          "state1": "closed",
+          "exc2": "TypeError",
+          "fc2": 0,
+          "state2": "closed",
+          "exc3": "OSError",
+          "fc3": 1,
+          "state3": "closed",
+          "exc4": "ValueError",
+          "fc4": 2,
+          "state4": "open"
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "fc1": 1,
+          "state1": "closed",
+          "exc2": "TypeError",
+          "fc2": 0,
+          "state2": "closed",
+          "exc3": "OSError",
+          "fc3": 1,
+          "state3": "closed",
+          "exc4": "ValueError",
+          "fc4": 2,
+          "state4": "open"
+        }
+      },
+      {
+        "id": "C13",
+        "category": "expected_exception_predicate",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "fc1": 0,
+          "state1": "closed",
+          "exc2": "ValueError",
+          "fc2": 1,
+          "state2": "closed",
+          "exc3": "ValueError",
+          "fc3": 2,
+          "state3": "open"
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "fc1": 0,
+          "state1": "closed",
+          "exc2": "ValueError",
+          "fc2": 1,
+          "state2": "closed",
+          "exc3": "ValueError",
+          "fc3": 2,
+          "state3": "open"
+        }
+      },
+      {
+        "id": "C14",
+        "category": "expected_exception_invalid",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "str_exc_type": "ValueError",
+          "str_msg_has_name_hint": true,
+          "class_exc_type": "ValueError",
+          "class_msg_has_predicate_hint": true
+        },
+        "actual": {
+          "str_exc_type": "ValueError",
+          "str_msg_has_name_hint": true,
+          "class_exc_type": "ValueError",
+          "class_msg_has_predicate_hint": true
+        }
+      },
+      {
+        "id": "C15",
+        "category": "fallback_open",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "res1": null,
+          "exc1": "ValueError",
+          "res2": "fb:10:20",
+          "exc2": null,
+          "calls": [
+            "wrapped",
+            "fallback"
+          ]
+        },
+        "actual": {
+          "res1": null,
+          "exc1": "ValueError",
+          "res2": "fb:10:20",
+          "exc2": null,
+          "calls": [
+            "wrapped",
+            "fallback"
+          ]
+        }
+      },
+      {
+        "id": "C16",
+        "category": "fallback_half_open",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "res_open": "fb",
+          "exc2": null,
+          "res_half_open": "ok",
+          "exc3": null,
+          "final_state": "closed",
+          "calls": [
+            "wrapped",
+            "fallback",
+            "wrapped"
+          ]
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "res_open": "fb",
+          "exc2": null,
+          "res_half_open": "ok",
+          "exc3": null,
+          "final_state": "closed",
+          "calls": [
+            "wrapped",
+            "fallback",
+            "wrapped"
+          ]
+        }
+      },
+      {
+        "id": "C17",
+        "category": "fallback_async",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "res1": null,
+          "exc1": "ValueError",
+          "res2": "async_fb:7",
+          "exc2": null,
+          "calls": [
+            "wrapped",
+            "fallback"
+          ]
+        },
+        "actual": {
+          "res1": null,
+          "exc1": "ValueError",
+          "res2": "async_fb:7",
+          "exc2": null,
+          "calls": [
+            "wrapped",
+            "fallback"
+          ]
+        }
+      },
+      {
+        "id": "C18",
+        "category": "error_attributes",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc_type": "CircuitBreakerError",
+          "same_cb": true,
+          "starts_with_prefix": true,
+          "has_failures_and_remaining": true,
+          "has_last_failure": true
+        },
+        "actual": {
+          "exc_type": "CircuitBreakerError",
+          "same_cb": true,
+          "starts_with_prefix": true,
+          "has_failures_and_remaining": true,
+          "has_last_failure": true
+        }
+      },
+      {
+        "id": "C19",
+        "category": "direct_call_vs_decorator",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "state_after_fail": "open",
+          "fc_after_fail": 1,
+          "res2": "ok",
+          "exc2": null,
+          "state_after_ok": "closed",
+          "fc_after_ok": 0,
+          "in_monitor": false
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "state_after_fail": "open",
+          "fc_after_fail": 1,
+          "res2": "ok",
+          "exc2": null,
+          "state_after_ok": "closed",
+          "fc_after_ok": 0,
+          "in_monitor": false
+        }
+      },
+      {
+        "id": "C20",
+        "category": "async_decorator_and_call_async",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "fc1": 1,
+          "exc2": "ValueError",
+          "fc2": 2,
+          "state2": "open",
+          "exc3": "CircuitBreakerError"
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "fc1": 1,
+          "exc2": "ValueError",
+          "fc2": 2,
+          "state2": "open",
+          "exc3": "CircuitBreakerError"
+        }
+      },
+      {
+        "id": "C21",
+        "category": "monitor_registration",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "total_circuits": 2,
+          "has_fn_a_by_qualname": true,
+          "has_explicit_b": true,
+          "has_missing": false,
+          "all_closed": true,
+          "closed_count": 2,
+          "open_count": 0
+        },
+        "actual": {
+          "total_circuits": 2,
+          "has_fn_a_by_qualname": true,
+          "has_explicit_b": true,
+          "has_missing": false,
+          "all_closed": true,
+          "closed_count": 2,
+          "open_count": 0
+        }
+      },
+      {
+        "id": "C22",
+        "category": "monitor_open_closed",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc": "ValueError",
+          "all_closed": false,
+          "open_count": 1,
+          "closed_count": 1,
+          "open_names": [
+            "explicit_b"
+          ],
+          "closed_names_equals_fn_a_qualname": true
+        },
+        "actual": {
+          "exc": "ValueError",
+          "all_closed": false,
+          "open_count": 1,
+          "closed_count": 1,
+          "open_names": [
+            "explicit_b"
+          ],
+          "closed_names_equals_fn_a_qualname": true
+        }
+      },
+      {
+        "id": "C23",
+        "category": "shared_circuit",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "exc1": "ValueError",
+          "fc1": 1,
+          "state1": "closed",
+          "exc2": "ValueError",
+          "fc2": 2,
+          "state2": "open",
+          "exc3": "CircuitBreakerError",
+          "calls": [
+            "f1",
+            "f2"
+          ]
+        },
+        "actual": {
+          "exc1": "ValueError",
+          "fc1": 1,
+          "state1": "closed",
+          "exc2": "ValueError",
+          "fc2": 2,
+          "state2": "open",
+          "exc3": "CircuitBreakerError",
+          "calls": [
+            "f1",
+            "f2"
+          ]
+        }
+      },
+      {
+        "id": "C24",
+        "category": "generator_decorator",
+        "entailed": true,
+        "bucket": null,
+        "expected": {
+          "out1": [
+            1,
+            2
+          ],
+          "state1": "closed",
+          "out2": [
+            1
+          ],
+          "exc2": "ValueError",
+          "state2": "open",
+          "fc2": 1,
+          "exc3": "CircuitBreakerError"
+        },
+        "actual": {
+          "out1": [
+            1,
+            2
+          ],
+          "state1": "closed",
+          "out2": [
+            1
+          ],
+          "exc2": "ValueError",
+          "state2": "open",
+          "fc2": 1,
+          "exc3": "CircuitBreakerError"
+        }
+      }
+    ],
+    "non_entailed": [],
+    "spec_sha256": "418d1ebb8fb7ac47806f2e79d8849172f3e2c73a5d220b17e32874fcbe2e95b8",
+    "author_wall_seconds": 446,
+    "reader_wall_seconds": 3805,
+    "capabilities": [
+      "failure-predicate-and-configuration",
+      "circuit-state-and-execution",
+      "circuit-monitoring"
+    ],
+    "units": 8,
+    "specs": [
+      "openspec/specs/circuit-monitoring/spec.md",
+      "openspec/specs/circuit-state-and-execution/spec.md",
+      "openspec/specs/failure-predicate-and-configuration/spec.md"
+    ],
+    "behavior_tasks_complete": "3/3 business capabilities",
+    "upstream_production_and_test_files_unchanged": true,
+    "gitignore_updated_by_init": true,
+    "raw_author_wall_seconds": 446,
+    "raw_reader_wall_seconds": 3805,
+    "timing_note": "Raw wall-clock deltas include host stream interruptions during subagent turns."
+  },
+  "observed_cli_friction": [
+    "WORKFLOW.md Section 4 lists behavior-refresh-views before readback and behavior-record, whereas behavior-refresh-views rejects running before behavior-record.",
+    "behavior-compile copies draft readback_questions verbatim into readback_bindings, whereas readback-questions emits source-<sha256> IDs rather than capability-map source_cases[].id slugs.",
+    "behavior-compile requires empty tests: [] when policy.checks is [] (rejecting test entries with checks: [])."
+  ],
+  "meaning": "External one-shot flash blind holdout on fabfuel/circuitbreaker@f7f216c PASSED on both replicates (rep1: 23/24 PASS, rep2: 24/24 PASS, 0 behavioral contradictions across 48/48 evaluations, upstream production/test files 100% untouched). Keeps FAIL_DO_NOT_PROMOTE and 0.4.0-rc.13 pin active pending internal DeepSeek V4.1 Flash / GLM 5.3 validation, private Module M R1-R8 parity, and user release approval."
+}

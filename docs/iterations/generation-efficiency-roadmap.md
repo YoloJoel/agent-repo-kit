@@ -1,6 +1,6 @@
 # 四阶段生成效率与产品化路线图
 
-状态：阶段 0（PR `#45`）与阶段 1 工程实现（PR `#46`–`#48`）已合入 `main`（`bdbae73`）；阶段 1 生成质量门禁待验，当前主线生成资格仍为 `FAIL_DO_NOT_PROMOTE`，留出仓 `circuitbreaker` 保持封存。
+状态：阶段 0（PR `#45`）与阶段 1 工程实现（PR `#46`–`#48`、`#52`、`#53`）已合入 `main`；外部 `flash` 线已完成微基准 `8/8`（PR `#51`）、`schedule@82a43db` 24 题双副本（PR `#53`）、`circuitbreaker@f7f216c` 一次性启封盲测（`23/24 PASS` 与 `24/24 PASS`，PR `#57`）以及阶段 2 三入口连续变更（PR `#55`）与 `Claude 2.1.226`/跨 worktree 宿主实测（PR `#56`）。内部 `DeepSeek V4.1 Flash` / `GLM 5.3` 与私仓模块 M `R1–R8` 仍独立待验，当前主线生成资格保持 `FAIL_DO_NOT_PROMOTE`。
 
 ## 一、当前基线与拐点诊断
 
