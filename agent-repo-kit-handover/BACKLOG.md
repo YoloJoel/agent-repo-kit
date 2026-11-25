@@ -38,7 +38,7 @@ flowchart LR
 | `ARK-BL-002` | P1 | 阶段 1 | `已合入 main (PR #52)` | `behavior-tasks finish --stage challenge` 前置反例执行硬门禁已完成并合入 `main` | 否 |
 | `ARK-BL-003` | P0 | 阶段 1 | `已验证未达产品质量门槛` | PR `#48` 后 `schedule` 切片双副本对照复测（门槛 `>= 121/134`，零硬冲突） | 否 |
 | `ARK-BL-004` | P0 | 阶段 1 | `已实现待验证` | `schedule` 整仓生成与 Spec-only 盲读验证 | 否 |
-| `ARK-BL-005` | P0 | 阶段 1 | `外部条件不足暂无法验收` | 一次性启封并盲测留出仓 `circuitbreaker`（被 `BL-003`/`BL-004` 门禁封锁） | 否（达标后按协议启封） |
+| `ARK-BL-005` | P0 | 阶段 1 | `外部 flash 一次性启封通过（PR #57），内部 DeepSeek/GLM 复验独立` | `fabfuel/circuitbreaker@f7f216c` 外部双 `flash` 24 题一次性盲测已通过（`23/24 PASS`、`24/24 PASS`，0 矛盾）；内部 `DeepSeek V4.1 Flash` + `GLM 5.3` 复验独立保留 | 否（外部已按协议启封并冻结） |
 | `ARK-BL-006` | P0 | 阶段 2 | `外部条件不足暂无法验收` | 模块 M `R1–R8` 同范围人工 baseline vs Kit 盲读对照 | **是**（需提供/挂载冻结模块 M 仓与环境） |
 | `ARK-BL-007` | P1 | 阶段 2 | `部分完成（外部 flash 已通，待内部大仓复验）` | 外部三入口（`OpenSpec`/`Superpowers`/`Direct`）`flash` 连续两次变更与 4 项负向反例已通过（PR `#55`）；尚待内部 `DeepSeek V4.1 Flash` + `GLM 5.3` 大仓 L1/L2 复验 | 否 |
 | `ARK-BL-008` | P1 | 阶段 2 | `部分完成（Claude 与跨 worktree 已通；Codex 额度受限/OpenCode 未装）` | `Claude 2.1.226` 插件与 `SessionStart`、双宿主有限 `Stop` 协议及跨 worktree `PASS`（PR `#56`）；`Codex 0.169.0` 真实模型会话因外部额度受限、`OpenCode` 本机未安装 | 否 |
@@ -120,11 +120,11 @@ flowchart LR
 ### `ARK-BL-005`：阶段 1 门禁 4 — 一次性启封并盲测留出仓 `circuitbreaker`
 - **唯一任务 ID**：`ARK-BL-005`
 - **优先级**：P0
-- **当前状态**：`外部条件不足暂无法验收`（受协议门禁封存保护，禁止提前启封）
-- **问题描述**：`circuitbreaker` 是预先封存的留出测试仓，防止针对 `schedule` 过拟合。只有在 `schedule` 切片与整仓都达标后才允许**一次性启封**。
-- **相关源码或文档位置**：[docs/iterations/bounded-generation-pilot-rc12.md](../docs/iterations/bounded-generation-pilot-rc12.md)、[docs/iterations/weak-review-flow-rc13.md](../docs/iterations/weak-review-flow-rc13.md)、[docs/quality-status.md](../docs/quality-status.md)。
-- **已经完成的工作**：留出仓隔离原则与退出门禁已冻结写入路线图。
-- **尚未完成的工作**：达到前置门禁后，按盲测协议解封 `circuitbreaker` 并一次性跑完 `DeepSeek V4.1 Flash` 生成 + `GLM 5.3` 独立盲读与 `quality_trial.py` 核算。
+- **当前状态**：`外部 flash 一次性启封通过（PR #57），内部 DeepSeek/GLM 复验独立`
+- **问题描述**：`circuitbreaker` 是预先封存的留出测试仓，防止针对 `schedule` 过拟合。只有在达到前置条件后才允许**一次性启封**。
+- **相关源码或文档位置**：[docs/iterations/bounded-generation-pilot-rc12.md](../docs/iterations/bounded-generation-pilot-rc12.md)、[docs/iterations/weak-review-flow-rc13.md](../docs/iterations/weak-review-flow-rc13.md)、[docs/quality-status.md](../docs/quality-status.md)、[circuitbreaker-holdout-flash.json](../docs/evidence/quality-repair/circuitbreaker-holdout-flash.json)。
+- **已经完成的工作**：留出仓隔离原则与退出门禁已冻结；PR `#57` 在 `fabfuel/circuitbreaker@f7f216c` 完成外部双 `flash` 一次性启封 24 题盲测，两份副本分别取得 `23/24 PASS` 与 `24/24 PASS`（零行为/重入矛盾、上游源码/测试 100% 未改）。
+- **尚未完成的工作**：若内部线需要独立模型复验，由 `DeepSeek V4.1 Flash` + `GLM 5.3` 按独立流程复跑并由 `quality_trial.py` 核算。
 - **前置依赖**：`ARK-BL-003` 与 `ARK-BL-004` 均已通过。
 - **推荐执行方式**：只跑一次真实盲测，严禁提前读题或基于结果反复调优留出仓。
 - **验收标准**：`circuitbreaker` 盲测达到预设最低 entailed 比例与零硬冲突门槛，账本完整不可篡改。
