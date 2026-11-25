@@ -233,6 +233,317 @@ class DiscoveryHazardsAndChallengePacketTests(RepositoryCase):
             with self.subTest(protected=protected), self.assertRaisesRegex(kit.KitError, "Refusing to overwrite"):
                 kit.baseline_challenge_packet(self.root, p, "dispatch", output=protected)
 
+    def test_c_control_hub_surfaces_static_state_and_signal_callbacks_without_header_noise(self):
+        for name in ("hub.c", "hub.h"):
+            self.write(name, (ROOT / "examples/control-hub" / name).read_text(encoding="utf-8"))
+        p = self.initialize("existing")
+        p["source_paths"] = ["hub.c", "hub.h"]
+        self.configure(p, [])
+
+        scan = kit.discovery_scan(self.root, p)
+        hazards = scan["decision_hazards"]
+        self.assertFalse(any(h["path"] == "hub.h" for h in hazards), hazards)
+
+        state_owners = {h["owner"] for h in hazards if h["kind"] == "state-mutation"}
+        self.assertEqual(
+            state_owners,
+            {"hub_update_period", "hub_configure_filters", "hub_window_reset", "hub_window_ingest"},
+        )
+        cb_owners = {h["owner"] for h in hazards if h["kind"] == "callback-or-reentrancy"}
+        self.assertEqual(cb_owners, {"common_handler", "install_common_handlers", "hub_initialize"})
+
+        # Pure read/validation functions must not emit state-mutation or callback hazards.
+        for pure_fn in ("hub_route", "hub_period_valid", "hub_dispatch", "hub_resource"):
+            self.assertFalse(any(h["owner"] == pure_fn for h in hazards), (pure_fn, hazards))
+
+    def test_cpp_hazards_cover_all_archetypes_and_ignore_comments_raw_strings_and_ctors(self):
+        cpp_src = """#include <optional>
+#include <vector>
+#include <stdexcept>
+
+constexpr int DEFAULT_UNSET = -1;
+
+class Registry {
+public:
+    Registry(int limit) : limit_(limit) {
+        this->limit_ = limit;
+    }
+
+    bool addEntry(int id, void (*onAdded)(int), std::optional<int> timeout = std::nullopt) {
+        // this->entries_.push_back(id); callback(); catch (const std::exception&) {}
+        const char* doc = R"(this->entries_.push_back(0); catch (...) {})";
+        (void)doc;
+        if (!timeout.has_value() || limit_ == DEFAULT_UNSET) {
+            return false;
+        }
+        try {
+            this->entries_.push_back(id);
+            onAdded(id);
+        } catch (const std::exception& ex) {
+            (void)ex;
+            return false;
+        }
+        return true;
+    }
+
+    int pureCheck(int x) const {
+        try {
+            return x + 1;
+        } catch (const std::exception&) {
+            return 0;
+        }
+    }
+
+private:
+    int limit_;
+    std::vector<int> entries_;
+};
+"""
+        self.write("registry.cpp", cpp_src)
+        p = self.initialize("existing")
+        p["source_paths"] = ["registry.cpp"]
+        self.configure(p, [])
+
+        scan = kit.discovery_scan(self.root, p)
+        hazards = scan["decision_hazards"]
+        self.assertEqual(
+            {h["kind"] for h in hazards},
+            {"state-mutation", "callback-or-reentrancy", "exception-side-effect", "default-sentinel"},
+        )
+        self.assertFalse(any(h["owner"] == "Registry.Registry" and h["kind"] == "state-mutation" for h in hazards), hazards)
+        self.assertFalse(any(h["owner"] == "Registry.pureCheck" for h in hazards), hazards)
+        self.assertFalse(any("doc" in h["expression"] or "//" in h["expression"] for h in hazards), hazards)
+        for h in hazards:
+            if h["kind"] in {"state-mutation", "callback-or-reentrancy", "exception-side-effect"}:
+                self.assertEqual(h["owner"], "Registry.addEntry")
+
+    def test_java_hazards_cover_all_archetypes_and_ignore_comments_text_blocks_and_ctors(self):
+        java_src = """import java.util.*;
+import java.util.function.Consumer;
+
+public class Dispatcher {
+    private final List<String> handlers = new ArrayList<>();
+    private int count;
+
+    public Dispatcher(int initial) {
+        this.count = initial;
+    }
+
+    public boolean register(String topic, Consumer<String> onEvent, Optional<Integer> retries) {
+        // this.handlers.add(topic); onEvent.accept(topic); catch (RuntimeException e) {}
+        String block = \"\"\"
+            this.count += 1;
+            catch (Exception e) {}
+            \"\"\";
+        if (retries.isEmpty()) {
+            return false;
+        }
+        try {
+            handlers.add(topic);
+            this.count += 1;
+            onEvent.accept(topic);
+        } catch (RuntimeException ex) {
+            return false;
+        }
+        return !block.isEmpty();
+    }
+
+    public int pureLookup(int x) {
+        try {
+            return x * 2;
+        } catch (RuntimeException ex) {
+            return -1;
+        }
+    }
+}
+"""
+        self.write("Dispatcher.java", java_src)
+        p = self.initialize("existing")
+        p["source_paths"] = ["Dispatcher.java"]
+        self.configure(p, [])
+
+        scan = kit.discovery_scan(self.root, p)
+        hazards = scan["decision_hazards"]
+        self.assertEqual(
+            {h["kind"] for h in hazards},
+            {"state-mutation", "callback-or-reentrancy", "exception-side-effect", "default-sentinel"},
+        )
+        self.assertFalse(any(h["owner"] == "Dispatcher.Dispatcher" and h["kind"] == "state-mutation" for h in hazards), hazards)
+        self.assertFalse(any(h["owner"] == "Dispatcher.pureLookup" for h in hazards), hazards)
+        self.assertTrue(any("handlers.add" in h["expression"] for h in hazards if h["kind"] == "state-mutation"))
+        self.assertTrue(any("onEvent.accept" in h["expression"] for h in hazards if h["kind"] == "callback-or-reentrancy"))
+
+    def test_ts_and_js_hazards_cover_all_archetypes_and_ignore_comments_and_templates(self):
+        ts_src = """const UNSET = Symbol("unset");
+
+export class Relay {
+    private items: string[] = [];
+    private active = false;
+
+    constructor(active: boolean) {
+        this.active = active;
+    }
+
+    dispatch(topic: string, handler: (t: string) => void, retries: number | undefined): boolean {
+        // this.items.push(topic); handler(topic); catch (err) {}
+        const tpl = `this.items.push("${topic}"); catch (e) {}`;
+        const effective = retries ?? 1;
+        if (retries === undefined || effective <= 0) {
+            return false;
+        }
+        try {
+            this.items.push(topic);
+            handler(topic);
+        } catch (err) {
+            return Boolean(tpl) && false;
+        }
+        return true;
+    }
+
+    pureRead(x: number): number {
+        try {
+            return x + 1;
+        } catch (err) {
+            return 0;
+        }
+    }
+}
+"""
+        js_src = """export function runHook(entry, onDone) {
+    if (entry == undefined) {
+        return false;
+    }
+    entry.handler(entry.id);
+    onDone(entry.id);
+    return true;
+}
+"""
+        self.write("relay.ts", ts_src)
+        self.write("hook.js", js_src)
+        p = self.initialize("existing")
+        p["source_paths"] = ["relay.ts", "hook.js"]
+        self.configure(p, [])
+
+        scan = kit.discovery_scan(self.root, p)
+        ts_hazards = [h for h in scan["decision_hazards"] if h["path"] == "relay.ts"]
+        js_hazards = [h for h in scan["decision_hazards"] if h["path"] == "hook.js"]
+        self.assertEqual(
+            {h["kind"] for h in ts_hazards},
+            {"state-mutation", "callback-or-reentrancy", "exception-side-effect", "default-sentinel"},
+        )
+        self.assertFalse(any(h["owner"] == "Relay.constructor" and h["kind"] == "state-mutation" for h in ts_hazards), ts_hazards)
+        self.assertFalse(any(h["owner"] == "Relay.pureRead" for h in ts_hazards), ts_hazards)
+        self.assertEqual({h["kind"] for h in js_hazards}, {"callback-or-reentrancy", "default-sentinel"})
+        self.assertTrue(all(h["owner"] == "runHook" for h in js_hazards), js_hazards)
+
+    def test_go_hazards_cover_all_archetypes_raw_strings_and_guard_ordering(self):
+        go_src = """package relay
+
+import "errors"
+
+type Hub struct {
+    items []string
+    count int
+}
+
+func (h *Hub) Dispatch(topic string, retries *int, onEvent func(string)) error {
+    // h.items = append(h.items, topic); onEvent(topic); defer cleanup()
+    winPath := `C:\\relay\\`
+    if topic == "" {
+        err := errors.New("empty")
+        if err != nil {
+            return err
+        }
+    }
+    if retries != nil {
+        h.count += *retries
+    }
+    defer func() {
+        _ = winPath
+    }()
+    h.items = append(h.items, topic)
+    onEvent(topic)
+    if err := validate(topic); err != nil {
+        return err
+    }
+    return nil
+}
+"""
+        self.write("hub.go", go_src)
+        p = self.initialize("existing")
+        p["source_paths"] = ["hub.go"]
+        self.configure(p, [])
+
+        scan = kit.discovery_scan(self.root, p)
+        hazards = scan["decision_hazards"]
+        self.assertEqual(
+            {h["kind"] for h in hazards},
+            {"state-mutation", "callback-or-reentrancy", "exception-side-effect", "default-sentinel"},
+        )
+        self.assertTrue(all(h["owner"] == "Hub.Dispatch" for h in hazards), hazards)
+        # Entry guard `if err != nil` before any state mutation must NOT be flagged.
+        exc_lines = [h["line"] for h in hazards if h["kind"] == "exception-side-effect"]
+        self.assertFalse(any(line < 20 for line in exc_lines), exc_lines)
+        # `if err != nil` must NOT be misclassified as default-sentinel.
+        sentinel_exprs = [h["expression"] for h in hazards if h["kind"] == "default-sentinel"]
+        self.assertEqual(sentinel_exprs, ["if retries != nil {"])
+
+    def test_multilang_hazards_surface_in_packets_without_inflating_candidates_and_unsupported_disclosed(self):
+        self.write("hub.c", (ROOT / "examples/control-hub/hub.c").read_text(encoding="utf-8"))
+        self.write("extra.rs", 'fn demo() { callback(); /* catch (e) */ }\n')
+        p = self.initialize("existing")
+        p["source_paths"] = ["hub.c", "extra.rs"]
+        self.configure(p, [])
+
+        scan = kit.discovery_scan(self.root, p)
+        self.assertFalse(any(h["path"] == "extra.rs" for h in scan["decision_hazards"]))
+        lim_by_path = {item["path"]: item["reason"] for item in scan["limitations"]}
+        self.assertIn("structured lexical decision_hazards", lim_by_path["hub.c"])
+        self.assertIn("structured decision_hazards are not implemented for this language", lim_by_path["extra.rs"])
+
+        rows = [
+            {**row, "disposition": "baseline", "reason": "Static source candidate retained for test."}
+            for row in scan["candidates"]
+        ]
+        source_reviews = {
+            path: {
+                "source_sha256": scan["sources"][path],
+                "checked": True,
+                "limitations": lim_by_path[path],
+                "reviewer": "source reviewer",
+            }
+            for path in ("hub.c", "extra.rs")
+        }
+        self.write("docs/discovery.json", kit.dump({"schema_version": 1, "candidates": rows, "source_reviews": source_reviews}))
+        status = kit.discovery_record(self.root, p, "docs/discovery.json", "source reviewer")
+        self.assertEqual(status["status"], "PASS")
+
+        self.write(
+            "docs/baseline/capabilities.json",
+            kit.dump({
+                "capabilities": [
+                    {
+                        "id": "hub",
+                        "kind": "business",
+                        "status": "specified",
+                        "purpose": "Manage hub state.",
+                        "sources": ["hub.c"],
+                        "requirements": ["REQ-HUB-001"],
+                    }
+                ]
+            }),
+        )
+        kit.coverage_record(self.root, p, "docs/baseline/capabilities.json", "source reader")
+        self.write(
+            "openspec/specs/hub/spec.md",
+            "# Hub\n\n## Purpose\nManage hub.\n\n## Requirements\n\n### Requirement: REQ-HUB-001 Update period\nVerification: manual\nThe hub SHALL update period.\n",
+        )
+        wp = kit.baseline_work_packet(self.root, p, "hub")
+        cp = kit.baseline_challenge_packet(self.root, p, "hub")
+        self.assertTrue(wp["context"]["decision_hazards"])
+        self.assertTrue(cp["source_context"]["decision_hazards"])
+        self.assertEqual({h["path"] for h in wp["context"]["decision_hazards"]}, {"hub.c"})
+
 
 if __name__ == "__main__":
     import unittest

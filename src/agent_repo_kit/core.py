@@ -2127,6 +2127,31 @@ _MUTATING_COLLECTION_METHODS = {"append", "extend", "insert", "remove", "pop", "
 _CALLBACK_ATTR_NAMES = {"handler", "callback", "fn", "func", "hook", "listener", "sink", "observer"}
 _CALLBACK_ATTR_SUFFIXES = ("_handler", "_callback", "_sink", "_hook")
 
+_C_CPP_SUFFIXES = {".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx"}
+_JAVA_SUFFIXES = {".java"}
+_JS_TS_SUFFIXES = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts"}
+_GO_SUFFIXES = {".go"}
+_CONTROL_KEYWORDS = {
+    "if", "else", "for", "while", "switch", "catch", "try", "finally", "do",
+    "return", "sizeof", "typeof", "delete", "new", "throw", "case", "default",
+    "goto", "select", "range", "defer", "go", "synchronized", "lock", "using", "assert",
+}
+
+
+def _hazard_language_for_suffix(suffix):
+    suffix = suffix.lower()
+    if suffix == ".py":
+        return "python"
+    if suffix in _C_CPP_SUFFIXES:
+        return "c_cpp"
+    if suffix in _JAVA_SUFFIXES:
+        return "java"
+    if suffix in _JS_TS_SUFFIXES:
+        return "js_ts"
+    if suffix in _GO_SUFFIXES:
+        return "go"
+    return None
+
 
 def _is_self_attr_or_subscript(node):
     while isinstance(node, ast.Subscript):
@@ -2165,6 +2190,427 @@ def _is_callback_call(node, param_names, class_methods):
             return func.attr not in class_methods
         return func.attr in _CALLBACK_ATTR_NAMES or func.attr.endswith(_CALLBACK_ATTR_SUFFIXES)
     return False
+
+
+def _norm_hazard_expr(line):
+    return " ".join(line.strip().split())
+
+
+def _split_top_level_params(params_str):
+    parts, buf, angle, paren = [], [], 0, 0
+    for ch in params_str:
+        if ch == "<":
+            angle += 1
+        elif ch == ">" and angle:
+            angle -= 1
+        elif ch == "(":
+            paren += 1
+        elif ch == ")" and paren:
+            paren -= 1
+        elif ch == "," and angle == 0 and paren == 0:
+            item = "".join(buf).strip()
+            if item:
+                parts.append(item)
+            buf = []
+            continue
+        buf.append(ch)
+    tail = "".join(buf).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _is_callback_name(name):
+    return bool(re.match(
+        r"^(?:cb|fn|func|callback|handler|listener|hook|sink|observer|on[A-Z]\w*|on_[a-z]\w*|\w+(?:_callback|_handler|_hook|_sink|Callback|Handler|Listener|Hook|Sink|Observer|Fn))$",
+        name,
+    ))
+
+
+def _extract_param_roles(lang, params_str):
+    cb_params, ptr_params = set(), set()
+    if not params_str or params_str.strip() in {"void", ""}:
+        return cb_params, ptr_params
+    if lang == "c_cpp":
+        cb_params.update(re.findall(r"\(\s*\*\s*([A-Za-z_]\w*)\s*\)\s*\(", params_str))
+        cb_params.update(re.findall(r"\bstd::function\s*<[^>]+>\s*(?:&+\s*)?([A-Za-z_]\w*)", params_str))
+        for item in _split_top_level_params(params_str):
+            m = re.search(r"\b([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*$", item.split("=", 1)[0])
+            if m and _is_callback_name(m.group(1)):
+                cb_params.add(m.group(1))
+    elif lang == "java":
+        for item in _split_top_level_params(params_str):
+            m = re.match(r"^(?:final\s+)?(.+?)\s+([A-Za-z_]\w*)\s*$", item)
+            if m:
+                ptype, pname = m.group(1), m.group(2)
+                if re.search(r"\b(?:Runnable|Callable|Consumer|BiConsumer|Function|BiFunction|Supplier|Predicate|[A-Za-z_]\w*(?:Callback|Handler|Listener|Hook|Sink|Observer))\b", ptype) or _is_callback_name(pname):
+                    cb_params.add(pname)
+    elif lang == "js_ts":
+        for item in _split_top_level_params(params_str):
+            name_part = item.split(":", 1)[0].split("=", 1)[0].lstrip(".").strip()
+            if re.match(r"^[A-Za-z_$][\w$]*$", name_part) and _is_callback_name(name_part):
+                cb_params.add(name_part)
+    elif lang == "go":
+        cb_params.update(re.findall(r"\b([A-Za-z_]\w*)\s+func\s*\(", params_str))
+        ptr_params.update(re.findall(r"\b([A-Za-z_]\w*)\s+\*(?:[A-Za-z_]\w*\.)?[A-Za-z_]\w*", params_str))
+        for item in _split_top_level_params(params_str):
+            m = re.match(r"^([A-Za-z_]\w*)\b", item)
+            if m and _is_callback_name(m.group(1)):
+                cb_params.add(m.group(1))
+    return cb_params, ptr_params
+
+
+def _prescan_declarations(lang, lines):
+    c_static_vars, go_pkg_vars, java_class_fields = set(), set(), {}
+    depth = 0
+    in_go_var_block = False
+    java_classes = []
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            continue
+        leading_closes = 0
+        for ch in stripped:
+            if ch == "}":
+                leading_closes += 1
+            else:
+                break
+        if leading_closes:
+            depth = max(0, depth - leading_closes)
+            while java_classes and java_classes[-1][0] > depth:
+                java_classes.pop()
+        if lang == "c_cpp" and depth == 0:
+            if re.match(r"^\s*static\b", stripped):
+                lhs = stripped.split("=", 1)[0].split(";", 1)[0]
+                if "(" not in lhs and not re.search(r"\bconst\b", lhs):
+                    m = re.search(r"\b([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*$", lhs)
+                    if m and m.group(1) not in _CONTROL_KEYWORDS:
+                        c_static_vars.add(m.group(1))
+        elif lang == "go" and depth == 0:
+            if in_go_var_block:
+                if stripped.startswith(")"):
+                    in_go_var_block = False
+                elif m := re.match(r"^\s*([A-Za-z_]\w*)\b", stripped):
+                    go_pkg_vars.add(m.group(1))
+            elif re.match(r"^\s*var\s*\(\s*$", stripped):
+                in_go_var_block = True
+            elif m := re.match(r"^\s*var\s+([A-Za-z_]\w*)\b", stripped):
+                go_pkg_vars.add(m.group(1))
+        elif lang == "java":
+            if m := re.match(r"^(?:(?:public|private|protected|static|final|abstract|sealed|non-sealed)\s+)*(?:class|interface|enum|record)\s+([A-Za-z_]\w*)", stripped):
+                if "{" in stripped:
+                    cls_depth = depth + stripped.count("{") - stripped.count("}")
+                    java_classes.append((cls_depth, m.group(1)))
+                    java_class_fields.setdefault(m.group(1), {"all": set(), "non_final": set()})
+            elif java_classes and depth == java_classes[-1][0]:
+                lhs = stripped.split("=", 1)[0].split(";", 1)[0]
+                if (stripped.endswith(";") or "=" in stripped) and "(" not in lhs:
+                    m_field = re.search(r"\b([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*$", lhs)
+                    if m_field and m_field.group(1) not in _CONTROL_KEYWORDS:
+                        cls_info = java_class_fields[java_classes[-1][1]]
+                        cls_info["all"].add(m_field.group(1))
+                        if not re.search(r"\bfinal\b", lhs):
+                            cls_info["non_final"].add(m_field.group(1))
+        opens = stripped[leading_closes:].count("{")
+        closes = stripped[leading_closes:].count("}")
+        depth = max(0, depth + opens - closes)
+        while java_classes and java_classes[-1][0] > depth:
+            java_classes.pop()
+    return c_static_vars, go_pkg_vars, java_class_fields
+
+
+def _match_class_header(lang, stripped):
+    if lang == "c_cpp":
+        if stripped.endswith(";"):
+            return None
+        m = re.match(r"^(?:template\s*<[^>]*>\s*)?(?:class|struct)\s+([A-Za-z_]\w*)\b", stripped)
+        return m.group(1) if m else None
+    if lang == "java":
+        m = re.match(r"^(?:(?:public|private|protected|static|final|abstract|sealed|non-sealed)\s+)*(?:class|interface|enum|record)\s+([A-Za-z_]\w*)\b", stripped)
+        return m.group(1) if m else None
+    if lang == "js_ts":
+        m = re.match(r"^(?:export\s+(?:default\s+)?)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)\b", stripped)
+        return m.group(1) if m else None
+    return None
+
+
+def _match_func_header(lang, stripped, current_class):
+    if lang == "c_cpp":
+        m = re.match(
+            r"^(?:template\s*<[^>]*>\s*)?(?:(?:inline|static|virtual|explicit|constexpr|extern)\s+)*(?:[A-Za-z_][\w:*&<>\s]*?\s+)?(?:([A-Za-z_]\w*)::)?([A-Za-z_~]\w*)\s*\(([^;]*)\)\s*(?:const\b|noexcept\b|override\b|final\b|\s)*(?::[^{;]*)?(?:\{|$)",
+            stripped,
+        )
+        if not m:
+            return None
+        cls_prefix, name, params = m.group(1), m.group(2), m.group(3)
+        if name in _CONTROL_KEYWORDS or stripped.endswith(";"):
+            return None
+        cls = cls_prefix or current_class
+        owner = f"{cls}.{name}" if cls else name
+        is_ctor = bool(cls and (name == cls or name == f"~{cls}"))
+        cb_params, ptr_params = _extract_param_roles(lang, params)
+        return {"owner": owner, "is_ctor": is_ctor, "receiver": "", "cb_params": cb_params, "ptr_params": ptr_params}
+    if lang == "java":
+        if not current_class or stripped.endswith(";"):
+            return None
+        m = re.match(
+            r"^(?:(?:public|private|protected|static|final|synchronized|abstract|native|default)\s+)*(?:<[^>]+>\s+)?(?:[A-Za-z_][\w.<>\[\],\s]*?\s+)?([A-Za-z_]\w*)\s*\(([^)]*)\)\s*(?:throws\s+[^{;]+)?(?:\{|$)",
+            stripped,
+        )
+        if not m:
+            return None
+        name, params = m.group(1), m.group(2)
+        if name in _CONTROL_KEYWORDS:
+            return None
+        owner = f"{current_class}.{name}"
+        is_ctor = name == current_class
+        cb_params, ptr_params = _extract_param_roles(lang, params)
+        return {"owner": owner, "is_ctor": is_ctor, "receiver": "", "cb_params": cb_params, "ptr_params": ptr_params}
+    if lang == "js_ts":
+        m_fn = re.match(r"^(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*\((.*)\)\s*(?::\s*[^{;]+)?\s*(?:\{|$)", stripped)
+        if m_fn:
+            name, params = m_fn.group(1), m_fn.group(2)
+            cb_params, ptr_params = _extract_param_roles(lang, params)
+            return {"owner": name, "is_ctor": False, "receiver": "", "cb_params": cb_params, "ptr_params": ptr_params}
+        m_arrow = re.match(r"^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:async\s+)?\((.*)\)\s*(?::[^=]+)?=>\s*\{", stripped)
+        if m_arrow:
+            name, params = m_arrow.group(1), m_arrow.group(2)
+            cb_params, ptr_params = _extract_param_roles(lang, params)
+            return {"owner": name, "is_ctor": False, "receiver": "", "cb_params": cb_params, "ptr_params": ptr_params}
+        if current_class:
+            m_method = re.match(
+                r"^(?:(?:public|private|protected|static|async|override|readonly|get|set)\s+)*([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*\((.*)\)(?:\s*:\s*[^{;]+)?\s*(?:\{|$)",
+                stripped,
+            )
+            if m_method and m_method.group(1) not in _CONTROL_KEYWORDS and not stripped.endswith(";"):
+                name, params = m_method.group(1), m_method.group(2)
+                cb_params, ptr_params = _extract_param_roles(lang, params)
+                return {"owner": f"{current_class}.{name}", "is_ctor": name == "constructor", "receiver": "", "cb_params": cb_params, "ptr_params": ptr_params}
+        return None
+    if lang == "go":
+        m_recv = re.match(r"^func\s*\(\s*([A-Za-z_]\w*)\s+\*?([A-Za-z_]\w*)\s*\)\s*([A-Za-z_]\w*)\s*\(([^)]*)\)", stripped)
+        if m_recv:
+            recv, typ, name, params = m_recv.group(1), m_recv.group(2), m_recv.group(3), m_recv.group(4)
+            cb_params, ptr_params = _extract_param_roles(lang, params)
+            return {"owner": f"{typ}.{name}", "is_ctor": False, "receiver": recv, "cb_params": cb_params, "ptr_params": ptr_params}
+        m_free = re.match(r"^func\s+([A-Za-z_]\w*)\s*(?:\[[^\]]+\])?\s*\(([^)]*)\)", stripped)
+        if m_free:
+            name, params = m_free.group(1), m_free.group(2)
+            cb_params, ptr_params = _extract_param_roles(lang, params)
+            return {"owner": name, "is_ctor": False, "receiver": "", "cb_params": cb_params, "ptr_params": ptr_params}
+    return None
+
+
+_SENTINEL_PATTERNS = {
+    "c_cpp": r"\b(?:[A-Z0-9_]*_)?(?:UNSET|SENTINEL|DEFAULT_UNSET|NO_VALUE|NONE_VALUE|INVALID_[A-Z0-9_]+)\b|\bstd::nullopt\b|\.has_value\s*\(",
+    "java": r"\bOptional\.empty\s*\(|\.(?:isPresent|isEmpty|orElse|orElseGet)\s*\(|\b(?:[A-Z0-9_]*_)?(?:UNSET|SENTINEL|DEFAULT_SENTINEL)\b",
+    "js_ts": r"\bSymbol\s*\(|(?:===|!==|==|!=)\s*undefined\b|\?\?|\b(?:[A-Z0-9_]*_)?(?:UNSET|SENTINEL)\b",
+    "go": r"\b(?:[A-Za-z_]\w*(?:Unset|Sentinel)|UNSET|SENTINEL)\b|\b(?!err\b)[A-Za-z_]\w*\.[A-Za-z_]\w*\s*[!=]=\s*nil\b",
+}
+_CB_MEMBER_PATTERNS = {
+    "c_cpp": r"\(\s*\*\s*[A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*)*\s*\)\s*\(|(?:->|\.)\s*(?:callback|handler|listener|hook|sink|observer|fn|cb|\w+(?:_callback|_handler|_listener|_hook|_sink|Callback|Handler|Listener|Hook|Sink)|on_[a-z]\w*|on[A-Z]\w*)\s*\(|\b(?:signal|sigaction)\s*\(",
+    "java": r"\b[A-Za-z_]\w*(?:Callback|Handler|Listener|Hook|Sink|Observer)\s*\.\s*(?:accept|apply|run|call|invoke|handle|emit|send|notify|on[A-Z]\w*)\s*\(",
+    "js_ts": r"(?:\bthis|[A-Za-z_$][\w$]*)\s*(?:\?\.)?\.\s*(?:callback|handler|listener|hook|sink|observer|fn|\w+(?:_callback|_handler|_hook|_sink|Callback|Handler|Listener|Hook|Sink|Observer)|on[A-Z]\w*)\s*(?:\?\.)?\(",
+    "go": r"\b[A-Za-z_]\w*\s*\.\s*(?:callback|handler|listener|hook|sink|observer|fn|Callback|Handler|Listener|Hook|Sink|Observer|\w+(?:Callback|Handler|Listener|Hook|Sink|Observer)|On[A-Z]\w*)\s*\(",
+}
+_CB_PARAM_CALL_FMT = {
+    "c_cpp": r"(?<![.\w>])\b{p}\s*\(",
+    "java": r"\b{p}\s*\.\s*(?:accept|apply|run|call|invoke|handle|emit|send|notify|test|get|on[A-Z]\w*)\s*\(",
+    "js_ts": r"(?<![.\w$])\b{p}\s*(?:\?\.)?\(",
+    "go": r"(?<![.\w])\b{p}\s*\(",
+}
+
+
+def _scan_structured_brace_hazards(lang, text, masked, record):
+    lines = masked.splitlines()
+    c_static_vars, go_pkg_vars, java_class_fields = _prescan_declarations(lang, lines)
+    scopes = []
+    depth = 0
+    pending_scope = None
+    recent_try_state = None
+
+    def current_scope(kind):
+        for item in reversed(scopes):
+            if item["kind"] == kind:
+                return item
+        return None
+
+    def mark_state_or_cb():
+        for item in scopes:
+            if item["kind"] in {"func", "try", "catch", "finally"}:
+                item["has_state_or_cb"] = True
+
+    def pop_scopes_above(target_depth):
+        nonlocal recent_try_state
+        while scopes and scopes[-1]["depth"] > target_depth:
+            popped = scopes.pop()
+            if popped["kind"] == "try":
+                recent_try_state = (popped["depth"], popped["has_state_or_cb"])
+            elif popped["kind"] in {"catch", "finally"}:
+                if popped.get("try_had_state_or_cb") or popped["has_state_or_cb"]:
+                    record(
+                        popped["header_line"],
+                        "exception-side-effect",
+                        popped["header_expr"],
+                        "Exception path around stateful or callback operations; verify which prior state writes remain committed, whether retries stop when an entry is removed, and whether the exception propagates.",
+                        popped["owner"],
+                    )
+            elif popped["kind"] == "func" and popped["has_state_or_cb"]:
+                for d_line, d_expr, d_owner in popped.get("defer_lines", []):
+                    record(
+                        d_line,
+                        "exception-side-effect",
+                        d_expr,
+                        "Deferred cleanup or error path around stateful or callback operations; verify which prior state writes remain committed and whether cleanup runs on all exit paths.",
+                        d_owner,
+                    )
+
+    for number, raw_line in enumerate(lines, 1):
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+        first_code_idx = 0
+        while first_code_idx < len(raw_line) and raw_line[first_code_idx] in " \t}":
+            first_code_idx += 1
+        leading_closes = raw_line[:first_code_idx].count("}")
+        if leading_closes:
+            depth = max(0, depth - leading_closes)
+            pop_scopes_above(depth)
+
+        code_tail = raw_line[first_code_idx:].strip()
+        rest_opens = raw_line[first_code_idx:].count("{")
+        rest_closes = raw_line[first_code_idx:].count("}")
+
+        if pending_scope and rest_opens == 0 and ";" in code_tail:
+            pending_scope = None
+
+        cls_scope = current_scope("class")
+        func_scope = current_scope("func")
+        cls_name = cls_scope["name"] if cls_scope else ""
+
+        new_scope = None
+        if code_tail:
+            if lang in {"c_cpp", "java", "js_ts"} and re.match(r"^(?:\}\s*)?try\b", code_tail):
+                new_scope = {"kind": "try", "has_state_or_cb": False}
+            elif lang in {"c_cpp", "java", "js_ts"} and re.match(r"^(?:\}\s*)?catch\b", code_tail):
+                new_scope = {"kind": "catch", "has_state_or_cb": False, "try_had_state_or_cb": False, "header_line": number, "header_expr": _norm_hazard_expr(code_tail), "owner": func_scope["owner"] if func_scope else cls_name}
+            elif lang in {"java", "js_ts"} and re.match(r"^(?:\}\s*)?finally\b", code_tail):
+                new_scope = {"kind": "finally", "has_state_or_cb": False, "try_had_state_or_cb": False, "header_line": number, "header_expr": _norm_hazard_expr(code_tail), "owner": func_scope["owner"] if func_scope else cls_name}
+            elif cls_hit := _match_class_header(lang, code_tail):
+                new_scope = {"kind": "class", "name": cls_hit}
+            elif not func_scope and (fn_hit := _match_func_header(lang, code_tail, cls_name)):
+                new_scope = {"kind": "func", **fn_hit, "has_state_or_cb": False, "defer_lines": []}
+            if new_scope is not None:
+                pending_scope = new_scope
+
+        if rest_opens > 0:
+            depth += rest_opens
+            if pending_scope is not None:
+                pending_scope["depth"] = depth - rest_opens + 1
+                if pending_scope["kind"] in {"catch", "finally"}:
+                    if recent_try_state and recent_try_state[0] == pending_scope["depth"]:
+                        pending_scope["try_had_state_or_cb"] = recent_try_state[1]
+                    recent_try_state = None
+                else:
+                    recent_try_state = None
+                scopes.append(pending_scope)
+                pending_scope = None
+            else:
+                recent_try_state = None
+
+        func_scope = current_scope("func")
+        cls_scope = current_scope("class")
+        owner = func_scope["owner"] if func_scope else (cls_scope["name"] if cls_scope else "")
+        expr = _norm_hazard_expr(code_tail or stripped)
+
+        if func_scope and not func_scope["is_ctor"]:
+            is_state_mut = False
+            mut_prompt = "Instance or module state write; verify ordering relative to input validation, callbacks, and raised exceptions."
+            if lang == "c_cpp":
+                if re.search(r"(?:->|\bthis\s*->\s*|\bself\s*->\s*)[A-Za-z_]\w*(?:\[[^\]]*\])?\s*(?:[+\-*/%&|^]?=(?!=)|\+\+|--)", code_tail):
+                    is_state_mut = True
+                elif c_static_vars and any(
+                    re.search(rf"\b{re.escape(var)}\b(?:\s*\[[^\]]*\])?\s*(?:[+\-*/%&|^]?=(?!=)|\+\+|--)", code_tail)
+                    for var in c_static_vars
+                ):
+                    is_state_mut = True
+                elif re.search(r"(?:->|\.)\s*(?:push_back|emplace_back|insert|erase|pop_back|clear|assign|resize|swap)\s*\(", code_tail):
+                    is_state_mut = True
+                    mut_prompt = "Container mutation on state; verify duplicate, removal, and iterator invalidation behavior."
+                elif re.search(r"\b(?:memcpy|memmove|memset)\s*\(", code_tail):
+                    is_state_mut = True
+            elif lang == "java":
+                cls_info = java_class_fields.get(cls_scope["name"], {"all": set(), "non_final": set()}) if cls_scope else {"all": set(), "non_final": set()}
+                if re.search(r"\bthis\.[A-Za-z_]\w*(?:\[[^\]]*\])?\s*(?:[+\-*/%&|^]?=(?!=)|\+\+|--)", code_tail):
+                    is_state_mut = True
+                elif cls_info["non_final"] and any(
+                    re.search(rf"(?<!\.)\b{re.escape(fld)}\b(?:\s*\[[^\]]*\])?\s*(?:[+\-*/%&|^]?=(?!=)|\+\+|--)", code_tail)
+                    and not re.match(r"^(?:[A-Za-z_][\w.<>\[\]]*\s+)+" + re.escape(fld) + r"\b", code_tail)
+                    for fld in cls_info["non_final"]
+                ):
+                    is_state_mut = True
+                elif re.search(r"\bthis\.[A-Za-z_]\w*\.(?:add|addAll|put|putIfAbsent|putAll|remove|removeIf|clear|set|replace|compute|computeIfAbsent|computeIfPresent|merge|offer|poll|push|pop)\s*\(", code_tail):
+                    is_state_mut = True
+                    mut_prompt = "Instance collection or map mutation; verify duplicate, overwrite, and absent-key behavior."
+                elif cls_info["all"] and any(
+                    re.search(rf"\b{re.escape(fld)}\.(?:add|addAll|put|putIfAbsent|putAll|remove|removeIf|clear|set|replace|compute|computeIfAbsent|computeIfPresent|merge|offer|poll|push|pop)\s*\(", code_tail)
+                    for fld in cls_info["all"]
+                ):
+                    is_state_mut = True
+                    mut_prompt = "Instance collection or map mutation; verify duplicate, overwrite, and absent-key behavior."
+            elif lang == "js_ts":
+                if re.search(r"\bthis\.[A-Za-z_$][\w$]*(?:\[[^\]]*\])?\s*(?:[+\-*/%&|^]?=(?!=)|\+\+|--)|\bdelete\s+this\.[A-Za-z_$][\w$]*", code_tail):
+                    is_state_mut = True
+                elif re.search(r"\bthis\.[A-Za-z_$][\w$]*\.(?:push|unshift|pop|shift|splice|sort|reverse|set|delete|clear|add)\s*\(", code_tail):
+                    is_state_mut = True
+                    mut_prompt = "Instance collection or map mutation; verify duplicate, overwrite, and iteration ordering."
+            elif lang == "go":
+                recv = func_scope["receiver"]
+                if recv and (
+                    re.search(rf"\b{re.escape(recv)}\.[A-Za-z_]\w*(?:\[[^\]]*\])?\s*(?:[+\-*/%&|^]?=(?!=)|\+\+|--)", code_tail)
+                    or re.search(rf"\bappend\s*\(\s*{re.escape(recv)}\.[A-Za-z_]\w*\s*,", code_tail)
+                    or re.search(rf"\bdelete\s*\(\s*{re.escape(recv)}\.[A-Za-z_]\w*\s*,", code_tail)
+                ):
+                    is_state_mut = True
+                elif go_pkg_vars and any(
+                    re.search(rf"\b{re.escape(var)}\b(?:\[[^\]]*\])?\s*(?:[+\-*/%&|^]?=(?!=)|\+\+|--)", code_tail)
+                    or re.search(rf"\b(?:append|delete)\s*\(\s*{re.escape(var)}\b", code_tail)
+                    for var in go_pkg_vars
+                ):
+                    is_state_mut = True
+            if is_state_mut:
+                record(number, "state-mutation", expr, mut_prompt, owner)
+                mark_state_or_cb()
+
+        if func_scope:
+            cb_fmt = _CB_PARAM_CALL_FMT[lang]
+            if re.search(_CB_MEMBER_PATTERNS[lang], code_tail) or (
+                func_scope["cb_params"] and any(re.search(cb_fmt.format(p=re.escape(p)), code_tail) for p in func_scope["cb_params"])
+            ):
+                record(number, "callback-or-reentrancy", expr, "External or registered callable invocation; verify reentrant state changes (such as self-unregister during callback), snapshot versus live iteration, and retry conditions.", owner)
+                mark_state_or_cb()
+
+            if lang == "c_cpp" and func_scope["has_state_or_cb"] and re.search(r"\bgoto\s+(?:err|error|fail|cleanup|out)\w*\b", code_tail):
+                record(number, "exception-side-effect", expr, "Error-exit jump after stateful or callback operations; verify which prior state writes remain committed or rolled back on cleanup.", owner)
+            elif lang == "go":
+                if re.search(r"\brecover\s*\(", code_tail):
+                    record(number, "exception-side-effect", expr, "Panic recovery path; verify which prior state writes remain committed and whether the error is surfaced.", owner)
+                elif re.match(r"^defer\b", code_tail):
+                    func_scope["defer_lines"].append((number, expr, owner))
+                elif func_scope["has_state_or_cb"] and re.search(r"\bif\s+err\s*!=\s*nil\b", code_tail):
+                    record(number, "exception-side-effect", expr, "Error path after stateful or callback operations; verify which prior state writes remain committed and whether retries or rollbacks occur.", owner)
+
+        if re.search(_SENTINEL_PATTERNS[lang], code_tail) or (
+            lang == "go" and func_scope and func_scope["ptr_params"]
+            and any(re.search(rf"(?<![.\w])\b{re.escape(p)}\s*[!=]=\s*nil\b", code_tail) for p in func_scope["ptr_params"])
+        ):
+            record(number, "default-sentinel", expr, "Sentinel or explicit-omission check; verify how omitted arguments differ from explicit null/zero/empty values when defaults apply.", owner)
+
+        if rest_closes:
+            depth = max(0, depth - rest_closes)
+            pop_scopes_above(depth)
+
+    pop_scopes_above(0)
 
 
 def decision_hazards_for_source(path, text, source_sha256):
@@ -2363,23 +2809,10 @@ def decision_hazards_for_source(path, text, source_sha256):
 
         HazardVisitor().visit(tree)
     else:
-        masked = assertion_code_mask(text, Path(path).suffix.lower()) or ""
-        for number, line in enumerate(masked.splitlines(), 1):
-            stripped = line.strip()
-            if re.search(r"\b(?:callback|handler|listener|hook|sink)\s*\(|(?:->|\.)\s*(?:callback|handler|on_\w+|sink)\s*\(", stripped):
-                record(
-                    number,
-                    "callback-or-reentrancy",
-                    stripped,
-                    "External or registered callable invocation; verify reentrant state changes (such as self-unregister during callback), snapshot versus live iteration, and retry conditions.",
-                )
-            if re.search(r"\bcatch\s*\(", stripped):
-                record(
-                    number,
-                    "exception-side-effect",
-                    stripped,
-                    "Exception path around stateful or callback operations; verify which prior state writes remain committed, whether retries stop when an entry is removed, and whether the exception propagates.",
-                )
+        lang = _hazard_language_for_suffix(Path(path).suffix)
+        if lang in {"c_cpp", "java", "js_ts", "go"}:
+            masked = assertion_code_mask(text, Path(path).suffix.lower()) or ""
+            _scan_structured_brace_hazards(lang, text, masked, record)
 
     hazards.sort(key=lambda item: (item["line"], item["kind"], item["expression"]))
     return hazards
@@ -2440,8 +2873,13 @@ def discovery_scan(root, p):
                     imports.append({"consumer": path, "module": module, "reference": f"{path}:L{node.lineno}"})
             Visitor().visit(tree)
         else:
-            masked = assertion_code_mask(text, Path(path).suffix.lower())
-            limitations.append({"path": path, "reason": "Lexical candidates only; inspect runtime enablement, dynamic dispatch and omitted constructs independently."})
+            suffix = Path(path).suffix.lower()
+            masked = assertion_code_mask(text, suffix)
+            lang = _hazard_language_for_suffix(suffix)
+            if lang in {"c_cpp", "java", "js_ts", "go"}:
+                limitations.append({"path": path, "reason": "Lexical candidates and structured lexical decision_hazards only; inspect runtime enablement, dynamic dispatch and omitted constructs independently."})
+            else:
+                limitations.append({"path": path, "reason": "Lexical candidates only; structured decision_hazards are not implemented for this language — inspect runtime enablement, dynamic dispatch and omitted constructs independently."})
             for number, line in enumerate((masked or "").splitlines(), 1):
                 if re.search(r"\b(?:if|switch|case|return|throw|catch|register\w*|subscribe\w*|signal)\b", line):
                     add("lexical-path", number, line.strip())
@@ -3076,6 +3514,8 @@ def assertion_code_mask(text, suffix):
                     ".java", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts",
                     ".cs", ".go", ".kt", ".kts", ".swift", ".m", ".mm", ".scala", ".groovy", ".dart"}:
         pattern = r'''(?:u8|[uUL])?R"(?P<delimiter>[^ ()\\\t\r\n]{0,16})\(.*?\)(?P=delimiter)"|""".*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\x60(?:\\.|[^\x60\\])*\x60|//[^\n]*|/\*.*?\*/'''
+        if suffix == ".go":
+            pattern = r'''\x60[^\x60]*\x60|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|//[^\n]*|/\*.*?\*/'''
         lexical, positions = text, None
         if suffix in {".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx"}:
             # C/C++ joins escaped physical lines before recognizing comments.

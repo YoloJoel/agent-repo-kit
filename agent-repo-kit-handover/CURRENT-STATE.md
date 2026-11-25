@@ -9,15 +9,15 @@
 | 维度 | 当前真实值 |
 | --- | --- |
 | GitHub 仓库 | `https://github.com/YoloJoel/agent-repo-kit` |
-| `origin/main` 代码基线与交接状态 | 代码/Skill 基线已推进至 PR `#58` (`4b2a4a5`)；PR `#59` 完成 `src/agent_repo_kit/runtime/` 9 模块拆分与 `build_native.py` 单文件打包，并记录 1,000 文件大仓性能基线 |
-| 运行内核 `core.py` / `engine.py` SHA-256 | `6e66d027402b8f1a3a166b48a880c381cba4681060035afdf9d4f4166ebb5d01` |
-| `src/agent_repo_kit/core.py` 行数 | `7,226` 行（由 `src/agent_repo_kit/runtime/01_*.py..09_*.py` 组装，Python 3.11+ 标准库） |
-| `openspec/specs/toolkit/spec.md` 行数 | `929` 行（`openspec validate toolkit --strict` 零警告通过） |
+| `origin/main` 代码基线与交接状态 | 代码/Skill 基线已推进至 PR `#59` (`bd0f95a`)；PR `#60`（`ARK-BL-011`）完成 C/C++/Java/TS/JS/Go 结构化 `decision_hazards` 扩展 |
+| 运行内核 `core.py` / `engine.py` SHA-256 | `5a31c013b52826393f823d8bf421a557fe27e06336cb51a98d4e1686ea91dc29` |
+| `src/agent_repo_kit/core.py` 行数 | `7,666` 行（由 `src/agent_repo_kit/runtime/01_*.py..09_*.py` 组装，Python 3.11+ 标准库） |
+| `openspec/specs/toolkit/spec.md` 行数 | `933` 行（`openspec validate toolkit --strict` 零警告通过） |
 | `baseline-repo` 主路径文档行数 | `178` 行（`SKILL.md` 47 行 + `references/authoring-core.md` 131 行，原为 1,632 行/16 文件） |
 | `initialize-repo/SKILL.md` 行数 | `65` 行 |
 | 原生构建校验 | `python3 tools/build_native.py --check` → `{"status": "PASS", "stale": [], "unexpected": []}` |
-| 本地单元测试 | `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests` → **407 项通过（`skipped=4`）** |
-| GitHub Actions CI（PR `#52` / `#53`） | **8/8 全部通过**（`workflows` 6 个 OS×Python 矩阵 + `native-installers` + `behavior-probes`） |
+| 本地单元测试 | `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests` → **413 项通过（`skipped=4`）** |
+| GitHub Actions CI（PR `#52`–`#59`） | **8/8 全部通过**（`workflows` 6 个 OS×Python 矩阵 + `native-installers` + `behavior-probes`）；PR `#60` 因私仓 Actions 免费额度耗尽未启动远端执行（`NOT_RUN`），改以本地全量 413 项单测与探针验证 |
 | Claude Marketplace 发布钉 | `0.4.0-rc.13`（固定提交 `ed21df0fa4ec8c8f4e177bb67cd83b999217fdad`，PR `#36`） |
 | GitHub Releases / Git Tags | **无正式 Release，无 Git Tag**（`gh release list` 为空，`git tag -l` 为空） |
 | 生成资格当前判定 | **`FAIL_DO_NOT_PROMOTE`**（留出仓 `circuitbreaker` 继续封存） |
@@ -45,7 +45,8 @@
 - **PR `#56`**（`701458f`，**`ARK-BL-008` 真实宿主、Hook 与跨 worktree 实测**）：完成 `Claude Code 2.1.226` 真实插件发现与 `SessionStart`、`.claude/settings.json` 与 `.codex/hooks.json` 有限 `Stop` 协议、`npx skills@1.8.1` Codex 安装与跨 worktree/跨会话状态隔离实测；`Codex CLI 0.169.0` 真实模型会话因外部额度受限、`OpenCode` 本机未安装如实留空，证据见 `docs/evidence/quality-repair/phase2-live-hosts.json` 并同步 `docs/compatibility.md`。
 - **PR `#57`**（`6b62a1a`，**`ARK-BL-005` 外部 `circuitbreaker` 一次性启封盲测**）：在 `fabfuel/circuitbreaker@f7f216c`（`2.1.3`）上使用 24 题密封确定性可执行探针完成双 `flash` 隔离盲测，`rep1` 取得 **`23/24 PASS`**（`C18` 因 `_circuit_breaker` 属性名未写出而诚实标 `ambiguous`）、`rep2` 取得 **`24/24 PASS`**，48/48 行为/重入零矛盾、上游源码与测试 100% 未改动，冻结于 `docs/evidence/quality-repair/circuitbreaker-holdout-flash.json`。
 - **PR `#58`**（`4b2a4a5`，**`ARK-BL-012` 与 `circuitbreaker` 摩擦修复**）：关闭 6 个已通过 `#26` 合入的历史 Draft PR（`#19`、`#21`–`#25`，远端 open PR 清零），修复 `baseline behavior-compile` 自动将 `capability-map.json` `source_cases[].id` slug 解析为 `source-<sha256>` ID，并调整 `baseline-repo` `WORKFLOW.md` 第 4 节将 `behavior-view`/`behavior-refresh-views` 置于 `behavior-record` 之后。
-- **PR `#59`**（**`ARK-BL-010`**：运行内核模块化拆分与大仓性能验证）：将 `core.py` 无损拆分为 `src/agent_repo_kit/runtime/` 下 9 个领域模块（`01_foundation.py`–`09_cli_and_hooks.py`），升级 `tools/build_native.py` 自动组装 `core.py` 与 `engine.py` 并检测双端漂移，实测 1,000 模块大仓全命令亚秒级完成（`discover` `0.665s`、`inventory` `0.26s`、`check` `0.974s`、`behavior-status` `0.139s`、`check` 增量 `0.994s`，见 `docs/evidence/quality-repair/phase3-large-repo-perf.json`）。
+- **PR `#59`**（`bd0f95a`，**`ARK-BL-010`**：运行内核模块化拆分与大仓性能验证）：将 `core.py` 无损拆分为 `src/agent_repo_kit/runtime/` 下 9 个领域模块（`01_foundation.py`–`09_cli_and_hooks.py`），升级 `tools/build_native.py` 自动组装 `core.py` 与 `engine.py` 并检测双端漂移，实测 1,000 模块合成大仓全命令亚秒级完成（`discover` `0.665s`、`inventory` `0.26s`、`check` `0.974s`、`behavior-status` `0.139s`、`check` 增量 `0.994s`，见 `docs/evidence/quality-repair/phase3-large-repo-perf.json`）。
+- **PR `#60`**（**`ARK-BL-011`**：多语言结构化 `decision_hazards` 扩展）：在保持 Python 3.11+ 标准库零外部依赖及 Python AST 行为不变的前提下，为 C/C++、Java、TypeScript/JavaScript、Go 扩展注释与字面量掩码后的结构化词法 `decision_hazards`（覆盖 `state-mutation`、`callback-or-reentrancy`、`exception-side-effect`、`default-sentinel`），并诚实标记不支持语言限制；新增正反单测覆盖真实 `examples/control-hub` C 源码、C++、Java、TS/JS、Go 与不支持语言边界。本地 413 项 `unittest`、`build_native.py --check`、`openspec validate --strict`、`qualify_delivery_feedback`、`qualify_openspec` 及 C/C++/Python `qualify_behavior` 全部通过（远端 GitHub Actions 因私仓额度耗尽为 `NOT_RUN`，Java/Linux 专属探针本地缺 JDK/Linux 未跑）。
 
 ### B. 已提交但未合入 `main`
 - 无（GitHub 上已无过期 open Draft PR）。
@@ -54,8 +55,7 @@
 - 无（工作区干净）。
 
 ### D. 仅有设计方案（或仅工作流文字指引，尚未代码硬门禁化）
-1. **`core.py`（7,208 行）按领域模块化拆分与消费端单文件打包**：属于阶段 3 规划，尚未动工（见 `ARK-BL-010`）。
-2. **非 Python 语言的结构化 `decision_hazards` 扫描**：目前 `decision_hazards_for_source` 仅支持 Python AST，C/C++/Java/TS/Go 尚未扩展（见 `ARK-BL-011`）。
+- 无（外部工程 backlog 项 `ARK-BL-010`–`ARK-BL-013` 均已实现并验证）。
 
 ### E. 已执行但尚未达到独立产品验收门槛
 1. **`phase1c-micro-eval.json`（PR `#48`）**：双 `flash` 子代理在公开单能力夹具 `examples/task-dispatcher` 上的冒烟成绩为 `4/8 entailed`（`M3–M6` 命中；`M7–M8` 全部业务状态一致，仅 `raised_exception` 报出 `OSError('disk full')` vs 探针期望类名 `OSError`；`M1–M2` 因题目未约定 `fn` 返回值而诚实保留 `ambiguous`；`budget-or-unanswered=0`、`discovery-missed=0`）。**这仅是阶段 1 工程冒烟，且题目表述需微调，绝不替代 `schedule` / `circuitbreaker` / 模块 M**。
