@@ -26,7 +26,8 @@
 | **`#51`** | 修复微基准 `M1`/`M2`/`M7`/`M8` 题干、记录 `flash` `8/8` 冒烟及私仓 CI 鉴权 | **Merged** | `cf544ff` |
 | **`#52`** | `behavior-tasks finish --stage challenge` 前置反例执行硬门禁 | **Merged** | `db64d0c` |
 | **`#53`** | `dbader/schedule@82a43db` 外部盲测证据冻结与编译/工作流摩擦修复 | **Merged** | `21380e9` |
-| **`#54`** | `ARK-BL-013`：`openspec/specs/toolkit/spec.md` 长条款精简并通过 `strict` 零警告 | 待合入 PR | 本分支 |
+| **`#54`** | `ARK-BL-013`：`openspec/specs/toolkit/spec.md` 长条款精简并通过 `strict` 零警告 | **Merged** | `397bda6` |
+| **`#55`** | `ARK-BL-007` 外部三入口（`OpenSpec`/`Superpowers`/`Direct`）连续两次演进变更证据 | 待合入 PR | 本分支 |
 
 ---
 

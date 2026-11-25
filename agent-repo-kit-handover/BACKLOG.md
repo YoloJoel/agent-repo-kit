@@ -40,7 +40,7 @@ flowchart LR
 | `ARK-BL-004` | P0 | 阶段 1 | `已实现待验证` | `schedule` 整仓生成与 Spec-only 盲读验证 | 否 |
 | `ARK-BL-005` | P0 | 阶段 1 | `外部条件不足暂无法验收` | 一次性启封并盲测留出仓 `circuitbreaker`（被 `BL-003`/`BL-004` 门禁封锁） | 否（达标后按协议启封） |
 | `ARK-BL-006` | P0 | 阶段 2 | `外部条件不足暂无法验收` | 模块 M `R1–R8` 同范围人工 baseline vs Kit 盲读对照 | **是**（需提供/挂载冻结模块 M 仓与环境） |
-| `ARK-BL-007` | P1 | 阶段 2 | `已实现待验证` | OpenSpec / Superpowers / 直接对话连续两次变更 + 大仓 L1/L2 低摩擦实测 | 否 |
+| `ARK-BL-007` | P1 | 阶段 2 | `部分完成（外部 flash 已通，待内部大仓复验）` | 外部三入口（`OpenSpec`/`Superpowers`/`Direct`）`flash` 连续两次变更与 4 项负向反例已通过（PR `#55`）；尚待内部 `DeepSeek V4.1 Flash` + `GLM 5.3` 大仓 L1/L2 复验 | 否 |
 | `ARK-BL-008` | P1 | 阶段 2 | `已实现待验证` | Claude Code / Codex / OpenCode 真实模型会话、Hook 加载与有限 Stop 实测 | 否 |
 | `ARK-BL-009` | P1 | 阶段 3 | `尚未实现` | 解除 `FAIL_DO_NOT_PROMOTE`，更新 Marketplace pin 并发布 `v0.4.0` Release/Tag | **是**（发布/改远端 Pin 需批准） |
 | `ARK-BL-010` | P2 | 阶段 3 | `尚未实现` | 按领域拆分 `core.py`（7,136 行）并保持 `hack/ai/ark.py` 单文件打包与大仓性能 | 否 |
@@ -152,11 +152,11 @@ flowchart LR
 ### `ARK-BL-007`：阶段 2 — 三类入口连续两次业务变更与大仓 L1/L2 低摩擦验证
 - **唯一任务 ID**：`ARK-BL-007`
 - **优先级**：P1
-- **当前状态**：`已实现待验证`
+- **当前状态**：`部分完成（外部 flash 已通，待内部大仓复验）`
 - **问题描述**：验证大仓初始化 L1 薄导航 + 核心模块 L2 深度基线后，分别通过 OpenSpec、Superpowers（普通文档/计划）和直接对话连续执行两次相关业务变更时，误拦率、提示成本、原始锚点保持与回归/目标测试分离效果。
-- **相关源码或文档位置**：[docs/acceptance.md](../docs/acceptance.md)、[docs/iterations/generation-efficiency-roadmap.md](../docs/iterations/generation-efficiency-roadmap.md)、[tools/qualify_openspec.py](../tools/qualify_openspec.py)。
-- **已经完成的工作**：CLI 级别 OpenSpec 两次变更脚手架检查（`qualify_openspec.py`）与普通文档映射已在 CI 跑通。
-- **尚未完成的工作**：在真实多模块仓库中由 `DeepSeek V4.1 Flash` 真实模型会话（而非脚手架脚本）分别跑完三种入口 × 连续两次变更，统计提醒次数、误拦率与人工干预时间。
+- **相关源码或文档位置**：[docs/acceptance.md](../docs/acceptance.md)、[docs/iterations/generation-efficiency-roadmap.md](../docs/iterations/generation-efficiency-roadmap.md)、[tools/qualify_openspec.py](../tools/qualify_openspec.py)、[phase2-three-entry-evolution.json](../docs/evidence/quality-repair/phase2-three-entry-evolution.json)。
+- **已经完成的工作**：CLI 级别 OpenSpec 两次变更脚手架检查（`qualify_openspec.py`）已在 CI 跑通；PR `#55` 在 `examples/config-relay` 隔离副本上由三个独立 `flash` 会话跑通 `OpenSpec`、`Superpowers` 与 `Direct` 连续两次相关变更及 4 项负向反例对照（均 `PASS`、`0` 误拦、零 `ark.json`/`deliver-change`）。
+- **尚未完成的工作**：在真实多模块大仓中由内部 `DeepSeek V4.1 Flash` + `GLM 5.3` 复验三种入口 × 连续两次变更。
 - **前置依赖**：`ARK-BL-005`。
 - **推荐执行方式**：准备 3 个隔离业务仓副本，分别用 3 种入口完成变更 1 + 归档 + 变更 2，`GLM 5.3` 审查两次变更间的知识继承与回归证据。
 - **验收标准**：三种入口均无需 `deliver-change` 或手写 `ark.json`，均能继承变更 1 的事实与 ADR，误拦率与提醒成本可控。
