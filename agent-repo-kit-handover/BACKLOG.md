@@ -213,14 +213,14 @@ flowchart LR
 
 ---
 
-### `ARK-BL-011`：阶段 3 — 多语言结构化 `decision_hazards` 发现线索扩展
+### `ARK-BL-011`：~~阶段 3 — 多语言结构化 `decision_hazards` 发现线索扩展~~（已完成 `PR #60`）
 - **唯一任务 ID**：`ARK-BL-011`
 - **优先级**：P2
-- **当前状态**：`尚未实现`
+- **当前状态**：`已完成 (PR #60)`
 - **问题描述**：`decision_hazards_for_source`（PR `#46`）目前仅基于 Python `ast` 提取 `state-mutation`、`callback-or-reentrancy`、`exception-side-effect`、`default-sentinel`，C/C++/Java/TS/Go 尚无同类结构化线索。
-- **相关源码或文档位置**：[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)（`decision_hazards_for_source`）、[tests/test_discovery_hazards.py](../tests/test_discovery_hazards.py)。
-- **已经完成的工作**：Python AST 线索提取与 `work-packet` / `challenge-packet` 集成格式已稳定。
-- **尚未完成的工作**：在保持 Python 标准库零外部依赖前提下，为常见目标语言增加可确定、低误报的词法/结构化线索提取并补齐正反用例。
+- **相关源码或文档位置**：[src/agent_repo_kit/runtime/05_discovery_and_readback.py](../src/agent_repo_kit/runtime/05_discovery_and_readback.py)（`decision_hazards_for_source`）、[tests/test_discovery_hazards.py](../tests/test_discovery_hazards.py)。
+- **已经完成的工作**：PR `#60` 在保持 Python 3.11+ 标准库零依赖与 Python AST 行为不变的前提下，为 C/C++、Java、TypeScript/JavaScript、Go 扩展注释/字符串掩码后的结构化词法 `decision_hazards` 提取，并在 [tests/test_discovery_hazards.py](../tests/test_discovery_hazards.py) 补齐真实 `examples/control-hub` C 源码、C++、Java、TS/JS、Go 与不支持语言的正反单测。
+- **尚未完成的工作**：无。
 - **前置依赖**：`ARK-BL-010`（建议在 `core.py` 模块化后实施）。
 - **推荐执行方式**：先覆盖真实业务仓高频语言（如 C/C++、Java），不虚构跨语言完整语义图。
 - **验收标准**：新增语言正反用例通过，未知语言仍诚实标记限制，原有 Python 行为零回归。

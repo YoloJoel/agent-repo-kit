@@ -18,6 +18,7 @@
 - Record the one-shot external `flash` blind holdout evaluation on `fabfuel/circuitbreaker@f7f216c` (`rep1: 23/24 PASS`, `rep2: 24/24 PASS`, zero behavioral contradictions across 48/48 probes, `circuitbreaker-holdout-flash.json`).
 - Resolve `capability-map.json` `source_cases[].id` slugs to `source-<sha256>` IDs inside `baseline behavior-compile`, order `baseline-repo` Section 4 views derivation after `behavior-record`, and close the 6 superseded historical Draft PRs (`#19`, `#21`–`#25`).
 - Modularize the runtime into 9 domain modules under `src/agent_repo_kit/runtime/` (`01_foundation.py`–`09_cli_and_hooks.py`), upgrade `tools/build_native.py` to deterministically assemble both `src/agent_repo_kit/core.py` and `skills/initialize-repo/scripts/engine.py`, and record 1,000-module single-file vendored performance benchmarks (`phase3-large-repo-perf.json`, sub-second across `discover`, `inventory`, `behavior-status`, and `check`).
+- Extend structured `decision_hazards` scanning (`ARK-BL-011`) to C/C++, Java, TypeScript/JavaScript, and Go using comment/string-masked stdlib lexical rules while preserving Python AST parity and disclosing unsupported languages honestly.
 
 ## 0.4.0-rc.2 — Spec readback pilot
 

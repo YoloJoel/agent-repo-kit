@@ -31,14 +31,15 @@
 | **`#56`** | `ARK-BL-008` `Claude 2.1.226` / `Codex 0.169.0` / 跨 worktree 宿主实测与兼容矩阵定稿 | **Merged** | `701458f` |
 | **`#57`** | `ARK-BL-005` `fabfuel/circuitbreaker@f7f216c` 外部双 `flash` 一次性盲测证据冻结 | **Merged** | `6b62a1a` |
 | **`#58`** | `ARK-BL-012` 关闭历史 Draft PR 与 `readback_questions` slug/视图顺序修复 | **Merged** | `4b2a4a5` |
-| **`#59`** | `ARK-BL-010` `core.py` 9 领域模块拆分、`build_native.py` 组装与千文件性能实测 | 待合入 PR | 本分支 |
+| **`#59`** | `ARK-BL-010` `core.py` 9 领域模块拆分、`build_native.py` 组装与千文件性能实测 | **Merged** | `bd0f95a` |
+| **`#60`** | `ARK-BL-011` C/C++/Java/TS/JS/Go 结构化 `decision_hazards` 扩展与正反单测 | 待合入 PR | 本分支 |
 
 ---
 
 ## 2. 核心源码、构建与发布清单
 
 - 运行内核源码模块（9 个领域模块，Python 3.11+ 标准库）：[src/agent_repo_kit/runtime/](../src/agent_repo_kit/runtime/)
-- 组装后的单文件运行内核（7,226 行，勿手改）：[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)
+- 组装后的单文件运行内核（7,666 行，勿手改）：[src/agent_repo_kit/core.py](../src/agent_repo_kit/core.py)
 - 包版本入口：[src/agent_repo_kit/__init__.py](../src/agent_repo_kit/__init__.py)
 - 规范 Skill 源与核心作者参考：
   - [src/agent_repo_kit/assets/skills/initialize-repo/WORKFLOW.md](../src/agent_repo_kit/assets/skills/initialize-repo/WORKFLOW.md)
@@ -49,7 +50,7 @@
   - [skills/baseline-repo/SKILL.md](../skills/baseline-repo/SKILL.md)（47 行）
   - [skills/baseline-repo/references/authoring-core.md](../skills/baseline-repo/references/authoring-core.md)（131 行）
   - [skills/initialize-repo/SKILL.md](../skills/initialize-repo/SKILL.md)（65 行）
-  - [skills/initialize-repo/scripts/engine.py](../skills/initialize-repo/scripts/engine.py)（SHA-256 `6e66d027402b8f1a3a166b48a880c381cba4681060035afdf9d4f4166ebb5d01`）
+  - [skills/initialize-repo/scripts/engine.py](../skills/initialize-repo/scripts/engine.py)（SHA-256 `5a31c013b52826393f823d8bf421a557fe27e06336cb51a98d4e1686ea91dc29`）
   - [skills/initialize-repo/scripts/resources.json](../skills/initialize-repo/scripts/resources.json)
   - [.claude-plugin/plugin.json](../.claude-plugin/plugin.json)、[.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json)
 - CI 流水线定义（8 项检查与版本锁）：[.github/workflows/verify.yml](../.github/workflows/verify.yml)
@@ -59,7 +60,7 @@
 ## 3. 规范、架构、路线图与评测工具
 
 - 贡献者铁律：[AGENTS.md](../AGENTS.md)
-- 当前规范（928 行）：[openspec/specs/toolkit/spec.md](../openspec/specs/toolkit/spec.md)
+- 当前规范（933 行）：[openspec/specs/toolkit/spec.md](../openspec/specs/toolkit/spec.md)
 - 架构说明与 ADR：[docs/architecture.md](../docs/architecture.md)、[docs/adr/](../docs/adr/)
 - 能力状态、CLI、兼容性与评测协议：
   - [docs/quality-status.md](../docs/quality-status.md)

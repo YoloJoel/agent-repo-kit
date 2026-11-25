@@ -914,6 +914,10 @@ The toolkit SHALL detect stateful mutations, callback reentrancy, exception side
 - WHEN `discovery_scan` or `baseline work-packet` inspects Python source with instance collection writes, callback invocations, exception handlers or sentinel comparisons
 - THEN decision hazards are surfaced with line references and review prompts without inflating unreviewed `discovery-candidate` obligations
 
+#### Scenario: Scan multi-language lexical decision hazards and disclose unsupported languages
+- WHEN `discovery_scan` or `baseline work-packet` inspects C/C++, Java, TypeScript/JavaScript or Go sources
+- THEN it surfaces comment- and literal-masked lexical `decision_hazards` with line references and owner clues while disclosing lexical-only limitations, and returns empty `decision_hazards` with an explicit limitation for unsupported languages
+
 #### Scenario: Assemble a source-isolated challenge packet
 - WHEN `baseline challenge-packet` bundles a scoped capability with drafted Specifications and source files
 - THEN it strips `Baseline:` links, author self-grades and `source_outcome` values, returns `READY` or `PENDING` honestly, and refuses to overwrite protected source or Specification paths
