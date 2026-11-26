@@ -147,7 +147,10 @@ def ci_verify(root, p, base, local=False):
     uncovered = [path for path in behavior if not any(path in item["files"] for item in selection["candidates"])]
     results = list(immutable) + delivery_knowledge_findings(root, p, changed)
     if selection["ambiguous"]:
-        return {"status": "PENDING", "code": "ambiguous-change", "message": "Overlapping work scopes match the same real diff; clarify associations without guessing.", "candidates": candidates, "overlaps": selection["overlaps"], "behavior_files": behavior, "executed_check_count": 0}
+        return {"status": overall(results + [{"status": "PENDING"}], []), "code": "ambiguous-change",
+                "message": "Overlapping work scopes match the same real diff; clarify associations without guessing.",
+                "changes": results, "candidates": candidates, "overlaps": selection["overlaps"],
+                "behavior_files": behavior, "executed_check_count": 0}
     executed_count = 0
     handled_drift = set()
     if uncovered:

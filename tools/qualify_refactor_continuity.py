@@ -464,19 +464,23 @@ def qualify_effective_archive_scope(c, base, draft, workspace):
     scope = [CHANNEL_SCOPE, "relay.py"]
     observations = {}
     for mode in ("fallback", "explicit"):
+        c.root = original
         change = f"archive-scope-{mode}"
         directory = workspace / change
-        c.git("worktree", "add", "--detach", str(directory), base)
+        prior = observations["fallback"]["archive"] if mode == "explicit" else base
+        c.git("worktree", "add", "--detach", str(directory), prior)
         c.root = directory
         policy = c.read(".ai/policy.json")
         policy["source_paths"] = scope
         c.write_json(".ai/policy.json", policy)
         c.review_original(["relay.py"])
         configured = c.commit("Set the effective source paths before accepting a Change")
-        prepare_runtime_preservation(c, change, plan, scope if mode == "explicit" else None)
+        prepared = prepare_runtime_preservation(c, change, plan, scope if mode == "explicit" else None)
+        with (directory / prepared / "proposal.md").open("a") as proposal:
+            proposal.write("\nThe neutral `editorial` label describes documentation context.\n")
         c.verify(f"archive_scope/{mode}/original", change, "ready", configured)
         c.commit("Record the original report")
-        c.write(PROFILE, PROFILE_ORIGINAL + "Preserve the local relay workload.\n")
+        c.write(PROFILE, PROFILE_ORIGINAL + f"Preserve the local relay workload in the {mode} scope control.\n")
         candidate = c.commit("Commit the managed input before the first delivery")
         checked = ordinary_evidence(c, f"archive_scope/{mode}/narrow_check", ("--base", candidate))
         assert [PROFILE] == checked["behavior_files"]
@@ -488,6 +492,9 @@ def qualify_effective_archive_scope(c, base, draft, workspace):
         summary = {"archive": archived, "receipt": c.artifact(receipt_rel)}
         receipt = c.read(receipt_rel)["record"]
         assert receipt["inputs"] == report["consumer_runtime_inputs"]
+        if mode == "explicit":
+            previous = json.loads(observations["fallback"]["receipt"]["raw"])["record"]["inputs"][PROFILE]
+            assert receipt["inputs"][PROFILE]["previous"] == {key: previous[key] for key in ("change", "sha256")}
         refs = {"valid": archived}
         if mode == "fallback":
             prepare_runtime_preservation(c, "archive-scope-unrelated", plan, None, PROFILE)
@@ -538,6 +545,9 @@ def qualify_effective_archive_scope(c, base, draft, workspace):
             c.write_json(".ai/policy.json", {**c.read(".ai/policy.json"), "source_paths": PATHS,
                                              "checks": json.loads((copied / ".ai/policy.json").read_text())["checks"]})
             c.review_original(PATHS)
+            draft_ref = None
+            if mode == "fallback" and scenario == "valid":
+                draft_ref = c.commit("Keep the same successor inputs for both tree views")
             state = "PASS" if scenario in {"valid", "unrelated"} else "PENDING"
             ready = c.verify(f"archive_scope/{mode}/{scenario}/ready", "revise-observation", "ready", ref, state)
             assert ("consumer-original" in code_set(ready)) == (state == "PENDING")
@@ -548,10 +558,29 @@ def qualify_effective_archive_scope(c, base, draft, workspace):
                 accepted = receipt["inputs"][PROFILE]
                 assert runtime[PROFILE] == {key: accepted[key] for key in ("change", "sha256")}
                 result["original"] = proof
+                if draft_ref:
+                    summary["tree_view"] = qualify_scope_tree_view(c, workspace, ref, draft_ref, prefix, proof)
             summary["successors"][scenario] = result
         observations[mode] = summary
     c.root = original
     c.timeline["effective_archive_scope"] = observations
+
+
+def qualify_scope_tree_view(c, workspace, archive, draft, prefix, proof):
+    original = c.root
+    checkout = workspace / "archive-scope-editorial-worktree"
+    assert not c.git("ls-tree", archive, "--", "editorial")
+    c.git("worktree", "add", "--detach", str(checkout), draft)
+    c.root = checkout
+    assert not (checkout / ".ai/runtime/runs").exists()
+    c.write("editorial/README.md", "# Independent wording\n")
+    changed = c.commit("Record independent wording after the predecessor archive")
+    report = c.verify("archive_scope/fallback/editorial/ready", "revise-observation", "ready", archive)
+    rebound = c.artifact(f"{prefix}/consumer-original.json")
+    assert json.loads(rebound["raw"])["proof"]["baseline"] == json.loads(proof["raw"])["proof"]["baseline"]
+    assert report["source_ref"] == changed and not c.git("diff", "--name-only", draft, changed, "--", CHANNEL_SCOPE)
+    c.root = original
+    return {"ref": archive, "tree": changed, "doc": "editorial/README.md", "original": rebound}
 
 
 def qualify_switched_runtime_input(c, change, base):
@@ -919,6 +948,7 @@ def check_renamed_ready_witness(c, change, prefix, candidate, workspace, row):
     path = f"{prefix}/baseline-anchor.json"
     anchor = c.read(path)
     snapshot = c.read(anchor["snapshot"])
+    row["reopen"] = qualify_ready_reopen(c, change, path, anchor, row, workspace)
     snapshot.update(source_ref=candidate, comparison_ref=candidate)
     raw = text_json(snapshot)
     forged = sha(raw.encode())
@@ -936,6 +966,41 @@ def check_renamed_ready_witness(c, change, prefix, candidate, workspace, row):
     refused = c.verify("rename_runtime/late_inbound/replaced_clean", change, "delivery", replaced, "PENDING")
     assert "baseline-anchor" in code_set(refused)
     c.root = proven
+
+
+def qualify_ready_reopen(c, change, anchor_path, anchor, row, workspace):
+    original = c.root
+    snapshot = (original / anchor["snapshot"]).read_text()
+    report_path = Path(anchor["snapshot"]).with_suffix(".ready.json").as_posix()
+    ready = c.read(report_path)
+    controls = {"ready": c.artifact(report_path), "snapshot": c.artifact(anchor["snapshot"]), "cases": {}}
+    for variant in ("missing", "wrong_source"):
+        c.root = original
+        checkout = workspace / f"ready-{variant}"
+        c.git("worktree", "add", "--detach", str(checkout), row["ready_ref"])
+        c.root = checkout
+        c.write_json(anchor_path, anchor)
+        c.write(anchor["snapshot"], snapshot)
+        if variant == "wrong_source":
+            c.write_json(report_path, {**ready, "baseline_origin_ref": row["proposal_ref"]})
+
+        def evaluate(stage):
+            for comparison, argv in (("default", ()), ("explicit", ("--base", row["ready_ref"]))):
+                label = f"rename_runtime/ready_reopen/{variant}/{stage}/{comparison}"
+                report = c.ark("verify", "--change", change, "--phase", "delivery", *argv, state="PENDING")
+                assert "baseline-anchor" in code_set(report)
+                c.record(label, report)
+
+        evaluate("working")
+        saved = c.commit("Save the ready evidence with its independent outcome still absent or invalid")
+        clean = workspace / f"ready-{variant}-reopened"
+        c.git("worktree", "add", "--detach", str(clean), saved)
+        c.root = clean
+        assert c.git("status", "--porcelain") == "" and not (clean / ".ai/runtime/runs").exists()
+        evaluate("reopened")
+        controls["cases"][variant] = {"candidate": saved, "close": c.ark("change", "close", change, state="FAIL")}
+    c.root = original
+    return controls
 
 
 def qualify(workspace, cli):
@@ -1204,7 +1269,7 @@ def qualify(workspace, cli):
     qualify_runtime_rename_scope(c, restored_archive, workspace)
     qualify_approved_replacement(c, restored_archive, policy, workspace)
     assert not c.git("remote") and not (fresh / ".github").exists()
-    return {"schema_version": 8, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
+    return {"schema_version": 9, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
             "toolkit_base": BASE, "core_sha256": sha((fresh / "hack/ai/ark.py").read_bytes()),
             "python": platform.python_version(), "platform": sys.platform, "machine": platform.machine(),
             "openspec": c.native("--version"), "external_peer": "NOT_RUN", "production_load": "NOT_RUN",

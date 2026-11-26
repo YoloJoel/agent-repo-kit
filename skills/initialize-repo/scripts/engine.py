@@ -92,13 +92,18 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def safe(root, relative):
-    """Reject traversal and symlinked components, including not-yet-existing leaves."""
+def repository_path(relative):
     if not isinstance(relative, str) or not relative or "\\" in relative:
         raise KitError(f"Expected a repository-relative POSIX path: {relative!r}")
     part = PurePosixPath(relative)
     if part.is_absolute() or ".." in part.parts or ":" in relative or part == PurePosixPath("."):
         raise KitError(f"Unsafe repository path: {relative}")
+    return part
+
+
+def safe(root, relative):
+    """Reject traversal and symlinked components, including not-yet-existing leaves."""
+    part = repository_path(relative)
     result = root
     for name in part.parts:
         result = result / name
@@ -5979,7 +5984,7 @@ def proposal_scope_role(label):
     return "context"
 
 
-def proposal_scope(root, p, proposal):
+def proposal_scope(root, p, proposal, ref=None):
     """Read positive scope declarations independently of whether paths exist."""
     parts = {"declared": [], "excluded": [], "context": []}
     sections = []
@@ -6019,26 +6024,40 @@ def proposal_scope(root, p, proposal):
             continuation = None
         parts["declared" if "declared" in roles else "context"].append(line)
 
+    historical_modes = {}
+    def historical_mode(path):
+        if path not in historical_modes:
+            raw = git(root, "--literal-pathspecs", "ls-tree", "-z", ref, "--", path.as_posix())
+            historical_modes[path] = raw.split(b" ", 1)[0] if raw else None
+        return historical_modes[path]
+
     def paths(lines, declared):
         result = set()
         known_sources = None
         for raw in re.findall(r"(?<![\\`])`([^`\n]+)`(?!`)", "\n".join(lines)):
             candidate = raw.strip().rstrip("/")
             try:
-                path = safe(root, candidate)
+                path = repository_path(candidate)
+                if not ref:
+                    exists = safe(root, candidate).exists()
             except KitError:
                 continue
-            relative = path.relative_to(root).as_posix()
+            if ref:
+                if any(historical_mode(part) == b"120000" for part in (path, *path.parents) if part != PurePosixPath(".")):
+                    continue
+                exists = historical_mode(path) is not None
+            relative = path.as_posix()
             if excluded(relative, p):
                 continue
             # Legacy proposals may cite known bare paths. Path-shaped references
             # and explicit declarations have stable identity even before creation.
             path_shaped = re.fullmatch(r"[\w./-]+", candidate) and (path.suffix or "/" in candidate)
-            if declared or path_shaped or raw.endswith("/") or path.exists() or not is_behavior(relative):
+            if declared or path_shaped or raw.endswith("/") or exists or not is_behavior(relative):
                 result.add(relative)
             else:
                 if known_sources is None:
-                    known_sources = read_json(safe(root, ".ai/established.json"), {"files": {}})["files"]
+                    known_sources = (committed_source_ledger(root, ref) if ref else
+                                     read_json(safe(root, ".ai/established.json"), {"files": {}})["files"])
                 if relative in known_sources:
                     result.add(relative)
         return result
@@ -6050,11 +6069,16 @@ def proposal_scope(root, p, proposal):
     return sorted(remaining or included), sorted(omitted)
 
 
-def file_change_scope(root, p, proposal):
-    scope, exclusions = proposal_scope(root, p, proposal)
+def file_change_scope(root, p, proposal, ref=None):
+    scope, exclusions = proposal_scope(root, p, proposal, ref)
     return {"scope": sorted(set(scope or p.get("source_paths", ["."]))),
             "scope_source": "proposal" if scope else "repository",
             **({"scope_exclusions": exclusions} if exclusions else {})}
+
+
+def file_change_scope_at(root, ref, proposal):
+    policy = git_file(root, ref, POLICY)
+    return file_change_scope(root, json.loads(policy), proposal.decode(), ref) if policy and proposal else None
 
 
 def file_change_metadata(root, p, directory):
@@ -6065,8 +6089,17 @@ def file_change_metadata(root, p, directory):
     kind = proposal_field(proposal, "Kind")
     records = [item for path in deltas for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)]
     removed = [item["id"] for item in records if item["section"] == "REMOVED"]
+    scope = None
+    if directory.parent.name == "archive":
+        relative = (directory / "proposal.md").relative_to(root).as_posix()
+        ref = recorded_paths(root, relative).get(relative)
+        if ref:
+            scope = file_change_scope_at(root, ref, git_file(root, ref, relative))
+            if scope is None and ((directory / CONSUMER_RUNTIME_RECEIPT).is_file()
+                                  or safe(root, f"{CONSUMER_RECEIPTS}/{name}.json").is_file()):
+                raise KitError(f"Restore the policy and Proposal for the archived Change: {name}")
     return {"schema_version": 1, "id": name, "kind": kind or ("feature" if deltas else "unclassified"),
-            **file_change_scope(root, p, proposal), "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
+            **(scope or file_change_scope(root, p, proposal)), "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
             "removed_requirements": sorted(set(removed)), "state": "complete" if directory.parent.name == "archive" else "draft", "origin": "files"}
 
 
@@ -6412,43 +6445,28 @@ def applicable_baseline_anchor(metadata, signature, anchor, raw, record):
             and passed.issuperset(signature["before_checks"]))
 
 
-def ready_report_witnesses_anchor(root, metadata, anchor, record, report):
-    if (report.get("change") != metadata["id"] or report.get("run_id") != anchor.get("run_id")
-            or report.get("phase") != "ready" or report.get("status") != "PASS"
-            or report.get("fingerprint") != record["fingerprint"]):
-        return False
-    if "baseline_snapshot_sha256" in report:
-        return report["baseline_snapshot_sha256"] == anchor["snapshot_sha256"]
-    head, base = report.get("source_ref"), report.get("base")
-    source = git(root, "merge-base", base, head, optional=True) if base and head else None
-    return (source.decode().strip() if source else head) == anchor.get("source_ref")
+def ready_result_path(snapshot):
+    return snapshot.with_suffix(".ready.json")
 
 
-def baseline_anchor_witness(root, p, directory, metadata, evidence):
+def baseline_anchor_witness(root, metadata, evidence):
+    """Validate the same durable ready outcome before and after Git publication."""
     anchor, snapshot, record = evidence
-    run = anchor.get("run_id")
-    if isinstance(run, str) and re.fullmatch(r"[0-9]{8}T[0-9]{6}-[a-f0-9]{8}", run):
-        report = read_json(safe(root, f".ai/runtime/runs/{run}/result.json"), {})
-        if report:
-            return ready_report_witnesses_anchor(root, metadata, anchor, record, report)
-    relative = snapshot.relative_to(root).as_posix()
-    published = first_recorded_ref(root, relative)
-    if not published or git_file(root, published, relative) != snapshot.read_bytes():
+    sha = anchor.get("snapshot_sha256")
+    if snapshot is None or not snapshot.is_file() or digest(snapshot.read_bytes()) != sha:
         return False
-    anchor_path = directory / "baseline-anchor.json"
-    paths = {anchor_path.relative_to(root).as_posix(),
-             f"{p['paths']['changes']}/{metadata['id']}/baseline-anchor.json"}
-    for path in paths:
-        if git_file(root, published, path) != anchor_path.read_bytes():
-            continue
-        # Keep a jointly published original usable in a fresh checkout. An
-        # already published anchor needs a matching ready run to be replaced.
-        if first_recorded_ref(root, path) == published:
-            return True
-        raw = git_file(root, published, str(PurePosixPath(path).with_name("verification.json")))
-        if raw and ready_report_witnesses_anchor(root, metadata, anchor, record, json.loads(raw)):
-            return True
-    return False
+    relative = ready_result_path(snapshot).relative_to(root).as_posix()
+    try:
+        report = read_json(safe(root, relative), {})
+    except KitError:
+        return False
+    return (isinstance(report, dict) and record.get("ready_evidence_schema") == 1
+            and report.get("phase") == "ready" and report.get("status") == "PASS"
+            and report.get("change") == metadata["id"]
+            and report.get("run_id") == anchor.get("run_id")
+            and report.get("fingerprint") == record.get("fingerprint")
+            and report.get("baseline_snapshot_sha256") == sha
+            and "baseline_origin_ref" in report and report["baseline_origin_ref"] == anchor.get("source_ref"))
 
 
 def change_baseline_origin(root, p, directory, metadata, comparison=None, latest=None, evidence=None):
@@ -6458,21 +6476,13 @@ def change_baseline_origin(root, p, directory, metadata, comparison=None, latest
     if not (isinstance(ref, str) and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", ref)
             and record.get("status") == "PASS" and record.get("source_ref") == ref
             and snapshot and snapshot.is_file() and digest(snapshot.read_bytes()) == anchor.get("snapshot_sha256")
-            and git(root, "merge-base", "--is-ancestor", ref, "HEAD", optional=True) is not None):
+            and git(root, "merge-base", "--is-ancestor", ref, "HEAD", optional=True) is not None
+            and baseline_anchor_witness(root, metadata, (anchor, snapshot, record))):
         return None, False
 
-    relative = snapshot.relative_to(root).as_posix()
-    published = first_recorded_ref(root, relative)
-    stored = git_file(root, published, relative) if published else None
-    published_evidence = (stored is not None and digest(stored) == anchor["snapshot_sha256"]
-                          and git(root, "merge-base", "--is-ancestor", ref, published, optional=True) is not None)
-    if published_evidence:
-        accepted = committed_accepted_sources(root, p, metadata, published)
-    else:
-        accepted = latest if latest is not None else latest_accepted_sources(root, p, metadata)
-    # A tracked snapshot can predate later work. Check the accepted sources at
-    # the relevant publication and the sources recorded at the claimed origin.
     at_source = committed_accepted_sources(root, p, metadata, ref)
+    accepted = (at_source if directory.parent.name == "archive" else
+                latest if latest is not None else latest_accepted_sources(root, p, metadata))
     conflict = (original_conflicts(root, p, metadata, ref, at_source)
                 or original_conflicts(root, p, metadata, ref, accepted))
     on_lineage = not comparison or git(root, "merge-base", "--is-ancestor", comparison, ref, optional=True) is not None
@@ -7349,10 +7359,7 @@ def runtime_archive_scope(root, archive, ref, proposal):
     raw = git_file(root, ref, archive + "/ark.json")
     if raw:
         return json.loads(raw)
-    policy = git_file(root, ref, POLICY)
-    if policy:
-        return file_change_scope(root, json.loads(policy), proposal.decode())
-    return None
+    return file_change_scope_at(root, ref, proposal)
 
 
 def replay_consumer_runtime(root, p, proposal_path, ref, owner, scopes, files, covered, published):
@@ -7461,8 +7468,7 @@ def consumer_ready_boundary(root, p, directory, metadata):
         return None
     ref, _ = change_baseline_origin(root, p, directory, metadata, evidence=evidence)
     sources = accepted_anchor_sources(metadata, record)
-    if (ref and sources and sources == established_behavior(root, p, metadata, metadata["id"], ref, anchored_sources=sources)
-            and baseline_anchor_witness(root, p, directory, metadata, evidence)):
+    if ref and sources and sources == established_behavior(root, p, metadata, metadata["id"], ref, anchored_sources=sources):
         return ref
     return None
 
@@ -8935,7 +8941,7 @@ def behavior_findings(root, p, change, phase, original_ref=None, trusted_origin=
     elif prior or anchor:
         valid = (trusted_origin and applicable_baseline_anchor(metadata, signature, anchor, raw, record)
                  and original_files and original_files == prior
-                 and ("run_id" not in record or baseline_anchor_witness(root, p, directory, metadata, (anchor, raw, record))))
+                 and baseline_anchor_witness(root, metadata, (anchor, raw, record)))
         if not valid:
             findings.append({"status": "PENDING", "code": "baseline-anchor", "message": "Fresh, executed pre-change characterization is missing or its plan/fixtures/checks changed. Preserve the original evidence and re-establish it on original inputs."})
     return findings
@@ -9740,9 +9746,10 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                 previous = read_json(anchor_path, {})
                 if previous and not refresh_original and previous.get("ready_fingerprint") != start_fingerprint:
                     raise KitError("A different pre-change baseline is already anchored; preserve history and characterize the original version.")
-                if not previous or refresh_original:
+                if not previous or refresh_original or not baseline_anchor_witness(
+                        root, change_metadata, read_change_baseline_anchor(root, directory)):
                     coverage = read_json(safe(root, p["paths"]["baseline"] + "/coverage.json"), {"files": {}})
-                    record = {"status": report["status"], "change": change, "run_id": run_id,
+                    record = {"status": report["status"], "change": change, "run_id": run_id, "ready_evidence_schema": 1,
                               "source_ref": original_ref or report["source_ref"], "source_files": source_files,
                               "fingerprint": start_fingerprint, "signature": signature, "checks": checks, "python": report["python"], "platform": report["platform"],
                               "logs": {item["name"]: safe(root, item["log"]).read_text(encoding="utf-8", errors="replace") for item in checks if item.get("log")}}
@@ -9752,10 +9759,13 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                         record["comparison_ref"] = original_ref
                     snapshot_sha256 = digest(dump(record).encode())
                     report["baseline_snapshot_sha256"] = snapshot_sha256
+                    report["baseline_origin_ref"] = record["source_ref"]
                     snapshot = evidence_root(p) + "/behavior/" + snapshot_sha256 + ".json"
                     ready_writes.update({snapshot: dump(record), anchor_path.relative_to(root).as_posix(): dump({"scope": scope, **({"scope_exclusions": scope_exclusions} if scope_exclusions else {}), "source_ref": record["source_ref"],
                         "ready_fingerprint": start_fingerprint, "signature": signature["sha256"], "snapshot": snapshot, "snapshot_sha256": snapshot_sha256,
                         "run_id": run_id, "reviewed_files": {path: item for path, item in coverage["files"].items() if path in record["source_files"]}})})
+                    ready_writes[str(ready_result_path(PurePosixPath(snapshot)))] = dump({key: report[key] for key in (
+                        "change", "phase", "run_id", "status", "fingerprint", "baseline_snapshot_sha256", "baseline_origin_ref")})
         if ready_writes:
             transact(root, ready_writes)
         if phase == "delivery" and report["status"] == "PASS":
@@ -10109,7 +10119,10 @@ def ci_verify(root, p, base, local=False):
     uncovered = [path for path in behavior if not any(path in item["files"] for item in selection["candidates"])]
     results = list(immutable) + delivery_knowledge_findings(root, p, changed)
     if selection["ambiguous"]:
-        return {"status": "PENDING", "code": "ambiguous-change", "message": "Overlapping work scopes match the same real diff; clarify associations without guessing.", "candidates": candidates, "overlaps": selection["overlaps"], "behavior_files": behavior, "executed_check_count": 0}
+        return {"status": overall(results + [{"status": "PENDING"}], []), "code": "ambiguous-change",
+                "message": "Overlapping work scopes match the same real diff; clarify associations without guessing.",
+                "changes": results, "candidates": candidates, "overlaps": selection["overlaps"],
+                "behavior_files": behavior, "executed_check_count": 0}
     executed_count = 0
     handled_drift = set()
     if uncovered:

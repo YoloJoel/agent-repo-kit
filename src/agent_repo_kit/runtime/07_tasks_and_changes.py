@@ -1019,7 +1019,7 @@ def proposal_scope_role(label):
     return "context"
 
 
-def proposal_scope(root, p, proposal):
+def proposal_scope(root, p, proposal, ref=None):
     """Read positive scope declarations independently of whether paths exist."""
     parts = {"declared": [], "excluded": [], "context": []}
     sections = []
@@ -1059,26 +1059,40 @@ def proposal_scope(root, p, proposal):
             continuation = None
         parts["declared" if "declared" in roles else "context"].append(line)
 
+    historical_modes = {}
+    def historical_mode(path):
+        if path not in historical_modes:
+            raw = git(root, "--literal-pathspecs", "ls-tree", "-z", ref, "--", path.as_posix())
+            historical_modes[path] = raw.split(b" ", 1)[0] if raw else None
+        return historical_modes[path]
+
     def paths(lines, declared):
         result = set()
         known_sources = None
         for raw in re.findall(r"(?<![\\`])`([^`\n]+)`(?!`)", "\n".join(lines)):
             candidate = raw.strip().rstrip("/")
             try:
-                path = safe(root, candidate)
+                path = repository_path(candidate)
+                if not ref:
+                    exists = safe(root, candidate).exists()
             except KitError:
                 continue
-            relative = path.relative_to(root).as_posix()
+            if ref:
+                if any(historical_mode(part) == b"120000" for part in (path, *path.parents) if part != PurePosixPath(".")):
+                    continue
+                exists = historical_mode(path) is not None
+            relative = path.as_posix()
             if excluded(relative, p):
                 continue
             # Legacy proposals may cite known bare paths. Path-shaped references
             # and explicit declarations have stable identity even before creation.
             path_shaped = re.fullmatch(r"[\w./-]+", candidate) and (path.suffix or "/" in candidate)
-            if declared or path_shaped or raw.endswith("/") or path.exists() or not is_behavior(relative):
+            if declared or path_shaped or raw.endswith("/") or exists or not is_behavior(relative):
                 result.add(relative)
             else:
                 if known_sources is None:
-                    known_sources = read_json(safe(root, ".ai/established.json"), {"files": {}})["files"]
+                    known_sources = (committed_source_ledger(root, ref) if ref else
+                                     read_json(safe(root, ".ai/established.json"), {"files": {}})["files"])
                 if relative in known_sources:
                     result.add(relative)
         return result
@@ -1090,11 +1104,16 @@ def proposal_scope(root, p, proposal):
     return sorted(remaining or included), sorted(omitted)
 
 
-def file_change_scope(root, p, proposal):
-    scope, exclusions = proposal_scope(root, p, proposal)
+def file_change_scope(root, p, proposal, ref=None):
+    scope, exclusions = proposal_scope(root, p, proposal, ref)
     return {"scope": sorted(set(scope or p.get("source_paths", ["."]))),
             "scope_source": "proposal" if scope else "repository",
             **({"scope_exclusions": exclusions} if exclusions else {})}
+
+
+def file_change_scope_at(root, ref, proposal):
+    policy = git_file(root, ref, POLICY)
+    return file_change_scope(root, json.loads(policy), proposal.decode(), ref) if policy and proposal else None
 
 
 def file_change_metadata(root, p, directory):
@@ -1105,8 +1124,17 @@ def file_change_metadata(root, p, directory):
     kind = proposal_field(proposal, "Kind")
     records = [item for path in deltas for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)]
     removed = [item["id"] for item in records if item["section"] == "REMOVED"]
+    scope = None
+    if directory.parent.name == "archive":
+        relative = (directory / "proposal.md").relative_to(root).as_posix()
+        ref = recorded_paths(root, relative).get(relative)
+        if ref:
+            scope = file_change_scope_at(root, ref, git_file(root, ref, relative))
+            if scope is None and ((directory / CONSUMER_RUNTIME_RECEIPT).is_file()
+                                  or safe(root, f"{CONSUMER_RECEIPTS}/{name}.json").is_file()):
+                raise KitError(f"Restore the policy and Proposal for the archived Change: {name}")
     return {"schema_version": 1, "id": name, "kind": kind or ("feature" if deltas else "unclassified"),
-            **file_change_scope(root, p, proposal), "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
+            **(scope or file_change_scope(root, p, proposal)), "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
             "removed_requirements": sorted(set(removed)), "state": "complete" if directory.parent.name == "archive" else "draft", "origin": "files"}
 
 

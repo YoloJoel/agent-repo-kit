@@ -684,10 +684,7 @@ def runtime_archive_scope(root, archive, ref, proposal):
     raw = git_file(root, ref, archive + "/ark.json")
     if raw:
         return json.loads(raw)
-    policy = git_file(root, ref, POLICY)
-    if policy:
-        return file_change_scope(root, json.loads(policy), proposal.decode())
-    return None
+    return file_change_scope_at(root, ref, proposal)
 
 
 def replay_consumer_runtime(root, p, proposal_path, ref, owner, scopes, files, covered, published):
@@ -796,8 +793,7 @@ def consumer_ready_boundary(root, p, directory, metadata):
         return None
     ref, _ = change_baseline_origin(root, p, directory, metadata, evidence=evidence)
     sources = accepted_anchor_sources(metadata, record)
-    if (ref and sources and sources == established_behavior(root, p, metadata, metadata["id"], ref, anchored_sources=sources)
-            and baseline_anchor_witness(root, p, directory, metadata, evidence)):
+    if ref and sources and sources == established_behavior(root, p, metadata, metadata["id"], ref, anchored_sources=sources):
         return ref
     return None
 

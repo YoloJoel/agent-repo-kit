@@ -1066,8 +1066,10 @@ The toolkit SHALL allow a behavior plan to declare the runtime paths on which it
 - AND check, delivery and close reconcile changed managed inputs across the Change's explicit scope against the trusted accepted baseline and honor its exclusions
 - AND reconciliation retains both endpoints of a Git-confirmed managed rename, including when the caller compares against its candidate commit
 - AND reconciliation can recover rename endpoints from the applicable, witnessed ready revision independently of the caller's comparison
+- AND a retained successful ready result binds the Change, original source revision and snapshot digest and is evaluated the same way in a fresh checkout
 - AND close binds each changed runtime input's digest, Change identity and immediately preceding acceptance to the verified delivery; a later Change checks this linkage in the native archive before reusing the baseline
 - AND a native Proposal without declared Scope uses the effective source paths from the policy at acceptance, including during archive replay
+- AND historical Proposal scope inference, path existence and baseline source inventory use the same archive Git tree
 - AND the verified native archive carries the replacement forward in acceptance order so that a later approved restoration of an old identity makes it required again
 - AND the replacement retains the accepted coverage of its predecessor, including paths omitted by the replacement plan
 

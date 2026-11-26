@@ -210,3 +210,24 @@ I2 的双轮归档控制使用 `ARK_I2_NATIVE_OPENSPEC` 指向本地 OpenSpec 2.
 候选内核 SHA-256 为 `776cb5fc3d9e95d74da030a93e67be1c9e68e3b33490cc75bd7b45a9623fd1f5`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。既有并行验收序号、九项历史 OpenSpec 问题及 I2 模拟归档重复 Purpose 继续单列。
 
 [本轮增量记录](../evidence/engineering-evolution/i3-ready-anchor-scope-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-ready-anchor-scope-review.json` 离线复算。前轮 [R7 记录](../evidence/engineering-evolution/i3-runtime-provenance-review.json)保留。
+
+## PR 65 ready 证据与历史树视图
+
+| 场景 | 本地组合 | 验收判据 |
+| --- | --- | --- |
+| 首次发布的锚点缺少成功结果，或结果指向错误原版 | 同一锚点和快照在原 worktree 验证，随后提交并在干净 worktree 重开。两处均走默认与显式比较。 | 交付始终待证，关闭失败。 |
+| 真实较晚 ready、同范围和排除文案 | 保留两种比较模式、提交前后双向越界、干净 worktree、同范围原生归档及独立文案对照。 | 可核验的 ready 使用同一原版。合法范围交付可归档，双向越界失败，独立文案和 README 执行零项检查。 |
+| 归档时不存在的旧式裸引用在当前树出现 | 同一后继草稿分别在无关文档提交前后执行 ready，比较点固定为原归档。 | 两次均通过且前置证据中的已接受基线相同。旧式引用是否存在依原归档树判断。 |
+| 省略 Scope 后接显式等价范围 | 同一受管输入连续两次交付与原生归档，再从本地干净克隆接续。 | 第二轮引用第一轮的 Change 及摘要。错误范围或缺收据仍待证。 |
+
+旧安装版 `bdd88cc` 仅提交锚点与快照即可把 PENDING 变为 PASS。在归档后的当前树新增独立文档，也会让本来能接续的后继报告 `consumer-original`。新写入的 `*.ready.json` 独立记录成功结果并绑定 Change、原版 revision 和快照摘要。旧锚点缺少这种证据时，需要在原版输入上重跑 ready。另在缺收据对照的干净 worktree 实测，恢复原版重跑后写入新收据，交付随即通过。
+
+| 阶段 | 作者本地检查 |
+| --- | --- |
+| 修改前 | 核对 #65 和 main 的远端头，复算 R8 增量及冻结 I2 判定，在旧安装入口复现两项差异。 |
+| 修改中 | 核对 ready 首次提交与重开前后的诊断，比较原归档及变动后当前树的前置基线。检查分发构建和历史记录变更的拒绝路径。 |
+| 修改后 | 设置 `PYTHONPATH=src`、`PYTHONDONTWRITEBYTECODE=1` 和 `ARK_I2_NATIVE_OPENSPEC` 指向本地 OpenSpec 2.0.0，`python -m unittest discover -s tests -v` 全量 466 项通过，用时 686.596 秒。安装入口运行 127 次，独立复算 8 项冻结观察及 21 次 I3 性能测量。保存 47 次可独立复算的对照，包含 9 次新增运行。新采的 14 项 I2 判定与冻结证据一致。公开夹具 11 项、离线 wheel 安装、`doctor`、vendored 内核与说明字节比对、Spec 严格校验和生成物一致性通过。 |
+
+候选内核 SHA-256 为 `afdf77d2be0661f4cb6e83719ec36e40369fcdea4b68a7fc6f28bed35994cfce`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。既有并行验收序号、历史 OpenSpec 问题及 I2 模拟归档重复 Purpose 继续单列。
+
+[本轮增量记录](../evidence/engineering-evolution/i3-ready-witness-history-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-ready-witness-history-review.json` 离线复算。

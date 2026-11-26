@@ -92,13 +92,18 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def safe(root, relative):
-    """Reject traversal and symlinked components, including not-yet-existing leaves."""
+def repository_path(relative):
     if not isinstance(relative, str) or not relative or "\\" in relative:
         raise KitError(f"Expected a repository-relative POSIX path: {relative!r}")
     part = PurePosixPath(relative)
     if part.is_absolute() or ".." in part.parts or ":" in relative or part == PurePosixPath("."):
         raise KitError(f"Unsafe repository path: {relative}")
+    return part
+
+
+def safe(root, relative):
+    """Reject traversal and symlinked components, including not-yet-existing leaves."""
+    part = repository_path(relative)
     result = root
     for name in part.parts:
         result = result / name

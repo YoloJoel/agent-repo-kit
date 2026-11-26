@@ -381,7 +381,7 @@ def behavior_findings(root, p, change, phase, original_ref=None, trusted_origin=
     elif prior or anchor:
         valid = (trusted_origin and applicable_baseline_anchor(metadata, signature, anchor, raw, record)
                  and original_files and original_files == prior
-                 and ("run_id" not in record or baseline_anchor_witness(root, p, directory, metadata, (anchor, raw, record))))
+                 and baseline_anchor_witness(root, metadata, (anchor, raw, record)))
         if not valid:
             findings.append({"status": "PENDING", "code": "baseline-anchor", "message": "Fresh, executed pre-change characterization is missing or its plan/fixtures/checks changed. Preserve the original evidence and re-establish it on original inputs."})
     return findings
@@ -1186,9 +1186,10 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                 previous = read_json(anchor_path, {})
                 if previous and not refresh_original and previous.get("ready_fingerprint") != start_fingerprint:
                     raise KitError("A different pre-change baseline is already anchored; preserve history and characterize the original version.")
-                if not previous or refresh_original:
+                if not previous or refresh_original or not baseline_anchor_witness(
+                        root, change_metadata, read_change_baseline_anchor(root, directory)):
                     coverage = read_json(safe(root, p["paths"]["baseline"] + "/coverage.json"), {"files": {}})
-                    record = {"status": report["status"], "change": change, "run_id": run_id,
+                    record = {"status": report["status"], "change": change, "run_id": run_id, "ready_evidence_schema": 1,
                               "source_ref": original_ref or report["source_ref"], "source_files": source_files,
                               "fingerprint": start_fingerprint, "signature": signature, "checks": checks, "python": report["python"], "platform": report["platform"],
                               "logs": {item["name"]: safe(root, item["log"]).read_text(encoding="utf-8", errors="replace") for item in checks if item.get("log")}}
@@ -1198,10 +1199,13 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                         record["comparison_ref"] = original_ref
                     snapshot_sha256 = digest(dump(record).encode())
                     report["baseline_snapshot_sha256"] = snapshot_sha256
+                    report["baseline_origin_ref"] = record["source_ref"]
                     snapshot = evidence_root(p) + "/behavior/" + snapshot_sha256 + ".json"
                     ready_writes.update({snapshot: dump(record), anchor_path.relative_to(root).as_posix(): dump({"scope": scope, **({"scope_exclusions": scope_exclusions} if scope_exclusions else {}), "source_ref": record["source_ref"],
                         "ready_fingerprint": start_fingerprint, "signature": signature["sha256"], "snapshot": snapshot, "snapshot_sha256": snapshot_sha256,
                         "run_id": run_id, "reviewed_files": {path: item for path, item in coverage["files"].items() if path in record["source_files"]}})})
+                    ready_writes[str(ready_result_path(PurePosixPath(snapshot)))] = dump({key: report[key] for key in (
+                        "change", "phase", "run_id", "status", "fingerprint", "baseline_snapshot_sha256", "baseline_origin_ref")})
         if ready_writes:
             transact(root, ready_writes)
         if phase == "delivery" and report["status"] == "PASS":

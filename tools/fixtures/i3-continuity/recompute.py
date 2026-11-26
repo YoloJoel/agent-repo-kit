@@ -117,7 +117,7 @@ def recompute_observations(evidence):
 def recompute(evidence):
     assert evidence["fixture"] == "DEV-REFACTOR-01" and evidence["external_peer"] == "NOT_RUN"
     version = evidence["schema_version"]
-    assert version in {1, 2, 3, 4, 5, 6, 7, 8}
+    assert version in {1, 2, 3, 4, 5, 6, 7, 8, 9}
     timeline, runs = evidence["timeline"], evidence["runs"]
     measured = recompute_observations(evidence)
     assert timeline["unrelated_prose"] == {"status": "PASS", "executed_check_count": 0}
@@ -125,6 +125,8 @@ def recompute(evidence):
         assert version >= 8 and len(runs) < evidence["full_run_count"]
         verify_runtime_rename_scope(timeline, runs)
         verify_ready_scope_resolution(timeline, runs)
+        if version >= 9:
+            verify_consistent_ready_and_scope(timeline, runs)
         return {"status": "PASS", "incremental_runs": len(runs), "measured_runs": measured}
     assert timeline["second_base"] == timeline["first_commit"] and timeline["fresh_worktree_clean"]
     assert timeline["first_base"] != timeline["second_base"]
@@ -172,6 +174,8 @@ def recompute(evidence):
         verify_runtime_provenance(timeline, runs)
     if version >= 8:
         verify_ready_scope_resolution(timeline, runs)
+    if version >= 9:
+        verify_consistent_ready_and_scope(timeline, runs)
     verify_exceptions(runs)
     return {"status": "PASS", "frozen_cases": 8, "measured_runs": measured, "external_peer": evidence["external_peer"]}
 
@@ -274,6 +278,44 @@ def verify_ready_scope_resolution(timeline, runs):
             else:
                 assert {"status": "PENDING", "code": "consumer-original"} in ready["findings"]
     assert scopes["fallback"]["readme"] == {"status": "PASS", "checks": 0}
+
+
+def verify_consistent_ready_and_scope(timeline, runs):
+    late = timeline["runtime_rename_scope"]["late_inbound"]
+    reopen = late["reopen"]
+    witness = payload(reopen["ready"])
+    original = runs["rename_runtime/late_inbound/ready"]
+    anchor = payload(late["anchor"])
+    assert witness == {"phase": "ready", "status": "PASS", "change": "rename-runtime-late-inbound",
+                       "run_id": original["run_id"], "fingerprint": original["fingerprint"],
+                       "baseline_origin_ref": late["ready_ref"], "baseline_snapshot_sha256": reopen["snapshot"]["sha256"]}
+    assert anchor["snapshot_sha256"] == reopen["snapshot"]["sha256"]
+    snapshot = payload(reopen["snapshot"])
+    assert snapshot["source_ref"] == witness["baseline_origin_ref"] and snapshot["change"] == witness["change"]
+    assert snapshot["ready_evidence_schema"] == 1
+    assert set(reopen["cases"]) == {"missing", "wrong_source"}
+    for variant, row in reopen["cases"].items():
+        assert row["close"]["status"] == "FAIL"
+        for stage in ("working", "reopened"):
+            for comparison in ("default", "explicit"):
+                report = runs[f"rename_runtime/ready_reopen/{variant}/{stage}/{comparison}"]
+                assert report["status"] == "PENDING"
+                assert {"status": "PENDING", "code": "baseline-anchor"} in report["findings"]
+                assert report["comparison"] == (late["ready_ref"] if comparison == "explicit" else None)
+                assert report["source_ref"] == (late["ready_ref"] if stage == "working" else row["candidate"])
+    scopes = timeline["effective_archive_scope"]
+    fallback = scopes["fallback"]
+    profile = "config/relay/profile.md"
+    previous = runtime_receipt(fallback["receipt"])["inputs"][profile]
+    following = runtime_receipt(scopes["explicit"]["receipt"])["inputs"][profile]
+    assert previous["sha256"] != following["sha256"]
+    assert following["previous"] == {key: previous[key] for key in ("sha256", "change")}
+    editorial = fallback["tree_view"]
+    ready = runs["archive_scope/fallback/editorial/ready"]
+    assert ready["status"] == "PASS" and ready["comparison"] == editorial["ref"] == fallback["archive"]
+    assert ready["source_ref"] == editorial["tree"] and editorial["doc"] == "editorial/README.md"
+    earlier = payload(fallback["successors"]["valid"]["original"])["proof"]["baseline"]
+    assert payload(editorial["original"])["proof"]["baseline"] == earlier
 
 
 def verify_review_controls(timeline, runs):
