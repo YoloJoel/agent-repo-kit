@@ -591,7 +591,7 @@ def project_obligations(root, p, directory, metadata, phase, paths, deltas):
     return findings
 
 
-def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_paths=None, peer_scopes=None, diff=None, governed=()):
+def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_paths=None, peer_scopes=None, diff=None, governed=(), scope_complete=False):
     directory, metadata = change_at(root, p, change)
     if refs is None:
         if phase == "specification" and candidate_paths is None:
@@ -605,7 +605,7 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
     changed = actual_paths if candidate_paths is None else candidate_paths
     findings = []
     scope_paths = candidate_behavior_paths(root, p, actual_paths, comparison, renames, governed=governed)
-    if (comparison or governed and governance_source(root) != "local") and peer_scopes is not None:
+    if (scope_complete or comparison or governed and governance_source(root) != "local") and peer_scopes is not None:
         outside = [path for path in scope_paths
                    if not any(change_includes_path(item, path) for item in (metadata, *peer_scopes))]
         if outside:
@@ -1185,11 +1185,14 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         target_origin = target_original(root, p, directory, metadata)
         refs = change_verification_refs(root, p, directory, metadata, phase, base, target_origin)
         comparison, original_ref, _ = refs
-        actual_diff = verification_diff(root, p, comparison, change) if comparison or candidate_paths is None else ([], [])
-        previous, current, governed = (performance_context(root, p, directory, metadata, base, actual_diff)
-                                        if phase in {"ready", "delivery"} else ({}, {}, set()))
+        local_delta = local_verification_delta(root, p, change) if governance_source(root) == "local" else None
+        scope_complete = local_delta is not None and local_performance_governed(root, p)
+        actual_diff = ((list(local_delta), []) if scope_complete else verification_diff(root, p, comparison, change)
+                       if comparison or candidate_paths is None else ([], []))
+        authority, governed = (performance_context(root, p, directory, metadata, base, actual_diff)
+                               if phase in {"ready", "delivery"} else (({}, {}, {}), set()))
         findings += change_findings(root, p, change, phase, refs=refs, candidate_paths=candidate_paths,
-                                    peer_scopes=peer_scopes or (), diff=actual_diff, governed=governed)
+                                    peer_scopes=peer_scopes or (), diff=actual_diff, governed=governed, scope_complete=scope_complete)
         if phase in {"ready", "delivery"}:
             findings += change_adr_findings(root, p, directory, metadata, actual_diff[0] + changed_files(root, base))
     elif phase != "structure":
@@ -1238,15 +1241,10 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                           else {name for case in behavior_plan(root, p, change)["cases"] for name in case["checks"]})
         for name in sorted(required_names - {item["name"] for item in checks}):
             checks.append({"name": name, "required": True, "status": "NOT_RUN", "reason": "The behavior plan requires this check at this phase; check.phases excluded it."})
-        actual, _ = actual_diff
-        affected = (actual if candidate_paths is None else sorted(set(actual) & set(candidate_paths))
-                    if comparison else candidate_paths)
-        if not refs[0] and git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None:
-            affected = [path for path in affected if change_includes_path(metadata, path)]
-        matched = governed if candidate_paths is None else governed & set(candidate_paths)
-        performance, baseline_writes = verify_performance(root, p, directory, metadata, phase, refs,
-                                                          set(affected) | matched, (previous, current), start_fingerprint,
-                                                          run_dir, selected, findings)
+        selected_paths = candidate_paths if not comparison and not scope_complete and candidate_paths is not None else actual_diff[0]
+        affected = scoped_performance_diff(metadata, selected_paths, governed, candidate_paths)
+        performance, baseline_writes = verify_performance(root, p, directory, metadata, phase, refs, affected,
+                                                          authority, start_fingerprint, run_dir, selected, findings)
     if fingerprint(root, p, change) != start_fingerprint:
         findings.append({"status": "FAIL", "code": "inputs-changed", "message": "Verification inputs changed while checks were running; inspect generated files and rerun."})
     report = {"schema_version": 1, "run_id": run_id, "phase": phase, "change": change, "created_at": now(), "kit_version": VERSION, "python": sys.version.split()[0], "platform": sys.platform, "source_ref": (git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None, "fingerprint": start_fingerprint, "base": base, "findings": findings, "checks": checks, "status": overall(findings, checks)}
@@ -1323,7 +1321,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                 files[relative] = {"sha256": current.get(relative), "change": change, "previous": previous}
             atomic(established_path, dump(established))
         if phase == "delivery" and report["status"] == "PASS":
-            persist_local_governance(root, p, directory, change_metadata, report)
+            persist_local_governance(root, p, directory, change_metadata, report, local_delta)
         atomic(directory / "verification.json", dump(report))
         lines = [f"# Verification: {change}", "", f"Conclusion: {report['status']}", f"Phase: {phase}", f"Fingerprint: {start_fingerprint}", f"Run: {run_id}", "", "## Findings", ""]
         lines += [f"- {x['status']}: {x['message']}" for x in findings] or ["- No structural findings. This does not establish semantic completeness."]
@@ -1464,8 +1462,8 @@ def work_selection(root, p, changed=None, behavior=None, renames=()):
                 scope = [prefix for prefix in metadata["scope"] if prefix != "."]
                 scoped_docs = [path for path in documents if in_scope(path, scope, metadata.get("scope_exclusions", ()))
                                and owner(path) in {None, metadata["id"]}]
-                if scoped_docs and behavior_plan(root, p, metadata["id"]).get("consumers"):
-                    consumer_files = scoped_docs
+                accepted_adrs = scoped_local_new_adrs(root, p, scoped_docs)
+                consumer_files = scoped_docs if scoped_docs and behavior_plan(root, p, metadata["id"]).get("consumers") else accepted_adrs
             for name in ("design.md", "tasks.md"):
                 wrapper = directory / name
                 if wrapper.is_file():

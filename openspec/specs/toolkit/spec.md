@@ -1017,3 +1017,16 @@ ordinary Changes matched by affected paths, including mapped shared configuratio
 - GIVEN a performance path registered globally or in an active experiment and a rename across declared scope
 - WHEN local verification reads the candidate difference
 - THEN it checks both rename endpoints under the common scope rules
+
+#### Scenario: Retain a visible registration in a shallow checkout
+
+- GIVEN an agreement visible at a comparison revision and a shallow candidate that removed it
+- WHEN readiness or delivery evaluates that registration
+- THEN it reports missing acceptance evidence until complete history can confirm the obligation
+
+#### Scenario: Advance only verified local files after acceptance
+
+- GIVEN a local governance receipt and two successive Changes over governed files or Accepted ADRs
+- WHEN a Change passes scope and delivery verification
+- THEN its verified files and Accepted ADR identities advance together, and the next Change compares with the accepted state
+- AND excluded or otherwise unverified files retain their previous evidence

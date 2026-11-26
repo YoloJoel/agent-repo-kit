@@ -110,9 +110,9 @@ def ci_verify(root, p, base, local=False):
         if (under(relative, p["paths"]["baseline"] + "/raw") or under(relative, evidence_root(p))) and old != new:
             immutable.append({"status": "FAIL", "code": "raw-history", "message": f"Historical raw evidence changed: {relative}"})
     immutable.extend(accepted_adr_findings(root, p, changed))
-    existing_performance = accepted_performance_catalog(root, p)
-    current_performance = performance_catalog(root, p)
-    catalogs = [existing_performance, current_performance, *active_performance_paths(root, p, changed)]
+    authority = performance_authority(root, p, comparison)
+    existing_performance, current_performance, _ = authority
+    catalogs = [*authority, *active_performance_paths(root, p, changed)]
     performance_paths_changed = performance_changed_paths(p, catalogs, changed, renames)
     behavior = candidate_behavior_paths(root, p, changed, comparison, renames, governed=performance_paths_changed)
     lightweight = set()
@@ -140,8 +140,9 @@ def ci_verify(root, p, base, local=False):
     executed_count = 0
     if uncovered:
         results.append({"status": "FAIL", "code": "untracked-behavior-change", "message": f"Behavior/configuration changes need a scoped active or newly archived change: {uncovered}"})
-    for change in candidates:
-        affects_behavior = bool(next(item for item in selection["candidates"] if item["id"] == change)["files"])
+    for candidate in selection["candidates"]:
+        change = candidate["id"]
+        affects_behavior = bool(candidate["files"])
         if affects_behavior and change_at(root, p, change)[1]["kind"] == "docs":
             results.append({"status": "FAIL", "code": "classification", "message": f"{change} is marked docs but intersects behavior/configuration changes."})
         else:
@@ -151,9 +152,10 @@ def ci_verify(root, p, base, local=False):
             prefix = directory.relative_to(root).as_posix()
             edited_protocol = any(f"{prefix}/{name}" in changed for name in ("behavior-plan.json", "performance-baselines.json"))
             frozen_protocol = edited_protocol and any(performance_receipts(root, p, directory, change))
-            has_delivery_obligations = bool(plan.get("consumers") or performance_plan(plan) or frozen_protocol)
+            verified_adrs = scoped_local_new_adrs(root, p, candidate.get("consumer_files", []))
+            has_delivery_obligations = bool(plan.get("consumers") or performance_plan(plan) or frozen_protocol or verified_adrs)
             report = verify(root, p, "delivery" if affects_behavior or has_delivery_obligations else "specification", change, base, peer_scopes=peers,
-                            candidate_paths=next(item["files"] for item in selection["candidates"] if item["id"] == change))
+                            candidate_paths=candidate["files"])
             executed_count += sum(item["status"] in {"PASS", "FAIL"} and "argv" in item for item in report["checks"])
             row = {"status": report["status"], "change": change, "phase": report["phase"], "run_id": report["run_id"], "checks": report["checks"], "findings": report["findings"]}
             if "performance" in report:
@@ -162,7 +164,7 @@ def ci_verify(root, p, base, local=False):
     if not any(row.get("phase") == "delivery" for row in results):
         relevant = {key for key, row in current_performance.items()
                     if without_git or POLICY in changed or performance_matches(row, changed)}
-        results.extend(unproven_performance(root, existing_performance, current_performance, relevant))
+        results.extend(unproven_performance(root, *authority, relevant))
         if any(current_performance.get(identity) != old for identity, old in existing_performance.items()):
             results.append({"status": "FAIL", "code": "performance-current-policy",
                             "message": "An accepted performance agreement was changed or removed without a scoped Change and decision."})

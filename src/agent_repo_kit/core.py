@@ -4625,9 +4625,9 @@ def sealed_governance(record):
 def local_governance(root):
     ledger = read_json(safe(root, ".ai/established.json"), {})
     receipt = ledger.get("governance", {})
-    record = receipt.get("record", {})
-    if (record.get("schema_version") != 1 or not isinstance(record.get("adrs"), dict)
-            or not isinstance(record.get("agreements"), dict)
+    record = receipt.get("record") if isinstance(receipt, dict) else None
+    if (not isinstance(record, dict) or record.get("schema_version") != 1
+            or any(not isinstance(record.get(key), dict) for key in ("adrs", "agreements", "files"))
             or receipt.get("sha256") != digest(dump(record).encode())):
         return None
     return record
@@ -4651,25 +4651,48 @@ def local_governance_capture(root, p):
     return sealed_governance({"schema_version": 1, "agreements": agreements, "adrs": adrs, "files": files})
 
 
+def local_performance_governed(root, p):
+    known = local_governance(root) or {}
+    return bool(known.get("agreements") or performance_registry(root, p) or active_performance_paths(root, p, ()))
+
+
+def local_file_record(value):
+    return value if isinstance(value, dict) else {"sha256": value}
+
+
+def local_verification_delta(root, p, change=None, *, current=None):
+    """Return a proven full delta, including Markdown, or None when the origin is unavailable."""
+    known = local_governance(root)
+    if known is None:
+        return None
+    if current is None:
+        current = {path: item["sha256"] for path, item in inventory_files(root, p).items()}
+    baseline = {path: local_file_record(value) for path, value in known["files"].items()}
+    legacy = read_json(safe(root, ".ai/established.json"), {}).get("files", {})
+    # Earlier ledgers advanced only behavior files. Preserve those accepted inputs
+    # until the corresponding path has an accepted full-inventory receipt.
+    baseline.update({path: entry for path, entry in legacy.items() if not baseline.get(path, {}).get("change")})
+    active = ({change} if change else {entry.name for entry in change_directories(root, p)})
+    before = {path: (record.get("previous") or {}).get("sha256") if record.get("change") in active else record.get("sha256")
+              for path, record in baseline.items()}
+    return {path: current.get(path) for path in sorted(before.keys() | current.keys()) if before.get(path) != current.get(path)}
+
+
 def local_verification_paths(root, p, change=None):
     current = {path: item["sha256"] for path, item in inventory_files(root, p).items()}
-    known = local_governance(root) or {}
-    # Preserve the existing inventory fallback when the project has no performance governance.
-    if not (known.get("agreements") or performance_registry(root, p)):
+    if not local_performance_governed(root, p):
         return sorted(current)
+    delta = local_verification_delta(root, p, change, current=current)
+    if delta is not None:
+        return list(delta)
     ledger = read_json(safe(root, ".ai/established.json"), {}).get("files", {})
-    if not ledger and not known:
+    if not ledger:
         return []  # No original inventory can establish a real difference.
-    if not known:
-        # The behavior ledger has never tracked test files. Missing governance evidence
-        # must remain a governance gap, independent of unchanged test fixtures.
-        current = {path: sha for path, sha in current.items() if path in ledger
-                   or is_behavior(path, p) and not any(under(path, prefix) for prefix in p["test_paths"])}
+    current = {path: sha for path, sha in current.items() if path in ledger
+               or is_behavior(path, p) and not any(under(path, prefix) for prefix in p["test_paths"])}
     active = ({change} if change else {entry.name for entry in change_directories(root, p)})
-    before = dict(known.get("files", {}))
-    for path, record in ledger.items():
-        original = ledger_before_change(record, record["change"]) if record.get("change") in active else record
-        before[path] = original.get("sha256") if original else None
+    before = {path: (record.get("previous") or {}).get("sha256") if record.get("change") in active else record.get("sha256")
+              for path, record in ledger.items()}
     return sorted(path for path in before.keys() | current.keys() if before.get(path) != current.get(path))
 
 
@@ -4722,6 +4745,15 @@ def accepted_adr_findings(root, p, paths, ref="HEAD", *, candidate_ref=None):
     return findings
 
 
+def scoped_local_new_adrs(root, p, paths):
+    candidates = [relative for relative in paths if under(relative, p["paths"]["adr"]) and relative.endswith(".md")]
+    if not candidates or governance_source(root) != "local":
+        return []
+    known = local_governance(root)
+    return [relative for relative in candidates if known and relative not in known["adrs"]
+            and (path := safe(root, relative)).is_file() and accepted_adr_identity(path.read_bytes())]
+
+
 def delivery_adr_paths(root, p, directory, metadata, paths):
     """Use actual committed paths and referenced decisions even with a later behavior anchor."""
     boundary = change_history_ref(root, p, directory, metadata["id"])
@@ -4740,14 +4772,30 @@ def change_adr_findings(root, p, directory, metadata, paths):
     return accepted_adr_findings(root, p, delivery_adr_paths(root, p, directory, metadata, paths))
 
 
-def persist_local_governance(root, p, directory, metadata, report):
+def persist_local_governance(root, p, directory, metadata, report, verified_delta):
     """Advance only verified declarations and verified, synchronized archive targets."""
-    if governance_source(root) != "local":
+    if verified_delta is None:
         return
     known = local_governance(root)
     if known is None:
         return
-    paths = delivery_adr_paths(root, p, directory, metadata, ())
+    change = metadata["id"]
+    ledger_path = safe(root, ".ai/established.json")
+    ledger = read_json(ledger_path)
+    admitted = {path for path in verified_delta if change_includes_path(metadata, path)}
+    files = known["files"]
+    # Also publish a verified reversion to the original within this same Change.
+    reverified = {path for path, value in files.items()
+                  if local_file_record(value).get("change") == change and change_includes_path(metadata, path)}
+    for relative in sorted(admitted | reverified):
+        former = local_file_record(files.get(relative))
+        legacy = ledger["files"].get(relative, {})
+        original = (legacy.get("previous") if not former.get("change") and legacy.get("change") == change
+                    else ledger_before_change(former, change))
+        sha = verified_delta.get(relative, original.get("sha256") if original else None)
+        previous = {key: original[key] for key in ("sha256", "change") if key in original} if original else None
+        files[relative] = {"sha256": sha, "change": change, "previous": previous}
+    paths = delivery_adr_paths(root, p, directory, metadata, admitted)
     for relative in paths - known["adrs"].keys():
         if under(relative, p["paths"]["adr"]) and relative.endswith(".md"):
             path = safe(root, relative)
@@ -4764,12 +4812,10 @@ def persist_local_governance(root, p, directory, metadata, report):
                 if not previous or any(previous.get(key) != value for key, value in candidate.items()):
                     record = {key: previous[key] for key in candidate} if previous else None
                     known["agreements"][identity] = {**candidate, "change": metadata["id"], "previous": record}
-    path = safe(root, ".ai/established.json")
-    ledger = read_json(path)
     updated = sealed_governance(known)
     if ledger.get("governance") != updated:
         ledger["governance"] = updated
-        atomic(path, dump(ledger))
+        atomic(ledger_path, dump(ledger))
 def baseline_work_packet(root, p, capability=None, max_source_bytes=12000, max_excerpts=8, record=False):
     """Bound one task using existing authorities, while retaining the whole work denominator."""
     if not 1 <= max_source_bytes <= 262144 or not 1 <= max_excerpts <= 64:
@@ -6428,6 +6474,25 @@ def accepted_performance_catalog(root, p, ref="HEAD", *, exclude_change=None):
     return accepted
 
 
+def performance_authority(root, p, comparison=None, exclude_change=None):
+    accepted = accepted_performance_catalog(root, p, exclude_change=exclude_change)
+    current = performance_catalog(root, p)
+    visible = {}
+    if governance_source(root) == "shallow":
+        history = git(root, "log", "--first-parent", "--reverse", "--format=%H", "HEAD", "--", POLICY, optional=True)
+        revisions = [comparison, *(history or b"").decode().splitlines(), "HEAD"]
+        for revision in dict.fromkeys(ref for ref in revisions if ref):
+            try:
+                registry = performance_policy(root, p, revision)
+            except (KitError, AttributeError, TypeError, ValueError):
+                continue
+            candidates = performance_catalog(root, p, revision, tolerate_incomplete=True)
+            for identity in registry:
+                if visible.get(identity) is None:
+                    visible[identity] = candidates.get(identity)
+    return accepted, current, visible
+
+
 def performance_paths(contract):
     relative, agreement, _ = contract
     return [*agreement["paths"], *agreement["inputs"], agreement["source"]["path"], relative]
@@ -6438,33 +6503,37 @@ def performance_matches(contract, paths):
 
 
 def performance_changed_paths(p, catalogs, changed, renames):
-    contracts = [row for catalog in catalogs for row in catalog.values()]
+    contracts = [row for catalog in catalogs for row in catalog.values() if row is not None]
     matched = {path for path in changed if not under(path, p["paths"]["changes"])
                and any(performance_matches(row, [path]) for row in contracts)}
     return matched | managed_rename_paths(matched, renames)
 
 
+def scoped_performance_diff(metadata, paths, governed, candidates=None):
+    selected = set(paths) | set(governed)
+    if candidates is not None:
+        selected &= set(candidates)
+    return {path for path in selected if change_includes_path(metadata, path)}
+
+
 def performance_context(root, p, directory, metadata, base, actual_diff):
-    previous = accepted_performance_catalog(root, p, exclude_change=metadata["id"])
-    current = performance_catalog(root, p)
-    plans = planned_performance(root, p, directory, metadata["id"])
-    if not (previous or current or plans):
-        return previous, current, set()
     # The proposal boundary follows policy history, independently of the behavior anchor.
     boundary = change_history_ref(root, p, directory, metadata["id"])
     if base:
         explicit = git(root, "merge-base", base, "HEAD").decode().strip()
         if not boundary or git(root, "merge-base", "--is-ancestor", explicit, boundary, optional=True) is not None:
             boundary = explicit
+    authority = performance_authority(root, p, boundary, metadata["id"])
+    plans = planned_performance(root, p, directory, metadata["id"])
+    if not (any(authority) or plans):
+        return authority, set()
     paths, renames = actual_diff
     if boundary:
         governed_paths, governed_renames = verification_diff(root, p, boundary)
         paths = set(paths) | set(governed_paths)
         renames = set(renames) | set(governed_renames)
-    if governance_source(root) == "local":
-        paths = {path for path in paths if change_includes_path(metadata, path)}
     planned = {key: row for key, (_, row) in plans.items()}
-    return previous, current, performance_changed_paths(p, (previous, current, planned), paths, renames)
+    return authority, performance_changed_paths(p, (*authority, planned), paths, renames)
 
 
 def performance_plan(plan):
@@ -6524,14 +6593,14 @@ def active_performance_paths(root, p, changed):
     return catalogs
 
 
-def unproven_performance(root, previous, current, identities):
+def unproven_performance(root, previous, current, visible, identities):
     source = governance_source(root)
     recovery = {"shallow": "Restore complete Git history; a visible comparison commit cannot establish prior acceptance.",
                 "local": "Restore the original local governance receipt or verify an approved archive.",
                 "git": "Supply a complete registered authority in the accepted history or verify its approved archive."}[source]
     return [{"status": "PENDING", "code": "performance-origin", "id": identity,
              "message": f"Trusted accepted performance agreement {identity} is missing. {recovery}"}
-            for identity in sorted(set(identities) & (current.keys() - previous.keys()))]
+            for identity in sorted(((set(identities) & current.keys()) | (visible.keys() - current.keys())) - previous.keys())]
 
 
 def performance_receipts(root, p, directory, change):
@@ -6549,10 +6618,10 @@ def performance_receipts(root, p, directory, change):
     return current, published
 
 
-def performance_findings(root, p, directory, metadata, phase, changed, previous, current):
+def performance_findings(root, p, directory, metadata, phase, changed, previous, current, visible):
     plans = planned_performance(root, p, directory, metadata["id"])
     receipts, published = performance_receipts(root, p, directory, metadata["id"])
-    if not current and not previous and not plans and not receipts and not published:
+    if not current and not previous and not visible and not plans and not receipts and not published:
         return {}, []
     findings = [{"status": "PENDING", "code": "performance-frozen-plan",
                  "message": f"Restore the original published receipt for experiment {identity}."}
@@ -6596,9 +6665,9 @@ def performance_findings(root, p, directory, metadata, phase, changed, previous,
         if before != after and not synchronized:
             findings.append({"status": "FAIL", "code": "performance-current-policy",
                              "message": f"Keep accepted performance agreement {identity} unchanged during the Change. Put a proposed replacement in the behavior plan and sync after native archive."})
-    findings.extend(unproven_performance(root, previous, current, applicable.keys() - archived_publication))
+    findings.extend(unproven_performance(root, previous, current, visible, applicable.keys() - archived_publication))
     for identity, anchor in (receipts | published).items():
-        if identity not in plans and (anchor.get("explicit") or identity not in previous and identity not in current):
+        if identity not in plans and (anchor.get("explicit") or identity not in previous and identity not in current and identity not in visible):
             findings.append({"status": "PENDING", "code": "performance-frozen-plan",
                              "message": f"Restore frozen experiment {identity} and its original agreement for this Change."})
     if applicable:
@@ -6893,9 +6962,9 @@ def performance_close(root, p, directory, metadata, result):
     origin = target_original(root, p, directory, metadata)
     refs = change_verification_refs(root, p, directory, metadata, "delivery", base, origin)
     actual = verification_diff(root, p, refs[0], metadata["id"])
-    previous, current, governed = performance_context(root, p, directory, metadata, base, actual)
-    changed = {path for path in governed | set(actual[0]) if change_includes_path(metadata, path)}
-    contracts, findings = performance_findings(root, p, directory, metadata, "delivery", changed, previous, current)
+    authority, governed = performance_context(root, p, directory, metadata, base, actual)
+    changed = scoped_performance_diff(metadata, actual[0], governed)
+    contracts, findings = performance_findings(root, p, directory, metadata, "delivery", changed, *authority)
     if findings:
         raise KitError(findings[0]["message"])
     observed = result.get("performance", {}).get("contracts", [])
@@ -7545,7 +7614,7 @@ def project_obligations(root, p, directory, metadata, phase, paths, deltas):
     return findings
 
 
-def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_paths=None, peer_scopes=None, diff=None, governed=()):
+def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_paths=None, peer_scopes=None, diff=None, governed=(), scope_complete=False):
     directory, metadata = change_at(root, p, change)
     if refs is None:
         if phase == "specification" and candidate_paths is None:
@@ -7559,7 +7628,7 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
     changed = actual_paths if candidate_paths is None else candidate_paths
     findings = []
     scope_paths = candidate_behavior_paths(root, p, actual_paths, comparison, renames, governed=governed)
-    if (comparison or governed and governance_source(root) != "local") and peer_scopes is not None:
+    if (scope_complete or comparison or governed and governance_source(root) != "local") and peer_scopes is not None:
         outside = [path for path in scope_paths
                    if not any(change_includes_path(item, path) for item in (metadata, *peer_scopes))]
         if outside:
@@ -8139,11 +8208,14 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         target_origin = target_original(root, p, directory, metadata)
         refs = change_verification_refs(root, p, directory, metadata, phase, base, target_origin)
         comparison, original_ref, _ = refs
-        actual_diff = verification_diff(root, p, comparison, change) if comparison or candidate_paths is None else ([], [])
-        previous, current, governed = (performance_context(root, p, directory, metadata, base, actual_diff)
-                                        if phase in {"ready", "delivery"} else ({}, {}, set()))
+        local_delta = local_verification_delta(root, p, change) if governance_source(root) == "local" else None
+        scope_complete = local_delta is not None and local_performance_governed(root, p)
+        actual_diff = ((list(local_delta), []) if scope_complete else verification_diff(root, p, comparison, change)
+                       if comparison or candidate_paths is None else ([], []))
+        authority, governed = (performance_context(root, p, directory, metadata, base, actual_diff)
+                               if phase in {"ready", "delivery"} else (({}, {}, {}), set()))
         findings += change_findings(root, p, change, phase, refs=refs, candidate_paths=candidate_paths,
-                                    peer_scopes=peer_scopes or (), diff=actual_diff, governed=governed)
+                                    peer_scopes=peer_scopes or (), diff=actual_diff, governed=governed, scope_complete=scope_complete)
         if phase in {"ready", "delivery"}:
             findings += change_adr_findings(root, p, directory, metadata, actual_diff[0] + changed_files(root, base))
     elif phase != "structure":
@@ -8192,15 +8264,10 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                           else {name for case in behavior_plan(root, p, change)["cases"] for name in case["checks"]})
         for name in sorted(required_names - {item["name"] for item in checks}):
             checks.append({"name": name, "required": True, "status": "NOT_RUN", "reason": "The behavior plan requires this check at this phase; check.phases excluded it."})
-        actual, _ = actual_diff
-        affected = (actual if candidate_paths is None else sorted(set(actual) & set(candidate_paths))
-                    if comparison else candidate_paths)
-        if not refs[0] and git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None:
-            affected = [path for path in affected if change_includes_path(metadata, path)]
-        matched = governed if candidate_paths is None else governed & set(candidate_paths)
-        performance, baseline_writes = verify_performance(root, p, directory, metadata, phase, refs,
-                                                          set(affected) | matched, (previous, current), start_fingerprint,
-                                                          run_dir, selected, findings)
+        selected_paths = candidate_paths if not comparison and not scope_complete and candidate_paths is not None else actual_diff[0]
+        affected = scoped_performance_diff(metadata, selected_paths, governed, candidate_paths)
+        performance, baseline_writes = verify_performance(root, p, directory, metadata, phase, refs, affected,
+                                                          authority, start_fingerprint, run_dir, selected, findings)
     if fingerprint(root, p, change) != start_fingerprint:
         findings.append({"status": "FAIL", "code": "inputs-changed", "message": "Verification inputs changed while checks were running; inspect generated files and rerun."})
     report = {"schema_version": 1, "run_id": run_id, "phase": phase, "change": change, "created_at": now(), "kit_version": VERSION, "python": sys.version.split()[0], "platform": sys.platform, "source_ref": (git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None, "fingerprint": start_fingerprint, "base": base, "findings": findings, "checks": checks, "status": overall(findings, checks)}
@@ -8277,7 +8344,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                 files[relative] = {"sha256": current.get(relative), "change": change, "previous": previous}
             atomic(established_path, dump(established))
         if phase == "delivery" and report["status"] == "PASS":
-            persist_local_governance(root, p, directory, change_metadata, report)
+            persist_local_governance(root, p, directory, change_metadata, report, local_delta)
         atomic(directory / "verification.json", dump(report))
         lines = [f"# Verification: {change}", "", f"Conclusion: {report['status']}", f"Phase: {phase}", f"Fingerprint: {start_fingerprint}", f"Run: {run_id}", "", "## Findings", ""]
         lines += [f"- {x['status']}: {x['message']}" for x in findings] or ["- No structural findings. This does not establish semantic completeness."]
@@ -8418,8 +8485,8 @@ def work_selection(root, p, changed=None, behavior=None, renames=()):
                 scope = [prefix for prefix in metadata["scope"] if prefix != "."]
                 scoped_docs = [path for path in documents if in_scope(path, scope, metadata.get("scope_exclusions", ()))
                                and owner(path) in {None, metadata["id"]}]
-                if scoped_docs and behavior_plan(root, p, metadata["id"]).get("consumers"):
-                    consumer_files = scoped_docs
+                accepted_adrs = scoped_local_new_adrs(root, p, scoped_docs)
+                consumer_files = scoped_docs if scoped_docs and behavior_plan(root, p, metadata["id"]).get("consumers") else accepted_adrs
             for name in ("design.md", "tasks.md"):
                 wrapper = directory / name
                 if wrapper.is_file():
@@ -8560,9 +8627,9 @@ def ci_verify(root, p, base, local=False):
         if (under(relative, p["paths"]["baseline"] + "/raw") or under(relative, evidence_root(p))) and old != new:
             immutable.append({"status": "FAIL", "code": "raw-history", "message": f"Historical raw evidence changed: {relative}"})
     immutable.extend(accepted_adr_findings(root, p, changed))
-    existing_performance = accepted_performance_catalog(root, p)
-    current_performance = performance_catalog(root, p)
-    catalogs = [existing_performance, current_performance, *active_performance_paths(root, p, changed)]
+    authority = performance_authority(root, p, comparison)
+    existing_performance, current_performance, _ = authority
+    catalogs = [*authority, *active_performance_paths(root, p, changed)]
     performance_paths_changed = performance_changed_paths(p, catalogs, changed, renames)
     behavior = candidate_behavior_paths(root, p, changed, comparison, renames, governed=performance_paths_changed)
     lightweight = set()
@@ -8590,8 +8657,9 @@ def ci_verify(root, p, base, local=False):
     executed_count = 0
     if uncovered:
         results.append({"status": "FAIL", "code": "untracked-behavior-change", "message": f"Behavior/configuration changes need a scoped active or newly archived change: {uncovered}"})
-    for change in candidates:
-        affects_behavior = bool(next(item for item in selection["candidates"] if item["id"] == change)["files"])
+    for candidate in selection["candidates"]:
+        change = candidate["id"]
+        affects_behavior = bool(candidate["files"])
         if affects_behavior and change_at(root, p, change)[1]["kind"] == "docs":
             results.append({"status": "FAIL", "code": "classification", "message": f"{change} is marked docs but intersects behavior/configuration changes."})
         else:
@@ -8601,9 +8669,10 @@ def ci_verify(root, p, base, local=False):
             prefix = directory.relative_to(root).as_posix()
             edited_protocol = any(f"{prefix}/{name}" in changed for name in ("behavior-plan.json", "performance-baselines.json"))
             frozen_protocol = edited_protocol and any(performance_receipts(root, p, directory, change))
-            has_delivery_obligations = bool(plan.get("consumers") or performance_plan(plan) or frozen_protocol)
+            verified_adrs = scoped_local_new_adrs(root, p, candidate.get("consumer_files", []))
+            has_delivery_obligations = bool(plan.get("consumers") or performance_plan(plan) or frozen_protocol or verified_adrs)
             report = verify(root, p, "delivery" if affects_behavior or has_delivery_obligations else "specification", change, base, peer_scopes=peers,
-                            candidate_paths=next(item["files"] for item in selection["candidates"] if item["id"] == change))
+                            candidate_paths=candidate["files"])
             executed_count += sum(item["status"] in {"PASS", "FAIL"} and "argv" in item for item in report["checks"])
             row = {"status": report["status"], "change": change, "phase": report["phase"], "run_id": report["run_id"], "checks": report["checks"], "findings": report["findings"]}
             if "performance" in report:
@@ -8612,7 +8681,7 @@ def ci_verify(root, p, base, local=False):
     if not any(row.get("phase") == "delivery" for row in results):
         relevant = {key for key, row in current_performance.items()
                     if without_git or POLICY in changed or performance_matches(row, changed)}
-        results.extend(unproven_performance(root, existing_performance, current_performance, relevant))
+        results.extend(unproven_performance(root, *authority, relevant))
         if any(current_performance.get(identity) != old for identity, old in existing_performance.items()):
             results.append({"status": "FAIL", "code": "performance-current-policy",
                             "message": "An accepted performance agreement was changed or removed without a scoped Change and decision."})

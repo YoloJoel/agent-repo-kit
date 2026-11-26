@@ -13,9 +13,9 @@ def sealed_governance(record):
 def local_governance(root):
     ledger = read_json(safe(root, ".ai/established.json"), {})
     receipt = ledger.get("governance", {})
-    record = receipt.get("record", {})
-    if (record.get("schema_version") != 1 or not isinstance(record.get("adrs"), dict)
-            or not isinstance(record.get("agreements"), dict)
+    record = receipt.get("record") if isinstance(receipt, dict) else None
+    if (not isinstance(record, dict) or record.get("schema_version") != 1
+            or any(not isinstance(record.get(key), dict) for key in ("adrs", "agreements", "files"))
             or receipt.get("sha256") != digest(dump(record).encode())):
         return None
     return record
@@ -39,25 +39,48 @@ def local_governance_capture(root, p):
     return sealed_governance({"schema_version": 1, "agreements": agreements, "adrs": adrs, "files": files})
 
 
+def local_performance_governed(root, p):
+    known = local_governance(root) or {}
+    return bool(known.get("agreements") or performance_registry(root, p) or active_performance_paths(root, p, ()))
+
+
+def local_file_record(value):
+    return value if isinstance(value, dict) else {"sha256": value}
+
+
+def local_verification_delta(root, p, change=None, *, current=None):
+    """Return a proven full delta, including Markdown, or None when the origin is unavailable."""
+    known = local_governance(root)
+    if known is None:
+        return None
+    if current is None:
+        current = {path: item["sha256"] for path, item in inventory_files(root, p).items()}
+    baseline = {path: local_file_record(value) for path, value in known["files"].items()}
+    legacy = read_json(safe(root, ".ai/established.json"), {}).get("files", {})
+    # Earlier ledgers advanced only behavior files. Preserve those accepted inputs
+    # until the corresponding path has an accepted full-inventory receipt.
+    baseline.update({path: entry for path, entry in legacy.items() if not baseline.get(path, {}).get("change")})
+    active = ({change} if change else {entry.name for entry in change_directories(root, p)})
+    before = {path: (record.get("previous") or {}).get("sha256") if record.get("change") in active else record.get("sha256")
+              for path, record in baseline.items()}
+    return {path: current.get(path) for path in sorted(before.keys() | current.keys()) if before.get(path) != current.get(path)}
+
+
 def local_verification_paths(root, p, change=None):
     current = {path: item["sha256"] for path, item in inventory_files(root, p).items()}
-    known = local_governance(root) or {}
-    # Preserve the existing inventory fallback when the project has no performance governance.
-    if not (known.get("agreements") or performance_registry(root, p)):
+    if not local_performance_governed(root, p):
         return sorted(current)
+    delta = local_verification_delta(root, p, change, current=current)
+    if delta is not None:
+        return list(delta)
     ledger = read_json(safe(root, ".ai/established.json"), {}).get("files", {})
-    if not ledger and not known:
+    if not ledger:
         return []  # No original inventory can establish a real difference.
-    if not known:
-        # The behavior ledger has never tracked test files. Missing governance evidence
-        # must remain a governance gap, independent of unchanged test fixtures.
-        current = {path: sha for path, sha in current.items() if path in ledger
-                   or is_behavior(path, p) and not any(under(path, prefix) for prefix in p["test_paths"])}
+    current = {path: sha for path, sha in current.items() if path in ledger
+               or is_behavior(path, p) and not any(under(path, prefix) for prefix in p["test_paths"])}
     active = ({change} if change else {entry.name for entry in change_directories(root, p)})
-    before = dict(known.get("files", {}))
-    for path, record in ledger.items():
-        original = ledger_before_change(record, record["change"]) if record.get("change") in active else record
-        before[path] = original.get("sha256") if original else None
+    before = {path: (record.get("previous") or {}).get("sha256") if record.get("change") in active else record.get("sha256")
+              for path, record in ledger.items()}
     return sorted(path for path in before.keys() | current.keys() if before.get(path) != current.get(path))
 
 
@@ -110,6 +133,15 @@ def accepted_adr_findings(root, p, paths, ref="HEAD", *, candidate_ref=None):
     return findings
 
 
+def scoped_local_new_adrs(root, p, paths):
+    candidates = [relative for relative in paths if under(relative, p["paths"]["adr"]) and relative.endswith(".md")]
+    if not candidates or governance_source(root) != "local":
+        return []
+    known = local_governance(root)
+    return [relative for relative in candidates if known and relative not in known["adrs"]
+            and (path := safe(root, relative)).is_file() and accepted_adr_identity(path.read_bytes())]
+
+
 def delivery_adr_paths(root, p, directory, metadata, paths):
     """Use actual committed paths and referenced decisions even with a later behavior anchor."""
     boundary = change_history_ref(root, p, directory, metadata["id"])
@@ -128,14 +160,30 @@ def change_adr_findings(root, p, directory, metadata, paths):
     return accepted_adr_findings(root, p, delivery_adr_paths(root, p, directory, metadata, paths))
 
 
-def persist_local_governance(root, p, directory, metadata, report):
+def persist_local_governance(root, p, directory, metadata, report, verified_delta):
     """Advance only verified declarations and verified, synchronized archive targets."""
-    if governance_source(root) != "local":
+    if verified_delta is None:
         return
     known = local_governance(root)
     if known is None:
         return
-    paths = delivery_adr_paths(root, p, directory, metadata, ())
+    change = metadata["id"]
+    ledger_path = safe(root, ".ai/established.json")
+    ledger = read_json(ledger_path)
+    admitted = {path for path in verified_delta if change_includes_path(metadata, path)}
+    files = known["files"]
+    # Also publish a verified reversion to the original within this same Change.
+    reverified = {path for path, value in files.items()
+                  if local_file_record(value).get("change") == change and change_includes_path(metadata, path)}
+    for relative in sorted(admitted | reverified):
+        former = local_file_record(files.get(relative))
+        legacy = ledger["files"].get(relative, {})
+        original = (legacy.get("previous") if not former.get("change") and legacy.get("change") == change
+                    else ledger_before_change(former, change))
+        sha = verified_delta.get(relative, original.get("sha256") if original else None)
+        previous = {key: original[key] for key in ("sha256", "change") if key in original} if original else None
+        files[relative] = {"sha256": sha, "change": change, "previous": previous}
+    paths = delivery_adr_paths(root, p, directory, metadata, admitted)
     for relative in paths - known["adrs"].keys():
         if under(relative, p["paths"]["adr"]) and relative.endswith(".md"):
             path = safe(root, relative)
@@ -152,9 +200,7 @@ def persist_local_governance(root, p, directory, metadata, report):
                 if not previous or any(previous.get(key) != value for key, value in candidate.items()):
                     record = {key: previous[key] for key in candidate} if previous else None
                     known["agreements"][identity] = {**candidate, "change": metadata["id"], "previous": record}
-    path = safe(root, ".ai/established.json")
-    ledger = read_json(path)
     updated = sealed_governance(known)
     if ledger.get("governance") != updated:
         ledger["governance"] = updated
-        atomic(path, dump(ledger))
+        atomic(ledger_path, dump(ledger))

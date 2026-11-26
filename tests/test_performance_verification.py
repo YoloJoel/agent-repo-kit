@@ -465,7 +465,7 @@ class PerformanceVerificationTests(unittest.TestCase):
         self.assertEqual(result["executed_check_count"], 0)
         self.assertFalse(any("performance" in row for row in result["changes"]))
 
-    def offline_existing(self, *, absolute=True):
+    def offline_existing(self, *, absolute=True, extra_files=None):
         source = self.repo
         self.repo = source.parent / "offline-project"
         self.repo.mkdir()
@@ -473,6 +473,8 @@ class PerformanceVerificationTests(unittest.TestCase):
             shutil.copytree(source / name, self.repo / name)
         self.write("README.md", "# Offline fixture\n")
         self.write("docs/adr/0001-existing.md", self.adr_text("Document existing ownership."))
+        for path, text in (extra_files or {}).items():
+            self.write(path, text)
         policy = json.loads((source / ".ai/policy.json").read_text())
         policy["mode"] = "existing"
         self.json(".ai/policy.json", policy)
@@ -616,6 +618,120 @@ class PerformanceVerificationTests(unittest.TestCase):
         self.git("fetch", "--quiet", "--unshallow", "origin")
         self.verify("delivery")
         self.ark("check", "--base", self.original)
+
+    def test_shallow_removal_retains_visible_obligation_until_full_history(self):
+        self.verify("ready")
+        self.commit()
+        registered = self.git("rev-parse", "HEAD").strip()
+        policy = self.read(".ai/policy.json")
+        without_registry = copy.deepcopy(policy)
+        without_registry.pop("performance_contracts")
+        self.json(".ai/policy.json", without_registry)
+        self.commit()
+        origin = self.repo
+        self.repo = origin.parent / "shallow-removal"
+        subprocess.run(["git", "clone", "--quiet", "--depth", "2", origin.as_uri(), str(self.repo)], check=True)
+        entries = (("verify", "--phase", "delivery", "--change", "tune-service"),
+                   ("verify", "--phase", "delivery", "--change", "tune-service", "--base", registered),
+                   ("check",), ("check", "--base", registered))
+        for args in entries:
+            report = self.ark(*args, expected="PENDING")
+            self.assertIn("performance-origin", self.findings(report))
+        self.git("fetch", "--quiet", "--unshallow", "origin")
+        rejected = self.ark("check", "--base", registered, expected="FAIL")
+        self.assertIn("performance-current-policy", self.findings(rejected))
+        self.json(".ai/policy.json", policy)
+        self.mode("candidate")
+        self.verify("delivery")
+        self.ark("check", "--base", self.original)
+
+    def test_offline_consumer_carries_only_accepted_files_and_adrs_through_two_changes(self):
+        tuning = "config/tuning.md"
+        excluded = "config/excluded.md"
+        first_adr = "docs/adr/0002-accepted.md"
+        second_adr = "docs/adr/0003-accepted.md"
+        old, first, second = (f"# Service tuning\n{mode}\nRevision {rev}\n"
+                              for mode, rev in (("original", 0), ("candidate", 1), ("candidate", 2)))
+        private = "# Separate tuning\nCurrent control\n"
+        collector = (FIXTURE / "collect.py").read_text().replace(
+            '    config = json.loads(Path("config/shared.json").read_text())',
+            '    config = json.loads(Path("config/shared.json").read_text())\n'
+            '    config["mode"] = Path("config/tuning.md").read_text().splitlines()[1]')
+        self.agreement["paths"].extend([tuning, excluded])
+        self.offline_existing(extra_files={tuning: old, excluded: private, "service/collect.py": collector})
+
+        def write_proposal(prefix, adr):
+            self.write(prefix + "proposal.md", f"# Adjust consumer tuning\nKind: maintenance\nScope: `config/` and `{adr}`\n"
+                       "Preserves: complete outputs\n## Out of scope\n- `config/excluded.md`\n")
+
+        def governance():
+            return self.read(".ai/established.json")["governance"]["record"]
+
+        def sha(text):
+            return hashlib.sha256(text.encode()).hexdigest()
+
+        write_proposal(self.prefix, first_adr)
+        self.verify("ready", explicit=False)
+        initial = governance()
+        adr_body = self.adr_text("Approve the first accepted configuration.")
+        self.write(first_adr, adr_body)
+        self.write(tuning, first)
+        self.write(excluded, "# Separate tuning\nUnapproved edit\n")
+        self.assertIn("scope", self.findings(self.verify("delivery", "FAIL", explicit=False)))
+        self.assertIn("untracked-behavior-change", self.findings(self.ark("check", expected="FAIL")))
+        self.assertEqual(governance(), initial)
+        self.write(excluded, private)
+        self.write(tuning, old)
+        only_adr = self.ark("check")
+        self.assertTrue(any(row.get("change") == "tune-service" and row.get("phase") == "delivery" for row in only_adr["changes"]))
+        self.assertIn(first_adr, governance()["adrs"])
+        self.write(tuning, first)
+        self.write("README.md", "# Independent prose edit\n")
+        accepted = self.ark("check")
+        self.assertTrue(any(row.get("performance", {}).get("status") == "PASS" for row in accepted["changes"]))
+        self.assertEqual(self.verify("delivery", explicit=False)["performance"]["status"], "PASS")
+        self.assertEqual(governance()["files"][tuning]["sha256"], sha(first))
+        self.assertIn(first_adr, governance()["adrs"])
+        self.assertEqual(governance()["files"]["README.md"], initial["files"]["README.md"])
+        self.assertEqual(governance()["files"][excluded], initial["files"][excluded])
+        self.assertEqual(self.ark("change", "close", "tune-service", expected="PENDING")["state"], "native-archive-required")
+        archive = self.repo / "openspec/changes/archive/2026-11-26-tune-service"
+        archive.parent.mkdir(exist_ok=True)
+        (self.repo / self.prefix).rename(archive)
+        self.verify("delivery", explicit=False)
+        light = self.ark("check")
+        self.assertEqual(light["executed_check_count"], 0)
+        self.assertFalse(any("performance" in row for row in light["changes"]))
+        self.assertNotIn(tuning, light["behavior_files"])
+
+        follow = "openspec/changes/follow-up/"
+        for name in ("design.md", "tasks.md", "behavior-plan.json"):
+            self.write(follow + name, (archive / name).read_text())
+        write_proposal(follow, second_adr)
+        self.ark("verify", "--phase", "ready", "--change", "follow-up")
+        untouched = self.ark("check")
+        self.assertEqual(untouched["executed_check_count"], 0)
+        self.assertNotIn(tuning, untouched["behavior_files"])
+        self.write(first_adr, self.adr_text("Rewrite the earlier accepted decision."))
+        self.assertIn("accepted-adr", self.findings(self.ark("verify", "--phase", "delivery", "--change", "follow-up", expected="FAIL")))
+        self.assertIn("accepted-adr", self.findings(self.ark("check", expected="FAIL")))
+        self.write(first_adr, adr_body)
+        self.write(second_adr, self.adr_text("Approve the second accepted configuration."))
+        self.write(tuning, second)
+        self.write(excluded, "# Separate tuning\nUnapproved follow-up\n")
+        before_failure = governance()
+        self.assertIn("scope", self.findings(self.ark("verify", "--phase", "delivery", "--change", "follow-up", expected="FAIL")))
+        self.assertIn("untracked-behavior-change", self.findings(self.ark("check", expected="FAIL")))
+        self.assertEqual(governance(), before_failure)
+        self.write(excluded, private)
+        self.ark("verify", "--phase", "delivery", "--change", "follow-up")
+        self.ark("check")
+        final = governance()
+        self.assertTrue({first_adr, second_adr} <= final["adrs"].keys())
+        self.assertEqual(final["files"][tuning], {"sha256": sha(second), "change": "follow-up",
+                                                    "previous": {"sha256": sha(first), "change": "tune-service"}})
+        self.assertEqual(final["files"]["README.md"], initial["files"]["README.md"])
+        self.assertEqual(final["files"][excluded], initial["files"][excluded])
 
     def test_replay_skips_incomplete_versions_and_retains_the_accepted_contract(self):
         agreement_path = "contracts/batch.json"
