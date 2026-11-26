@@ -211,6 +211,7 @@ def fingerprint(root, p, change=None):
     required = [POLICY, MANIFEST, "AGENTS.md", ".ai/project-entry.json", ".ai/project-entry-review.json", ".ai/capability-coverage-review.json", "openspec/config.yaml", ".ai/openspec-review.json", ".ai/rule-review.json", ".ai/external-review.json", p["paths"]["baseline"] + "/README.md"]
     files["@external"] = external_status(root, p)
     required.extend(rule["source"] for rule in p.get("artifact_rules", {}).values())
+    required.extend(performance_binding_files(root, p, change))
     behavior_review = read_json(safe(root, ".ai/behavior-review.json"), {})
     required += [".ai/behavior-review.json", *behavior_review.get("inputs", {})]
     spec_root = safe(root, p["paths"]["specs"])
@@ -316,7 +317,10 @@ def init_repo(root, mode="auto", agents=None, hooks=False, ci=False, upgrade=Fal
         p["skill_delivery"] = "repository" if copy_skills else "installed"
         writes = {POLICY: dump(p)}
         if not safe(root, ".ai/established.json").exists():
-            writes[".ai/established.json"] = dump({"files": {path: {"sha256": sha, "change": None} for path, sha in scoped_sources(root, p, p["source_paths"]).items()}})
+            ledger = {"files": {path: {"sha256": sha, "change": None} for path, sha in scoped_sources(root, p, p["source_paths"]).items()}}
+            if not old_manifest and governance_source(root) == "local":
+                ledger["governance"] = local_governance_capture(root, p)
+            writes[".ai/established.json"] = dump(ledger)
         owned = dict(old_manifest.get("files", {}))
         retired, preserved_custom = [], []
         if upgrade:

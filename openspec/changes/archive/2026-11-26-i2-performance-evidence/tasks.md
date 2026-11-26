@@ -1,0 +1,3 @@
+- [x] Add protocol, inherited scope routing and common verification.
+- [x] Add the task Skill, native packaging and the superseding distribution ADR.
+- [x] Run installed consumer qualification and recompute raw results.

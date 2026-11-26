@@ -67,7 +67,11 @@ current Spec, a versioned service contract or an accepted project budget. In Des
 existing mapping record the clause, affected consumers, load/environment, metric, unit,
 statistic and threshold or comparison basis. Write a concrete rationale when none applies.
 Recheck those obligations against the actual diff, including configuration and indirect
-consumers. Use the project's existing checks, keep their original outputs and record missing
+consumers. Map accepted agreements in `policy.performance_contracts` and task-specific
+experiments in `behavior-plan.json`. Follow the installed `optimize-performance` Skill's
+protocol reference when configuring native measurements. Both entry points use `ready`,
+`delivery`, and `check`; the task Skill is selectable when starting an optimization.
+Use the project's existing checks, keep their original outputs and record missing
 or incomparable evidence. Keep an absolute candidate limit separate from old-version
 functional characterization. For a relative budget, obtain comparable original and candidate
 evidence. Record proposed changes to an accepted budget in the delta and seek the applicable

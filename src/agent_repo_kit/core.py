@@ -16,12 +16,14 @@ import hashlib
 import html
 import io
 import json
+import math
 import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
 import shlex
 import signal
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -44,7 +46,7 @@ DECLARED_ID = re.compile(r"\b[A-Z][A-Z0-9_]*(?:-[A-Z0-9_]+)*-\d+[A-Z0-9_]*\b")
 VERIFY_START = "<!-- agent-repo-kit:verification:start -->"
 VERIFY_END = "<!-- agent-repo-kit:verification:end -->"
 ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
-SKILLS = ("initialize-repo", "baseline-repo")
+SKILLS = ("initialize-repo", "baseline-repo", "optimize-performance")
 AGENT_DIRS = {"codex": ".agents/skills", "claude": ".claude/skills", "opencode": ".opencode/skills"}
 IGNORED_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache", "target", "build", "dist"}
 SOURCE_SUFFIXES = {".py", ".java", ".kt", ".go", ".rs", ".c", ".h", ".cpp", ".hpp", ".js", ".ts", ".tsx", ".jsx", ".cs", ".rb", ".php", ".sh", ".sql", ".yaml", ".yml", ".toml", ".xml", ".json"}
@@ -246,6 +248,7 @@ def policy_at(root):
         source = safe(root, rule.get("source"))
         if not source.is_file():
             raise KitError(f"Rule {name} needs a real repository policy source: {source.relative_to(root)}")
+    performance_registry(root, p)
     names = set()
     for check in p["checks"]:
         if not isinstance(check, dict) or not ID.fullmatch(str(check.get("name", ""))):
@@ -545,6 +548,7 @@ def fingerprint(root, p, change=None):
     required = [POLICY, MANIFEST, "AGENTS.md", ".ai/project-entry.json", ".ai/project-entry-review.json", ".ai/capability-coverage-review.json", "openspec/config.yaml", ".ai/openspec-review.json", ".ai/rule-review.json", ".ai/external-review.json", p["paths"]["baseline"] + "/README.md"]
     files["@external"] = external_status(root, p)
     required.extend(rule["source"] for rule in p.get("artifact_rules", {}).values())
+    required.extend(performance_binding_files(root, p, change))
     behavior_review = read_json(safe(root, ".ai/behavior-review.json"), {})
     required += [".ai/behavior-review.json", *behavior_review.get("inputs", {})]
     spec_root = safe(root, p["paths"]["specs"])
@@ -650,7 +654,10 @@ def init_repo(root, mode="auto", agents=None, hooks=False, ci=False, upgrade=Fal
         p["skill_delivery"] = "repository" if copy_skills else "installed"
         writes = {POLICY: dump(p)}
         if not safe(root, ".ai/established.json").exists():
-            writes[".ai/established.json"] = dump({"files": {path: {"sha256": sha, "change": None} for path, sha in scoped_sources(root, p, p["source_paths"]).items()}})
+            ledger = {"files": {path: {"sha256": sha, "change": None} for path, sha in scoped_sources(root, p, p["source_paths"]).items()}}
+            if not old_manifest and governance_source(root) == "local":
+                ledger["governance"] = local_governance_capture(root, p)
+            writes[".ai/established.json"] = dump(ledger)
         owned = dict(old_manifest.get("files", {}))
         retired, preserved_custom = [], []
         if upgrade:
@@ -4603,6 +4610,286 @@ def work_packet_draft(document, capability, unit=None):
             "meaning": "Author concrete source observations in the existing inventory; preserve existing IDs, fields and human text. Nulls and empty evidence are incomplete prompts, not facts. Enrich dimensions/challenge/assertions before behavior-record; this packet records no review."}
 
 
+# Shared provenance for current contracts and accepted decisions.
+
+
+def governance_source(root):
+    shallow = git(root, "rev-parse", "--is-shallow-repository", optional=True)
+    return "local" if shallow is None else "shallow" if shallow.strip() == b"true" else "git"
+
+
+def sealed_governance(record):
+    return {"record": record, "sha256": digest(dump(record).encode())}
+
+
+def local_governance(root):
+    ledger = read_json(safe(root, ".ai/established.json"), {})
+    receipt = ledger.get("governance", {})
+    record = receipt.get("record") if isinstance(receipt, dict) else None
+    if (not isinstance(record, dict) or record.get("schema_version") != 1
+            or any(not isinstance(record.get(key), dict) for key in ("adrs", "agreements", "files"))
+            or receipt.get("sha256") != digest(dump(record).encode())):
+        return None
+    return record
+
+
+def accepted_adr_identity(content):
+    text = content.decode("utf-8")
+    return digest(adr_body(text).encode()) if (adr_status(text) or (None,))[0] == "Accepted" else None
+
+
+def local_governance_capture(root, p):
+    """Called only during an original installation, before writing the established ledger."""
+    agreements = {key: stored_performance_entry(root, row) for key, row in performance_catalog(root, p, tolerate_incomplete=True, complete=True).items()}
+    adrs = {}
+    for path in sorted(safe(root, p["paths"]["adr"]).rglob("*.md")):
+        relative = path.relative_to(root).as_posix()
+        identity = accepted_adr_identity(safe(root, relative).read_bytes())
+        if identity:
+            adrs[relative] = identity
+    files = {path: value["sha256"] for path, value in inventory_files(root, p).items()}
+    return sealed_governance({"schema_version": 1, "agreements": agreements, "adrs": adrs, "files": files})
+
+
+def local_performance_governed(root, p):
+    known = local_governance(root) or {}
+    return bool(known.get("agreements") or performance_registry(root, p) or active_performance_paths(root, p, ()))
+
+
+def local_file_record(value):
+    return value if isinstance(value, dict) else {"sha256": value}
+
+
+def local_verification_delta(root, p, change=None, *, current=None):
+    """Return a proven full delta, including Markdown, or None when the origin is unavailable."""
+    known = local_governance(root)
+    if known is None:
+        return None
+    if current is None:
+        current = {path: item["sha256"] for path, item in inventory_files(root, p).items()}
+    baseline = {path: local_file_record(value) for path, value in known["files"].items()}
+    legacy = read_json(safe(root, ".ai/established.json"), {}).get("files", {})
+    # Earlier ledgers advanced only behavior files. Preserve those accepted inputs
+    # until the corresponding path has an accepted full-inventory receipt.
+    baseline.update({path: entry for path, entry in legacy.items() if not baseline.get(path, {}).get("change")})
+    active = ({change} if change else {entry.name for entry in change_directories(root, p)})
+    before = {path: (record.get("previous") or {}).get("sha256") if record.get("change") in active else record.get("sha256")
+              for path, record in baseline.items()}
+    return {path: current.get(path) for path in sorted(before.keys() | current.keys()) if before.get(path) != current.get(path)}
+
+
+def local_verification_paths(root, p, change=None):
+    current = {path: item["sha256"] for path, item in inventory_files(root, p).items()}
+    if not local_performance_governed(root, p):
+        return sorted(current)
+    delta = local_verification_delta(root, p, change, current=current)
+    if delta is not None:
+        return list(delta)
+    ledger = read_json(safe(root, ".ai/established.json"), {}).get("files", {})
+    if not ledger:
+        return []  # No original inventory can establish a real difference.
+    current = {path: sha for path, sha in current.items() if path in ledger
+               or is_behavior(path, p) and not any(under(path, prefix) for prefix in p["test_paths"])}
+    active = ({change} if change else {entry.name for entry in change_directories(root, p)})
+    before = {path: (record.get("previous") or {}).get("sha256") if record.get("change") in active else record.get("sha256")
+              for path, record in ledger.items()}
+    return sorted(path for path in before.keys() | current.keys() if before.get(path) != current.get(path))
+
+
+def git_file(root, ref, relative):
+    return git(root, "show", f"{ref}:{relative}", optional=True)
+
+
+def accepted_adr_body(root, ref, relative):
+    """Find the first recorded Accepted content on this lineage, independent of ready."""
+    revisions = git(root, "log", "--first-parent", "--reverse", "--format=%H", ref, "--", relative, optional=True)
+    for revision in (revisions or b"").decode().splitlines():
+        raw = git_file(root, revision, relative)
+        prior = raw.decode("utf-8") if raw is not None else ""
+        if (adr_status(prior) or (None,))[0] == "Accepted":
+            return prior
+    return None
+
+
+def accepted_adr_findings(root, p, paths, ref="HEAD", *, candidate_ref=None):
+    findings = []
+    local = governance_source(root) == "local"
+    snapshot = local_governance(root) if local else None
+    known = snapshot["adrs"] if snapshot else {}
+    observed = set(paths) | known.keys()
+    if local and snapshot is None:
+        observed.update(path.relative_to(root).as_posix() for path in safe(root, p["paths"]["adr"]).rglob("*.md"))
+    for relative in sorted(observed):
+        if relative not in known and (not under(relative, p["paths"]["adr"]) or not relative.endswith(".md")):
+            continue
+        path = safe(root, relative)
+        raw = git_file(root, candidate_ref, relative) if candidate_ref else (path.read_bytes() if path.is_file() else None)
+        current = raw.decode("utf-8") if raw is not None else ""
+        status = adr_status(current)
+        if local:
+            prior = known.get(relative)
+            if snapshot is None and status and re.fullmatch(r"Accepted|Superseded\b.*", status[0]):
+                findings.append({"status": "PENDING", "code": "accepted-adr-origin", "path": relative,
+                                 "message": f"Restore the original local governance receipt to verify Accepted ADR identity: {relative}"})
+        else:
+            original = accepted_adr_body(root, ref, relative)
+            prior = digest(adr_body(original).encode()) if original is not None else None
+        if prior is None:
+            continue
+        if not status or not re.fullmatch(r"Accepted|Superseded\b.*", status[0]):
+            findings.append({"status": "FAIL", "code": "accepted-adr-status", "path": relative,
+                             "message": f"Accepted decision can only remain Accepted or name a superseding decision: {relative}"})
+        if prior != digest(adr_body(current).encode()):
+            findings.append({"status": "FAIL", "code": "accepted-adr", "path": relative,
+                             "message": f"Accepted ADR body changed; preserve it and add a superseding decision: {relative}"})
+    return findings
+
+
+def scoped_local_new_adrs(root, p, paths):
+    candidates = [relative for relative in paths if under(relative, p["paths"]["adr"]) and relative.endswith(".md")]
+    if not candidates or governance_source(root) != "local":
+        return []
+    known = local_governance(root)
+    return [relative for relative in candidates if known and relative not in known["adrs"]
+            and (path := safe(root, relative)).is_file() and accepted_adr_identity(path.read_bytes())]
+
+
+def delivery_adr_paths(root, p, directory, metadata, paths):
+    """Use actual committed paths and referenced decisions even with a later behavior anchor."""
+    boundary = change_history_ref(root, p, directory, metadata["id"])
+    if boundary:
+        paths = set(paths) | set(changed_files(root, comparison=boundary))
+    proposal_path = directory / "proposal.md"
+    proposal = proposal_path.read_text(encoding="utf-8") if proposal_path.is_file() else ""
+    reference = proposal_field(proposal, "ADR").strip("`")
+    decisions = {item["decision"] for item in performance_plan(behavior_plan(root, p, metadata["id"])) if item.get("decision")}
+    if reference:
+        decisions.add(reference)
+    return set(paths) | decisions
+
+
+def change_adr_findings(root, p, directory, metadata, paths):
+    return accepted_adr_findings(root, p, delivery_adr_paths(root, p, directory, metadata, paths))
+
+
+def local_agreement_origin(entry):
+    return {"path": entry["path"], "sha256": entry["sha256"], "change": entry.get("change")} if entry else None
+
+
+def local_archive_proof(known, change, identity, candidate):
+    incumbent = known["agreements"].get(identity)
+    origin = local_agreement_origin(incumbent)
+    target, sha = candidate[0], candidate[2]
+    if origin == {"path": target, "sha256": sha, "change": change}:
+        return "replay"
+    approval = known.get("pending_archives", {}).get(change, {}).get(identity)
+    if approval == {"origin": origin, "sha256": sha}:
+        return "publish"
+    return None
+
+
+def local_accepted_file(sha, change, original):
+    previous = {key: original[key] for key in ("sha256", "change") if key in original} if original else None
+    return {"sha256": sha, "change": change, "previous": previous}
+
+
+def publish_local_contract_file(root, p, known, established, change, record):
+    relative = safe(root, record["path"]).relative_to(root).as_posix()
+    if excluded(relative, p):
+        return
+    files = known["files"]
+    former = local_file_record(files[relative]) if relative in files else {}
+    if not former.get("change"):
+        former = established.get(relative, former)
+    accepted = local_accepted_file(record["sha256"], change, ledger_before_change(former, change))
+    files[relative] = accepted
+    if scoped_behavior_input(relative, p, (relative,)):
+        established[relative] = accepted
+
+
+def publish_local_performance(root, p, directory, change, report, known, established):
+    rows = report.get("performance", {}).get("contracts", [])
+    if not rows:
+        return
+    explicit = planned_performance(root, p, directory, change)
+    if directory.parent.name != "archive":
+        pending = {row["id"]: {"origin": local_agreement_origin(known["agreements"].get(row["id"])),
+                               "sha256": explicit[row["id"]][1][2]}
+                   for row in rows if row["id"] in explicit}
+        if pending:
+            known.setdefault("pending_archives", {})[change] = pending
+        return
+    published = performance_catalog(root, p)
+    for row in rows:
+        identity = row["id"]
+        target = published.get(identity)
+        if (identity in explicit and target and explicit[identity][1][2] == target[2]
+                and local_archive_proof(known, change, identity, target) == "publish"):
+            previous = known["agreements"].get(identity)
+            record = stored_performance_entry(root, target)
+            if previous is None or any(previous[key] != record[key] for key in ("path", "sha256")):
+                prior = {key: previous[key] for key in record} if previous else None
+                known["agreements"][identity] = {**record, "change": change, "previous": prior}
+                publish_local_contract_file(root, p, known, established, change, record)
+            del known["pending_archives"][change][identity]
+            if not known["pending_archives"][change]:
+                del known["pending_archives"][change]
+
+
+def publish_local_files(root, p, directory, metadata, verified_delta, known, ledger):
+    change = metadata["id"]
+    admitted = {path for path in verified_delta if change_includes_path(metadata, path)}
+    files = known["files"]
+    # Also publish a verified reversion to the original within this same Change.
+    reverified = {path for path, value in files.items()
+                  if local_file_record(value).get("change") == change and change_includes_path(metadata, path)}
+    for relative in sorted(admitted | reverified):
+        former = local_file_record(files.get(relative))
+        legacy = ledger["files"].get(relative, {})
+        original = (legacy.get("previous") if not former.get("change") and legacy.get("change") == change
+                    else ledger_before_change(former, change))
+        sha = verified_delta.get(relative, original.get("sha256") if original else None)
+        files[relative] = local_accepted_file(sha, change, original)
+    paths = delivery_adr_paths(root, p, directory, metadata, admitted)
+    for relative in paths - known["adrs"].keys():
+        if under(relative, p["paths"]["adr"]) and relative.endswith(".md"):
+            path = safe(root, relative)
+            if path.is_file() and (identity := accepted_adr_identity(path.read_bytes())):
+                known["adrs"][relative] = identity
+
+
+def publish_established_behavior(root, p, directory, metadata, original_ref, files):
+    change = metadata["id"]
+    scope, exclusions = metadata["scope"], metadata.get("scope_exclusions", [])
+    _, _, anchored = read_change_baseline_anchor(root, directory)
+    original = established_behavior(root, p, metadata, change, original_ref, anchored_sources=anchored.get("source_files"))
+    current = scoped_sources(root, p, scope, exclusions)
+    active = {name for name, item in scoped_ledger_entries(p, scope, files, exclusions).items() if item.get("sha256")}
+    for relative in original.keys() | current.keys() | active:
+        prior = ledger_before_change(files.get(relative, {}), change)
+        previous = {"sha256": original[relative]} if relative in original else None
+        if prior and prior.get("change") and prior.get("sha256") == original.get(relative):
+            previous = {"sha256": prior["sha256"], "change": prior["change"]}
+        files[relative] = {"sha256": current.get(relative), "change": change, "previous": previous}
+
+
+def publish_delivery(root, p, directory, metadata, report, original_ref, local_delta):
+    """Publish current acceptance only for active work or proved native synchronization."""
+    local = governance_source(root) == "local"
+    archived_replay = local and directory.parent.name == "archive"
+    ledger_path = safe(root, ".ai/established.json")
+    ledger = read_json(ledger_path, {"files": {}})
+    original = dump(ledger)
+    known = local_governance(root) if local and local_delta is not None else None
+    if not archived_replay and metadata["kind"] != "docs":
+        publish_established_behavior(root, p, directory, metadata, original_ref, ledger["files"])
+    if known is not None:
+        if not archived_replay:
+            publish_local_files(root, p, directory, metadata, local_delta, known, ledger)
+        publish_local_performance(root, p, directory, metadata["id"], report, known, ledger["files"])
+        ledger["governance"] = sealed_governance(known)
+    if dump(ledger) != original:
+        atomic(ledger_path, dump(ledger))
 def baseline_work_packet(root, p, capability=None, max_source_bytes=12000, max_excerpts=8, record=False):
     """Bound one task using existing authorities, while retaining the whole work denominator."""
     if not 1 <= max_source_bytes <= 262144 or not 1 <= max_excerpts <= 64:
@@ -6021,6 +6308,827 @@ def engineering_relations(root, p):
     return findings
 
 
+# Performance protocol: project tools produce samples, the verifier decides.
+
+
+def performance_registry(root, policy):
+    registry = policy.get("performance_contracts", {})
+    if not isinstance(registry, dict) or any(not ID.fullmatch(key) or not isinstance(path, str)
+                                             for key, path in registry.items()):
+        raise KitError("performance_contracts must map stable IDs to agreement paths")
+    for path in registry.values():
+        safe(root, path)
+    return registry
+
+
+def performance_collector(check):
+    argv = check.get("argv", [])
+    return (check.get("type", "command") == "command" and argv[:2] == ["{python}", "hack/ai/assets/performance_gate.py"]
+            and len(argv) >= 3 and check.get("required", True) and not check.get("case_report"))
+
+
+def performance_read(root, relative, data=None):
+    path = safe(root, relative)
+    try:
+        value = json.loads(data if data is not None else path.read_bytes())
+    except (OSError, ValueError) as exc:
+        raise KitError(f"Cannot read performance agreement {relative}: {exc}") from exc
+    if not isinstance(value, dict) or type(value.get("schema_version")) is not int or value["schema_version"] != 1:
+        raise KitError(f"Unsupported performance agreement schema at {relative}; expected version 1")
+    return value
+
+
+def performance_text(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def performance_number(value):
+    return type(value) in (int, float) and abs(value) <= 1e100 and math.isfinite(value)
+
+
+def performance_agreement(root, relative, data=None):
+    agreement = performance_read(root, relative, data)
+    metrics = agreement.get("metrics")
+    if (not performance_text(agreement.get("id")) or not ID.fullmatch(agreement["id"])
+            or not performance_text(agreement.get("check")) or not isinstance(metrics, dict) or not metrics):
+        raise KitError(f"Performance agreement {relative} needs an ID, collector check and metrics")
+    for field in ("paths", "inputs"):
+        paths = agreement.get(field)
+        if not isinstance(paths, list) or not paths or len(set(map(str, paths))) != len(paths):
+            raise KitError(f"Performance agreement {relative} needs distinct {field}")
+        for path in paths:
+            if path != "." or field != "paths":
+                safe(root, path)
+    source = agreement.get("source")
+    if not isinstance(source, dict) or not performance_text(source.get("clause")):
+        raise KitError(f"Performance agreement {relative} needs source.path and source.clause")
+    safe(root, source.get("path"))
+    conditions = agreement.get("conditions")
+    if (not isinstance(conditions, dict)
+            or not all(conditions.get(key) not in (None, "", [], {}) for key in ("workload", "environment", "resource_limits"))
+            or type(conditions.get("warmup")) is not int or conditions["warmup"] < 0
+            or not performance_number(conditions.get("window_seconds")) or conditions["window_seconds"] <= 0
+            or type(conditions.get("repetitions")) is not int or conditions["repetitions"] < 1):
+        raise KitError(f"Performance agreement {relative} needs workload, environment, limits, warmup, window and repetitions")
+    for name, metric in metrics.items():
+        if (not performance_text(name) or not isinstance(metric, dict)
+                or not all(performance_text(metric.get(key)) for key in ("unit", "boundary", "denominator"))
+                or metric.get("direction") not in {"lower", "higher"}
+                or metric.get("aggregate") not in {"min", "max", "mean", "median", "p99"}
+                or type(metric.get("required", True)) is not bool
+                or any(key in metric and not performance_number(metric[key]) for key in ("absolute", "relative_max_regression_pct"))
+                or metric.get("required", True) and not ({"absolute", "relative_max_regression_pct"} & metric.keys())):
+            raise KitError(f"Performance metric {name} needs fixed semantics, aggregation and numeric thresholds")
+    guards = agreement.get("guards")
+    if (not isinstance(guards, dict) or not guards.get("behavior") or set(guards) - {"behavior", "resource", "fault"}
+            or any(not isinstance(ids, list) or not ids or any(not performance_text(name) for name in ids)
+                   or len(set(ids)) != len(ids) for ids in guards.values())):
+        raise KitError(f"Performance agreement {relative} needs distinct behavioral and applicable resource/fault assertions")
+    return agreement
+
+
+def performance_policy(root, p, ref=None):
+    if ref is None:
+        return performance_registry(root, p)
+    stored = git_file(root, ref, POLICY)
+    return performance_registry(root, json.loads(stored)) if stored else {}
+
+
+def performance_file(root, ref, relative):
+    path = safe(root, relative)
+    return git_file(root, ref, relative) if ref else path.read_bytes() if path.is_file() else None
+
+
+def performance_entry(root, identity, path, raw):
+    if raw is None:
+        raise KitError(f"Registered performance agreement is missing: {path}")
+    agreement = performance_agreement(root, path, raw)
+    if identity != agreement["id"]:
+        raise KitError(f"Performance agreement ID must match its registry entry {identity}")
+    return path, agreement, digest(raw)
+
+
+def authority_clause_present(agreement, raw):
+    clause = r"(?<![\w-])" + re.escape(agreement["source"]["clause"]) + r"(?![\w-])"
+    return raw is not None and bool(re.search(clause, raw.decode("utf-8")))
+
+
+def performance_catalog(root, p, ref=None, *, tolerate_incomplete=False, complete=False):
+    policy = p
+    if ref is not None:
+        raw = git_file(root, ref, POLICY)
+        try:
+            policy = json.loads(raw) if raw else {}
+            registry = performance_registry(root, policy)
+        except (KitError, AttributeError, TypeError, ValueError):
+            if tolerate_incomplete:
+                return {}
+            raise
+    else:
+        registry = performance_registry(root, policy)
+    catalog = {}
+    for identity, path in registry.items():
+        try:
+            entry = performance_entry(root, identity, path, performance_file(root, ref, path))
+            agreement = entry[1]
+            if complete and (not authority_clause_present(agreement, performance_file(root, ref, agreement["source"]["path"]))
+                             or any(performance_file(root, ref, name) is None for name in agreement["inputs"])
+                             or not any(item.get("name") == agreement["check"] and performance_collector(item)
+                                        for item in policy.get("checks", []))):
+                continue
+            catalog[identity] = entry
+        except (KitError, AttributeError, OSError, TypeError, ValueError):
+            if not tolerate_incomplete:
+                raise
+    return catalog
+
+
+def stored_performance_entry(root, entry):
+    path, _, sha = entry
+    raw = performance_file(root, None, path)
+    if raw is None or digest(raw) != sha:
+        raise KitError(f"Performance agreement changed while recording local governance: {path}")
+    return {"path": path, "raw": raw.decode("utf-8"), "sha256": sha}
+
+
+def local_performance_catalog(root, exclude_change=None):
+    known = local_governance(root)
+    catalog = {}
+    for identity, retained in (known["agreements"] if known else {}).items():
+        if exclude_change is not None and retained.get("change") == exclude_change:
+            retained = retained.get("previous")
+        if retained is None:
+            continue
+        raw = retained["raw"].encode()
+        if retained["sha256"] != digest(raw):
+            raise KitError(f"Restore the retained original performance agreement: {identity}")
+        catalog[identity] = performance_entry(root, identity, retained["path"], raw)
+    return catalog
+
+
+def performance_transition(root, p, item, incumbent, target, has_delta, ref=None):
+    identity = target[1]["id"]
+    reference = item.get("decision")
+    if item.get("replaces") != identity or not reference or not under(reference, p["paths"]["adr"]) or not has_delta:
+        return False
+    decision = safe(root, reference)
+    raw = git_file(root, ref, reference) if ref else decision.read_bytes() if decision.is_file() else None
+    decision_text = raw.decode("utf-8") if raw is not None else ""
+    marker = f"{identity} {incumbent[2]} {target[2]}"
+    return ((adr_status(decision_text) or (None,))[0] == "Accepted"
+            and proposal_field(decision_text, "Performance-Transition") == marker
+            and not accepted_adr_findings(root, p, [reference], ref or "HEAD", candidate_ref=ref))
+
+
+def archived_performance_transition(root, p, ref, incumbent, target, exclude_change):
+    archive = p["paths"]["changes"] + "/archive"
+    tree = git(root, "ls-tree", "-r", "--name-only", "-z", ref, "--", archive, optional=True)
+    files = {path.decode() for path in (tree or b"").split(b"\0") if path}
+    active = p["paths"]["changes"]
+    for plan_path in sorted(files):
+        if not plan_path.endswith("/behavior-plan.json"):
+            continue
+        folder = plan_path.rsplit("/", 1)[0]
+        change = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", folder.rsplit("/", 1)[1])
+        if change == exclude_change or folder + "/proposal.md" not in files:
+            continue
+        try:
+            plan = performance_plan(json.loads(git_file(root, ref, plan_path)))
+        except (KitError, AttributeError, TypeError, ValueError):
+            continue
+        for item in plan:
+            if item.get("replaces") != target[1]["id"]:
+                continue
+            path = item["agreement"]
+            prefix = f"{active}/{change}/"
+            if path.startswith(prefix):
+                path = folder + "/" + path[len(prefix):]
+            raw = git_file(root, ref, path)
+            has_delta = any(name.startswith(folder + "/specs/") and name.endswith(".md") for name in files)
+            if raw and digest(raw) == target[2]:
+                try:
+                    if performance_transition(root, p, item, incumbent, target, has_delta, ref):
+                        return True
+                except (KitError, OSError, TypeError, ValueError):
+                    continue
+    return False
+
+
+def accepted_performance_catalog(root, p, ref="HEAD", *, exclude_change=None):
+    """Start from complete authority, then advance only through approved archives."""
+    source = governance_source(root)
+    if source == "local":
+        return local_performance_catalog(root, exclude_change)
+    if source == "shallow":
+        return {}
+    history = git(root, "log", "--first-parent", "--format=%H", ref, "--", POLICY, optional=True)
+    paths = set()
+    for revision in (history or b"").decode().splitlines():
+        try:
+            paths.update(performance_policy(root, p, revision).values())
+        except (KitError, AttributeError, TypeError, ValueError):
+            continue
+    if not paths:
+        return {}
+    archive = p["paths"]["changes"] + "/archive"
+    def revisions(tracked):
+        raw = git(root, "log", "--first-parent", "--reverse", "--format=%H", ref, "--", *sorted(tracked), optional=True)
+        return (raw or b"").decode().splitlines()
+    tracked = {POLICY, archive, *paths}
+    path_history = revisions(tracked)
+    inputs = {name for rev in path_history for _, agreement, _ in performance_catalog(root, p, rev, tolerate_incomplete=True).values()
+              for name in [agreement["source"]["path"], *agreement["inputs"]]}
+    accepted = {}
+    for revision in revisions(tracked | inputs):
+        for identity, target in performance_catalog(root, p, revision, tolerate_incomplete=True, complete=True).items():
+            incumbent = accepted.get(identity)
+            if incumbent is None or (incumbent != target and archived_performance_transition(
+                    root, p, revision, incumbent, target, exclude_change)):
+                accepted[identity] = target
+    return accepted
+
+
+def performance_authority(root, p, comparison=None, exclude_change=None):
+    accepted = accepted_performance_catalog(root, p, exclude_change=exclude_change)
+    current = performance_catalog(root, p)
+    visible = {}
+    if governance_source(root) == "shallow":
+        def history(paths):
+            raw = git(root, "log", "--first-parent", "--format=%H", "HEAD", "--", *paths, optional=True)
+            return (raw or b"").decode().splitlines()
+
+        def registry(revision):
+            try:
+                return performance_policy(root, p, revision)
+            except (KitError, AttributeError, TypeError, ValueError):
+                return {}
+
+        revisions = {rev: registry(rev) for rev in dict.fromkeys([comparison, "HEAD", *history([POLICY])]) if rev}
+        paths = {path for entries in revisions.values() for path in entries.values()}
+        for rev in history(sorted(paths)) if paths else ():
+            if rev not in revisions:
+                revisions[rev] = registry(rev)
+        for revision, entries in revisions.items():
+            candidates = performance_catalog(root, p, revision, tolerate_incomplete=True)
+            for identity in entries:
+                versions = visible.setdefault(identity, {})
+                if identity in candidates:
+                    row = candidates[identity]
+                    versions[(row[0], row[2])] = row
+    return accepted, current, visible
+
+
+def performance_paths(contract):
+    relative, agreement, _ = contract
+    return [*agreement["paths"], *agreement["inputs"], agreement["source"]["path"], relative]
+
+
+def performance_matches(contract, paths):
+    return any(under(path, prefix) for prefix in performance_paths(contract) for path in paths)
+
+
+def performance_versions(previous, current, visible):
+    return {identity: [row for row in (previous.get(identity), current.get(identity), *visible.get(identity, {}).values()) if row]
+            for identity in previous.keys() | current.keys() | visible.keys()}
+
+
+def performance_obligations(authority, changed, *, declared=None, local_origin=False):
+    previous, current, visible = authority
+    return {identity for identity, versions in performance_versions(*authority).items()
+            if (identity in visible and identity not in current
+                or identity in current and identity not in previous and local_origin
+                or POLICY in changed and previous.get(identity) != current.get(identity)
+                or any(performance_matches(row, changed) or (declared and declared(row)) for row in versions))}
+
+
+def performance_changed_paths(p, authority, changed, renames, plans=()):
+    contracts = [row for versions in performance_versions(*authority).values() for row in versions]
+    contracts.extend(row for catalog in plans for row in catalog.values())
+    matched = {path for path in changed if not under(path, p["paths"]["changes"])
+               and any(performance_matches(row, [path]) for row in contracts)}
+    return matched | managed_rename_paths(matched, renames)
+
+
+def scoped_performance_diff(metadata, paths, governed, candidates=None):
+    selected = set(paths) | set(governed)
+    if candidates is not None:
+        selected &= set(candidates)
+    return {path for path in selected if change_includes_path(metadata, path)}
+
+
+def performance_context(root, p, directory, metadata, base, actual_diff):
+    # The proposal boundary follows policy history, independently of the behavior anchor.
+    boundary = change_history_ref(root, p, directory, metadata["id"])
+    if base:
+        explicit = git(root, "merge-base", base, "HEAD").decode().strip()
+        if not boundary or git(root, "merge-base", "--is-ancestor", explicit, boundary, optional=True) is not None:
+            boundary = explicit
+    authority = performance_authority(root, p, boundary, metadata["id"])
+    plans = planned_performance(root, p, directory, metadata["id"])
+    if not (any(authority) or plans):
+        return authority, set()
+    paths, renames = actual_diff
+    if boundary:
+        governed_paths, governed_renames = verification_diff(root, p, boundary)
+        paths = set(paths) | set(governed_paths)
+        renames = set(renames) | set(governed_renames)
+    planned = {key: row for key, (_, row) in plans.items()}
+    return authority, performance_changed_paths(p, authority, paths, renames, [planned])
+
+
+def performance_plan(plan):
+    entries = plan.get("performance", [])
+    if (not isinstance(entries, list) or any(not isinstance(item, dict) or not performance_text(item.get("agreement"))
+                                             or set(item) - {"agreement", "replaces", "decision"}
+                                             or bool(item.get("replaces")) != bool(item.get("decision"))
+                                             or any(not performance_text(item[field]) for field in ("replaces", "decision") if field in item)
+                                             for item in entries)):
+        raise KitError("behavior-plan.performance requires agreement paths and optional replaces/decision pairs")
+    return entries
+
+
+def performance_reference(root, p, directory, change, relative):
+    """Resolve inputs attached to a native Change after its directory is archived."""
+    safe(root, relative)
+    active = p["paths"]["changes"] + "/" + change + "/"
+    if directory.parent.name == "archive" and relative.startswith(active):
+        return (directory.relative_to(root) / relative[len(active):]).as_posix()
+    return relative
+
+
+def planned_performance(root, p, directory, change, *, tolerate_incomplete=False):
+    result = {}
+    try:
+        plan = performance_plan(behavior_plan(root, p, change))
+    except (KitError, OSError, TypeError, ValueError):
+        if tolerate_incomplete:
+            return result
+        raise
+    for item in plan:
+        logical = item["agreement"]
+        physical = performance_reference(root, p, directory, change, logical)
+        try:
+            agreement = performance_agreement(root, physical)
+            identity = agreement["id"]
+            if identity in result:
+                raise KitError(f"Duplicate performance agreement {identity} in behavior plan")
+            result[identity] = (item, (logical, agreement, digest(safe(root, physical).read_bytes())))
+        except (KitError, OSError, TypeError, ValueError):
+            if not tolerate_incomplete:
+                raise
+    return result
+
+
+def active_performance_paths(root, p, changed):
+    """Discover applicable plan scopes before the common change selector runs."""
+    catalogs = []
+    for directory in change_directories(root, p, archived=True):
+        archive = directory.parent.name == "archive"
+        if archive and not any(under(path, directory.relative_to(root).as_posix()) for path in changed):
+            continue
+        metadata = read_json(directory / "ark.json") if (directory / "ark.json").is_file() else file_change_metadata(root, p, directory)
+        plans = planned_performance(root, p, directory, metadata["id"], tolerate_incomplete=True)
+        if plans:
+            catalogs.append({key: entry for key, (_, entry) in plans.items()})
+    return catalogs
+
+
+def unproven_performance(root, previous, current, visible, identities):
+    source = governance_source(root)
+    recovery = {"shallow": "Restore complete Git history; a visible comparison commit cannot establish prior acceptance.",
+                "local": "Restore the original local governance receipt or verify an approved archive.",
+                "git": "Supply a complete registered authority in the accepted history or verify its approved archive."}[source]
+    return [{"status": "PENDING", "code": "performance-origin", "id": identity,
+             "message": f"Trusted accepted performance agreement {identity} is missing. {recovery}"}
+            for identity in sorted((set(identities) & (current.keys() | visible.keys())) - previous.keys())]
+
+
+def performance_receipts(root, p, directory, change):
+    """Keep first published receipts even if the active plan or live pointer is removed."""
+    name = "performance-baselines.json"
+    current = read_json(directory / name, {})
+    paths = sorted({(directory / name).relative_to(root).as_posix(), f"{p['paths']['changes']}/{change}/{name}"})
+    history = git(root, "log", "--first-parent", "--reverse", "--format=%H", "HEAD", "--", *paths, optional=True)
+    published = {}
+    for revision in (history or b"").decode().splitlines():
+        for path in paths:
+            raw = git_file(root, revision, path)
+            for identity, receipt in (json.loads(raw) if raw else {}).items():
+                published.setdefault(identity, receipt)
+    return current, published
+
+
+def performance_findings(root, p, directory, metadata, phase, changed, previous, current, visible):
+    plans = planned_performance(root, p, directory, metadata["id"])
+    receipts, published = performance_receipts(root, p, directory, metadata["id"])
+    if not current and not previous and not visible and not plans and not receipts and not published:
+        return {}, []
+    findings = [{"status": "PENDING", "code": "performance-frozen-plan",
+                 "message": f"Restore the original published receipt for experiment {identity}."}
+                for identity, original in published.items() if receipts.get(identity) != original]
+    authority = previous, current, visible
+    source = governance_source(root)
+    def declared(contract):
+        if phase != "ready" and not (source == "local" and contract[1]["id"] not in previous):
+            return False
+        return (any(change_includes_path(metadata, path) for path in performance_paths(contract) if path != ".")
+                or any(performance_matches(contract, [scope]) for scope in metadata["scope"] if scope != "."
+                       and change_includes_path(metadata, scope)))
+
+    obligations = performance_obligations(authority, changed, declared=declared)
+    applicable = {identity: previous.get(identity) or current[identity]
+                  for identity in obligations & (previous.keys() | current.keys())}
+    authorized = set()
+    archived_publication = set()
+    archive = directory.parent.name == "archive"
+    known = local_governance(root) if archive and source == "local" else None
+    for identity, (item, target) in plans.items():
+        incumbent = previous.get(identity)
+        registered = current.get(identity)
+        synchronized = archive and registered and registered[2] == target[2]
+        publication_proved = synchronized and (source == "git" or
+                              known is not None and local_archive_proof(known, metadata["id"], identity, registered))
+        if synchronized and source == "local" and registered != incumbent and not publication_proved:
+            findings.append({"status": "PENDING", "code": "performance-origin", "id": identity,
+                             "message": f"Restore the verified active delivery receipt for archived performance agreement {identity}."})
+        if incumbent is None and publication_proved and identity in receipts:
+            archived_publication.add(identity)
+        if incumbent and incumbent != target:
+            marker = f"{identity} {incumbent[2]} {target[2]}"
+            has_delta = any(f.is_file() for f in (directory / "specs").glob("**/*.md"))
+            if not performance_transition(root, p, item, incumbent, target, has_delta):
+                findings.append({"status": "PENDING", "code": "performance-decision",
+                                 "message": f"Replacing {identity} requires a Change delta and Accepted ADR with Performance-Transition: {marker}"})
+                applicable[identity] = incumbent
+                continue
+            if synchronized:
+                authorized.add(identity)
+        elif item.get("replaces") and not incumbent:
+            findings.append({"status": "PENDING", "code": "performance-decision", "message": f"Original agreement for {identity} is missing."})
+            continue
+        applicable[identity] = target
+    for identity, before in previous.items():
+        after = current.get(identity)
+        synchronized = identity in authorized
+        if before != after and not synchronized:
+            findings.append({"status": "FAIL", "code": "performance-current-policy",
+                             "message": f"Keep accepted performance agreement {identity} unchanged during the Change. Put a proposed replacement in the behavior plan and sync after native archive."})
+    findings.extend(unproven_performance(root, *authority, (obligations | applicable.keys()) - archived_publication))
+    for identity, anchor in (receipts | published).items():
+        if identity not in plans and (anchor.get("explicit") or identity not in previous and identity not in current and identity not in visible):
+            findings.append({"status": "PENDING", "code": "performance-frozen-plan",
+                             "message": f"Restore frozen experiment {identity} and its original agreement for this Change."})
+    if applicable:
+        design, _ = workflow_document(root, directory, "design.md")
+        if not design.strip() or FILL in design:
+            findings.append({"status": "PENDING", "code": "performance-design",
+                             "message": "State workload, topology, resource ownership, and applicable isolation/rollback in the Change Design."})
+    return applicable, findings
+
+
+def direct_collector_inputs(root, check):
+    """Identify literal file arguments in the repository, including the executable itself."""
+    cwd = root / check.get("cwd", ".")
+    tokens = check["argv"][2:]
+    paths = set()
+    for index, token in enumerate(tokens):
+        if index and tokens[index - 1] in {"-c", "-e", "--eval", "-m"}:
+            continue
+        value = token.partition("=")[2] if token.startswith("--") else token
+        if not value or value.startswith(("-", "{")):
+            continue
+        path = Path(os.path.abspath(cwd / value))
+        if path.is_relative_to(root) and (path.is_file() or path.suffix.lower() in {".py", ".sh", ".js", ".rb", ".pl", ".ps1"}):
+            paths.add(path.relative_to(root).as_posix())
+    return paths
+
+
+def performance_input_signature(root, p, directory, change, contract, check, plan):
+    relative, agreement, _ = contract
+    references = [relative, agreement["source"]["path"], *agreement["inputs"]]
+    references += [item["decision"] for item in plan if item["agreement"] == relative and item.get("decision")]
+    declared = {performance_reference(root, p, directory, change, path) for path in agreement["inputs"]}
+    missing = direct_collector_inputs(root, check) - declared
+    if missing:
+        raise KitError(f"Declare directly invoked collector files in performance inputs: {sorted(missing)}")
+    inputs = {}
+    for path in references:
+        file = safe(root, performance_reference(root, p, directory, change, path))
+        inputs[path] = digest(file.read_bytes()) if file.is_file() else None
+    source = performance_reference(root, p, directory, change, agreement["source"]["path"])
+    if None in inputs.values() or not authority_clause_present(agreement, performance_file(root, None, source)):
+        raise KitError(f"Performance agreement {agreement['id']} needs real input files and an identifiable authority clause")
+    return {"inputs": inputs, "collector": check, "agreement": agreement}
+
+
+def performance_binding_files(root, p, change):
+    paths = set()
+    for relative in performance_registry(root, p).values():
+        agreement = performance_agreement(root, relative)
+        paths.update([relative, *agreement["inputs"], agreement["source"]["path"]])
+    if change:
+        directory, _ = change_at(root, p, change)
+        for item in performance_plan(behavior_plan(root, p, change)):
+            relative = performance_reference(root, p, directory, change, item["agreement"])
+            agreement = performance_agreement(root, relative)
+            paths.add(relative)
+            paths.update(performance_reference(root, p, directory, change, value)
+                         for value in [*agreement["inputs"], agreement["source"]["path"]])
+            if item.get("decision"):
+                paths.add(item["decision"])
+    return sorted(path for path in paths if path != ".")
+
+
+def performance_aggregate(values, aggregate):
+    if aggregate == "p99":
+        return sorted(values)[math.ceil(len(values) * 0.99) - 1]
+    return {"min": min, "max": max, "mean": statistics.mean, "median": statistics.median}[aggregate](values)
+
+
+def performance_parse(agreement, raw, run_id, phase):
+    if (not isinstance(raw, dict) or raw.get("schema_version") != 1 or raw.get("run_id") != run_id
+            or raw.get("experiment") != agreement["id"] or raw.get("phase") != phase):
+        raise KitError("Measurement must come from the current collector invocation and protocol")
+    if dump(raw.get("conditions")) != dump(agreement["conditions"]):
+        raise KitError("Observed workload, resource limits, environment or sampling conditions differ from the agreement")
+    if not isinstance(raw.get("samples"), dict) or not isinstance(raw.get("guards"), dict):
+        raise KitError("Raw performance samples and guards must be objects")
+    metrics, guards = {}, []
+    repetitions = agreement["conditions"]["repetitions"]
+    for name, metric in agreement["metrics"].items():
+        series = raw["samples"].get(name)
+        expected = {field: metric[field] for field in ("unit", "boundary", "denominator")}
+        values = series.get("values") if isinstance(series, dict) else None
+        if (not isinstance(values, list) or len(values) != repetitions or not all(performance_number(x) for x in values)
+                or any(series.get(field) != value for field, value in expected.items())):
+            metrics[name] = {"status": "PENDING", "reason": "Missing samples, wrong count, unit, boundary or denominator"}
+        else:
+            metrics[name] = {"status": "PASS", "value": performance_aggregate(values, metric["aggregate"])}
+    for domain, identities in agreement["guards"].items():
+        observed = raw["guards"].get(domain)
+        for identity in identities:
+            values = observed.get(identity) if isinstance(observed, dict) else None
+            state = ("PENDING" if not isinstance(values, list) or len(values) != repetitions or any(type(x) is not bool for x in values)
+                     else "PASS" if all(values) else "FAIL")
+            guards.append({"domain": domain, "id": identity, "status": state})
+    return metrics, guards
+
+
+def performance_absolute(value, metric):
+    limit = metric.get("absolute")
+    lower = metric["direction"] == "lower"
+    met = limit is None or (value <= limit if lower else value >= limit)
+    return {"status": "PASS" if met else "FAIL", "limit": limit, "value": value}
+
+
+def performance_judgment(agreement, candidate, guards, baseline=None):
+    metrics = []
+    for name, data in candidate.items():
+        metric = agreement["metrics"][name]
+        entry = {"name": name, **{field: metric[field] for field in ("unit", "boundary", "denominator", "direction", "aggregate")},
+                 "required": metric.get("required", True), **data}
+        original = baseline[0].get(name, {}) if baseline else {}
+        if original.get("status") == "PASS" and "absolute" in metric:
+            entry["baseline_absolute"] = performance_absolute(original["value"], metric)
+        if data["status"] == "PASS":
+            states = []
+            if "absolute" in metric:
+                entry["absolute"] = performance_absolute(data["value"], metric)
+                states.append(entry["absolute"])
+            if "relative_max_regression_pct" in metric:
+                limit = metric["relative_max_regression_pct"]
+                relative = {"status": "PENDING", "limit_pct": limit, "reason": "Need comparable original samples with passing baseline guards and a nonzero denominator"}
+                if original.get("status") == "PASS" and original["value"] != 0 and all(guard["status"] == "PASS" for guard in baseline[1]):
+                    original_value = original["value"]
+                    delta = 100 * (data["value"] - original_value) / abs(original_value)
+                    if metric["direction"] == "higher":
+                        delta = -delta
+                    if math.isfinite(delta):
+                        relative = {"status": "PASS" if delta <= limit else "FAIL", "limit_pct": limit,
+                                    "regression_pct": delta, "original": original_value}
+                entry["relative"] = relative
+                states.append(relative)
+            entry["status"] = overall(states, [])
+        metrics.append(entry)
+    return {"metrics": metrics, "guards": guards,
+            "status": overall(guards + [metric for metric in metrics if metric["required"]], [])}
+
+
+def performance_original_sources(root, p, metadata, agreement, ref, anchored_sources=None):
+    scope = agreement["paths"]
+    experiment = {**metadata, "scope": scope, "scope_exclusions": []}
+    return established_behavior(root, p, experiment, metadata["id"], ref, anchored_sources=anchored_sources)
+
+
+def performance_snapshot(root, anchor, identity, change):
+    raw = safe(root, anchor["snapshot"]).read_bytes()
+    record = json.loads(raw)
+    if (digest(raw) != anchor["sha256"] or record["experiment"] != identity or record["change"] != change
+            or record["source_ref"] != anchor["source_ref"] or record["run_id"] != anchor["run_id"]
+            or digest(dump(record["signature"]).encode()) != anchor["signature"]):
+        raise KitError("Frozen performance evidence no longer matches its receipt")
+    return record
+
+
+def freeze_performance(p, result, record, explicit):
+    content = dump(record)
+    sha = digest(content.encode())
+    path = evidence_root(p) + "/performance/" + sha + ".json"
+    receipt = {"snapshot": path, "sha256": sha, "run_id": record["run_id"], "source_ref": record["source_ref"]}
+    result["protocol" if record.get("raw") is None else "baseline"] = receipt
+    return result, (path, content, {**receipt, "signature": result["signature"], "explicit": explicit})
+
+
+def performance_original_values(root, p, metadata, agreement, record, source_ref, trusted, environment):
+    if (not trusted or record["source_ref"] != source_ref
+            or record["source_files"] != performance_original_sources(root, p, metadata, agreement, source_ref, record["source_files"])
+            or record["collector"]["environment"] != environment
+            or digest(record["raw"].encode()) != record["raw_sha256"]):
+        raise KitError("Original evidence, environment or fingerprint no longer matches")
+    return performance_parse(agreement, json.loads(record["raw"]), record["run_id"], "baseline")
+
+
+def performance_run(root, p, directory, metadata, contract, phase, refs, fingerprint_before, run_dir, selected, findings):
+    relative, agreement, _ = contract
+    identity = agreement["id"]
+    result = {"id": identity, "agreement": relative, "source": agreement["source"], "schema_version": 1}
+    unproven = next((item for item in findings if item["code"] == "performance-origin" and item.get("id") == identity), None)
+    if unproven:
+        return {**result, "status": "PENDING", "reason": unproven["message"]}, None
+    compare = any("relative_max_regression_pct" in metric for metric in agreement["metrics"].values())
+    check = next((check for check in p["checks"] if check["name"] == agreement["check"]), None)
+    required_phases = {"ready", "delivery"} if compare else {"delivery"}
+    if check is None or not performance_collector(check) or not required_phases.issubset(check.get("phases", ["ready", "delivery"])):
+        return {**result, "status": "PENDING", "reason": "Register a required protocol-1 collector in policy.checks for this phase"}, None
+    plan = performance_plan(behavior_plan(root, p, metadata["id"]))
+    try:
+        signature = performance_input_signature(root, p, directory, metadata["id"], contract, check, plan)
+    except KitError as exc:
+        return {**result, "status": "PENDING", "reason": str(exc)}, None
+    explicit = any(item["agreement"] == relative for item in plan)
+    signature_sha = digest(dump(signature).encode())
+    result.update(signature=signature_sha, input_sha256=signature["inputs"])
+    anchor = read_json(directory / "performance-baselines.json", {}).get(identity, {})
+    original_record = None
+    try:
+        if anchor:
+            original_record = performance_snapshot(root, anchor, identity, metadata["id"])
+            if original_record["signature"] != signature:
+                raise KitError("Frozen agreement or collector inputs have a different fingerprint")
+        elif phase == "delivery" and (explicit or compare):
+            raise KitError("No original snapshot recorded. Run ready on the confirmed original to freeze the agreement.")
+    except (KeyError, TypeError, KitError, OSError, ValueError) as exc:
+        return {**result, "status": "PENDING", "baseline_gap": str(exc),
+                "reason": "Restore the frozen protocol and inputs, or establish a new version on the original."}, None
+    if selected and check["name"] not in selected:
+        return {**result, "status": "NOT_RUN", "reason": "Required performance collector was not selected"}, None
+    _, original_ref, trusted = refs
+    source_ref = original_ref or (git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None
+    frozen = {"schema_version": 1, "change": metadata["id"], "experiment": identity, "signature": signature,
+              "source_ref": source_ref, "ready_fingerprint": fingerprint_before, "run_id": run_dir.name}
+    if phase == "ready":
+        if not trusted or any(f["code"] in {"baseline-late", "baseline-origin", "baseline-anchored"} for f in findings):
+            return {**result, "status": "PENDING", "reason": "Restore the confirmed pre-change source to freeze the performance agreement"}, None
+        if anchor and anchor["source_ref"] != source_ref:
+            return {**result, "status": "PENDING", "reason": "This agreement already has evidence from a different original"}, None
+        if not compare:
+            result.update(status="PASS", reason="Candidate-only absolute agreement; no original measurement required")
+            if not explicit or anchor:
+                return result, None
+            return freeze_performance(p, result, frozen, explicit)
+        sources = performance_original_sources(root, p, metadata, agreement, source_ref)
+        current = scoped_sources(root, p, agreement["paths"])
+        expanded_scope = {**metadata, "scope": agreement["paths"], "scope_exclusions": []}
+        accepted = latest_accepted_sources(root, p, expanded_scope)
+        if (not sources or current != sources
+                or any(sources.get(path) != sha for path, sha in accepted.items())):
+            return {**result, "status": "PENDING", "reason": "Original affected source paths differ or cannot be established"}, None
+    side = "baseline" if phase == "ready" else "candidate"
+    output = run_dir / f"performance-{identity}.json"
+    collector_dir = run_dir / f"collector-{identity}"
+    collector_dir.mkdir()
+    observation = run_check(root, check, collector_dir, execution_env={"ARK_PERFORMANCE_PROTOCOL": "1", "ARK_PERFORMANCE_REPORT": str(output),
+                                                                          "ARK_PERFORMANCE_PHASE": side, "ARK_PERFORMANCE_ID": identity,
+                                                                          "ARK_RUN_ID": run_dir.name})
+    result["collector"] = observation
+    if observation["status"] != "PASS":
+        return {**result, "status": observation["status"], "reason": "Performance collector did not pass"}, None
+    try:
+        if output.stat().st_size > 32 * 1024 * 1024:
+            raise KitError("Performance collector exceeds the raw evidence limit")
+        raw_bytes = safe(root, output.relative_to(root).as_posix()).read_bytes()
+        result["raw"] = {"path": output.relative_to(root).as_posix(), "sha256": digest(raw_bytes), "run_id": run_dir.name}
+        raw = json.loads(raw_bytes)
+        values, guards = performance_parse(agreement, raw, run_dir.name, side)
+    except (KitError, OSError, ValueError) as exc:
+        return {**result, "status": "PENDING", "reason": str(exc)}, None
+    if phase == "ready":
+        judgment = performance_judgment(agreement, values, guards)
+        # Baseline can already violate the limit. Preserve that fact independently of evidence validity.
+        for entry in judgment["metrics"]:
+            if "absolute" in entry:
+                entry["baseline_absolute"] = entry.pop("absolute")
+            entry.pop("relative", None)
+            entry["status"] = values[entry["name"]]["status"]
+        result.update(judgment, status=overall(guards + [entry for entry in judgment["metrics"] if entry["required"]], []))
+        if result["status"] != "PASS" or anchor:
+            return result, None
+        frozen.update(source_files=sources, collector=observation,
+                      collector_log=safe(root, observation["log"]).read_text(encoding="utf-8", errors="replace"),
+                      raw=raw_bytes.decode("utf-8"), raw_sha256=digest(raw_bytes))
+        return freeze_performance(p, result, frozen, explicit)
+    baseline = None
+    if compare:
+        try:
+            baseline = performance_original_values(root, p, metadata, agreement, original_record, source_ref,
+                                                   trusted, observation["environment"])
+            result["baseline"] = {key: anchor[key] for key in ("snapshot", "sha256", "run_id", "source_ref")}
+        except (KeyError, TypeError, KitError, OSError, ValueError) as exc:
+            result["baseline_gap"] = f"Restore comparable original evidence. {exc}"
+    elif anchor:
+        result["protocol"] = {key: anchor[key] for key in ("snapshot", "sha256", "run_id", "source_ref")}
+    result.update(performance_judgment(agreement, values, guards, baseline))
+    return result, None
+
+
+def verify_performance(root, p, directory, metadata, phase, refs, changed, catalogs, fingerprint_before,
+                       run_dir, selected, findings):
+    contracts, issues = performance_findings(root, p, directory, metadata, phase, changed, *catalogs)
+    findings.extend(issues)
+    performance, snapshots = [], []
+    for _, contract in sorted(contracts.items()):
+        row, snapshot = performance_run(root, p, directory, metadata, contract, phase, refs,
+                                        fingerprint_before, run_dir, selected, findings)
+        performance.append(row)
+        if snapshot:
+            snapshots.append((row["id"], snapshot))
+    return performance, snapshots
+
+
+def performance_close(root, p, directory, metadata, result):
+    base = result.get("base")
+    origin = target_original(root, p, directory, metadata)
+    refs = change_verification_refs(root, p, directory, metadata, "delivery", base, origin)
+    actual = verification_diff(root, p, refs[0], metadata["id"])
+    authority, governed = performance_context(root, p, directory, metadata, base, actual)
+    changed = scoped_performance_diff(metadata, actual[0], governed)
+    contracts, findings = performance_findings(root, p, directory, metadata, "delivery", changed, *authority)
+    if findings:
+        raise KitError(findings[0]["message"])
+    observed = result.get("performance", {}).get("contracts", [])
+    rows = {row["id"]: row for row in observed}
+    if rows.keys() != contracts.keys() or len(rows) != len(observed):
+        raise KitError("Current performance obligations differ from the delivery report; rerun delivery")
+    anchors = read_json(directory / "performance-baselines.json", {})
+    plan = performance_plan(behavior_plan(root, p, metadata["id"]))
+    for identity, contract in contracts.items():
+        row = rows[identity]
+        _, agreement, _ = contract
+        try:
+            run_id = result["run_id"]
+            reference = row["raw"]
+            path = f".ai/runtime/runs/{run_id}/performance-{identity}.json"
+            if reference["path"] != path or reference["run_id"] != run_id:
+                raise KitError("Candidate sample reference does not identify this delivery run")
+            raw_file = safe(root, path)
+            if raw_file.stat().st_size > 32 * 1024 * 1024:
+                raise KitError("Candidate sample evidence exceeds the raw evidence limit")
+            raw = raw_file.read_bytes()
+            if digest(raw) != reference["sha256"]:
+                raise KitError("Candidate sample digest differs from the delivery report")
+            check = next(check for check in p["checks"] if check["name"] == agreement["check"])
+            signature = performance_input_signature(root, p, directory, metadata["id"], contract, check, plan)
+            if digest(dump(signature).encode()) != row["signature"]:
+                raise KitError("Candidate protocol fingerprint changed")
+            baseline = None
+            if identity in anchors:
+                record = performance_snapshot(root, anchors[identity], identity, metadata["id"])
+                if record["signature"] != signature:
+                    raise KitError("Ready and delivery performance protocols differ")
+                if record.get("raw") is not None:
+                    source_ref = refs[1] or (git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None
+                    baseline = performance_original_values(root, p, metadata, agreement, record, source_ref,
+                                                           refs[2], row["collector"]["environment"])
+            elif any(item["agreement"] == contract[0] for item in plan):
+                raise KitError("Frozen protocol receipt is missing")
+            values, guards = performance_parse(agreement, json.loads(raw), run_id, "candidate")
+            recomputed = performance_judgment(agreement, values, guards, baseline)
+            if recomputed["status"] != "PASS" or any(row[key] != value for key, value in recomputed.items()):
+                raise KitError("Candidate samples do not reproduce the passing performance decision")
+        except (KeyError, TypeError, ValueError, OSError, KitError, StopIteration) as exc:
+            raise KitError(f"Performance evidence for {identity} cannot be verified; rerun delivery: {exc}") from exc
+
+
+def persist_performance_baselines(root, directory, baseline_writes):
+    pointer = directory / "performance-baselines.json"
+    with lock(root, "performance-baselines"):
+        anchors = read_json(pointer, {})
+        if any(identity in anchors for identity, _ in baseline_writes):
+            raise KitError("Performance baseline was recorded concurrently; retain it and rerun against the original.")
+        writes = {path: content for _, (path, content, _) in baseline_writes}
+        anchors.update({identity: anchor for identity, (_, _, anchor) in baseline_writes})
+        writes[pointer.relative_to(root).as_posix()] = dump(anchors)
+        transact(root, writes)
 def apply_format_exceptions(root, p, findings):
     """Only explicit, content-bound, expiring format debt can become WARN."""
     allowed = {"requirement-wording", "scenario-conditions", "verification-type"}
@@ -6321,7 +7429,7 @@ def behavior_plan(root, p, change):
         for name, ids in consumers.items()
     ):
         raise KitError("Behavior plan consumers must map consumer names to lists of behavior case IDs")
-    names = {item["name"] for item in p["checks"] if item.get("required", True)}
+    names = {item["name"] for item in p["checks"] if item.get("required", True) and not performance_collector(item)}
     seen = set()
     for case in plan["cases"]:
         if not isinstance(case, dict) or any(not isinstance(case.get(key), str) or not case[key].strip() for key in ("id", "effect", "source", "expected")):
@@ -6614,7 +7722,7 @@ def project_obligations(root, p, directory, metadata, phase, paths, deltas):
     return findings
 
 
-def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_paths=None, peer_scopes=None):
+def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_paths=None, peer_scopes=None, diff=None, governed=(), scope_complete=False):
     directory, metadata = change_at(root, p, change)
     if refs is None:
         if phase == "specification" and candidate_paths is None:
@@ -6622,11 +7730,13 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
         origin = target_original(root, p, directory, metadata) if phase == "delivery" else None
         refs = change_verification_refs(root, p, directory, metadata, phase, base, origin)
     comparison, original_ref, trusted_origin = refs
-    actual_paths, renames = verification_diff(root, p, comparison) if comparison or candidate_paths is None else ([], [])
+    if diff is None:
+        diff = verification_diff(root, p, comparison, change) if comparison or candidate_paths is None else ([], [])
+    actual_paths, renames = diff
     changed = actual_paths if candidate_paths is None else candidate_paths
     findings = []
-    scope_paths = candidate_behavior_paths(root, p, actual_paths, comparison, renames) if actual_paths else []
-    if comparison and peer_scopes is not None:
+    scope_paths = candidate_behavior_paths(root, p, actual_paths, comparison, renames, governed=governed)
+    if (scope_complete or comparison or governed and governance_source(root) != "local") and peer_scopes is not None:
         outside = [path for path in scope_paths
                    if not any(change_includes_path(item, path) for item in (metadata, *peer_scopes))]
         if outside:
@@ -6889,7 +7999,7 @@ def python_probe_supported(argv):
                         and len(argv) > 1 and (argv[1] in {"-c", "-m"} and len(argv) > 2 or not argv[1].startswith("-")))
 
 
-def run_check(root, check, run_dir, observations=None, test_paths=None):
+def run_check(root, check, run_dir, observations=None, test_paths=None, *, execution_env=None):
     result = {"name": check["name"], "type": check.get("type", "command"), "required": check.get("required", True), "started_at": now()}
     argv = [sys.executable if part == "{python}" else part for part in check["argv"]]
     cwd = root if check.get("cwd", ".") == "." else safe(root, check["cwd"])
@@ -6901,6 +8011,8 @@ def run_check(root, check, run_dir, observations=None, test_paths=None):
     preexisting_report = report_path.exists()
     run_id = run_dir.name
     executed_argv = [part.replace("{case_report}", str(report_path)).replace("{run_dir}", str(run_dir)) for part in argv]
+    if performance_collector(check):
+        executed_argv[1] = str(safe(root, "hack/ai/assets/performance_gate.py"))
     report_kind = report_config.get("format") if report_config else None
     if observations is not None and not report_config and python_probe_supported(argv):
         executed_argv = [argv[0], str(ASSETS / "execution_probe.py"), str(report_path), str(root), dump(argv[1:]), dump(test_paths or ["tests", "src/test"])]
@@ -6908,7 +8020,7 @@ def run_check(root, check, run_dir, observations=None, test_paths=None):
     result["executed_argv"] = executed_argv
     try:
         with log.open("wb") as stream:
-            completed = subprocess.run(executed_argv, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT, timeout=check.get("timeout", 300), check=False, env={**os.environ, "ARK_VERIFY_ACTIVE": "1", "ARK_RUN_ID": run_id, "ARK_CASE_REPORT": str(report_path), "PYTHONPYCACHEPREFIX": str(run_dir / "bytecode")})
+            completed = subprocess.run(executed_argv, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT, timeout=check.get("timeout", 300), check=False, env={**os.environ, "ARK_VERIFY_ACTIVE": "1", "ARK_RUN_ID": run_id, "ARK_CASE_REPORT": str(report_path), "PYTHONPYCACHEPREFIX": str(run_dir / "bytecode"), **(execution_env or {})})
         result.update(status="PASS" if completed.returncode == 0 else "FAIL", exit_code=completed.returncode)
         if completed.returncode < 0:
             try: result["termination"] = signal.Signals(-completed.returncode).name
@@ -7095,6 +8207,8 @@ def baseline_verify(root, p, selected=None, counterexamples=False):
         atomic(run_dir / "inputs.json", dump(before))
         checks, findings, changed, after_signature = [], [], [], signature
         for check in p["checks"]:
+            if performance_collector(check):
+                continue
             stub = {"name": check["name"], "type": check.get("type", "command"), "required": check.get("required", True)}
             reason = ("Not selected; this run leaves the configured check unexecuted." if check["name"] not in selected_names else
                       "Inputs changed during execution; rerun against stable source and policy." if changed else
@@ -7160,7 +8274,7 @@ def managed_rename_paths(behavior, renames):
         managed.update(endpoints)
 
 
-def candidate_behavior_paths(root, p, changed, comparison, renames=()):
+def candidate_behavior_paths(root, p, changed, comparison, renames=(), *, governed=()):
     manifest = read_json(safe(root, MANIFEST))
     owned = set(manifest.get("files", {}))
     behavior = [x for x in changed if is_behavior(x, p) and not excluded(x, p) and x not in owned]
@@ -7182,13 +8296,14 @@ def candidate_behavior_paths(root, p, changed, comparison, renames=()):
         if (not target.is_symlink() and target.is_file() and not target.stat().st_mode & 0o111
                 and target.read_bytes() == b"" and previous is None):
             behavior.remove(marker)
-    return sorted(set(behavior) | managed_rename_paths(behavior, renames))
+    behavior = set(behavior) | set(governed)
+    return sorted(behavior | managed_rename_paths(behavior, renames))
 
 
-def verification_diff(root, p, comparison):
+def verification_diff(root, p, comparison, change=None):
     paths, renames = changed_diff(root, comparison=comparison)
     if not paths and git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None:
-        return list(inventory_files(root, p)), renames
+        return local_verification_paths(root, p, change), renames
     return paths, renames
 
 
@@ -7200,9 +8315,17 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         directory, metadata = change_at(root, p, change)
         target_origin = target_original(root, p, directory, metadata)
         refs = change_verification_refs(root, p, directory, metadata, phase, base, target_origin)
-        _, original_ref, _ = refs
+        comparison, original_ref, _ = refs
+        local_delta = local_verification_delta(root, p, change) if governance_source(root) == "local" else None
+        scope_complete = local_delta is not None and local_performance_governed(root, p)
+        actual_diff = ((list(local_delta), []) if scope_complete else verification_diff(root, p, comparison, change)
+                       if comparison or candidate_paths is None else ([], []))
+        authority, governed = (performance_context(root, p, directory, metadata, base, actual_diff)
+                               if phase in {"ready", "delivery"} else (({}, {}, {}), set()))
         findings += change_findings(root, p, change, phase, refs=refs, candidate_paths=candidate_paths,
-                                    peer_scopes=peer_scopes or ())
+                                    peer_scopes=peer_scopes or (), diff=actual_diff, governed=governed, scope_complete=scope_complete)
+        if phase in {"ready", "delivery"}:
+            findings += change_adr_findings(root, p, directory, metadata, actual_diff[0] + changed_files(root, base))
     elif phase != "structure":
         raise KitError("A ready/delivery verification needs --change ID")
     start_fingerprint = fingerprint(root, p, change)
@@ -7210,6 +8333,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
     run_dir = safe(root, ".ai/runtime/runs/" + run_id)
     run_dir.mkdir(parents=True)
     checks = []
+    performance, baseline_writes = [], []
     if phase in {"ready", "delivery"}:
         if os.environ.get("ARK_VERIFY_ACTIVE"):
             raise KitError("Recursive verification detected; a check cannot run its own delivery verifier.")
@@ -7220,6 +8344,8 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         planned_cases = behavior_plan(root, p, change)["cases"]
         unknown_baseline = phase == "ready" and any(item["code"] in {"baseline-late", "baseline-origin"} for item in findings)
         for check in p["checks"]:
+            if performance_collector(check):
+                continue
             if phase not in check.get("phases", ["ready", "delivery"]):
                 continue
             if before_names is not None and check["name"] not in before_names:
@@ -7246,9 +8372,16 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                           else {name for case in behavior_plan(root, p, change)["cases"] for name in case["checks"]})
         for name in sorted(required_names - {item["name"] for item in checks}):
             checks.append({"name": name, "required": True, "status": "NOT_RUN", "reason": "The behavior plan requires this check at this phase; check.phases excluded it."})
+        selected_paths = candidate_paths if not comparison and not scope_complete and candidate_paths is not None else actual_diff[0]
+        affected = scoped_performance_diff(metadata, selected_paths, governed, candidate_paths)
+        performance, baseline_writes = verify_performance(root, p, directory, metadata, phase, refs, affected,
+                                                          authority, start_fingerprint, run_dir, selected, findings)
     if fingerprint(root, p, change) != start_fingerprint:
         findings.append({"status": "FAIL", "code": "inputs-changed", "message": "Verification inputs changed while checks were running; inspect generated files and rerun."})
     report = {"schema_version": 1, "run_id": run_id, "phase": phase, "change": change, "created_at": now(), "kit_version": VERSION, "python": sys.version.split()[0], "platform": sys.platform, "source_ref": (git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None, "fingerprint": start_fingerprint, "base": base, "findings": findings, "checks": checks, "status": overall(findings, checks)}
+    if performance:
+        report["performance"] = {"schema_version": 1, "contracts": performance, "status": overall(performance, [])}
+        report["status"] = overall([{"status": report["status"]}, report["performance"]], [])
     if phase == "structure":
         report["scope"] = "Asset integrity and declared specification structure/mapping only; empty specifications do not establish onboarding completion."
         report["onboarding_complete"] = False
@@ -7271,11 +8404,16 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                                  "signature": behavior_signature(root, p, change)["sha256"]}
         if target_origin:
             report["target_origin"] = target_origin
-    atomic(run_dir / "result.json", dump(report))
+    if phase == "ready" and report["status"] != "PASS":
+        for row in performance:
+            row.pop("baseline", None)
+            row.pop("protocol", None)
     if change:
         directory, change_metadata = change_at(root, p, change)
         scope = change_metadata["scope"]
         scope_exclusions = change_metadata.get("scope_exclusions", [])
+        if phase == "ready" and report["status"] == "PASS" and baseline_writes:
+            persist_performance_baselines(root, directory, baseline_writes)
         if phase == "ready" and report["status"] == "PASS" and change_metadata["kind"] != "docs":
             signature = behavior_signature(root, p, change)
             if signature["before_checks"]:
@@ -7296,31 +8434,19 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                     transact(root, {snapshot: dump(record), anchor_path.relative_to(root).as_posix(): dump({"scope": scope, **({"scope_exclusions": scope_exclusions} if scope_exclusions else {}), "source_ref": record["source_ref"],
                         "ready_fingerprint": start_fingerprint, "signature": signature["sha256"], "snapshot": snapshot, "snapshot_sha256": digest(dump(record).encode()),
                         "run_id": run_id, "reviewed_files": {path: item for path, item in coverage["files"].items() if path in record["source_files"]}})})
-        if phase == "delivery" and report["status"] == "PASS" and change_metadata["kind"] != "docs":
-            established_path = safe(root, ".ai/established.json")
-            established = read_json(established_path, {"files": {}})
-            _, _, anchored = read_change_baseline_anchor(root, directory)
-            original = established_behavior(root, p, change_metadata, change, original_ref,
-                                            anchored_sources=anchored.get("source_files"))
-            files = established["files"]
-            current = scoped_sources(root, p, scope, scope_exclusions)
-            active = {name for name, item in scoped_ledger_entries(p, scope, files, scope_exclusions).items()
-                      if item.get("sha256")}
-            for relative in original.keys() | current.keys() | active:
-                prior = ledger_before_change(files.get(relative, {}), change)
-                previous = {"sha256": original[relative]} if relative in original else None
-                if prior and prior.get("change") and prior.get("sha256") == original.get(relative):
-                    previous = {"sha256": prior["sha256"], "change": prior["change"]}
-                files[relative] = {"sha256": current.get(relative), "change": change, "previous": previous}
-            atomic(established_path, dump(established))
+        if phase == "delivery" and report["status"] == "PASS":
+            publish_delivery(root, p, directory, change_metadata, report, original_ref, local_delta)
         atomic(directory / "verification.json", dump(report))
         lines = [f"# Verification: {change}", "", f"Conclusion: {report['status']}", f"Phase: {phase}", f"Fingerprint: {start_fingerprint}", f"Run: {run_id}", "", "## Findings", ""]
         lines += [f"- {x['status']}: {x['message']}" for x in findings] or ["- No structural findings. This does not establish semantic completeness."]
         lines += ["", "## Checks", ""] + [f"- {x['name']}: {x['status']} — {x.get('reason', x.get('log', ''))}" for x in checks]
+        if performance:
+            lines += ["", "## Performance", ""] + [f"- {row['id']}: {row['status']} ({row['agreement']})" for row in performance]
         lines += ["", "## Evidence", "", f"Runtime evidence: `.ai/runtime/runs/{run_id}/result.json`. Verify the candidate locally; optional CI can independently run the same checks.", ""]
         report_path = directory / "verify-report.md"
         existing = report_path.read_text(encoding="utf-8") if report_path.is_file() else ""
         atomic(report_path, verification_document(existing, "\n".join(lines)))
+    atomic(run_dir / "result.json", dump(report))
     return report
 
 
@@ -7352,6 +8478,7 @@ def close_change(root, p, change):
                 if item["status"] in {"FAIL", "PENDING", "NOT_RUN"}]
     if findings:
         raise KitError("Change completion conditions no longer hold: " + findings[0]["message"])
+    performance_close(root, p, directory, metadata, result)
     if metadata.get("origin") == "files":
         return {"status": "PENDING", "change": change, "state": "native-archive-required",
                 "message": "Delivery verification passed. Synchronize and archive using the repository's native workflow, then run the local check; the toolkit does not create ark.json or archive native changes."}
@@ -7417,7 +8544,7 @@ def doctor(root, p):
         skill_delivery = p.get("skill_delivery", "repository")
         skill_files = all(safe(root, AGENT_DIRS[agent] + "/" + skill + "/SKILL.md").is_file() for skill in SKILLS) if skill_delivery == "repository" else None
         adapters.append({"agent": agent, "executable": executable, "skill_delivery": skill_delivery, "skill_files": skill_files, "live_loading": "NOT_VERIFIED", "hook_trust": "NOT_VERIFIED", "hooks": ("CONFIGURATION_ONLY" if configured else "NOT_CONFIGURED") if agent in {"codex", "claude"} else "NOT_IMPLEMENTED"})
-    return {"status": overall(findings, []), "kit_version": VERSION, "mode": p["mode"], "python": sys.version.split()[0], "git": shutil.which("git"), "ark_on_path": shutil.which("ark"), "findings": findings, "adapters": adapters, "branch_protection": "NOT_VERIFIED", "checks_configured": len(p["checks"]), "unconfirmed_command_candidates": [x for x in p.get("command_candidates", []) if not x.get("confirmed", False)], "baseline_findings": baseline_findings(root, p)}
+    return {"status": overall(findings, []), "kit_version": VERSION, "mode": p["mode"], "python": sys.version.split()[0], "git": shutil.which("git"), "ark_on_path": shutil.which("ark"), "findings": findings, "adapters": adapters, "branch_protection": "NOT_VERIFIED", "checks_configured": len(p["checks"]), "capabilities": {"performance_protocol": 1}, "unconfirmed_command_candidates": [x for x in p.get("command_candidates", []) if not x.get("confirmed", False)], "baseline_findings": baseline_findings(root, p)}
 
 
 def work_selection(root, p, changed=None, behavior=None, renames=()):
@@ -7449,8 +8576,8 @@ def work_selection(root, p, changed=None, behavior=None, renames=()):
                 scope = [prefix for prefix in metadata["scope"] if prefix != "."]
                 scoped_docs = [path for path in documents if in_scope(path, scope, metadata.get("scope_exclusions", ()))
                                and owner(path) in {None, metadata["id"]}]
-                if scoped_docs and behavior_plan(root, p, metadata["id"]).get("consumers"):
-                    consumer_files = scoped_docs
+                accepted_adrs = scoped_local_new_adrs(root, p, scoped_docs)
+                consumer_files = scoped_docs if scoped_docs and behavior_plan(root, p, metadata["id"]).get("consumers") else accepted_adrs
             for name in ("design.md", "tasks.md"):
                 wrapper = directory / name
                 if wrapper.is_file():
@@ -7577,7 +8704,7 @@ def ci_verify(root, p, base, local=False):
     changed, renames = changed_diff(root, base)
     without_git = git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None
     if local and without_git:
-        changed = sorted(inventory_files(root, p))
+        changed = local_verification_paths(root, p)
     immutable = []
     comparison = git(root, "merge-base", base, "HEAD").decode().strip() if base else "HEAD"
     for relative in changed:
@@ -7590,16 +8717,12 @@ def ci_verify(root, p, base, local=False):
             immutable.append({"status": "FAIL", "code": "archive-history", "message": f"Archived history changed; add a supplemental change: {relative}"})
         if (under(relative, p["paths"]["baseline"] + "/raw") or under(relative, evidence_root(p))) and old != new:
             immutable.append({"status": "FAIL", "code": "raw-history", "message": f"Historical raw evidence changed: {relative}"})
-        old_text = old.decode("utf-8", errors="strict") if under(relative, p["paths"]["adr"]) else ""
-        new_text = new.decode("utf-8", errors="strict") if old_text else ""
-        previous_status = adr_status(old_text)
-        if previous_status and previous_status[0] == "Accepted":
-            current_status = adr_status(new_text)
-            if not current_status or not re.match(r"^(Accepted|Superseded\b.*)$", current_status[0]):
-                immutable.append({"status": "FAIL", "code": "accepted-adr-status", "message": f"Accepted decision can only remain Accepted or name a superseding decision: {relative}"})
-            if adr_body(old_text) != adr_body(new_text):
-                immutable.append({"status": "FAIL", "code": "accepted-adr", "message": f"Accepted ADR body changed; preserve it and add a superseding decision: {relative}"})
-    behavior = candidate_behavior_paths(root, p, changed, comparison, renames)
+    immutable.extend(accepted_adr_findings(root, p, changed))
+    authority = performance_authority(root, p, comparison)
+    existing_performance, current_performance, _ = authority
+    plans = active_performance_paths(root, p, changed)
+    performance_paths_changed = performance_changed_paths(p, authority, changed, renames, plans)
+    behavior = candidate_behavior_paths(root, p, changed, comparison, renames, governed=performance_paths_changed)
     lightweight = set()
     for path in safe(root, ".ai/notes").glob("*.json"):
         if path.relative_to(root).as_posix() not in changed:
@@ -7613,7 +8736,7 @@ def ci_verify(root, p, base, local=False):
             if actual == expected:
                 lightweight.add(relative)
     protected = ({path for path in lightweight if matching_artifact_rules(p, [path])}
-                 | managed_rename_paths(behavior, renames))
+                 | managed_rename_paths(behavior, renames) | performance_paths_changed)
     lightweight -= protected
     behavior = [relative for relative in behavior if relative not in lightweight]
     selection = work_selection(root, p, changed, behavior)
@@ -7625,17 +8748,33 @@ def ci_verify(root, p, base, local=False):
     executed_count = 0
     if uncovered:
         results.append({"status": "FAIL", "code": "untracked-behavior-change", "message": f"Behavior/configuration changes need a scoped active or newly archived change: {uncovered}"})
-    for change in candidates:
-        affects_behavior = bool(next(item for item in selection["candidates"] if item["id"] == change)["files"])
+    for candidate in selection["candidates"]:
+        change = candidate["id"]
+        affects_behavior = bool(candidate["files"])
         if affects_behavior and change_at(root, p, change)[1]["kind"] == "docs":
             results.append({"status": "FAIL", "code": "classification", "message": f"{change} is marked docs but intersects behavior/configuration changes."})
         else:
             peers = [item for item in selection["candidates"] if item["id"] != change]
-            has_consumers = bool(behavior_plan(root, p, change).get("consumers"))
-            report = verify(root, p, "delivery" if affects_behavior or has_consumers else "specification", change, base, peer_scopes=peers,
-                            candidate_paths=next(item["files"] for item in selection["candidates"] if item["id"] == change))
+            plan = behavior_plan(root, p, change)
+            directory, _ = change_at(root, p, change)
+            prefix = directory.relative_to(root).as_posix()
+            edited_protocol = any(f"{prefix}/{name}" in changed for name in ("behavior-plan.json", "performance-baselines.json"))
+            frozen_protocol = edited_protocol and any(performance_receipts(root, p, directory, change))
+            verified_adrs = scoped_local_new_adrs(root, p, candidate.get("consumer_files", []))
+            has_delivery_obligations = bool(plan.get("consumers") or performance_plan(plan) or frozen_protocol or verified_adrs)
+            report = verify(root, p, "delivery" if affects_behavior or has_delivery_obligations else "specification", change, base, peer_scopes=peers,
+                            candidate_paths=candidate["files"])
             executed_count += sum(item["status"] in {"PASS", "FAIL"} and "argv" in item for item in report["checks"])
-            results.append({"status": report["status"], "change": change, "phase": report["phase"], "run_id": report["run_id"], "checks": report["checks"], "findings": report["findings"]})
+            row = {"status": report["status"], "change": change, "phase": report["phase"], "run_id": report["run_id"], "checks": report["checks"], "findings": report["findings"]}
+            if "performance" in report:
+                row.update(performance=report["performance"], fingerprint=report["fingerprint"])
+            results.append(row)
+    if not any(row.get("phase") == "delivery" for row in results):
+        relevant = performance_obligations(authority, changed, local_origin=without_git)
+        results.extend(unproven_performance(root, *authority, relevant))
+        if any(current_performance.get(identity) != old for identity, old in existing_performance.items()):
+            results.append({"status": "FAIL", "code": "performance-current-policy",
+                            "message": "An accepted performance agreement was changed or removed without a scoped Change and decision."})
     light_checks = []
     light_findings = []
     if lightweight:
@@ -7643,7 +8782,7 @@ def ci_verify(root, p, base, local=False):
         run_dir.mkdir(parents=True)
         start_signature = lightweight_input_signature(root, p, base)
         for check in p["checks"]:
-            if "delivery" not in check.get("phases", ["ready", "delivery"]):
+            if performance_collector(check) or "delivery" not in check.get("phases", ["ready", "delivery"]):
                 continue
             if check.get("type", "command") == "command":
                 light_checks.append(run_check(root, check, run_dir))
