@@ -6,12 +6,13 @@
 
 | 项目 | 当前记录 |
 | --- | --- |
-| 最近交付 | [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的独立设计复审批准 `1332a8d6590eb5ed8b8bda5d321c50bc03d241e9`。负责人合入 `32a2f791dde9a315d22b5f3d2e982a76307b480e`，本轮已向 GitHub 核验批准头、合并提交及主线。[I2 验收](docs/iterations/i2-performance-evidence.md#pr-64-首次同步的文件基线)在主线保留。 |
-| 当前迭代 | **I3 旧档指纹的 Git 检出字节与输入边界待原设计者复审。** [PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 的 `db695ac4032fadec7c7cf9a2dd551b2609d15cd6` 已独立确认裸目录、带斜杠、单树复算、缺证和现代接续。本轮继续使用 [`work/i3-cross-component-continuity`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i3-cross-component-continuity)。 |
-| I3 验收 | 已发 main 的旧档依据历史指纹实际读取的输入复算，按版本化 Git 属性恢复检出字节。旧读取会跳过的文件无需物化，显式指纹输入仍须验证。12 个检出对照和前轮 27 个历史回放符合预期，469 项本地测试通过，I3 安装入口完成 169 次运行。[本轮验收](docs/iterations/i3-cross-component-continuity.md#pr-65-旧档检出字节与指纹输入)记录实际旧安装对照及回归证据。 |
-| 下一步 | 在同一 I3 PR 独立复核发布版旧档的检出字节、历史输入边界和空范围。候选状态随负责人合入生效。I4 需单独授权及独立保管的未见题。 |
+| 最近交付 | I3 [PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 的精确 head `2b7ba36dbce53879b23e799556138e4f87dbeda2` 已获原设计者独立批准。GitHub 确认负责人合入 `main`，合并提交为 [`1e2c4a2aff70e3e8372bb256a9b0b19fd43a2060`](https://github.com/YoloJoel/agent-repo-kit/commit/1e2c4a2aff70e3e8372bb256a9b0b19fd43a2060)。 |
+| 当前迭代 | **I3 已完成并合入。I4 尚未启动。** |
+| I3 验收 | 在公开夹具上完成两次跨组件原生 Change，核验下游顺序、去重、epoch 和批量错误边界，以及干净 worktree 接续时继承的消费者观察、本地性能契约和限时例外。发布版旧档覆盖 Git 检出字节、空范围及缺证判定。469 项本地测试通过，安装入口运行 169 次，12 个检出对照及 27 个历史回放符合预期。[I3 验收记录](docs/iterations/i3-cross-component-continuity.md) · [旧档检出证据](docs/evidence/engineering-evolution/i3-legacy-checkout-inputs-review.json) |
+| I3 未实测 | 外部对端、生产负载、Windows/macOS、真实模型会话、I4 三宿主独立重跑及未见任务均为 `NOT_RUN`。 |
+| 下一步 | 负责人尚待指定未参与实现、与作者上下文隔离的独立评估者。首次独立评估前，由隔离评估端冻结并保管性能优化和跨组件重构各至少一项实际未见任务，保管状态待确认。作者端仅登记受控引用和核验状态。I4 需单独授权。[I4 设计](docs/iterations/engineering-evolution.md#i4独立检查迁移能力与内部模型表现) |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1，按负责人要求由不同 Work 对话依次执行。I4 汇合两条能力线，I5 单独处理分发与发布资格。 |
-| 阻碍与授权 | 原 `schedule` 134 项缺原题包及对应评估环境，保留 `NOT_RUN`。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |
+| 阻碍与授权 | 原 `schedule` 134 项缺原题包及对应评估环境，保留 `NOT_RUN`。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |
 | I3 已知限制 | 并行分支各自封存同一验收序号时，合流后会拒绝该顺序，需独立核对并协调。设计复审提及的两项过渡版异常诊断留待单列复核，本轮保留 `ef7b8e9` 合法接续。 |
 
 ## 在新对话中开始
