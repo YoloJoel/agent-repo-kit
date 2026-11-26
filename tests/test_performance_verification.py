@@ -1,0 +1,283 @@
+"""REQ-PERFORMANCE-001 through the installed initializer and consumer CLI."""
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / "tools/fixtures/i2-performance"
+
+
+class PerformanceVerificationTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        workspace = Path(temporary.name).resolve()
+        self.repo = workspace / "consumer"
+        self.repo.mkdir()
+        installed = workspace / "installed-skills"
+        shutil.copytree(ROOT / "skills", installed)
+        self.assertTrue((installed / "optimize-performance/SKILL.md").is_file())
+        self.assertEqual(self.command([sys.executable, "-I", "-S", str(installed / "initialize-repo/scripts/initialize.py"),
+                                      str(self.repo), "--mode", "new", "--agents", "codex", "--no-hooks", "--ci", "none"])["entry"], "installed-skill")
+        shutil.rmtree(installed)
+        self.assertEqual(self.ark("doctor")["capabilities"]["performance_protocol"], 1)
+        self.git("init", "-b", "main")
+        self.git("config", "user.email", "fixture@example.invalid")
+        self.git("config", "user.name", "Neutral Performance Fixture")
+        for name in ("worker.py", "collect.py"):
+            self.write("service/" + name, (FIXTURE / name).read_text())
+        self.write("tests/check.py", "assert 2 + 2 == 4  # REQ-BATCH-002 smoke check\n")
+        self.write("contracts/authority.md", "# Budget\nBUDGET-WORK: bounded complete jobs in the batch profile.\n")
+        self.load = {"profile": "bounded-fixture", "domains": {"left": [2, 3, 4, 2, 3, 4] * 5, "right": [5, 6, 7, 5, 6, 7] * 5},
+                     "warmup": 1, "window_seconds": 5, "repetitions": 4,
+                     "expected": {str(value): sum(hashlib.sha256(f"{value}:{part}".encode()).digest()[0] for part in range(1400))
+                                  for value in (2, 3, 4, 5, 6, 7, 17)}}
+        self.json("fixtures/load.json", self.load)
+        self.mode("original")
+        self.agreement = {"schema_version": 1, "id": "batch-budget", "source": {"path": "contracts/authority.md", "clause": "BUDGET-WORK"},
+                          "paths": ["service/worker.py", "config/shared.json"], "inputs": ["service/collect.py", "fixtures/load.json"], "check": "measure",
+                          "conditions": {"workload": {"profile": self.load["profile"], "domains": ["left", "right"], "offered": 60},
+                                         "environment": {"python": platform.python_version(), "os": sys.platform, "machine": platform.machine()},
+                                         "resource_limits": {"pool_capacity": 1}, "warmup": 1, "window_seconds": 5, "repetitions": 4},
+                          "metrics": {"batch-p99": {"unit": "ns", "boundary": "complete service batch", "denominator": "fixed offered batch",
+                                                    "direction": "lower", "aggregate": "p99", "absolute": 60_000_000, "relative_max_regression_pct": -30},
+                                      "completed-throughput": {"unit": "jobs/s", "boundary": "complete service batch", "denominator": "successful jobs per second",
+                                                               "direction": "higher", "aggregate": "median", "relative_max_regression_pct": -20},
+                                      "unsuccessful-jobs": {"unit": "jobs", "boundary": "complete service batch", "denominator": "fixed offered batch",
+                                                            "direction": "lower", "aggregate": "max", "absolute": 0}},
+                          "guards": {"behavior": ["complete-output", "isolated-state"], "resource": ["released", "exhausted-and-reentered"], "fault": ["neighbor-progress"]}}
+        policy = self.read(".ai/policy.json")
+        policy["checks"] = [{"name": "business", "argv": ["{python}", "tests/check.py"]},
+                            {"name": "measure", "argv": ["{python}", "hack/ai/assets/performance_gate.py", "{python}", "service/collect.py"]}]
+        policy["performance_contracts"] = {"batch-budget": "contracts/batch.json"}
+        self.json(".ai/policy.json", policy)
+        self.json("contracts/batch.json", self.agreement)
+        self.write("README.md", "# Fixture\n")
+        self.ark("baseline", "inventory", expected="PENDING")
+        self.write("docs/baseline/modules/service.md", "# Service\n## Purpose\nProcess bounded batches.\n## Flow\nAcquire, work, release.\n## State and failure\nOne shared pool.\n## Evidence\nservice/worker.py:L1\nservice/collect.py:L1\nconfig/shared.json:L1\n## Gaps\nNone for this fixture.\n")
+        self.ark("baseline", "review", "--document", "docs/baseline/modules/service.md", "--files", "service/worker.py", "service/collect.py", "config/shared.json", "--reviewer", "fixture")
+        self.write("docs/transition.md", "# Comparative investigation\nRecord a scoped change and preserve the original evidence.\n")
+        self.ark("baseline", "retire", "--document", "docs/baseline/modules/service.md", "--reviewer", "fixture", "--decision", "docs/transition.md")
+        self.commit()
+        self.original = self.git("rev-parse", "HEAD").strip()
+        self.prefix = "openspec/changes/tune-service/"
+        self.write(self.prefix + "proposal.md", "# Tune service\nKind: maintenance\nScope: `config/shared.json` and `service/collect.py`\nPreserves: successful batch outputs\n")
+        self.write(self.prefix + "design.md", "# Plan\nOne owner per resource. Compare domain failures and release on exit before adopting.\n")
+        self.write(self.prefix + "tasks.md", "- [x] Run same load and guards.\n")
+        self.json(self.prefix + "behavior-plan.json", {"cases": [{"id": "BUSINESS", "effect": "preserve", "source": "config/shared.json",
+                                                                   "expected": "smoke assertion runs", "checks": ["business"], "fixtures": ["tests/check.py"]}]})
+
+    def command(self, args, expected="PASS"):
+        run = subprocess.run(args, cwd=self.repo, capture_output=True, text=True, check=False)
+        try:
+            data = json.loads(run.stdout)
+        except ValueError:
+            self.fail(f"{args}\n{run.stdout}\n{run.stderr}")
+        self.assertEqual(data["status"], expected, data)
+        self.assertEqual(run.returncode, {"PASS": 0, "FAIL": 1, "PENDING": 2}[expected], (data, run.stderr))
+        return data
+
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], cwd=self.repo, text=True)
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-qm", "Fixture freeze")
+
+    def ark(self, *args, expected="PASS"):
+        return self.command([sys.executable, "-I", "-S", str(self.repo / "hack/ai/ark.py"), *args], expected)
+
+    def verify(self, phase, expected="PASS", *, explicit=True):
+        base = ("--base", self.original) if explicit else ()
+        return self.ark("verify", "--phase", phase, "--change", "tune-service", *base, expected=expected)
+
+    def write(self, name, content):
+        path = self.repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+    def read(self, name):
+        return json.loads((self.repo / name).read_text(encoding="utf-8"))
+
+    def json(self, name, data):
+        self.write(name, json.dumps(data, indent=2, sort_keys=True) + "\n")
+
+    def mode(self, name):
+        self.json("config/shared.json", {"capacity": 1, "mode": name})
+
+    def observation(self, report, identity="batch-budget"):
+        row = copy.deepcopy(next(row for row in report["performance"]["contracts"] if row["id"] == identity))
+        if "collector" in row:
+            collector = row["collector"]
+            row["collector"] = {key: collector[key] for key in ("name", "exit_code", "started_at", "finished_at", "environment", "log_sha256")}
+            row["collector"]["log"] = (self.repo / collector["log"]).read_text(encoding="utf-8")
+        output = self.repo / ".ai/runtime/runs" / report["run_id"] / f"performance-{identity}.json"
+        raw = output.read_text(encoding="utf-8") if output.is_file() else None
+        return {"run_id": report["run_id"], "fingerprint": report.get("fingerprint"), "status": report["status"], "observation": row,
+                "business": [{"name": row["name"], "status": row["status"]} for row in report["checks"]], "raw": raw}
+
+    def test_pair_shared_configuration_positive_and_negative_controls(self):
+        ready = self.verify("ready")
+        baseline = ready["performance"]["contracts"][0]
+        limits = {metric["name"]: metric for metric in baseline["metrics"]}
+        self.assertEqual(limits["batch-p99"]["baseline_absolute"]["status"], "FAIL", baseline)
+        self.commit()
+        self.mode("candidate")
+        direct = self.verify("delivery")
+        implicit = self.verify("delivery", explicit=False)
+        selected = self.ark("check", "--base", self.original)
+        default_check = self.ark("check")
+        self.assertEqual(next(row for row in default_check["changes"] if row.get("change") == "tune-service")["performance"]["status"], "PASS")
+        ordinary = next(row for row in selected["changes"] if row.get("change") == "tune-service")
+        for report in (direct, implicit, ordinary):
+            verdict = report["performance"]["contracts"][0]
+            self.assertEqual(verdict["status"], "PASS", report)
+            self.assertEqual(next(row for row in verdict["metrics"] if row["name"] == "batch-p99")["relative"]["status"], "PASS")
+        observed = {"original": self.observation(ready), "candidate": self.observation(direct), "ordinary": self.observation(ordinary)}
+        for mode, expected, guard in [("slow", "FAIL", None), ("wrong-load", "PENDING", None), ("wrong-boundary", "PENDING", None),
+                                      ("wrong-denominator", "PENDING", None), ("short", "PENDING", None),
+                                      ("omit", "FAIL", "complete-output"), ("leak", "FAIL", "released"),
+                                      ("bleed", "FAIL", "isolated-state"), ("fault", "FAIL", "neighbor-progress")]:
+            with self.subTest(mode=mode):
+                self.mode(mode)
+                report = self.verify("delivery", expected)
+                result = report["performance"]["contracts"][0]
+                self.assertEqual(result["status"], expected, result)
+                self.assertEqual(report["checks"][0]["status"], "PASS", report)
+                if guard:
+                    self.assertEqual(next(row for row in result["guards"] if row["id"] == guard)["status"], "FAIL", result)
+                observed[mode] = self.observation(report)
+        self.mode("candidate")
+        self.write("service/collect.py", (FIXTURE / "collect.py").read_text() + "\n# same-path collector edit\n")
+        stale = self.verify("delivery", "PENDING")
+        self.assertIn("fingerprint", stale["performance"]["contracts"][0]["baseline_gap"])
+        observed["stale"] = self.observation(stale)
+        self.git("restore", "service/collect.py", "config/shared.json", self.prefix)
+        self.write("README.md", "# Independent copy edit\n")
+        plain = self.ark("check")
+        self.assertEqual(plain["executed_check_count"], 0, plain)
+        self.assertFalse(any("performance" in row for row in plain["changes"]), plain)
+        if out := os.environ.get("ARK_I2_EVIDENCE_DIR"):
+            path = Path(out)
+            path.mkdir(parents=True, exist_ok=True)
+            snapshot = self.read(baseline["baseline"]["snapshot"])
+            data = {"schema_version": 1, "scope": "author-owned neutral development fixture", "agreement": self.agreement,
+                    "original_git_ref": self.original, "snapshot_sha256": baseline["baseline"]["sha256"],
+                    "original_inputs": snapshot["signature"]["inputs"], "source_files": snapshot["source_files"],
+                    "collector_definition": snapshot["signature"]["collector"], "load": self.load,
+                    "runs": observed, "unrelated_document": {"status": plain["status"], "executed_check_count": plain["executed_check_count"]}}
+            (path / "qualification.json").write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    def test_absolute_only_and_no_silent_replacement(self):
+        absolute = copy.deepcopy(self.agreement)
+        absolute["metrics"].pop("completed-throughput")
+        absolute["metrics"]["batch-p99"].pop("relative_max_regression_pct")
+        # The fixture's accepted starting state is established before the Change.
+        self.json("contracts/batch.json", absolute)
+        self.git("add", "contracts/batch.json")
+        self.git("commit", "-qm", "Use published absolute-only budget")
+        self.original = self.git("rev-parse", "HEAD").strip()
+        ready = self.verify("ready")
+        self.assertNotIn("raw", ready["performance"]["contracts"][0])
+        self.commit()
+        self.mode("slow")
+        breach = self.verify("delivery", "FAIL")
+        self.ark("check", "--base", self.original, expected="FAIL")
+        self.mode("candidate")
+        self.verify("delivery")
+        relaxed = copy.deepcopy(absolute)
+        relaxed["metrics"]["batch-p99"]["absolute"] = 2_000_000_000
+        target = self.prefix + "target-performance.json"
+        self.json(target, relaxed)
+        plan = self.read(self.prefix + "behavior-plan.json")
+        plan["performance"] = [{"agreement": target, "replaces": "batch-budget", "decision": "docs/adr/0001-budget.md"}]
+        self.json(self.prefix + "behavior-plan.json", plan)
+        unapproved = self.verify("delivery", "PENDING")
+        self.assertIn("performance-decision", [item["code"] for item in unapproved["findings"]])
+        self.json("contracts/batch.json", relaxed)
+        self.assertIn("performance-current-policy", [item["code"] for item in self.verify("delivery", "FAIL")["findings"]])
+        self.git("restore", "contracts/batch.json")
+        old_sha, target_sha = [hashlib.sha256((self.repo / path).read_bytes()).hexdigest()
+                               for path in ("contracts/batch.json", target)]
+        self.write("docs/adr/0001-budget.md", "# Decision\n\nStatus: Accepted\n\n## Context\nBatch budget.\n\n## Decision\n"
+                   f"Performance-Transition: batch-budget {old_sha} {target_sha}\n\n"
+                   "## Alternatives\nKeep current limit.\n\n## Consequences\nAllow more latency for this workload.\n")
+        self.write(self.prefix + "specs/batch/spec.md", "## ADDED Requirements\n\n### Requirement: Bounded batch (REQ-BATCH-002)\n\n"
+                   "Verification: automated\n\nThe service SHALL complete a bounded batch under the approved budget.\n\n"
+                   "#### Scenario: Batch completes\n\n- GIVEN the supported load\n- WHEN the batch runs\n- THEN the complete result respects the limit\n")
+        # Freeze the approved target against the genuine original; the previous behavior anchor is immutable.
+        self.git("restore", "config/shared.json")
+        (self.repo / self.prefix / "baseline-anchor.json").rename(self.repo / "docs/baseline/raw/old-anchor.json")
+        self.verify("ready")
+        self.mode("slow")
+        approved_run = self.verify("delivery")
+        approved = approved_run["performance"]["contracts"][0]
+        self.assertEqual(approved["agreement"], target)
+        self.assertEqual(next(row for row in approved["metrics"] if row["name"] == "batch-p99")["absolute"]["limit"], 2_000_000_000)
+        accepted_decision = (self.repo / "docs/adr/0001-budget.md").read_text()
+        self.write("docs/adr/0001-budget.md", accepted_decision.replace(target_sha, "0" * 64))
+        self.assertIn("performance-decision", [row["code"] for row in self.verify("delivery", "FAIL")["findings"]])
+        self.write("docs/adr/0001-budget.md", accepted_decision)
+        archive = self.repo / "openspec/changes/archive/2026-11-26-tune-service"
+        archive.parent.mkdir(exist_ok=True)
+        (self.repo / self.prefix).rename(archive)
+        policy = self.read(".ai/policy.json")
+        policy["performance_contracts"]["batch-budget"] = (archive / "target-performance.json").relative_to(self.repo).as_posix()
+        self.json(".ai/policy.json", policy)
+        delta = (archive / "specs/batch/spec.md").read_text().split("\n", 1)[1]
+        self.write("openspec/specs/batch/spec.md", "# Batch\n\n## Purpose\nBounded work.\n\n## Requirements\n" + delta)
+        archived_run = self.verify("delivery")
+        self.assertEqual(archived_run["performance"]["contracts"][0]["status"], "PASS")
+        if out := os.environ.get("ARK_I2_EVIDENCE_DIR"):
+            destination = Path(out)
+            destination.mkdir(parents=True, exist_ok=True)
+            data = {"schema_version": 1, "old": absolute, "target": relaxed, "old_sha256": old_sha, "target_sha256": target_sha,
+                    "decision": accepted_decision, "unapproved_findings": unapproved["findings"],
+                    "before_approval": self.observation(breach), "after_approval": self.observation(approved_run),
+                    "after_archive": self.observation(archived_run)}
+            (destination / "absolute-and-approval.json").write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    def test_same_path_threshold_change_invalidates_comparison(self):
+        target = self.prefix + "target-performance.json"
+        experiment = copy.deepcopy(self.agreement)
+        experiment["id"] = "investigation"
+        self.json(target, experiment)
+        plan = self.read(self.prefix + "behavior-plan.json")
+        plan["performance"] = [{"agreement": target}]
+        self.json(self.prefix + "behavior-plan.json", plan)
+        original_agreement = copy.deepcopy(experiment)
+        original = self.verify("ready")
+        self.commit()
+        self.mode("candidate")
+        comparable = self.verify("delivery")
+        experiment["metrics"]["batch-p99"]["absolute"] += 1
+        self.json(target, experiment)
+        stale = self.verify("delivery", "PENDING")
+        results = {row["id"]: row for row in stale["performance"]["contracts"]}
+        self.assertEqual(results["batch-budget"]["status"], "PASS")
+        self.assertEqual(results["investigation"]["status"], "PENDING")
+        self.assertIn("fingerprint", results["investigation"]["baseline_gap"])
+        if out := os.environ.get("ARK_I2_EVIDENCE_DIR"):
+            destination = Path(out)
+            destination.mkdir(parents=True, exist_ok=True)
+            data = {"schema_version": 1, "original_agreement": original_agreement, "changed_agreement": experiment,
+                    "runs": {name: self.observation(report, "investigation") for name, report in
+                             (("original", original), ("comparable", comparable), ("stale", stale))}}
+            (destination / "threshold-currency.json").write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    def test_legacy_invocation_cannot_report_performance_pass(self):
+        gate = self.repo / "hack/ai/assets/performance_gate.py"
+        env = {key: value for key, value in os.environ.items() if not key.startswith("ARK_PERFORMANCE_")}
+        result = subprocess.run([sys.executable, str(gate), sys.executable, "-c", "raise AssertionError('unexpected collection')"],
+                                cwd=self.repo, capture_output=True, text=True, env=env, check=False)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Upgrade the vendored Kit", result.stderr)

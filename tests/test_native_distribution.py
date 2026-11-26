@@ -51,12 +51,13 @@ class NativeDistributionTests(unittest.TestCase):
         self.assertRegex(release["version"], r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
         self.assertFalse((ROOT / "CLAUDE.md").exists(), "Claude does not load root CLAUDE as plugin instructions")
         names = sorted(p.parent.name for p in (ROOT / "skills").glob("*/SKILL.md"))
-        self.assertEqual(names, ["baseline-repo", "initialize-repo"])
+        self.assertEqual(names, ["baseline-repo", "initialize-repo", "optimize-performance"])
         for path in (ROOT / "skills").rglob("*"):
             self.assertFalse(path.is_symlink(), str(path))
 
     def test_copied_skill_only_initializes_without_repository_or_packages(self):
         shutil.rmtree(self.installed / "baseline-repo")
+        shutil.rmtree(self.installed / "optimize-performance")
         (self.target / "app.py").write_text("def double(x):\n    return x * 2\n")
         (self.target / "README.md").write_text("Uncommitted user note\n")
         original = b"# Existing human rule\r\nPreserve API.  \r\n"

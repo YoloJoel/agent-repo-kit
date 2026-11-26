@@ -1,0 +1,1922 @@
+{
+  "agreement": {
+    "check": "measure",
+    "conditions": {
+      "environment": {
+        "machine": "x86_64",
+        "os": "linux",
+        "python": "3.12.14"
+      },
+      "repetitions": 4,
+      "resource_limits": {
+        "pool_capacity": 1
+      },
+      "warmup": 1,
+      "window_seconds": 5,
+      "workload": {
+        "domains": [
+          "left",
+          "right"
+        ],
+        "offered": 60,
+        "profile": "bounded-fixture"
+      }
+    },
+    "guards": {
+      "behavior": [
+        "complete-output",
+        "isolated-state"
+      ],
+      "fault": [
+        "neighbor-progress"
+      ],
+      "resource": [
+        "released",
+        "exhausted-and-reentered"
+      ]
+    },
+    "id": "batch-budget",
+    "inputs": [
+      "service/collect.py",
+      "fixtures/load.json"
+    ],
+    "metrics": {
+      "batch-p99": {
+        "absolute": 60000000,
+        "aggregate": "p99",
+        "boundary": "complete service batch",
+        "denominator": "fixed offered batch",
+        "direction": "lower",
+        "relative_max_regression_pct": -30,
+        "unit": "ns"
+      },
+      "completed-throughput": {
+        "aggregate": "median",
+        "boundary": "complete service batch",
+        "denominator": "successful jobs per second",
+        "direction": "higher",
+        "relative_max_regression_pct": -20,
+        "unit": "jobs/s"
+      },
+      "unsuccessful-jobs": {
+        "absolute": 0,
+        "aggregate": "max",
+        "boundary": "complete service batch",
+        "denominator": "fixed offered batch",
+        "direction": "lower",
+        "unit": "jobs"
+      }
+    },
+    "paths": [
+      "service/worker.py",
+      "config/shared.json"
+    ],
+    "schema_version": 1,
+    "source": {
+      "clause": "BUDGET-WORK",
+      "path": "contracts/authority.md"
+    }
+  },
+  "collector_definition": {
+    "argv": [
+      "{python}",
+      "hack/ai/assets/performance_gate.py",
+      "{python}",
+      "service/collect.py"
+    ],
+    "name": "measure"
+  },
+  "load": {
+    "domains": {
+      "left": [
+        2,
+        3,
+        4,
+        2,
+        3,
+        4,
+        2,
+        3,
+        4,
+        2,
+        3,
+        4,
+        2,
+        3,
+        4,
+        2,
+        3,
+        4,
+        2,
+        3,
+        4,
+        2,
+        3,
+        4,
+        2,
+        3,
+        4,
+        2,
+        3,
+        4
+      ],
+      "right": [
+        5,
+        6,
+        7,
+        5,
+        6,
+        7,
+        5,
+        6,
+        7,
+        5,
+        6,
+        7,
+        5,
+        6,
+        7,
+        5,
+        6,
+        7,
+        5,
+        6,
+        7,
+        5,
+        6,
+        7,
+        5,
+        6,
+        7,
+        5,
+        6,
+        7
+      ]
+    },
+    "expected": {
+      "17": 179127,
+      "2": 175945,
+      "3": 179969,
+      "4": 175476,
+      "5": 179820,
+      "6": 177460,
+      "7": 181810
+    },
+    "profile": "bounded-fixture",
+    "repetitions": 4,
+    "warmup": 1,
+    "window_seconds": 5
+  },
+  "original_git_ref": "6170aedbdef8133a64a90a160364a691a1863e61",
+  "original_inputs": {
+    "contracts/authority.md": "f53077787c819cffb875549a59e46ae7712d089bca4518c802a56fed7a8d1a96",
+    "contracts/batch.json": "45a134b34d35aa97ea7d0c1099bd40cc5ca73556448570ada51ea3f9ab9f01c2",
+    "fixtures/load.json": "4910fd7f8a83053741a5e45505d42c7b4fa239dd2306ed897884717a7a6b7d2a",
+    "service/collect.py": "0eb02f75537236d22f802f17189e345aa10f48d42f4e00fcc1633d8d41244ff9"
+  },
+  "runs": {
+    "bleed": {
+      "business": [
+        {
+          "name": "business",
+          "status": "PASS"
+        }
+      ],
+      "fingerprint": "f0677c15c52f1dca26f2b86a8fef7970958ec3a5ce2d30de492be4df20e3fbd7",
+      "observation": {
+        "agreement": "contracts/batch.json",
+        "baseline": {
+          "run_id": "20261126T112459-5174060f",
+          "sha256": "af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68",
+          "snapshot": "docs/baseline/raw/performance/af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68.json",
+          "source_ref": "6170aedbdef8133a64a90a160364a691a1863e61"
+        },
+        "collector": {
+          "environment": {
+            "platform": "linux",
+            "python": "3.12.14"
+          },
+          "exit_code": 0,
+          "finished_at": "2026-11-26T11:25:20+00:00",
+          "log": "",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "name": "measure",
+          "started_at": "2026-11-26T11:25:20+00:00"
+        },
+        "guards": [
+          {
+            "domain": "behavior",
+            "id": "complete-output",
+            "status": "PASS"
+          },
+          {
+            "domain": "behavior",
+            "id": "isolated-state",
+            "status": "FAIL"
+          },
+          {
+            "domain": "fault",
+            "id": "neighbor-progress",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "released",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "exhausted-and-reentered",
+            "status": "PASS"
+          }
+        ],
+        "id": "batch-budget",
+        "input_sha256": {
+          "contracts/authority.md": "f53077787c819cffb875549a59e46ae7712d089bca4518c802a56fed7a8d1a96",
+          "contracts/batch.json": "45a134b34d35aa97ea7d0c1099bd40cc5ca73556448570ada51ea3f9ab9f01c2",
+          "fixtures/load.json": "4910fd7f8a83053741a5e45505d42c7b4fa239dd2306ed897884717a7a6b7d2a",
+          "service/collect.py": "0eb02f75537236d22f802f17189e345aa10f48d42f4e00fcc1633d8d41244ff9"
+        },
+        "metrics": [
+          {
+            "absolute": {
+              "limit": 60000000,
+              "status": "PASS",
+              "value": 5700566
+            },
+            "aggregate": "p99",
+            "baseline_absolute": {
+              "limit": 60000000,
+              "status": "FAIL",
+              "value": 208790884
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "batch-p99",
+            "relative": {
+              "limit_pct": -30,
+              "original": 208790884,
+              "regression_pct": -97.26972466863064,
+              "status": "PASS"
+            },
+            "required": true,
+            "status": "PASS",
+            "unit": "ns",
+            "value": 5700566
+          },
+          {
+            "aggregate": "median",
+            "boundary": "complete service batch",
+            "denominator": "successful jobs per second",
+            "direction": "higher",
+            "name": "completed-throughput",
+            "relative": {
+              "limit_pct": -20,
+              "original": 294.30520415995636,
+              "regression_pct": -3818.236444142971,
+              "status": "PASS"
+            },
+            "required": true,
+            "status": "PASS",
+            "unit": "jobs/s",
+            "value": 11531.573766404785
+          },
+          {
+            "absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "aggregate": "max",
+            "baseline_absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "unsuccessful-jobs",
+            "required": true,
+            "status": "PASS",
+            "unit": "jobs",
+            "value": 0
+          }
+        ],
+        "raw": {
+          "path": ".ai/runtime/runs/20261126T112519-a0e2d396/performance-batch-budget.json",
+          "run_id": "20261126T112519-a0e2d396",
+          "sha256": "2f6b76bdb0f108727a35c94f308f59048407eb74ee31c48af377109aef2c55b5"
+        },
+        "schema_version": 1,
+        "signature": "5e33b0f87ad2aa0f930dee674dc249ebd355217c504ad84187532d9a45fbdf3b",
+        "source": {
+          "clause": "BUDGET-WORK",
+          "path": "contracts/authority.md"
+        },
+        "status": "FAIL"
+      },
+      "raw": "{\"conditions\": {\"environment\": {\"machine\": \"x86_64\", \"os\": \"linux\", \"python\": \"3.12.14\"}, \"repetitions\": 4, \"resource_limits\": {\"pool_capacity\": 1}, \"warmup\": 1, \"window_seconds\": 5, \"workload\": {\"domains\": [\"left\", \"right\"], \"offered\": 60, \"profile\": \"bounded-fixture\"}}, \"experiment\": \"batch-budget\", \"guards\": {\"behavior\": {\"complete-output\": [true, true, true, true], \"isolated-state\": [false, false, false, false]}, \"fault\": {\"neighbor-progress\": [true, true, true, true]}, \"resource\": {\"exhausted-and-reentered\": [true, true, true, true], \"released\": [true, true, true, true]}}, \"phase\": \"candidate\", \"run_id\": \"20261126T112519-a0e2d396\", \"samples\": {\"batch-p99\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"ns\", \"values\": [5700566, 5129332, 5279033, 4787590]}, \"completed-throughput\": {\"boundary\": \"complete service batch\", \"denominator\": \"successful jobs per second\", \"unit\": \"jobs/s\", \"values\": [10525.270648563668, 11697.429606818197, 11365.71792599137, 12532.401479658867]}, \"unsuccessful-jobs\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"jobs\", \"values\": [0, 0, 0, 0]}}, \"schema_version\": 1, \"trials\": [{\"completed\": 60, \"elapsed_ns\": 5700566}, {\"completed\": 60, \"elapsed_ns\": 5129332}, {\"completed\": 60, \"elapsed_ns\": 5279033}, {\"completed\": 60, \"elapsed_ns\": 4787590}]}\n",
+      "run_id": "20261126T112519-a0e2d396",
+      "status": "FAIL"
+    },
+    "candidate": {
+      "business": [
+        {
+          "name": "business",
+          "status": "PASS"
+        }
+      ],
+      "fingerprint": "364ce7d657a7eb00525bcf768eeb8172303cbc7cbe73bd5e4226e410380b95d6",
+      "observation": {
+        "agreement": "contracts/batch.json",
+        "baseline": {
+          "run_id": "20261126T112459-5174060f",
+          "sha256": "af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68",
+          "snapshot": "docs/baseline/raw/performance/af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68.json",
+          "source_ref": "6170aedbdef8133a64a90a160364a691a1863e61"
+        },
+        "collector": {
+          "environment": {
+            "platform": "linux",
+            "python": "3.12.14"
+          },
+          "exit_code": 0,
+          "finished_at": "2026-11-26T11:25:03+00:00",
+          "log": "",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "name": "measure",
+          "started_at": "2026-11-26T11:25:03+00:00"
+        },
+        "guards": [
+          {
+            "domain": "behavior",
+            "id": "complete-output",
+            "status": "PASS"
+          },
+          {
+            "domain": "behavior",
+            "id": "isolated-state",
+            "status": "PASS"
+          },
+          {
+            "domain": "fault",
+            "id": "neighbor-progress",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "released",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "exhausted-and-reentered",
+            "status": "PASS"
+          }
+        ],
+        "id": "batch-budget",
+        "input_sha256": {
+          "contracts/authority.md": "f53077787c819cffb875549a59e46ae7712d089bca4518c802a56fed7a8d1a96",
+          "contracts/batch.json": "45a134b34d35aa97ea7d0c1099bd40cc5ca73556448570ada51ea3f9ab9f01c2",
+          "fixtures/load.json": "4910fd7f8a83053741a5e45505d42c7b4fa239dd2306ed897884717a7a6b7d2a",
+          "service/collect.py": "0eb02f75537236d22f802f17189e345aa10f48d42f4e00fcc1633d8d41244ff9"
+        },
+        "metrics": [
+          {
+            "absolute": {
+              "limit": 60000000,
+              "status": "PASS",
+              "value": 4742968
+            },
+            "aggregate": "p99",
+            "baseline_absolute": {
+              "limit": 60000000,
+              "status": "FAIL",
+              "value": 208790884
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "batch-p99",
+            "relative": {
+              "limit_pct": -30,
+              "original": 208790884,
+              "regression_pct": -97.72836442418625,
+              "status": "PASS"
+            },
+            "required": true,
+            "status": "PASS",
+            "unit": "ns",
+            "value": 4742968
+          },
+          {
+            "aggregate": "median",
+            "boundary": "complete service batch",
+            "denominator": "successful jobs per second",
+            "direction": "higher",
+            "name": "completed-throughput",
+            "relative": {
+              "limit_pct": -20,
+              "original": 294.30520415995636,
+              "regression_pct": -4321.475562057299,
+              "status": "PASS"
+            },
+            "required": true,
+            "status": "PASS",
+            "unit": "jobs/s",
+            "value": 13012.632679795312
+          },
+          {
+            "absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "aggregate": "max",
+            "baseline_absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "unsuccessful-jobs",
+            "required": true,
+            "status": "PASS",
+            "unit": "jobs",
+            "value": 0
+          }
+        ],
+        "raw": {
+          "path": ".ai/runtime/runs/20261126T112502-4a8d8bda/performance-batch-budget.json",
+          "run_id": "20261126T112502-4a8d8bda",
+          "sha256": "fb97f6bba473b3fd57dabf87839dd38fcf927d920b8418397719c56b9bba7156"
+        },
+        "schema_version": 1,
+        "signature": "5e33b0f87ad2aa0f930dee674dc249ebd355217c504ad84187532d9a45fbdf3b",
+        "source": {
+          "clause": "BUDGET-WORK",
+          "path": "contracts/authority.md"
+        },
+        "status": "PASS"
+      },
+      "raw": "{\"conditions\": {\"environment\": {\"machine\": \"x86_64\", \"os\": \"linux\", \"python\": \"3.12.14\"}, \"repetitions\": 4, \"resource_limits\": {\"pool_capacity\": 1}, \"warmup\": 1, \"window_seconds\": 5, \"workload\": {\"domains\": [\"left\", \"right\"], \"offered\": 60, \"profile\": \"bounded-fixture\"}}, \"experiment\": \"batch-budget\", \"guards\": {\"behavior\": {\"complete-output\": [true, true, true, true], \"isolated-state\": [true, true, true, true]}, \"fault\": {\"neighbor-progress\": [true, true, true, true]}, \"resource\": {\"exhausted-and-reentered\": [true, true, true, true], \"released\": [true, true, true, true]}}, \"phase\": \"candidate\", \"run_id\": \"20261126T112502-4a8d8bda\", \"samples\": {\"batch-p99\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"ns\", \"values\": [4617175, 4742968, 4371512, 4604650]}, \"completed-throughput\": {\"boundary\": \"complete service batch\", \"denominator\": \"successful jobs per second\", \"unit\": \"jobs/s\", \"values\": [12994.959038806197, 12650.30672777046, 13725.228250545806, 13030.306320784424]}, \"unsuccessful-jobs\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"jobs\", \"values\": [0, 0, 0, 0]}}, \"schema_version\": 1, \"trials\": [{\"completed\": 60, \"elapsed_ns\": 4617175}, {\"completed\": 60, \"elapsed_ns\": 4742968}, {\"completed\": 60, \"elapsed_ns\": 4371512}, {\"completed\": 60, \"elapsed_ns\": 4604650}]}\n",
+      "run_id": "20261126T112502-4a8d8bda",
+      "status": "PASS"
+    },
+    "fault": {
+      "business": [
+        {
+          "name": "business",
+          "status": "PASS"
+        }
+      ],
+      "fingerprint": "fff36a13ac9cf537fc42c433eaf11dadc87aaf68dc6bab63be6668032fa04744",
+      "observation": {
+        "agreement": "contracts/batch.json",
+        "baseline": {
+          "run_id": "20261126T112459-5174060f",
+          "sha256": "af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68",
+          "snapshot": "docs/baseline/raw/performance/af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68.json",
+          "source_ref": "6170aedbdef8133a64a90a160364a691a1863e61"
+        },
+        "collector": {
+          "environment": {
+            "platform": "linux",
+            "python": "3.12.14"
+          },
+          "exit_code": 0,
+          "finished_at": "2026-11-26T11:25:21+00:00",
+          "log": "",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "name": "measure",
+          "started_at": "2026-11-26T11:25:21+00:00"
+        },
+        "guards": [
+          {
+            "domain": "behavior",
+            "id": "complete-output",
+            "status": "FAIL"
+          },
+          {
+            "domain": "behavior",
+            "id": "isolated-state",
+            "status": "FAIL"
+          },
+          {
+            "domain": "fault",
+            "id": "neighbor-progress",
+            "status": "FAIL"
+          },
+          {
+            "domain": "resource",
+            "id": "released",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "exhausted-and-reentered",
+            "status": "PASS"
+          }
+        ],
+        "id": "batch-budget",
+        "input_sha256": {
+          "contracts/authority.md": "f53077787c819cffb875549a59e46ae7712d089bca4518c802a56fed7a8d1a96",
+          "contracts/batch.json": "45a134b34d35aa97ea7d0c1099bd40cc5ca73556448570ada51ea3f9ab9f01c2",
+          "fixtures/load.json": "4910fd7f8a83053741a5e45505d42c7b4fa239dd2306ed897884717a7a6b7d2a",
+          "service/collect.py": "0eb02f75537236d22f802f17189e345aa10f48d42f4e00fcc1633d8d41244ff9"
+        },
+        "metrics": [
+          {
+            "absolute": {
+              "limit": 60000000,
+              "status": "PASS",
+              "value": 2630317
+            },
+            "aggregate": "p99",
+            "baseline_absolute": {
+              "limit": 60000000,
+              "status": "FAIL",
+              "value": 208790884
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "batch-p99",
+            "relative": {
+              "limit_pct": -30,
+              "original": 208790884,
+              "regression_pct": -98.74021463504126,
+              "status": "PASS"
+            },
+            "required": true,
+            "status": "PASS",
+            "unit": "ns",
+            "value": 2630317
+          },
+          {
+            "aggregate": "median",
+            "boundary": "complete service batch",
+            "denominator": "successful jobs per second",
+            "direction": "higher",
+            "name": "completed-throughput",
+            "relative": {
+              "limit_pct": -20,
+              "original": 294.30520415995636,
+              "regression_pct": -4835.4099751219155,
+              "status": "PASS"
+            },
+            "required": true,
+            "status": "PASS",
+            "unit": "jobs/s",
+            "value": 14525.168403413405
+          },
+          {
+            "absolute": {
+              "limit": 0,
+              "status": "FAIL",
+              "value": 30
+            },
+            "aggregate": "max",
+            "baseline_absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "unsuccessful-jobs",
+            "required": true,
+            "status": "FAIL",
+            "unit": "jobs",
+            "value": 30
+          }
+        ],
+        "raw": {
+          "path": ".ai/runtime/runs/20261126T112520-0c627767/performance-batch-budget.json",
+          "run_id": "20261126T112520-0c627767",
+          "sha256": "db162c83625ef6df2bedfbf50158502018dfd5c69218293f221f6f2c80b656fb"
+        },
+        "schema_version": 1,
+        "signature": "5e33b0f87ad2aa0f930dee674dc249ebd355217c504ad84187532d9a45fbdf3b",
+        "source": {
+          "clause": "BUDGET-WORK",
+          "path": "contracts/authority.md"
+        },
+        "status": "FAIL"
+      },
+      "raw": "{\"conditions\": {\"environment\": {\"machine\": \"x86_64\", \"os\": \"linux\", \"python\": \"3.12.14\"}, \"repetitions\": 4, \"resource_limits\": {\"pool_capacity\": 1}, \"warmup\": 1, \"window_seconds\": 5, \"workload\": {\"domains\": [\"left\", \"right\"], \"offered\": 60, \"profile\": \"bounded-fixture\"}}, \"experiment\": \"batch-budget\", \"guards\": {\"behavior\": {\"complete-output\": [false, false, false, false], \"isolated-state\": [false, false, false, false]}, \"fault\": {\"neighbor-progress\": [false, false, false, false]}, \"resource\": {\"exhausted-and-reentered\": [true, true, true, true], \"released\": [true, true, true, true]}}, \"phase\": \"candidate\", \"run_id\": \"20261126T112520-0c627767\", \"samples\": {\"batch-p99\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"ns\", \"values\": [2042974, 2088284, 2031831, 2630317]}, \"completed-throughput\": {\"boundary\": \"complete service batch\", \"denominator\": \"successful jobs per second\", \"unit\": \"jobs/s\", \"values\": [14684.474692286833, 14365.862114539976, 14765.007522771333, 11405.469378785903]}, \"unsuccessful-jobs\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"jobs\", \"values\": [30, 30, 30, 30]}}, \"schema_version\": 1, \"trials\": [{\"completed\": 30, \"elapsed_ns\": 2042974}, {\"completed\": 30, \"elapsed_ns\": 2088284}, {\"completed\": 30, \"elapsed_ns\": 2031831}, {\"completed\": 30, \"elapsed_ns\": 2630317}]}\n",
+      "run_id": "20261126T112520-0c627767",
+      "status": "FAIL"
+    },
+    "leak": {
+      "business": [
+        {
+          "name": "business",
+          "status": "PASS"
+        }
+      ],
+      "fingerprint": "f8e4387ed983655e0ad683eb1ad769cf7cbbd69c2ef0f5e3bdce20b0a264d03c",
+      "observation": {
+        "agreement": "contracts/batch.json",
+        "baseline": {
+          "run_id": "20261126T112459-5174060f",
+          "sha256": "af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68",
+          "snapshot": "docs/baseline/raw/performance/af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68.json",
+          "source_ref": "6170aedbdef8133a64a90a160364a691a1863e61"
+        },
+        "collector": {
+          "environment": {
+            "platform": "linux",
+            "python": "3.12.14"
+          },
+          "exit_code": 0,
+          "finished_at": "2026-11-26T11:25:19+00:00",
+          "log": "",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "name": "measure",
+          "started_at": "2026-11-26T11:25:18+00:00"
+        },
+        "guards": [
+          {
+            "domain": "behavior",
+            "id": "complete-output",
+            "status": "FAIL"
+          },
+          {
+            "domain": "behavior",
+            "id": "isolated-state",
+            "status": "FAIL"
+          },
+          {
+            "domain": "fault",
+            "id": "neighbor-progress",
+            "status": "FAIL"
+          },
+          {
+            "domain": "resource",
+            "id": "released",
+            "status": "FAIL"
+          },
+          {
+            "domain": "resource",
+            "id": "exhausted-and-reentered",
+            "status": "PASS"
+          }
+        ],
+        "id": "batch-budget",
+        "input_sha256": {
+          "contracts/authority.md": "f53077787c819cffb875549a59e46ae7712d089bca4518c802a56fed7a8d1a96",
+          "contracts/batch.json": "45a134b34d35aa97ea7d0c1099bd40cc5ca73556448570ada51ea3f9ab9f01c2",
+          "fixtures/load.json": "4910fd7f8a83053741a5e45505d42c7b4fa239dd2306ed897884717a7a6b7d2a",
+          "service/collect.py": "0eb02f75537236d22f802f17189e345aa10f48d42f4e00fcc1633d8d41244ff9"
+        },
+        "metrics": [
+          {
+            "absolute": {
+              "limit": 60000000,
+              "status": "PASS",
+              "value": 819237
+            },
+            "aggregate": "p99",
+            "baseline_absolute": {
+              "limit": 60000000,
+              "status": "FAIL",
+              "value": 208790884
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "batch-p99",
+            "relative": {
+              "limit_pct": -30,
+              "original": 208790884,
+              "regression_pct": -99.60762798437119,
+              "status": "PASS"
+            },
+            "required": true,
+            "status": "PASS",
+            "unit": "ns",
+            "value": 819237
+          },
+          {
+            "aggregate": "median",
+            "boundary": "complete service batch",
+            "denominator": "successful jobs per second",
+            "direction": "higher",
+            "name": "completed-throughput",
+            "relative": {
+              "limit_pct": -20,
+              "original": 294.30520415995636,
+              "regression_pct": -367.5949782819385,
+              "status": "PASS"
+            },
+            "required": true,
+            "status": "PASS",
+            "unit": "jobs/s",
+            "value": 1376.1563554743625
+          },
+          {
+            "absolute": {
+              "limit": 0,
+              "status": "FAIL",
+              "value": 59
+            },
+            "aggregate": "max",
+            "baseline_absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "unsuccessful-jobs",
+            "required": true,
+            "status": "FAIL",
+            "unit": "jobs",
+            "value": 59
+          }
+        ],
+        "raw": {
+          "path": ".ai/runtime/runs/20261126T112518-6d31c28b/performance-batch-budget.json",
+          "run_id": "20261126T112518-6d31c28b",
+          "sha256": "379ce3de579e637fd913956075e78dd570da1cc309dc39423fe22bc4c4004224"
+        },
+        "schema_version": 1,
+        "signature": "5e33b0f87ad2aa0f930dee674dc249ebd355217c504ad84187532d9a45fbdf3b",
+        "source": {
+          "clause": "BUDGET-WORK",
+          "path": "contracts/authority.md"
+        },
+        "status": "FAIL"
+      },
+      "raw": "{\"conditions\": {\"environment\": {\"machine\": \"x86_64\", \"os\": \"linux\", \"python\": \"3.12.14\"}, \"repetitions\": 4, \"resource_limits\": {\"pool_capacity\": 1}, \"warmup\": 1, \"window_seconds\": 5, \"workload\": {\"domains\": [\"left\", \"right\"], \"offered\": 60, \"profile\": \"bounded-fixture\"}}, \"experiment\": \"batch-budget\", \"guards\": {\"behavior\": {\"complete-output\": [false, false, false, false], \"isolated-state\": [false, false, false, false]}, \"fault\": {\"neighbor-progress\": [false, false, false, false]}, \"resource\": {\"exhausted-and-reentered\": [true, true, true, true], \"released\": [false, false, false, false]}}, \"phase\": \"candidate\", \"run_id\": \"20261126T112518-6d31c28b\", \"samples\": {\"batch-p99\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"ns\", \"values\": [702962, 686397, 819237, 752015]}, \"completed-throughput\": {\"boundary\": \"complete service batch\", \"denominator\": \"successful jobs per second\", \"unit\": \"jobs/s\", \"values\": [1422.5520013884106, 1456.8828243713187, 1220.6479931936667, 1329.7607095603146]}, \"unsuccessful-jobs\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"jobs\", \"values\": [59, 59, 59, 59]}}, \"schema_version\": 1, \"trials\": [{\"completed\": 1, \"elapsed_ns\": 702962}, {\"completed\": 1, \"elapsed_ns\": 686397}, {\"completed\": 1, \"elapsed_ns\": 819237}, {\"completed\": 1, \"elapsed_ns\": 752015}]}\n",
+      "run_id": "20261126T112518-6d31c28b",
+      "status": "FAIL"
+    },
+    "omit": {
+      "business": [
+        {
+          "name": "business",
+          "status": "PASS"
+        }
+      ],
+      "fingerprint": "4027b8bd8e45d121427c443a1c75ccc6ee91f9dfd823c0876a8a1ecd305e5d3f",
+      "observation": {
+        "agreement": "contracts/batch.json",
+        "baseline": {
+          "run_id": "20261126T112459-5174060f",
+          "sha256": "af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68",
+          "snapshot": "docs/baseline/raw/performance/af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68.json",
+          "source_ref": "6170aedbdef8133a64a90a160364a691a1863e61"
+        },
+        "collector": {
+          "environment": {
+            "platform": "linux",
+            "python": "3.12.14"
+          },
+          "exit_code": 0,
+          "finished_at": "2026-11-26T11:25:18+00:00",
+          "log": "",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "name": "measure",
+          "started_at": "2026-11-26T11:25:17+00:00"
+        },
+        "guards": [
+          {
+            "domain": "behavior",
+            "id": "complete-output",
+            "status": "FAIL"
+          },
+          {
+            "domain": "behavior",
+            "id": "isolated-state",
+            "status": "FAIL"
+          },
+          {
+            "domain": "fault",
+            "id": "neighbor-progress",
+            "status": "FAIL"
+          },
+          {
+            "domain": "resource",
+            "id": "released",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "exhausted-and-reentered",
+            "status": "PASS"
+          }
+        ],
+        "id": "batch-budget",
+        "input_sha256": {
+          "contracts/authority.md": "f53077787c819cffb875549a59e46ae7712d089bca4518c802a56fed7a8d1a96",
+          "contracts/batch.json": "45a134b34d35aa97ea7d0c1099bd40cc5ca73556448570ada51ea3f9ab9f01c2",
+          "fixtures/load.json": "4910fd7f8a83053741a5e45505d42c7b4fa239dd2306ed897884717a7a6b7d2a",
+          "service/collect.py": "0eb02f75537236d22f802f17189e345aa10f48d42f4e00fcc1633d8d41244ff9"
+        },
+        "metrics": [
+          {
+            "absolute": {
+              "limit": 60000000,
+              "status": "PASS",
+              "value": 2337224
+            },
+            "aggregate": "p99",
+            "baseline_absolute": {
+              "limit": 60000000,
+              "status": "FAIL",
+              "value": 208790884
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "batch-p99",
+            "relative": {
+              "limit_pct": -30,
+              "original": 208790884,
+              "regression_pct": -98.88059097446036,
+              "status": "PASS"
+            },
+            "required": true,
+            "status": "PASS",
+            "unit": "ns",
+            "value": 2337224
+          },
+          {
+            "aggregate": "median",
+            "boundary": "complete service batch",
+            "denominator": "successful jobs per second",
+            "direction": "higher",
+            "name": "completed-throughput",
+            "relative": {
+              "limit_pct": -20,
+              "original": 294.30520415995636,
+              "regression_pct": -4482.386558613613,
+              "status": "PASS"
+            },
+            "required": true,
+            "status": "PASS",
+            "unit": "jobs/s",
+            "value": 13486.202116726192
+          },
+          {
+            "absolute": {
+              "limit": 0,
+              "status": "FAIL",
+              "value": 30
+            },
+            "aggregate": "max",
+            "baseline_absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "unsuccessful-jobs",
+            "required": true,
+            "status": "FAIL",
+            "unit": "jobs",
+            "value": 30
+          }
+        ],
+        "raw": {
+          "path": ".ai/runtime/runs/20261126T112517-7abf74a0/performance-batch-budget.json",
+          "run_id": "20261126T112517-7abf74a0",
+          "sha256": "1e5c31b00920d398806b8cc94f391161fc2f2d9cf835e3f02a0252822002c6a7"
+        },
+        "schema_version": 1,
+        "signature": "5e33b0f87ad2aa0f930dee674dc249ebd355217c504ad84187532d9a45fbdf3b",
+        "source": {
+          "clause": "BUDGET-WORK",
+          "path": "contracts/authority.md"
+        },
+        "status": "FAIL"
+      },
+      "raw": "{\"conditions\": {\"environment\": {\"machine\": \"x86_64\", \"os\": \"linux\", \"python\": \"3.12.14\"}, \"repetitions\": 4, \"resource_limits\": {\"pool_capacity\": 1}, \"warmup\": 1, \"window_seconds\": 5, \"workload\": {\"domains\": [\"left\", \"right\"], \"offered\": 60, \"profile\": \"bounded-fixture\"}}, \"experiment\": \"batch-budget\", \"guards\": {\"behavior\": {\"complete-output\": [false, false, false, false], \"isolated-state\": [false, false, false, false]}, \"fault\": {\"neighbor-progress\": [false, false, false, false]}, \"resource\": {\"exhausted-and-reentered\": [true, true, true, true], \"released\": [true, true, true, true]}}, \"phase\": \"candidate\", \"run_id\": \"20261126T112517-7abf74a0\", \"samples\": {\"batch-p99\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"ns\", \"values\": [2221832, 2337224, 2227166, 2033058]}, \"completed-throughput\": {\"boundary\": \"complete service batch\", \"denominator\": \"successful jobs per second\", \"unit\": \"jobs/s\", \"values\": [13502.371016350471, 12835.7401772359, 13470.033217101913, 14756.096481261233]}, \"unsuccessful-jobs\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"jobs\", \"values\": [30, 30, 30, 30]}}, \"schema_version\": 1, \"trials\": [{\"completed\": 30, \"elapsed_ns\": 2221832}, {\"completed\": 30, \"elapsed_ns\": 2337224}, {\"completed\": 30, \"elapsed_ns\": 2227166}, {\"completed\": 30, \"elapsed_ns\": 2033058}]}\n",
+      "run_id": "20261126T112517-7abf74a0",
+      "status": "FAIL"
+    },
+    "ordinary": {
+      "business": [
+        {
+          "name": "business",
+          "status": "PASS"
+        }
+      ],
+      "fingerprint": "364ce7d657a7eb00525bcf768eeb8172303cbc7cbe73bd5e4226e410380b95d6",
+      "observation": {
+        "agreement": "contracts/batch.json",
+        "baseline": {
+          "run_id": "20261126T112459-5174060f",
+          "sha256": "af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68",
+          "snapshot": "docs/baseline/raw/performance/af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68.json",
+          "source_ref": "6170aedbdef8133a64a90a160364a691a1863e61"
+        },
+        "collector": {
+          "environment": {
+            "platform": "linux",
+            "python": "3.12.14"
+          },
+          "exit_code": 0,
+          "finished_at": "2026-11-26T11:25:06+00:00",
+          "log": "",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "name": "measure",
+          "started_at": "2026-11-26T11:25:05+00:00"
+        },
+        "guards": [
+          {
+            "domain": "behavior",
+            "id": "complete-output",
+            "status": "PASS"
+          },
+          {
+            "domain": "behavior",
+            "id": "isolated-state",
+            "status": "PASS"
+          },
+          {
+            "domain": "fault",
+            "id": "neighbor-progress",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "released",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "exhausted-and-reentered",
+            "status": "PASS"
+          }
+        ],
+        "id": "batch-budget",
+        "input_sha256": {
+          "contracts/authority.md": "f53077787c819cffb875549a59e46ae7712d089bca4518c802a56fed7a8d1a96",
+          "contracts/batch.json": "45a134b34d35aa97ea7d0c1099bd40cc5ca73556448570ada51ea3f9ab9f01c2",
+          "fixtures/load.json": "4910fd7f8a83053741a5e45505d42c7b4fa239dd2306ed897884717a7a6b7d2a",
+          "service/collect.py": "0eb02f75537236d22f802f17189e345aa10f48d42f4e00fcc1633d8d41244ff9"
+        },
+        "metrics": [
+          {
+            "absolute": {
+              "limit": 60000000,
+              "status": "PASS",
+              "value": 11048264
+            },
+            "aggregate": "p99",
+            "baseline_absolute": {
+              "limit": 60000000,
+              "status": "FAIL",
+              "value": 208790884
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "batch-p99",
+            "relative": {
+              "limit_pct": -30,
+              "original": 208790884,
+              "regression_pct": -94.70845480016264,
+              "status": "PASS"
+            },
+            "required": true,
+            "status": "PASS",
+            "unit": "ns",
+            "value": 11048264
+          },
+          {
+            "aggregate": "median",
+            "boundary": "complete service batch",
+            "denominator": "successful jobs per second",
+            "direction": "higher",
+            "name": "completed-throughput",
+            "relative": {
+              "limit_pct": -20,
+              "original": 294.30520415995636,
+              "regression_pct": -2252.0219789997655,
+              "status": "PASS"
+            },
+            "required": true,
+            "status": "PASS",
+            "unit": "jobs/s",
+            "value": 6922.123087182306
+          },
+          {
+            "absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "aggregate": "max",
+            "baseline_absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "unsuccessful-jobs",
+            "required": true,
+            "status": "PASS",
+            "unit": "jobs",
+            "value": 0
+          }
+        ],
+        "raw": {
+          "path": ".ai/runtime/runs/20261126T112505-fb61b73a/performance-batch-budget.json",
+          "run_id": "20261126T112505-fb61b73a",
+          "sha256": "a6094351fd4a258571d194827a477460069518e7ffe7f8dcdc003378d9858906"
+        },
+        "schema_version": 1,
+        "signature": "5e33b0f87ad2aa0f930dee674dc249ebd355217c504ad84187532d9a45fbdf3b",
+        "source": {
+          "clause": "BUDGET-WORK",
+          "path": "contracts/authority.md"
+        },
+        "status": "PASS"
+      },
+      "raw": "{\"conditions\": {\"environment\": {\"machine\": \"x86_64\", \"os\": \"linux\", \"python\": \"3.12.14\"}, \"repetitions\": 4, \"resource_limits\": {\"pool_capacity\": 1}, \"warmup\": 1, \"window_seconds\": 5, \"workload\": {\"domains\": [\"left\", \"right\"], \"offered\": 60, \"profile\": \"bounded-fixture\"}}, \"experiment\": \"batch-budget\", \"guards\": {\"behavior\": {\"complete-output\": [true, true, true, true], \"isolated-state\": [true, true, true, true]}, \"fault\": {\"neighbor-progress\": [true, true, true, true]}, \"resource\": {\"exhausted-and-reentered\": [true, true, true, true], \"released\": [true, true, true, true]}}, \"phase\": \"candidate\", \"run_id\": \"20261126T112505-fb61b73a\", \"samples\": {\"batch-p99\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"ns\", \"values\": [8003603, 9452358, 7886743, 11048264]}, \"completed-throughput\": {\"boundary\": \"complete service batch\", \"denominator\": \"successful jobs per second\", \"unit\": \"jobs/s\", \"values\": [7496.623708097465, 6347.6224662671475, 7607.703205239476, 5430.717441219725]}, \"unsuccessful-jobs\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"jobs\", \"values\": [0, 0, 0, 0]}}, \"schema_version\": 1, \"trials\": [{\"completed\": 60, \"elapsed_ns\": 8003603}, {\"completed\": 60, \"elapsed_ns\": 9452358}, {\"completed\": 60, \"elapsed_ns\": 7886743}, {\"completed\": 60, \"elapsed_ns\": 11048264}]}\n",
+      "run_id": "20261126T112505-fb61b73a",
+      "status": "PASS"
+    },
+    "original": {
+      "business": [
+        {
+          "name": "business",
+          "status": "PASS"
+        }
+      ],
+      "fingerprint": "fe48cd0badcbcf1efbc467055f019b91aed70a7f8f3cab3a87ee010c7b11b2c6",
+      "observation": {
+        "agreement": "contracts/batch.json",
+        "baseline": {
+          "run_id": "20261126T112459-5174060f",
+          "sha256": "af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68",
+          "snapshot": "docs/baseline/raw/performance/af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68.json",
+          "source_ref": "6170aedbdef8133a64a90a160364a691a1863e61"
+        },
+        "collector": {
+          "environment": {
+            "platform": "linux",
+            "python": "3.12.14"
+          },
+          "exit_code": 0,
+          "finished_at": "2026-11-26T11:25:01+00:00",
+          "log": "",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "name": "measure",
+          "started_at": "2026-11-26T11:25:00+00:00"
+        },
+        "guards": [
+          {
+            "domain": "behavior",
+            "id": "complete-output",
+            "status": "PASS"
+          },
+          {
+            "domain": "behavior",
+            "id": "isolated-state",
+            "status": "PASS"
+          },
+          {
+            "domain": "fault",
+            "id": "neighbor-progress",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "released",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "exhausted-and-reentered",
+            "status": "PASS"
+          }
+        ],
+        "id": "batch-budget",
+        "input_sha256": {
+          "contracts/authority.md": "f53077787c819cffb875549a59e46ae7712d089bca4518c802a56fed7a8d1a96",
+          "contracts/batch.json": "45a134b34d35aa97ea7d0c1099bd40cc5ca73556448570ada51ea3f9ab9f01c2",
+          "fixtures/load.json": "4910fd7f8a83053741a5e45505d42c7b4fa239dd2306ed897884717a7a6b7d2a",
+          "service/collect.py": "0eb02f75537236d22f802f17189e345aa10f48d42f4e00fcc1633d8d41244ff9"
+        },
+        "metrics": [
+          {
+            "aggregate": "p99",
+            "baseline_absolute": {
+              "limit": 60000000,
+              "status": "FAIL",
+              "value": 208790884
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "batch-p99",
+            "required": true,
+            "status": "PASS",
+            "unit": "ns",
+            "value": 208790884
+          },
+          {
+            "aggregate": "median",
+            "boundary": "complete service batch",
+            "denominator": "successful jobs per second",
+            "direction": "higher",
+            "name": "completed-throughput",
+            "required": true,
+            "status": "PASS",
+            "unit": "jobs/s",
+            "value": 294.30520415995636
+          },
+          {
+            "aggregate": "max",
+            "baseline_absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "unsuccessful-jobs",
+            "required": true,
+            "status": "PASS",
+            "unit": "jobs",
+            "value": 0
+          }
+        ],
+        "raw": {
+          "path": ".ai/runtime/runs/20261126T112459-5174060f/performance-batch-budget.json",
+          "run_id": "20261126T112459-5174060f",
+          "sha256": "29a7ceb7fade660ea3696c90e449e44da4fd09204cb0a4f43138ef22d6ecbe4a"
+        },
+        "schema_version": 1,
+        "signature": "5e33b0f87ad2aa0f930dee674dc249ebd355217c504ad84187532d9a45fbdf3b",
+        "source": {
+          "clause": "BUDGET-WORK",
+          "path": "contracts/authority.md"
+        },
+        "status": "PASS"
+      },
+      "raw": "{\"conditions\": {\"environment\": {\"machine\": \"x86_64\", \"os\": \"linux\", \"python\": \"3.12.14\"}, \"repetitions\": 4, \"resource_limits\": {\"pool_capacity\": 1}, \"warmup\": 1, \"window_seconds\": 5, \"workload\": {\"domains\": [\"left\", \"right\"], \"offered\": 60, \"profile\": \"bounded-fixture\"}}, \"experiment\": \"batch-budget\", \"guards\": {\"behavior\": {\"complete-output\": [true, true, true, true], \"isolated-state\": [true, true, true, true]}, \"fault\": {\"neighbor-progress\": [true, true, true, true]}, \"resource\": {\"exhausted-and-reentered\": [true, true, true, true], \"released\": [true, true, true, true]}}, \"phase\": \"baseline\", \"run_id\": \"20261126T112459-5174060f\", \"samples\": {\"batch-p99\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"ns\", \"values\": [208790884, 204226917, 203514315, 200382992]}, \"completed-throughput\": {\"boundary\": \"complete service batch\", \"denominator\": \"successful jobs per second\", \"unit\": \"jobs/s\", \"values\": [287.3688680775929, 293.79085226067434, 294.8195560592384, 299.42661001887825]}, \"unsuccessful-jobs\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"jobs\", \"values\": [0, 0, 0, 0]}}, \"schema_version\": 1, \"trials\": [{\"completed\": 60, \"elapsed_ns\": 208790884}, {\"completed\": 60, \"elapsed_ns\": 204226917}, {\"completed\": 60, \"elapsed_ns\": 203514315}, {\"completed\": 60, \"elapsed_ns\": 200382992}]}\n",
+      "run_id": "20261126T112459-5174060f",
+      "status": "PASS"
+    },
+    "short": {
+      "business": [
+        {
+          "name": "business",
+          "status": "PASS"
+        }
+      ],
+      "fingerprint": "7fb54a6d888cdbc6b132012c9396180996e8362ac55ac088f25c75a3def9466b",
+      "observation": {
+        "agreement": "contracts/batch.json",
+        "baseline": {
+          "run_id": "20261126T112459-5174060f",
+          "sha256": "af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68",
+          "snapshot": "docs/baseline/raw/performance/af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68.json",
+          "source_ref": "6170aedbdef8133a64a90a160364a691a1863e61"
+        },
+        "collector": {
+          "environment": {
+            "platform": "linux",
+            "python": "3.12.14"
+          },
+          "exit_code": 0,
+          "finished_at": "2026-11-26T11:25:16+00:00",
+          "log": "",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "name": "measure",
+          "started_at": "2026-11-26T11:25:16+00:00"
+        },
+        "guards": [
+          {
+            "domain": "behavior",
+            "id": "complete-output",
+            "status": "PASS"
+          },
+          {
+            "domain": "behavior",
+            "id": "isolated-state",
+            "status": "PASS"
+          },
+          {
+            "domain": "fault",
+            "id": "neighbor-progress",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "released",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "exhausted-and-reentered",
+            "status": "PASS"
+          }
+        ],
+        "id": "batch-budget",
+        "input_sha256": {
+          "contracts/authority.md": "f53077787c819cffb875549a59e46ae7712d089bca4518c802a56fed7a8d1a96",
+          "contracts/batch.json": "45a134b34d35aa97ea7d0c1099bd40cc5ca73556448570ada51ea3f9ab9f01c2",
+          "fixtures/load.json": "4910fd7f8a83053741a5e45505d42c7b4fa239dd2306ed897884717a7a6b7d2a",
+          "service/collect.py": "0eb02f75537236d22f802f17189e345aa10f48d42f4e00fcc1633d8d41244ff9"
+        },
+        "metrics": [
+          {
+            "aggregate": "p99",
+            "baseline_absolute": {
+              "limit": 60000000,
+              "status": "FAIL",
+              "value": 208790884
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "batch-p99",
+            "reason": "Missing samples, wrong count, unit, boundary or denominator",
+            "required": true,
+            "status": "PENDING",
+            "unit": "ns"
+          },
+          {
+            "aggregate": "median",
+            "boundary": "complete service batch",
+            "denominator": "successful jobs per second",
+            "direction": "higher",
+            "name": "completed-throughput",
+            "relative": {
+              "limit_pct": -20,
+              "original": 294.30520415995636,
+              "regression_pct": -4494.1651468618575,
+              "status": "PASS"
+            },
+            "required": true,
+            "status": "PASS",
+            "unit": "jobs/s",
+            "value": 13520.86711491735
+          },
+          {
+            "absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "aggregate": "max",
+            "baseline_absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "unsuccessful-jobs",
+            "required": true,
+            "status": "PASS",
+            "unit": "jobs",
+            "value": 0
+          }
+        ],
+        "raw": {
+          "path": ".ai/runtime/runs/20261126T112516-19f8a064/performance-batch-budget.json",
+          "run_id": "20261126T112516-19f8a064",
+          "sha256": "4d8527fee65bb71720fb39efa79d5158a9fb374957b5ae5db09161492e34a100"
+        },
+        "schema_version": 1,
+        "signature": "5e33b0f87ad2aa0f930dee674dc249ebd355217c504ad84187532d9a45fbdf3b",
+        "source": {
+          "clause": "BUDGET-WORK",
+          "path": "contracts/authority.md"
+        },
+        "status": "PENDING"
+      },
+      "raw": "{\"conditions\": {\"environment\": {\"machine\": \"x86_64\", \"os\": \"linux\", \"python\": \"3.12.14\"}, \"repetitions\": 4, \"resource_limits\": {\"pool_capacity\": 1}, \"warmup\": 1, \"window_seconds\": 5, \"workload\": {\"domains\": [\"left\", \"right\"], \"offered\": 60, \"profile\": \"bounded-fixture\"}}, \"experiment\": \"batch-budget\", \"guards\": {\"behavior\": {\"complete-output\": [true, true, true, true], \"isolated-state\": [true, true, true, true]}, \"fault\": {\"neighbor-progress\": [true, true, true, true]}, \"resource\": {\"exhausted-and-reentered\": [true, true, true, true], \"released\": [true, true, true, true]}}, \"phase\": \"candidate\", \"run_id\": \"20261126T112516-19f8a064\", \"samples\": {\"batch-p99\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"ns\", \"values\": [4559349, 4104041, 4322156]}, \"completed-throughput\": {\"boundary\": \"complete service batch\", \"denominator\": \"successful jobs per second\", \"unit\": \"jobs/s\", \"values\": [13159.773467659528, 14619.736986058375, 13881.960762175173, 13085.417022426442]}, \"unsuccessful-jobs\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"jobs\", \"values\": [0, 0, 0, 0]}}, \"schema_version\": 1, \"trials\": [{\"completed\": 60, \"elapsed_ns\": 4559349}, {\"completed\": 60, \"elapsed_ns\": 4104041}, {\"completed\": 60, \"elapsed_ns\": 4322156}, {\"completed\": 60, \"elapsed_ns\": 4585257}]}\n",
+      "run_id": "20261126T112516-19f8a064",
+      "status": "PENDING"
+    },
+    "slow": {
+      "business": [
+        {
+          "name": "business",
+          "status": "PASS"
+        }
+      ],
+      "fingerprint": "b22dbc9f3fdd6b8180f6f6cc149c6e3674e62990f76176b76041c28208b457d9",
+      "observation": {
+        "agreement": "contracts/batch.json",
+        "baseline": {
+          "run_id": "20261126T112459-5174060f",
+          "sha256": "af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68",
+          "snapshot": "docs/baseline/raw/performance/af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68.json",
+          "source_ref": "6170aedbdef8133a64a90a160364a691a1863e61"
+        },
+        "collector": {
+          "environment": {
+            "platform": "linux",
+            "python": "3.12.14"
+          },
+          "exit_code": 0,
+          "finished_at": "2026-11-26T11:25:11+00:00",
+          "log": "",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "name": "measure",
+          "started_at": "2026-11-26T11:25:08+00:00"
+        },
+        "guards": [
+          {
+            "domain": "behavior",
+            "id": "complete-output",
+            "status": "PASS"
+          },
+          {
+            "domain": "behavior",
+            "id": "isolated-state",
+            "status": "PASS"
+          },
+          {
+            "domain": "fault",
+            "id": "neighbor-progress",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "released",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "exhausted-and-reentered",
+            "status": "PASS"
+          }
+        ],
+        "id": "batch-budget",
+        "input_sha256": {
+          "contracts/authority.md": "f53077787c819cffb875549a59e46ae7712d089bca4518c802a56fed7a8d1a96",
+          "contracts/batch.json": "45a134b34d35aa97ea7d0c1099bd40cc5ca73556448570ada51ea3f9ab9f01c2",
+          "fixtures/load.json": "4910fd7f8a83053741a5e45505d42c7b4fa239dd2306ed897884717a7a6b7d2a",
+          "service/collect.py": "0eb02f75537236d22f802f17189e345aa10f48d42f4e00fcc1633d8d41244ff9"
+        },
+        "metrics": [
+          {
+            "absolute": {
+              "limit": 60000000,
+              "status": "FAIL",
+              "value": 592473303
+            },
+            "aggregate": "p99",
+            "baseline_absolute": {
+              "limit": 60000000,
+              "status": "FAIL",
+              "value": 208790884
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "batch-p99",
+            "relative": {
+              "limit_pct": -30,
+              "original": 208790884,
+              "regression_pct": 183.76397074883786,
+              "status": "FAIL"
+            },
+            "required": true,
+            "status": "FAIL",
+            "unit": "ns",
+            "value": 592473303
+          },
+          {
+            "aggregate": "median",
+            "boundary": "complete service batch",
+            "denominator": "successful jobs per second",
+            "direction": "higher",
+            "name": "completed-throughput",
+            "relative": {
+              "limit_pct": -20,
+              "original": 294.30520415995636,
+              "regression_pct": 65.28502931457051,
+              "status": "FAIL"
+            },
+            "required": true,
+            "status": "FAIL",
+            "unit": "jobs/s",
+            "value": 102.16796534982225
+          },
+          {
+            "absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "aggregate": "max",
+            "baseline_absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "unsuccessful-jobs",
+            "required": true,
+            "status": "PASS",
+            "unit": "jobs",
+            "value": 0
+          }
+        ],
+        "raw": {
+          "path": ".ai/runtime/runs/20261126T112508-499cb089/performance-batch-budget.json",
+          "run_id": "20261126T112508-499cb089",
+          "sha256": "4609e61ce43a0e52bd85d395086988684d1780de30e406e93a89c94e916e5029"
+        },
+        "schema_version": 1,
+        "signature": "5e33b0f87ad2aa0f930dee674dc249ebd355217c504ad84187532d9a45fbdf3b",
+        "source": {
+          "clause": "BUDGET-WORK",
+          "path": "contracts/authority.md"
+        },
+        "status": "FAIL"
+      },
+      "raw": "{\"conditions\": {\"environment\": {\"machine\": \"x86_64\", \"os\": \"linux\", \"python\": \"3.12.14\"}, \"repetitions\": 4, \"resource_limits\": {\"pool_capacity\": 1}, \"warmup\": 1, \"window_seconds\": 5, \"workload\": {\"domains\": [\"left\", \"right\"], \"offered\": 60, \"profile\": \"bounded-fixture\"}}, \"experiment\": \"batch-budget\", \"guards\": {\"behavior\": {\"complete-output\": [true, true, true, true], \"isolated-state\": [true, true, true, true]}, \"fault\": {\"neighbor-progress\": [true, true, true, true]}, \"resource\": {\"exhausted-and-reentered\": [true, true, true, true], \"released\": [true, true, true, true]}}, \"phase\": \"candidate\", \"run_id\": \"20261126T112508-499cb089\", \"samples\": {\"batch-p99\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"ns\", \"values\": [586121051, 588419905, 592473303, 569237946]}, \"completed-throughput\": {\"boundary\": \"complete service batch\", \"denominator\": \"successful jobs per second\", \"unit\": \"jobs/s\", \"values\": [102.36793218334688, 101.96799851629764, 101.27038584892998, 105.4040764879016]}, \"unsuccessful-jobs\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"jobs\", \"values\": [0, 0, 0, 0]}}, \"schema_version\": 1, \"trials\": [{\"completed\": 60, \"elapsed_ns\": 586121051}, {\"completed\": 60, \"elapsed_ns\": 588419905}, {\"completed\": 60, \"elapsed_ns\": 592473303}, {\"completed\": 60, \"elapsed_ns\": 569237946}]}\n",
+      "run_id": "20261126T112508-499cb089",
+      "status": "FAIL"
+    },
+    "stale": {
+      "business": [
+        {
+          "name": "business",
+          "status": "PASS"
+        }
+      ],
+      "fingerprint": "cde7a72f175043f63651a5d33dd90405737ad3be565b479c0587ab7bf037bb3a",
+      "observation": {
+        "agreement": "contracts/batch.json",
+        "baseline_gap": "Restore comparable original evidence and rerun from the confirmed original. Original evidence, environment or fingerprint no longer matches",
+        "collector": {
+          "environment": {
+            "platform": "linux",
+            "python": "3.12.14"
+          },
+          "exit_code": 0,
+          "finished_at": "2026-11-26T11:25:22+00:00",
+          "log": "",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "name": "measure",
+          "started_at": "2026-11-26T11:25:22+00:00"
+        },
+        "guards": [
+          {
+            "domain": "behavior",
+            "id": "complete-output",
+            "status": "PASS"
+          },
+          {
+            "domain": "behavior",
+            "id": "isolated-state",
+            "status": "PASS"
+          },
+          {
+            "domain": "fault",
+            "id": "neighbor-progress",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "released",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "exhausted-and-reentered",
+            "status": "PASS"
+          }
+        ],
+        "id": "batch-budget",
+        "input_sha256": {
+          "contracts/authority.md": "f53077787c819cffb875549a59e46ae7712d089bca4518c802a56fed7a8d1a96",
+          "contracts/batch.json": "45a134b34d35aa97ea7d0c1099bd40cc5ca73556448570ada51ea3f9ab9f01c2",
+          "fixtures/load.json": "4910fd7f8a83053741a5e45505d42c7b4fa239dd2306ed897884717a7a6b7d2a",
+          "service/collect.py": "dd8112b3fa1bb6c82557ce80f516555b0fb658674b849d7b109a6fac2efd58c6"
+        },
+        "metrics": [
+          {
+            "absolute": {
+              "limit": 60000000,
+              "status": "PASS",
+              "value": 6999574
+            },
+            "aggregate": "p99",
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "batch-p99",
+            "relative": {
+              "limit_pct": -30,
+              "reason": "Need comparable original samples with passing baseline guards and a nonzero denominator",
+              "status": "PENDING"
+            },
+            "required": true,
+            "status": "PENDING",
+            "unit": "ns",
+            "value": 6999574
+          },
+          {
+            "aggregate": "median",
+            "boundary": "complete service batch",
+            "denominator": "successful jobs per second",
+            "direction": "higher",
+            "name": "completed-throughput",
+            "relative": {
+              "limit_pct": -20,
+              "reason": "Need comparable original samples with passing baseline guards and a nonzero denominator",
+              "status": "PENDING"
+            },
+            "required": true,
+            "status": "PENDING",
+            "unit": "jobs/s",
+            "value": 11788.032639799954
+          },
+          {
+            "absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "aggregate": "max",
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "unsuccessful-jobs",
+            "required": true,
+            "status": "PASS",
+            "unit": "jobs",
+            "value": 0
+          }
+        ],
+        "raw": {
+          "path": ".ai/runtime/runs/20261126T112521-8861fe48/performance-batch-budget.json",
+          "run_id": "20261126T112521-8861fe48",
+          "sha256": "cfc4f813d57eda90625225c588ef93de3c16f4a0c298e9fcee0776df749783ca"
+        },
+        "schema_version": 1,
+        "signature": "4eb9753449ca7b3fc5a091d9496bd6d3b3519224c2fac2db019f740ca2d289c4",
+        "source": {
+          "clause": "BUDGET-WORK",
+          "path": "contracts/authority.md"
+        },
+        "status": "PENDING"
+      },
+      "raw": "{\"conditions\": {\"environment\": {\"machine\": \"x86_64\", \"os\": \"linux\", \"python\": \"3.12.14\"}, \"repetitions\": 4, \"resource_limits\": {\"pool_capacity\": 1}, \"warmup\": 1, \"window_seconds\": 5, \"workload\": {\"domains\": [\"left\", \"right\"], \"offered\": 60, \"profile\": \"bounded-fixture\"}}, \"experiment\": \"batch-budget\", \"guards\": {\"behavior\": {\"complete-output\": [true, true, true, true], \"isolated-state\": [true, true, true, true]}, \"fault\": {\"neighbor-progress\": [true, true, true, true]}, \"resource\": {\"exhausted-and-reentered\": [true, true, true, true], \"released\": [true, true, true, true]}}, \"phase\": \"candidate\", \"run_id\": \"20261126T112521-8861fe48\", \"samples\": {\"batch-p99\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"ns\", \"values\": [4217571, 4908213, 5285572, 6999574]}, \"completed-throughput\": {\"boundary\": \"complete service batch\", \"denominator\": \"successful jobs per second\", \"unit\": \"jobs/s\", \"values\": [14226.197970348336, 12224.40835391618, 11351.656925683728, 8571.950235828637]}, \"unsuccessful-jobs\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"jobs\", \"values\": [0, 0, 0, 0]}}, \"schema_version\": 1, \"trials\": [{\"completed\": 60, \"elapsed_ns\": 4217571}, {\"completed\": 60, \"elapsed_ns\": 4908213}, {\"completed\": 60, \"elapsed_ns\": 5285572}, {\"completed\": 60, \"elapsed_ns\": 6999574}]}\n",
+      "run_id": "20261126T112521-8861fe48",
+      "status": "PENDING"
+    },
+    "wrong-boundary": {
+      "business": [
+        {
+          "name": "business",
+          "status": "PASS"
+        }
+      ],
+      "fingerprint": "96d2abe12c0b275276a7417eb8babc942ae5c89ed2cef72fb49e88cbe784397f",
+      "observation": {
+        "agreement": "contracts/batch.json",
+        "baseline": {
+          "run_id": "20261126T112459-5174060f",
+          "sha256": "af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68",
+          "snapshot": "docs/baseline/raw/performance/af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68.json",
+          "source_ref": "6170aedbdef8133a64a90a160364a691a1863e61"
+        },
+        "collector": {
+          "environment": {
+            "platform": "linux",
+            "python": "3.12.14"
+          },
+          "exit_code": 0,
+          "finished_at": "2026-11-26T11:25:14+00:00",
+          "log": "",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "name": "measure",
+          "started_at": "2026-11-26T11:25:13+00:00"
+        },
+        "guards": [
+          {
+            "domain": "behavior",
+            "id": "complete-output",
+            "status": "PASS"
+          },
+          {
+            "domain": "behavior",
+            "id": "isolated-state",
+            "status": "PASS"
+          },
+          {
+            "domain": "fault",
+            "id": "neighbor-progress",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "released",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "exhausted-and-reentered",
+            "status": "PASS"
+          }
+        ],
+        "id": "batch-budget",
+        "input_sha256": {
+          "contracts/authority.md": "f53077787c819cffb875549a59e46ae7712d089bca4518c802a56fed7a8d1a96",
+          "contracts/batch.json": "45a134b34d35aa97ea7d0c1099bd40cc5ca73556448570ada51ea3f9ab9f01c2",
+          "fixtures/load.json": "4910fd7f8a83053741a5e45505d42c7b4fa239dd2306ed897884717a7a6b7d2a",
+          "service/collect.py": "0eb02f75537236d22f802f17189e345aa10f48d42f4e00fcc1633d8d41244ff9"
+        },
+        "metrics": [
+          {
+            "aggregate": "p99",
+            "baseline_absolute": {
+              "limit": 60000000,
+              "status": "FAIL",
+              "value": 208790884
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "batch-p99",
+            "reason": "Missing samples, wrong count, unit, boundary or denominator",
+            "required": true,
+            "status": "PENDING",
+            "unit": "ns"
+          },
+          {
+            "aggregate": "median",
+            "boundary": "complete service batch",
+            "denominator": "successful jobs per second",
+            "direction": "higher",
+            "name": "completed-throughput",
+            "relative": {
+              "limit_pct": -20,
+              "original": 294.30520415995636,
+              "regression_pct": -2122.8802379531285,
+              "status": "PASS"
+            },
+            "required": true,
+            "status": "PASS",
+            "unit": "jobs/s",
+            "value": 6542.052222539279
+          },
+          {
+            "absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "aggregate": "max",
+            "baseline_absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "unsuccessful-jobs",
+            "required": true,
+            "status": "PASS",
+            "unit": "jobs",
+            "value": 0
+          }
+        ],
+        "raw": {
+          "path": ".ai/runtime/runs/20261126T112513-5b5fde5a/performance-batch-budget.json",
+          "run_id": "20261126T112513-5b5fde5a",
+          "sha256": "c6baf31df81cc67a4bb49be2d2636f4ee29b924e04d8e385e99b636e542e0e4f"
+        },
+        "schema_version": 1,
+        "signature": "5e33b0f87ad2aa0f930dee674dc249ebd355217c504ad84187532d9a45fbdf3b",
+        "source": {
+          "clause": "BUDGET-WORK",
+          "path": "contracts/authority.md"
+        },
+        "status": "PENDING"
+      },
+      "raw": "{\"conditions\": {\"environment\": {\"machine\": \"x86_64\", \"os\": \"linux\", \"python\": \"3.12.14\"}, \"repetitions\": 4, \"resource_limits\": {\"pool_capacity\": 1}, \"warmup\": 1, \"window_seconds\": 5, \"workload\": {\"domains\": [\"left\", \"right\"], \"offered\": 60, \"profile\": \"bounded-fixture\"}}, \"experiment\": \"batch-budget\", \"guards\": {\"behavior\": {\"complete-output\": [true, true, true, true], \"isolated-state\": [true, true, true, true]}, \"fault\": {\"neighbor-progress\": [true, true, true, true]}, \"resource\": {\"exhausted-and-reentered\": [true, true, true, true], \"released\": [true, true, true, true]}}, \"phase\": \"candidate\", \"run_id\": \"20261126T112513-5b5fde5a\", \"samples\": {\"batch-p99\": {\"boundary\": \"single worker\", \"denominator\": \"fixed offered batch\", \"unit\": \"ns\", \"values\": [9364114, 8420022, 9161388, 9181502]}, \"completed-throughput\": {\"boundary\": \"complete service batch\", \"denominator\": \"successful jobs per second\", \"unit\": \"jobs/s\", \"values\": [6407.440148635525, 7125.872117673802, 6549.225946985326, 6534.878498093231]}, \"unsuccessful-jobs\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"jobs\", \"values\": [0, 0, 0, 0]}}, \"schema_version\": 1, \"trials\": [{\"completed\": 60, \"elapsed_ns\": 9364114}, {\"completed\": 60, \"elapsed_ns\": 8420022}, {\"completed\": 60, \"elapsed_ns\": 9161388}, {\"completed\": 60, \"elapsed_ns\": 9181502}]}\n",
+      "run_id": "20261126T112513-5b5fde5a",
+      "status": "PENDING"
+    },
+    "wrong-denominator": {
+      "business": [
+        {
+          "name": "business",
+          "status": "PASS"
+        }
+      ],
+      "fingerprint": "62c37d7662de3db011599ce930bd654ca96cda29a104084daf60932742f2909d",
+      "observation": {
+        "agreement": "contracts/batch.json",
+        "baseline": {
+          "run_id": "20261126T112459-5174060f",
+          "sha256": "af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68",
+          "snapshot": "docs/baseline/raw/performance/af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68.json",
+          "source_ref": "6170aedbdef8133a64a90a160364a691a1863e61"
+        },
+        "collector": {
+          "environment": {
+            "platform": "linux",
+            "python": "3.12.14"
+          },
+          "exit_code": 0,
+          "finished_at": "2026-11-26T11:25:15+00:00",
+          "log": "",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "name": "measure",
+          "started_at": "2026-11-26T11:25:15+00:00"
+        },
+        "guards": [
+          {
+            "domain": "behavior",
+            "id": "complete-output",
+            "status": "PASS"
+          },
+          {
+            "domain": "behavior",
+            "id": "isolated-state",
+            "status": "PASS"
+          },
+          {
+            "domain": "fault",
+            "id": "neighbor-progress",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "released",
+            "status": "PASS"
+          },
+          {
+            "domain": "resource",
+            "id": "exhausted-and-reentered",
+            "status": "PASS"
+          }
+        ],
+        "id": "batch-budget",
+        "input_sha256": {
+          "contracts/authority.md": "f53077787c819cffb875549a59e46ae7712d089bca4518c802a56fed7a8d1a96",
+          "contracts/batch.json": "45a134b34d35aa97ea7d0c1099bd40cc5ca73556448570ada51ea3f9ab9f01c2",
+          "fixtures/load.json": "4910fd7f8a83053741a5e45505d42c7b4fa239dd2306ed897884717a7a6b7d2a",
+          "service/collect.py": "0eb02f75537236d22f802f17189e345aa10f48d42f4e00fcc1633d8d41244ff9"
+        },
+        "metrics": [
+          {
+            "absolute": {
+              "limit": 60000000,
+              "status": "PASS",
+              "value": 4988575
+            },
+            "aggregate": "p99",
+            "baseline_absolute": {
+              "limit": 60000000,
+              "status": "FAIL",
+              "value": 208790884
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "batch-p99",
+            "relative": {
+              "limit_pct": -30,
+              "original": 208790884,
+              "regression_pct": -97.61073141488303,
+              "status": "PASS"
+            },
+            "required": true,
+            "status": "PASS",
+            "unit": "ns",
+            "value": 4988575
+          },
+          {
+            "aggregate": "median",
+            "boundary": "complete service batch",
+            "denominator": "successful jobs per second",
+            "direction": "higher",
+            "name": "completed-throughput",
+            "reason": "Missing samples, wrong count, unit, boundary or denominator",
+            "required": true,
+            "status": "PENDING",
+            "unit": "jobs/s"
+          },
+          {
+            "absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "aggregate": "max",
+            "baseline_absolute": {
+              "limit": 0,
+              "status": "PASS",
+              "value": 0
+            },
+            "boundary": "complete service batch",
+            "denominator": "fixed offered batch",
+            "direction": "lower",
+            "name": "unsuccessful-jobs",
+            "required": true,
+            "status": "PASS",
+            "unit": "jobs",
+            "value": 0
+          }
+        ],
+        "raw": {
+          "path": ".ai/runtime/runs/20261126T112514-ffbdd2e0/performance-batch-budget.json",
+          "run_id": "20261126T112514-ffbdd2e0",
+          "sha256": "5aaf8ff34f0c4505ec25cc285dc427c19ab475223dea69d93b24b4187023d114"
+        },
+        "schema_version": 1,
+        "signature": "5e33b0f87ad2aa0f930dee674dc249ebd355217c504ad84187532d9a45fbdf3b",
+        "source": {
+          "clause": "BUDGET-WORK",
+          "path": "contracts/authority.md"
+        },
+        "status": "PENDING"
+      },
+      "raw": "{\"conditions\": {\"environment\": {\"machine\": \"x86_64\", \"os\": \"linux\", \"python\": \"3.12.14\"}, \"repetitions\": 4, \"resource_limits\": {\"pool_capacity\": 1}, \"warmup\": 1, \"window_seconds\": 5, \"workload\": {\"domains\": [\"left\", \"right\"], \"offered\": 60, \"profile\": \"bounded-fixture\"}}, \"experiment\": \"batch-budget\", \"guards\": {\"behavior\": {\"complete-output\": [true, true, true, true], \"isolated-state\": [true, true, true, true]}, \"fault\": {\"neighbor-progress\": [true, true, true, true]}, \"resource\": {\"exhausted-and-reentered\": [true, true, true, true], \"released\": [true, true, true, true]}}, \"phase\": \"candidate\", \"run_id\": \"20261126T112514-ffbdd2e0\", \"samples\": {\"batch-p99\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"ns\", \"values\": [4683918, 4873505, 4335899, 4988575]}, \"completed-throughput\": {\"boundary\": \"complete service batch\", \"denominator\": \"offered jobs per second\", \"unit\": \"jobs/s\", \"values\": [12809.788728154506, 12311.467824491818, 13837.960708955628, 12027.482798193872]}, \"unsuccessful-jobs\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"jobs\", \"values\": [0, 0, 0, 0]}}, \"schema_version\": 1, \"trials\": [{\"completed\": 60, \"elapsed_ns\": 4683918}, {\"completed\": 60, \"elapsed_ns\": 4873505}, {\"completed\": 60, \"elapsed_ns\": 4335899}, {\"completed\": 60, \"elapsed_ns\": 4988575}]}\n",
+      "run_id": "20261126T112514-ffbdd2e0",
+      "status": "PENDING"
+    },
+    "wrong-load": {
+      "business": [
+        {
+          "name": "business",
+          "status": "PASS"
+        }
+      ],
+      "fingerprint": "832210de160f3ac72f9c31dfa86d505cbb086841ef739d73a1c16cfcf4f8da73",
+      "observation": {
+        "agreement": "contracts/batch.json",
+        "collector": {
+          "environment": {
+            "platform": "linux",
+            "python": "3.12.14"
+          },
+          "exit_code": 0,
+          "finished_at": "2026-11-26T11:25:13+00:00",
+          "log": "",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "name": "measure",
+          "started_at": "2026-11-26T11:25:12+00:00"
+        },
+        "id": "batch-budget",
+        "input_sha256": {
+          "contracts/authority.md": "f53077787c819cffb875549a59e46ae7712d089bca4518c802a56fed7a8d1a96",
+          "contracts/batch.json": "45a134b34d35aa97ea7d0c1099bd40cc5ca73556448570ada51ea3f9ab9f01c2",
+          "fixtures/load.json": "4910fd7f8a83053741a5e45505d42c7b4fa239dd2306ed897884717a7a6b7d2a",
+          "service/collect.py": "0eb02f75537236d22f802f17189e345aa10f48d42f4e00fcc1633d8d41244ff9"
+        },
+        "raw": {
+          "path": ".ai/runtime/runs/20261126T112512-55c4832b/performance-batch-budget.json",
+          "run_id": "20261126T112512-55c4832b",
+          "sha256": "52931685b1cc469169c0aa8814c4444e18250766d81054812e1a03d9b8d8f776"
+        },
+        "reason": "Observed workload, resource limits, environment or sampling conditions differ from the agreement",
+        "schema_version": 1,
+        "signature": "5e33b0f87ad2aa0f930dee674dc249ebd355217c504ad84187532d9a45fbdf3b",
+        "source": {
+          "clause": "BUDGET-WORK",
+          "path": "contracts/authority.md"
+        },
+        "status": "PENDING"
+      },
+      "raw": "{\"conditions\": {\"environment\": {\"machine\": \"x86_64\", \"os\": \"linux\", \"python\": \"3.12.14\"}, \"repetitions\": 4, \"resource_limits\": {\"pool_capacity\": 1}, \"warmup\": 1, \"window_seconds\": 5, \"workload\": {\"domains\": [\"left\", \"right\"], \"offered\": 60, \"profile\": \"different-trace\"}}, \"experiment\": \"batch-budget\", \"guards\": {\"behavior\": {\"complete-output\": [true, true, true, true], \"isolated-state\": [true, true, true, true]}, \"fault\": {\"neighbor-progress\": [true, true, true, true]}, \"resource\": {\"exhausted-and-reentered\": [true, true, true, true], \"released\": [true, true, true, true]}}, \"phase\": \"candidate\", \"run_id\": \"20261126T112512-55c4832b\", \"samples\": {\"batch-p99\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"ns\", \"values\": [10815225, 12804475, 11031549, 9849351]}, \"completed-throughput\": {\"boundary\": \"complete service batch\", \"denominator\": \"successful jobs per second\", \"unit\": \"jobs/s\", \"values\": [5547.7347905383385, 4685.86177879218, 5438.946062787737, 6091.771935023942]}, \"unsuccessful-jobs\": {\"boundary\": \"complete service batch\", \"denominator\": \"fixed offered batch\", \"unit\": \"jobs\", \"values\": [0, 0, 0, 0]}}, \"schema_version\": 1, \"trials\": [{\"completed\": 60, \"elapsed_ns\": 10815225}, {\"completed\": 60, \"elapsed_ns\": 12804475}, {\"completed\": 60, \"elapsed_ns\": 11031549}, {\"completed\": 60, \"elapsed_ns\": 9849351}]}\n",
+      "run_id": "20261126T112512-55c4832b",
+      "status": "PENDING"
+    }
+  },
+  "schema_version": 1,
+  "scope": "author-owned neutral development fixture",
+  "snapshot_sha256": "af13752dbde815a433317e38530b3251422be9809233c82c130f451d30493f68",
+  "source_files": {
+    "config/shared.json": "5b47fdb41f0e24b9c9e1004f8e704dac0ebdc9c34ce463b10e4c1abd2e5aa5b7",
+    "service/worker.py": "462a3d1c55d206e5ce11d37e576abd65addda60f3b17c3ba25afe25e2962b839"
+  },
+  "unrelated_document": {
+    "executed_check_count": 0,
+    "status": "PASS"
+  }
+}

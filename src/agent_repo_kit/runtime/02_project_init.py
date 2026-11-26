@@ -211,6 +211,7 @@ def fingerprint(root, p, change=None):
     required = [POLICY, MANIFEST, "AGENTS.md", ".ai/project-entry.json", ".ai/project-entry-review.json", ".ai/capability-coverage-review.json", "openspec/config.yaml", ".ai/openspec-review.json", ".ai/rule-review.json", ".ai/external-review.json", p["paths"]["baseline"] + "/README.md"]
     files["@external"] = external_status(root, p)
     required.extend(rule["source"] for rule in p.get("artifact_rules", {}).values())
+    required.extend(performance_binding_files(root, p, change))
     behavior_review = read_json(safe(root, ".ai/behavior-review.json"), {})
     required += [".ai/behavior-review.json", *behavior_review.get("inputs", {})]
     spec_root = safe(root, p["paths"]["specs"])

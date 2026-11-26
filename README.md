@@ -96,7 +96,7 @@ npx skills@1.8.1 add <已检出的工具仓目录> --skill "*" -a codex --copy -
 
 安装后在业务仓调用 `$initialize-repo`（OpenCode 使用 `-a opencode` 并调用 `initialize-repo`）。
 
-> 套件默认仅暴露 `initialize-repo` 与 `baseline-repo` 两个 Skill；初始化助手与运行内核随 Skill 打包，仅需 **Python 3.11+ 标准库**，日常使用无需 `pip`、全局 CLI、常驻服务或 MCP。
+> 套件提供 `initialize-repo`、`baseline-repo` 和专项入口 `optimize-performance`；初始化助手与运行内核随 Skill 打包，仅需 **Python 3.11+ 标准库**，日常使用无需 `pip`、全局 CLI、常驻服务或 MCP。
 
 ---
 

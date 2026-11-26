@@ -16,12 +16,14 @@ import hashlib
 import html
 import io
 import json
+import math
 import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
 import shlex
 import signal
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -44,7 +46,7 @@ DECLARED_ID = re.compile(r"\b[A-Z][A-Z0-9_]*(?:-[A-Z0-9_]+)*-\d+[A-Z0-9_]*\b")
 VERIFY_START = "<!-- agent-repo-kit:verification:start -->"
 VERIFY_END = "<!-- agent-repo-kit:verification:end -->"
 ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
-SKILLS = ("initialize-repo", "baseline-repo")
+SKILLS = ("initialize-repo", "baseline-repo", "optimize-performance")
 AGENT_DIRS = {"codex": ".agents/skills", "claude": ".claude/skills", "opencode": ".opencode/skills"}
 IGNORED_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache", "target", "build", "dist"}
 SOURCE_SUFFIXES = {".py", ".java", ".kt", ".go", ".rs", ".c", ".h", ".cpp", ".hpp", ".js", ".ts", ".tsx", ".jsx", ".cs", ".rb", ".php", ".sh", ".sql", ".yaml", ".yml", ".toml", ".xml", ".json"}
@@ -246,6 +248,7 @@ def policy_at(root):
         source = safe(root, rule.get("source"))
         if not source.is_file():
             raise KitError(f"Rule {name} needs a real repository policy source: {source.relative_to(root)}")
+    performance_registry(root, p)
     names = set()
     for check in p["checks"]:
         if not isinstance(check, dict) or not ID.fullmatch(str(check.get("name", ""))):

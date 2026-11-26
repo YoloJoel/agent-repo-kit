@@ -181,11 +181,10 @@ Onboarding SHALL deduplicate identical findings and distinguish verification deb
 
 Verification: automated and native-tool checks
 
-Claude Code SHALL receive a native plugin and marketplace manifest with two onboarding Skills.
-Other hosts SHALL be able to install standard root skills/<name>/SKILL.md folders.
-The initialize-repo folder SHALL contain all initialization code/resources and work when
-copied alone without the repository, installed Python packages or a source bootstrap.
-Project initialization SHALL preserve installer-owned Skills and avoid creating duplicates.
+Claude Code SHALL receive a native plugin and marketplace. All three Skills, including
+optimize-performance, SHALL be installable from standard root skills/<name>/SKILL.md folders.
+The initialize-repo folder SHALL work independently of the repository and Python packages.
+Project initialization SHALL preserve installer-owned Skills without duplicating them.
 
 #### Scenario: Initialize from a copied installed Skill
 
@@ -645,7 +644,6 @@ Onboarding SHALL reconcile applicable OpenSpec schema/context/rules with source-
 - WHEN only a timestamp changes without input bytes changing
 - THEN timestamp ordering alone does not invalidate that record
 
-
 ### Requirement: REQ-BEHAVIOR-QUALITY-001 Behavior evidence and candidate review
 
 Verification: automated
@@ -959,3 +957,38 @@ with one.
 - GIVEN a behavior plan naming a critical consumer and no independent check failure
 - WHEN the consumer has no mapping or a mapped behavior case is missing
 - THEN readiness and delivery report the unresolved consumer and stay pending
+
+### Requirement: Verify scoped performance agreements through the common Change lifecycle (REQ-PERFORMANCE-001)
+
+Verification: automated
+
+The toolkit SHALL support optional versioned agreements for project-native performance
+collectors, binding the source and collector inputs, workload, environment, limits, sampling
+rules, metric semantics and thresholds. The same evaluator SHALL run for the task Skill and
+ordinary Changes matched by affected paths, including mapped shared configuration.
+
+#### Scenario: Candidate meets the applicable limits and guard assertions
+
+- GIVEN an agreement and a confirmed original with comparable raw samples for each relative metric
+- WHEN delivery collects the candidate samples for the same conditions and metric scope
+- THEN the report retains the source and run fingerprints and raw evidence, evaluates all required absolute and relative limits, reports original limit breaches and reports behavior, resource and fault guards separately
+
+#### Scenario: Failed or incomparable candidate evidence
+
+- GIVEN an affected agreement with a required limit or guard
+- WHEN a valid sample or guard shows a breach
+- THEN delivery fails even if the ordinary functional tests pass
+- WHEN evidence is insufficient, mismatched or stale and no valid evidence already establishes a breach
+- THEN the affected obligation remains pending
+
+#### Scenario: Ordinary work outside the agreement
+
+- GIVEN an accepted agreement mapped to service and shared dependencies
+- WHEN an ordinary Change edits unrelated documentation
+- THEN normal lightweight verification applies without running the performance collector
+
+#### Scenario: Proposed change to an accepted budget
+
+- GIVEN an accepted agreement and a proposal to change the threshold or the measured conditions
+- WHEN the author verifies the Change before native archive
+- THEN the accepted agreement remains intact and the target is used only with a delta and an Accepted decision that binds the exact old and target agreements

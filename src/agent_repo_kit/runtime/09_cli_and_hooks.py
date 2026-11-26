@@ -119,6 +119,11 @@ def ci_verify(root, p, base, local=False):
             if adr_body(old_text) != adr_body(new_text):
                 immutable.append({"status": "FAIL", "code": "accepted-adr", "message": f"Accepted ADR body changed; preserve it and add a superseding decision: {relative}"})
     behavior = candidate_behavior_paths(root, p, changed, comparison, renames)
+    existing_performance = performance_catalog(root, p, comparison or "HEAD")
+    current_performance = performance_catalog(root, p)
+    obligations = [*existing_performance.values(), *current_performance.values()]
+    performance_paths_changed = {path for path in changed if any(performance_matches(row, [path]) for row in obligations)}
+    behavior = sorted(set(behavior) | performance_paths_changed)
     lightweight = set()
     for path in safe(root, ".ai/notes").glob("*.json"):
         if path.relative_to(root).as_posix() not in changed:
@@ -132,13 +137,16 @@ def ci_verify(root, p, base, local=False):
             if actual == expected:
                 lightweight.add(relative)
     protected = ({path for path in lightweight if matching_artifact_rules(p, [path])}
-                 | managed_rename_paths(behavior, renames))
+                 | managed_rename_paths(behavior, renames) | performance_paths_changed)
     lightweight -= protected
     behavior = [relative for relative in behavior if relative not in lightweight]
     selection = work_selection(root, p, changed, behavior)
     candidates = [item["id"] for item in selection["candidates"]]
     uncovered = [path for path in behavior if not any(path in item["files"] for item in selection["candidates"])]
     results = list(immutable) + delivery_knowledge_findings(root, p, changed)
+    if not candidates and any(current_performance.get(identity) != old for identity, old in existing_performance.items()):
+        results.append({"status": "FAIL", "code": "performance-current-policy",
+                        "message": "An accepted performance agreement was changed or removed without a scoped Change and decision."})
     if selection["ambiguous"]:
         return {"status": "PENDING", "code": "ambiguous-change", "message": "Overlapping work scopes match the same real diff; clarify associations without guessing.", "candidates": candidates, "overlaps": selection["overlaps"], "behavior_files": behavior, "executed_check_count": 0}
     executed_count = 0
@@ -150,11 +158,15 @@ def ci_verify(root, p, base, local=False):
             results.append({"status": "FAIL", "code": "classification", "message": f"{change} is marked docs but intersects behavior/configuration changes."})
         else:
             peers = [item for item in selection["candidates"] if item["id"] != change]
-            has_consumers = bool(behavior_plan(root, p, change).get("consumers"))
-            report = verify(root, p, "delivery" if affects_behavior or has_consumers else "specification", change, base, peer_scopes=peers,
+            plan = behavior_plan(root, p, change)
+            has_delivery_obligations = bool(plan.get("consumers") or performance_plan(plan))
+            report = verify(root, p, "delivery" if affects_behavior or has_delivery_obligations else "specification", change, base, peer_scopes=peers,
                             candidate_paths=next(item["files"] for item in selection["candidates"] if item["id"] == change))
             executed_count += sum(item["status"] in {"PASS", "FAIL"} and "argv" in item for item in report["checks"])
-            results.append({"status": report["status"], "change": change, "phase": report["phase"], "run_id": report["run_id"], "checks": report["checks"], "findings": report["findings"]})
+            row = {"status": report["status"], "change": change, "phase": report["phase"], "run_id": report["run_id"], "checks": report["checks"], "findings": report["findings"]}
+            if "performance" in report:
+                row.update(performance=report["performance"], fingerprint=report["fingerprint"])
+            results.append(row)
     light_checks = []
     light_findings = []
     if lightweight:
@@ -162,7 +174,7 @@ def ci_verify(root, p, base, local=False):
         run_dir.mkdir(parents=True)
         start_signature = lightweight_input_signature(root, p, base)
         for check in p["checks"]:
-            if "delivery" not in check.get("phases", ["ready", "delivery"]):
+            if performance_collector(check) or "delivery" not in check.get("phases", ["ready", "delivery"]):
                 continue
             if check.get("type", "command") == "command":
                 light_checks.append(run_check(root, check, run_dir))

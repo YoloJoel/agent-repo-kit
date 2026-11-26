@@ -81,6 +81,12 @@
         "minLength": 1
       }
     },
+    "performance_contracts": {
+      "description": "Optional accepted performance agreement paths keyed by stable agreement ID.",
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"},
+      "additionalProperties": {"$ref": "#/$defs/path"}
+    },
     "checks": {
       "type": "array",
       "items": {

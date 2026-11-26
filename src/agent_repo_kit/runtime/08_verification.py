@@ -298,7 +298,7 @@ def behavior_plan(root, p, change):
         for name, ids in consumers.items()
     ):
         raise KitError("Behavior plan consumers must map consumer names to lists of behavior case IDs")
-    names = {item["name"] for item in p["checks"] if item.get("required", True)}
+    names = {item["name"] for item in p["checks"] if item.get("required", True) and not performance_collector(item)}
     seen = set()
     for case in plan["cases"]:
         if not isinstance(case, dict) or any(not isinstance(case.get(key), str) or not case[key].strip() for key in ("id", "effect", "source", "expected")):
@@ -591,7 +591,7 @@ def project_obligations(root, p, directory, metadata, phase, paths, deltas):
     return findings
 
 
-def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_paths=None, peer_scopes=None):
+def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_paths=None, peer_scopes=None, diff=None):
     directory, metadata = change_at(root, p, change)
     if refs is None:
         if phase == "specification" and candidate_paths is None:
@@ -599,7 +599,9 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
         origin = target_original(root, p, directory, metadata) if phase == "delivery" else None
         refs = change_verification_refs(root, p, directory, metadata, phase, base, origin)
     comparison, original_ref, trusted_origin = refs
-    actual_paths, renames = verification_diff(root, p, comparison) if comparison or candidate_paths is None else ([], [])
+    if diff is None:
+        diff = verification_diff(root, p, comparison) if comparison or candidate_paths is None else ([], [])
+    actual_paths, renames = diff
     changed = actual_paths if candidate_paths is None else candidate_paths
     findings = []
     scope_paths = candidate_behavior_paths(root, p, actual_paths, comparison, renames) if actual_paths else []
@@ -866,7 +868,7 @@ def python_probe_supported(argv):
                         and len(argv) > 1 and (argv[1] in {"-c", "-m"} and len(argv) > 2 or not argv[1].startswith("-")))
 
 
-def run_check(root, check, run_dir, observations=None, test_paths=None):
+def run_check(root, check, run_dir, observations=None, test_paths=None, *, execution_env=None):
     result = {"name": check["name"], "type": check.get("type", "command"), "required": check.get("required", True), "started_at": now()}
     argv = [sys.executable if part == "{python}" else part for part in check["argv"]]
     cwd = root if check.get("cwd", ".") == "." else safe(root, check["cwd"])
@@ -878,6 +880,8 @@ def run_check(root, check, run_dir, observations=None, test_paths=None):
     preexisting_report = report_path.exists()
     run_id = run_dir.name
     executed_argv = [part.replace("{case_report}", str(report_path)).replace("{run_dir}", str(run_dir)) for part in argv]
+    if performance_collector(check):
+        executed_argv[1] = str(safe(root, "hack/ai/assets/performance_gate.py"))
     report_kind = report_config.get("format") if report_config else None
     if observations is not None and not report_config and python_probe_supported(argv):
         executed_argv = [argv[0], str(ASSETS / "execution_probe.py"), str(report_path), str(root), dump(argv[1:]), dump(test_paths or ["tests", "src/test"])]
@@ -885,7 +889,7 @@ def run_check(root, check, run_dir, observations=None, test_paths=None):
     result["executed_argv"] = executed_argv
     try:
         with log.open("wb") as stream:
-            completed = subprocess.run(executed_argv, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT, timeout=check.get("timeout", 300), check=False, env={**os.environ, "ARK_VERIFY_ACTIVE": "1", "ARK_RUN_ID": run_id, "ARK_CASE_REPORT": str(report_path), "PYTHONPYCACHEPREFIX": str(run_dir / "bytecode")})
+            completed = subprocess.run(executed_argv, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT, timeout=check.get("timeout", 300), check=False, env={**os.environ, "ARK_VERIFY_ACTIVE": "1", "ARK_RUN_ID": run_id, "ARK_CASE_REPORT": str(report_path), "PYTHONPYCACHEPREFIX": str(run_dir / "bytecode"), **(execution_env or {})})
         result.update(status="PASS" if completed.returncode == 0 else "FAIL", exit_code=completed.returncode)
         if completed.returncode < 0:
             try: result["termination"] = signal.Signals(-completed.returncode).name
@@ -1072,6 +1076,8 @@ def baseline_verify(root, p, selected=None, counterexamples=False):
         atomic(run_dir / "inputs.json", dump(before))
         checks, findings, changed, after_signature = [], [], [], signature
         for check in p["checks"]:
+            if performance_collector(check):
+                continue
             stub = {"name": check["name"], "type": check.get("type", "command"), "required": check.get("required", True)}
             reason = ("Not selected; this run leaves the configured check unexecuted." if check["name"] not in selected_names else
                       "Inputs changed during execution; rerun against stable source and policy." if changed else
@@ -1177,9 +1183,10 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         directory, metadata = change_at(root, p, change)
         target_origin = target_original(root, p, directory, metadata)
         refs = change_verification_refs(root, p, directory, metadata, phase, base, target_origin)
-        _, original_ref, _ = refs
+        comparison, original_ref, _ = refs
+        actual_diff = verification_diff(root, p, comparison) if comparison or candidate_paths is None else ([], [])
         findings += change_findings(root, p, change, phase, refs=refs, candidate_paths=candidate_paths,
-                                    peer_scopes=peer_scopes or ())
+                                    peer_scopes=peer_scopes or (), diff=actual_diff)
     elif phase != "structure":
         raise KitError("A ready/delivery verification needs --change ID")
     start_fingerprint = fingerprint(root, p, change)
@@ -1187,6 +1194,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
     run_dir = safe(root, ".ai/runtime/runs/" + run_id)
     run_dir.mkdir(parents=True)
     checks = []
+    performance, baseline_writes = [], []
     if phase in {"ready", "delivery"}:
         if os.environ.get("ARK_VERIFY_ACTIVE"):
             raise KitError("Recursive verification detected; a check cannot run its own delivery verifier.")
@@ -1197,6 +1205,8 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         planned_cases = behavior_plan(root, p, change)["cases"]
         unknown_baseline = phase == "ready" and any(item["code"] in {"baseline-late", "baseline-origin"} for item in findings)
         for check in p["checks"]:
+            if performance_collector(check):
+                continue
             if phase not in check.get("phases", ["ready", "delivery"]):
                 continue
             if before_names is not None and check["name"] not in before_names:
@@ -1223,9 +1233,27 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                           else {name for case in behavior_plan(root, p, change)["cases"] for name in case["checks"]})
         for name in sorted(required_names - {item["name"] for item in checks}):
             checks.append({"name": name, "required": True, "status": "NOT_RUN", "reason": "The behavior plan requires this check at this phase; check.phases excluded it."})
+        actual, _ = actual_diff
+        affected = (actual if candidate_paths is None else sorted(set(actual) & set(candidate_paths))
+                    if comparison else candidate_paths)
+        if not refs[0] and git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None:
+            affected = [path for path in affected if change_includes_path(metadata, path)]
+        contracts, performance_issues = performance_findings(root, p, directory, metadata, phase, refs, affected)
+        findings.extend(performance_issues)
+        for _, contract in sorted(contracts.items()):
+            row, snapshot = performance_run(root, p, directory, metadata, contract, phase, refs,
+                                            start_fingerprint, run_dir, selected, findings)
+            performance.append(row)
+            if snapshot:
+                baseline_writes.append((row['id'], snapshot))
+        if phase == "ready" and any(row["status"] != "PASS" for row in performance):
+            baseline_writes.clear()
     if fingerprint(root, p, change) != start_fingerprint:
         findings.append({"status": "FAIL", "code": "inputs-changed", "message": "Verification inputs changed while checks were running; inspect generated files and rerun."})
     report = {"schema_version": 1, "run_id": run_id, "phase": phase, "change": change, "created_at": now(), "kit_version": VERSION, "python": sys.version.split()[0], "platform": sys.platform, "source_ref": (git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None, "fingerprint": start_fingerprint, "base": base, "findings": findings, "checks": checks, "status": overall(findings, checks)}
+    if performance:
+        report["performance"] = {"schema_version": 1, "contracts": performance, "status": overall(performance, [])}
+        report["status"] = overall([{"status": report["status"]}, report["performance"]], [])
     if phase == "structure":
         report["scope"] = "Asset integrity and declared specification structure/mapping only; empty specifications do not establish onboarding completion."
         report["onboarding_complete"] = False
@@ -1248,11 +1276,15 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                                  "signature": behavior_signature(root, p, change)["sha256"]}
         if target_origin:
             report["target_origin"] = target_origin
-    atomic(run_dir / "result.json", dump(report))
+    if phase == "ready" and report["status"] != "PASS":
+        for row in performance:
+            row.pop("baseline", None)
     if change:
         directory, change_metadata = change_at(root, p, change)
         scope = change_metadata["scope"]
         scope_exclusions = change_metadata.get("scope_exclusions", [])
+        if phase == "ready" and report["status"] == "PASS" and baseline_writes:
+            persist_performance_baselines(root, directory, baseline_writes)
         if phase == "ready" and report["status"] == "PASS" and change_metadata["kind"] != "docs":
             signature = behavior_signature(root, p, change)
             if signature["before_checks"]:
@@ -1294,10 +1326,13 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         lines = [f"# Verification: {change}", "", f"Conclusion: {report['status']}", f"Phase: {phase}", f"Fingerprint: {start_fingerprint}", f"Run: {run_id}", "", "## Findings", ""]
         lines += [f"- {x['status']}: {x['message']}" for x in findings] or ["- No structural findings. This does not establish semantic completeness."]
         lines += ["", "## Checks", ""] + [f"- {x['name']}: {x['status']} — {x.get('reason', x.get('log', ''))}" for x in checks]
+        if performance:
+            lines += ["", "## Performance", ""] + [f"- {row['id']}: {row['status']} ({row['agreement']})" for row in performance]
         lines += ["", "## Evidence", "", f"Runtime evidence: `.ai/runtime/runs/{run_id}/result.json`. Verify the candidate locally; optional CI can independently run the same checks.", ""]
         report_path = directory / "verify-report.md"
         existing = report_path.read_text(encoding="utf-8") if report_path.is_file() else ""
         atomic(report_path, verification_document(existing, "\n".join(lines)))
+    atomic(run_dir / "result.json", dump(report))
     return report
 
 
@@ -1394,7 +1429,7 @@ def doctor(root, p):
         skill_delivery = p.get("skill_delivery", "repository")
         skill_files = all(safe(root, AGENT_DIRS[agent] + "/" + skill + "/SKILL.md").is_file() for skill in SKILLS) if skill_delivery == "repository" else None
         adapters.append({"agent": agent, "executable": executable, "skill_delivery": skill_delivery, "skill_files": skill_files, "live_loading": "NOT_VERIFIED", "hook_trust": "NOT_VERIFIED", "hooks": ("CONFIGURATION_ONLY" if configured else "NOT_CONFIGURED") if agent in {"codex", "claude"} else "NOT_IMPLEMENTED"})
-    return {"status": overall(findings, []), "kit_version": VERSION, "mode": p["mode"], "python": sys.version.split()[0], "git": shutil.which("git"), "ark_on_path": shutil.which("ark"), "findings": findings, "adapters": adapters, "branch_protection": "NOT_VERIFIED", "checks_configured": len(p["checks"]), "unconfirmed_command_candidates": [x for x in p.get("command_candidates", []) if not x.get("confirmed", False)], "baseline_findings": baseline_findings(root, p)}
+    return {"status": overall(findings, []), "kit_version": VERSION, "mode": p["mode"], "python": sys.version.split()[0], "git": shutil.which("git"), "ark_on_path": shutil.which("ark"), "findings": findings, "adapters": adapters, "branch_protection": "NOT_VERIFIED", "checks_configured": len(p["checks"]), "capabilities": {"performance_protocol": 1}, "unconfirmed_command_candidates": [x for x in p.get("command_candidates", []) if not x.get("confirmed", False)], "baseline_findings": baseline_findings(root, p)}
 
 
 def work_selection(root, p, changed=None, behavior=None, renames=()):
