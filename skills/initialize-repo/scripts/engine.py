@@ -4931,17 +4931,15 @@ def require_published_consumer_inputs(root, p, metadata, changed, scopes):
     return expected
 
 
-def persist_consumer_runtime(directory, metadata, result, inputs, scope_binding):
-    path = directory / CONSUMER_RUNTIME_RECEIPT
+def consumer_runtime_record(directory, metadata, result, inputs, scope_binding):
     if inputs:
         record = {"schema_version": 1, "change": metadata["id"], "inputs": inputs, "run_id": result["run_id"],
                   "fingerprint": result["fingerprint"], "scope": runtime_scope_identity(metadata),
                   "proposal_sha256": digest((directory / "proposal.md").read_bytes())}
         if scope_binding:
             record["scope_acceptance_sha256"] = scope_binding
-        atomic(path, dump(sealed_governance(record)))
-    elif path.is_file():
-        path.unlink()  # A reversion before archiving cannot leave an earlier provisional acceptance.
+        return dump(sealed_governance(record))
+    return None  # A reversion before archiving withdraws the provisional acceptance.
 
 
 def publish_delivery(root, p, directory, metadata, report, original_ref, local_delta, changed=(), consumer_scopes=()):
@@ -4973,11 +4971,16 @@ def native_scope_revision(root):
     return raw.decode().strip() if raw else None
 
 
-def native_scope_inputs(p, revision, proposal):
+def needs_native_scope_acceptance(metadata, runtime_inputs, enrollment):
+    return bool(runtime_inputs or enrollment or (metadata["scope_revision"] and metadata["scope_contextual"]))
+
+
+def native_scope_inputs(p, metadata, revision, proposal):
     policy = {"source_paths": p["source_paths"], "exclude": p.get("exclude", []),
               "paths": {key: p["paths"][key] for key in ("baseline", "changes", "templates", "evidence")
                         if key in p["paths"]}}
-    return {"policy": policy, "revision": revision, "proposal_sha256": digest(proposal)}
+    return {"policy": policy, "revision": revision, "proposal_sha256": digest(proposal),
+            "inferred_paths": metadata["scope_inferences"], "inference_sources": metadata["scope_inference_sources"]}
 
 
 def resolve_native_scope(root, proposal, inputs, tip=None):
@@ -4992,10 +4995,15 @@ def resolve_native_scope(root, proposal, inputs, tip=None):
     if revision is not None and (not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", revision)
                                  or git(root, "merge-base", "--is-ancestor", revision, tip or "HEAD", optional=True) is None):
         return None
-    return file_change_scope(root, policy, proposal.decode(), revision)
+    scope = file_change_scope(root, policy, proposal.decode(), revision, details=True)
+    if "inferred_paths" in inputs and inputs["inferred_paths"] != scope["scope_inferences"]:
+        return None
+    if "inference_sources" in inputs and inputs["inference_sources"] != scope["scope_inference_sources"]:
+        return None
+    return scope
 
 
-def native_scope_acceptance(root, directory, proposal, ref=None):
+def native_scope_acceptance(root, directory, proposal, ref=None, delivery=None):
     path = safe(root, (directory / NATIVE_SCOPE_ACCEPTANCE).relative_to(root).as_posix())
     if not path.is_file():
         return None, None
@@ -5010,17 +5018,59 @@ def native_scope_acceptance(root, directory, proposal, ref=None):
                 or not re.fullmatch(r"[0-9]{8}T[0-9]{6}-[a-f0-9]{8}", str(report.get("run_id")))
                 or not re.fullmatch(r"[0-9a-f]{64}", str(report.get("fingerprint")))):
             return None, None
+        if delivery is not None and any(report[key] != delivery.get(key) for key in ("run_id", "fingerprint")):
+            return None, None
         scope = resolve_native_scope(root, proposal, report.get("scope_inputs"), ref)
     except (KitError, ValueError, TypeError):
         return None, None
     return (scope, digest(raw)) if scope else (None, None)
 
 
-def archived_native_scope(root, directory, proposal, ref):
-    scope, binding = native_scope_acceptance(root, directory, proposal, ref)
-    # Older records can still use their Proposal and policy. Without a
-    # witnessed revision, context-only names cannot acquire scope from a tree.
-    return scope or (file_change_scope_at(root, ref, proposal) if ref else None), binding
+def native_scope_legacy_claim(root, directory, change, ref):
+    receipt = (directory / CONSUMER_RUNTIME_RECEIPT).relative_to(root).as_posix()
+    runtime = runtime_receipt_record(git_file(root, ref, receipt)) if ref else {}
+    if runtime:
+        return runtime
+    consumer = archived_consumer_receipt(root, directory, change)
+    return {**consumer["delivery"], "scope": consumer["scope"], "change": change} if consumer else {}
+
+
+def legacy_native_scope(root, directory, proposal, ref, claim):
+    if not ref:
+        return None
+    scope = file_change_scope_at(root, ref, proposal)
+    if not scope or not scope["scope_contextual"]:
+        return scope
+    recorded = claim.get("scope")
+    if not isinstance(recorded, dict) or not isinstance(recorded.get("scope"), list):
+        return None
+    expected = runtime_scope_identity(recorded)
+    if runtime_scope_identity(scope) == expected:
+        return scope
+    path = (directory / "verification.json").relative_to(root).as_posix()
+    raw = git_file(root, ref, path)
+    try:
+        report = json.loads(raw) if raw else {}
+    except (ValueError, UnicodeError):
+        return None
+    if not isinstance(report, dict):
+        return None
+    source = report.get("source_ref")
+    if (report.get("status") != "PASS" or report.get("phase") != "delivery"
+            or any(report.get(key) != claim.get(key) for key in ("change", "run_id", "fingerprint"))
+            or not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", source)
+            or git(root, "merge-base", "--is-ancestor", source, ref, optional=True) is None):
+        return None
+    historical = file_change_scope_at(root, ref, proposal, source)
+    return historical if historical and runtime_scope_identity(historical) == expected else None
+
+
+def archived_native_scope(root, directory, proposal, ref, claim):
+    scope, binding = native_scope_acceptance(root, directory, proposal, ref,
+                                              claim if "scope_acceptance_sha256" in claim else None)
+    if scope or "scope_acceptance_sha256" in claim or (directory / NATIVE_SCOPE_ACCEPTANCE).exists():
+        return scope, binding
+    return legacy_native_scope(root, directory, proposal, ref, claim), None
 
 
 def prepare_native_scope_acceptance(root, p, directory, metadata, result):
@@ -5029,14 +5079,12 @@ def prepare_native_scope_acceptance(root, p, directory, metadata, result):
     scope = resolve_native_scope(root, proposal, inputs)
     expected = runtime_scope_identity(metadata)
     if (not scope or runtime_scope_identity(scope) != expected or inputs["revision"] != result.get("source_ref")
-            or inputs != native_scope_inputs(p, inputs["revision"], proposal)):
+            or inputs != native_scope_inputs(p, metadata, inputs["revision"], proposal)):
         raise KitError("The verified native scope inputs no longer match; rerun delivery before archiving")
-    previous, binding = native_scope_acceptance(root, directory, proposal)
-    if previous and runtime_scope_identity(previous) == expected:
-        return binding, None
     record = {key: result[key] for key in ("schema_version", "change", "phase", "status", "run_id", "fingerprint", "scope_inputs")}
     raw = dump(record)
-    return digest(raw.encode()), raw
+    path = directory / NATIVE_SCOPE_ACCEPTANCE
+    return digest(raw.encode()), None if path.is_file() and path.read_bytes() == raw.encode() else raw
 def baseline_work_packet(root, p, capability=None, max_source_bytes=12000, max_excerpts=8, record=False):
     """Bound one task using existing authorities, while retaining the whole work denominator."""
     if not 1 <= max_source_bytes <= 262144 or not 1 <= max_excerpts <= 64:
@@ -6058,7 +6106,7 @@ def proposal_scope_role(label):
     return "context"
 
 
-def proposal_scope(root, p, proposal, ref=None):
+def proposal_scope(root, p, proposal, ref=None, contextual=None, inferred=None):
     """Read positive scope declarations independently of whether paths exist."""
     parts = {"declared": [], "excluded": [], "context": []}
     sections = []
@@ -6122,12 +6170,21 @@ def proposal_scope(root, p, proposal, ref=None):
             path_shaped = re.fullmatch(r"[\w./-]+", candidate) and (path.suffix or "/" in candidate)
             if declared or path_shaped or raw.endswith("/") or not is_behavior(relative):
                 result.add(relative)
-            elif ref and not any(historical_mode(part) == b"120000"
-                                 for part in (path, *path.parents) if part != PurePosixPath(".")):
-                if known_sources is None:
-                    known_sources = committed_source_ledger(root, ref)
-                if historical_mode(path) is not None or relative in known_sources:
-                    result.add(relative)
+            else:
+                if contextual is not None:
+                    contextual.add(relative)
+                if ref and not any(historical_mode(part) == b"120000"
+                                   for part in (path, *path.parents) if part != PurePosixPath(".")):
+                    source = "tree" if historical_mode(path) is not None else None
+                    if not source:
+                        if known_sources is None:
+                            known_sources = committed_source_ledger(root, ref)
+                        if relative in known_sources:
+                            source = "ledger"
+                    if source:
+                        result.add(relative)
+                        if inferred is not None:
+                            inferred[relative] = source
         return result
 
     omitted = paths(parts["excluded"], declared=True)
@@ -6137,16 +6194,20 @@ def proposal_scope(root, p, proposal, ref=None):
     return sorted(remaining or included), sorted(omitted)
 
 
-def file_change_scope(root, p, proposal, ref=None):
-    scope, exclusions = proposal_scope(root, p, proposal, ref)
+def file_change_scope(root, p, proposal, ref=None, *, details=False):
+    contextual, inferred = set(), {}
+    scope, exclusions = proposal_scope(root, p, proposal, ref, contextual, inferred)
     return {"scope": sorted(set(scope or p.get("source_paths", ["."]))),
             "scope_source": "proposal" if scope else "repository",
+            **({"scope_contextual": sorted(contextual), "scope_inferences": sorted(inferred.keys() & set(scope)),
+                "scope_inference_sources": {path: inferred[path] for path in sorted(inferred.keys() & set(scope))}}
+               if details else {}),
             **({"scope_exclusions": exclusions} if exclusions else {})}
 
 
-def file_change_scope_at(root, ref, proposal):
+def file_change_scope_at(root, ref, proposal, tree=None):
     policy = git_file(root, ref, POLICY)
-    return file_change_scope(root, json.loads(policy), proposal.decode()) if policy and proposal else None
+    return file_change_scope(root, json.loads(policy), proposal.decode(), tree, details=True) if policy and proposal else None
 
 
 def file_change_metadata(root, p, directory):
@@ -6157,20 +6218,20 @@ def file_change_metadata(root, p, directory):
     kind = proposal_field(proposal, "Kind")
     records = [item for path in deltas for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)]
     removed = [item["id"] for item in records if item["section"] == "REMOVED"]
-    scope = None
+    scope, scope_unverified = None, False
     scope_revision = native_scope_revision(root)
     if directory.parent.name == "archive":
         relative = (directory / "proposal.md").relative_to(root).as_posix()
         ref = recorded_paths(root, relative).get(relative)
         archived_proposal = git_file(root, ref, relative) if ref else (directory / "proposal.md").read_bytes()
-        scope, _ = archived_native_scope(root, directory, archived_proposal, ref)
+        scope, _ = archived_native_scope(root, directory, archived_proposal, ref,
+                                        native_scope_legacy_claim(root, directory, name, ref))
         if ref or (directory / NATIVE_SCOPE_ACCEPTANCE).is_file():
             scope_revision = None
-            if scope is None and ((directory / CONSUMER_RUNTIME_RECEIPT).is_file()
-                                  or safe(root, f"{CONSUMER_RECEIPTS}/{name}.json").is_file()):
-                raise KitError(f"Restore the policy and Proposal for the archived Change: {name}")
+            scope_unverified = scope is None
     return {"schema_version": 1, "id": name, "kind": kind or ("feature" if deltas else "unclassified"),
-            **(scope or file_change_scope(root, p, proposal, scope_revision)),
+            **(scope or file_change_scope(root, p, proposal, scope_revision, details=True)),
+            "scope_unverified": scope_unverified,
             "scope_revision": scope_revision, "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
             "removed_requirements": sorted(set(removed)), "state": "complete" if directory.parent.name == "archive" else "draft", "origin": "files"}
 
@@ -6954,18 +7015,26 @@ def stored_consumer_acceptances(root):
     source = governance_source(root)
     history = recorded_paths(root, CONSUMER_RECEIPTS + "/*.json") if source != "local" else {}
     current = {file.relative_to(root).as_posix(): file for file in safe(root, CONSUMER_RECEIPTS).glob("*.json")}
+    archive_refs = {}
+    if history:
+        changes = read_json(safe(root, POLICY)).get("paths", {}).get("changes", "openspec/changes")
+        archive_refs = {re.sub(r"^\d{4}-\d{2}-\d{2}-", "", PurePosixPath(path).parent.name): revision
+                        for path, revision in recorded_paths(root, f"{changes}/archive/*/proposal.md").items()}
     accepted = {}
     for path in dict.fromkeys([*history, *sorted(current)]):
-        revision = history.get(path)
+        revision = archive_refs.get(PurePosixPath(path).stem)
         actual = current[path].read_bytes() if path in current else None
         raw = git_file(root, revision, path) if revision else actual
+        present_at_archive = bool(raw) if revision else True
+        if raw is None and path in history:
+            raw = git_file(root, history[path], path)
         try:
             record = read_consumer_receipt(raw)
             if path != f"{CONSUMER_RECEIPTS}/{record['change']}.json" or not ID.fullmatch(record["change"]):
                 raise KitError("Consumer acceptance path and Change identity differ")
         except (KitError, KeyError, TypeError, ValueError):
             raise KitError(f"Restore the verified consumer acceptance record: {path}") from None
-        accepted[record["change"]] = (record, revision, raw == actual and source != "shallow")
+        accepted[record["change"]] = (record, revision, present_at_archive and raw == actual and source != "shallow")
     sequences = [row["sequence"] for row, _, _ in accepted.values() if "sequence" in row]
     if any(type(number) is not int or number < 1 for number in sequences) or len(set(sequences)) != len(sequences):
         raise KitError("Consumer acceptance order is invalid; restore the original receipts")
@@ -6976,9 +7045,11 @@ def archived_consumer_receipt(root, directory, change):
     if directory.parent.name != "archive":
         return None
     relative = f"{CONSUMER_RECEIPTS}/{change}.json"
-    revision = recorded_paths(root, relative).get(relative)
+    proposal = (directory / "proposal.md").relative_to(root).as_posix()
+    revision = recorded_paths(root, proposal).get(proposal)
     if revision:
-        return read_consumer_receipt(git_file(root, revision, relative))
+        raw = git_file(root, revision, relative)
+        return read_consumer_receipt(raw) if raw else None
     path = safe(root, relative)
     return read_consumer_receipt(path.read_bytes()) if path.is_file() else None
 
@@ -7021,7 +7092,7 @@ def consumer_archive_findings(root, p, record, intact):
         proposal_path = f"{relative}/proposal.md"
         ref = recorded_paths(root, proposal_path).get(proposal_path)
         raw = git_file(root, ref, proposal_path) if ref else proposal.read_bytes() if proposal.is_file() else None
-        scope, binding = native_scope_acceptance(root, directory, raw, ref)
+        scope, binding = native_scope_acceptance(root, directory, raw, ref, record["delivery"])
         if not binding or binding != record["delivery"]["scope_acceptance_sha256"]:
             return plan, {"status": "PENDING", "code": "consumer-continuity-origin", "message":
                           f"Restore the verified native scope inputs for {change}."}
@@ -7030,6 +7101,9 @@ def consumer_archive_findings(root, p, record, intact):
                           f"The recorded scope for {change} differs from its verified native inputs."}
     metadata = (read_json(metadata_file) if metadata_file.is_file()
                 else file_change_metadata(root, p, directory) if proposal.is_file() else {})
+    if metadata.get("scope_unverified"):
+        return plan, {"status": "PENDING", "code": "consumer-continuity-origin", "message":
+                      f"Restore the delivery scope evidence for {change}, or verify a follow-up with explicit Scope."}
     if (file_identity(root, f"{relative}/proposal.md") != record["proposal_sha256"]
             or continuity_scope_identity(metadata) != record["scope"]):
         return plan, {"status": "FAIL", "code": "consumer-continuity-history", "message":
@@ -7438,11 +7512,11 @@ def runtime_scope_identity(metadata):
             "scope_exclusions": metadata.get("scope_exclusions") or []}
 
 
-def runtime_archive_scope(root, archive, ref, proposal):
+def runtime_archive_scope(root, archive, ref, proposal, claim):
     raw = git_file(root, ref, archive + "/ark.json")
     if raw:
         return json.loads(raw), None
-    return archived_native_scope(root, safe(root, archive), proposal, ref)
+    return archived_native_scope(root, safe(root, archive), proposal, ref, claim)
 
 
 def replay_consumer_runtime(root, p, proposal_path, ref, owner, scopes, files, covered, published):
@@ -7456,7 +7530,7 @@ def replay_consumer_runtime(root, p, proposal_path, ref, owner, scopes, files, c
     ledger = json.loads(raw).get("consumer_inputs", {}) if raw else {}
     owned = {path for path in registered_consumer_paths(ledger, scopes) if ledger[path].get("change") == owner}
     claims = registered_consumer_paths(declared, scopes)
-    metadata, binding = runtime_archive_scope(root, archive, ref, proposal)
+    metadata, binding = runtime_archive_scope(root, archive, ref, proposal, record)
     scoped = scoped_runtime_inventory(metadata, scopes) if metadata else ()
     expected = {path: row["sha256"] for path, row in files.items() if row and row["sha256"] is not None}
     expected.update({path: entry["sha256"] for path, entry in declared.items()
@@ -7524,7 +7598,7 @@ def consumer_runtime_authority(root, p, change, scopes, accepted, verified, *, p
                         claimed = record.get("inputs", {}).get(path)
                         if claimed is not None:
                             proposal = (dirs[0] / "proposal.md").read_bytes()
-                            scope, binding = native_scope_acceptance(root, dirs[0], proposal)
+                            scope, binding = native_scope_acceptance(root, dirs[0], proposal, delivery=record)
                             if (record.get("change") == entry["change"] and record.get("proposal_sha256") == digest(proposal)
                                     and ("scope_acceptance_sha256" not in record or
                                          (binding and binding == record["scope_acceptance_sha256"]
@@ -7754,27 +7828,26 @@ def consumer_original_write(root, directory, metadata, original, transitions, ba
     return {}
 
 
-def persist_consumer_acceptance(root, p, directory, enrollment, result, observations, scope_binding):
+def consumer_acceptance_writes(root, p, directory, enrollment, result, observations, scope_binding):
     if enrollment is None:
-        return
+        return {}
     change = enrollment["change"]
     relative = f"{CONSUMER_RECEIPTS}/{change}.json"
     path = safe(root, relative)
-    if path.is_file():
-        accepted = read_consumer_receipt(path.read_bytes())
-        if ({key: value for key, value in accepted.items() if key not in {"delivery", "sequence"}} != enrollment
-                or accepted["delivery"].get("scope_acceptance_sha256") != scope_binding
-                or accepted["delivery"].get("original_observations_sha256") != result.get("consumer_original_sha256")):
-            raise KitError("This Change already has a different verified consumer acceptance; use a follow-up Change")
-        record = accepted
-    else:
+    if continuity_archive_dirs(root, p, change) or any(
+            re.sub(r"^\d{4}-\d{2}-\d{2}-", "", PurePosixPath(item).parent.name) == change
+            for item in recorded_paths(root, p["paths"]["changes"] + "/archive/*/proposal.md")):
+        raise KitError("This Change already has an archived consumer acceptance; use a follow-up Change")
+    previous = read_consumer_receipt(path.read_bytes()) if path.is_file() else {}
+    sequence = previous.get("sequence")
+    if sequence is None:
         sequence = max((old.get("sequence", 0) for old, _, _ in stored_consumer_acceptances(root).values()), default=0) + 1
-        delivery = {"run_id": result["run_id"], "fingerprint": result["fingerprint"], "observations": observations}
-        if scope_binding:
-            delivery["scope_acceptance_sha256"] = scope_binding
-        if result.get("consumer_original_sha256"):
-            delivery["original_observations_sha256"] = result["consumer_original_sha256"]
-        record = {**enrollment, "sequence": sequence, "delivery": delivery}
+    delivery = {"run_id": result["run_id"], "fingerprint": result["fingerprint"], "observations": observations}
+    if scope_binding:
+        delivery["scope_acceptance_sha256"] = scope_binding
+    if result.get("consumer_original_sha256"):
+        delivery["original_observations_sha256"] = result["consumer_original_sha256"]
+    record = {**enrollment, "sequence": sequence, "delivery": delivery}
     writes = {relative: dump({"record": record, "sha256": digest(dump(record).encode())})}
     if enrollment["archived_plan"] == "consumer-plan.json":
         snapshot = directory / "consumer-plan.json"
@@ -7782,7 +7855,7 @@ def persist_consumer_acceptance(root, p, directory, enrollment, result, observat
         if digest(raw) != enrollment["plan_sha256"]:
             raise KitError("The effective consumer plan changed after verification")
         writes[snapshot.relative_to(root).as_posix()] = raw
-    transact(root, writes)
+    return writes
 # Performance protocol: project tools produce samples, the verifier decides.
 
 
@@ -9221,6 +9294,9 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
     actual_paths, renames = diff
     changed = actual_paths if candidate_paths is None else candidate_paths
     findings = []
+    if metadata.get("scope_unverified"):
+        return [{"status": "PENDING", "code": "native-scope-origin",
+                 "message": "Restore the verified delivery scope inputs and original archive, or verify a follow-up Change with explicit Scope."}]
     scope_paths = candidate_behavior_paths(root, p, actual_paths, comparison, renames, governed=governed)
     if (scope_complete or comparison or governed and governance_source(root) != "local") and peer_scopes is not None:
         outside = [path for path in scope_paths
@@ -9691,7 +9767,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
     if change:
         directory, metadata = change_at(root, p, change)
         if phase == "delivery" and metadata.get("origin") == "files" and directory.parent.name != "archive":
-            scope_inputs = native_scope_inputs(p, metadata["scope_revision"], (directory / "proposal.md").read_bytes())
+            scope_inputs = native_scope_inputs(p, metadata, metadata["scope_revision"], (directory / "proposal.md").read_bytes())
         target_origin = target_original(root, p, directory, metadata)
         refs = change_verification_refs(root, p, directory, metadata, phase, base, target_origin)
         comparison, original_ref, _ = refs
@@ -9868,7 +9944,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                                               actual_diff[0], accepted_runtime_scopes(accepted, excluding=change))
             if runtime_inputs:
                 report["consumer_runtime_inputs"] = runtime_inputs
-            if scope_inputs and (runtime_inputs or enrollment):
+            if scope_inputs and needs_native_scope_acceptance(change_metadata, runtime_inputs, enrollment):
                 report["scope_inputs"] = scope_inputs
         atomic(directory / "verification.json", dump(report))
         lines = [f"# Verification: {change}", "", f"Conclusion: {report['status']}", f"Phase: {phase}", f"Fingerprint: {start_fingerprint}", f"Run: {run_id}", "", "## Findings", ""]
@@ -9937,15 +10013,18 @@ def close_change(root, p, change):
     observations = close_consumer_observations(root, behavior_plan(root, p, change), result)
     performance_close(root, p, directory, metadata, result, refs, actual)
     scope_binding, scope_report = (None, None)
-    if metadata.get("origin") == "files" and directory.parent.name != "archive" and (runtime_inputs or enrollment):
+    if (metadata.get("origin") == "files" and directory.parent.name != "archive"
+            and needs_native_scope_acceptance(metadata, runtime_inputs, enrollment)):
         scope_binding, scope_report = prepare_native_scope_acceptance(root, p, directory, metadata, result)
-    persist_consumer_acceptance(root, p, directory, enrollment, result, observations, scope_binding)
-    if scope_report:
-        atomic(directory / NATIVE_SCOPE_ACCEPTANCE, scope_report)
+    writes = consumer_acceptance_writes(root, p, directory, enrollment, result, observations, scope_binding)
     if directory.parent.name != "archive":
-        persist_consumer_runtime(directory, metadata, result, runtime_inputs, scope_binding)
-        if not scope_binding and (directory / NATIVE_SCOPE_ACCEPTANCE).is_file():
-            (directory / NATIVE_SCOPE_ACCEPTANCE).unlink()
+        prefix = directory.relative_to(root).as_posix()
+        writes[f"{prefix}/{CONSUMER_RUNTIME_RECEIPT}"] = consumer_runtime_record(
+            directory, metadata, result, runtime_inputs, scope_binding)
+        if scope_report or not scope_binding:
+            writes[f"{prefix}/{NATIVE_SCOPE_ACCEPTANCE}"] = scope_report
+    if writes:
+        transact(root, writes)
     if metadata.get("origin") == "files":
         return {"status": "PENDING", "change": change, "state": "native-archive-required",
                 "message": "Delivery verification passed. Synchronize and archive using the repository's native workflow, then run the local check; the toolkit does not create ark.json or archive native changes."}

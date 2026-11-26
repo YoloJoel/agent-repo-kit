@@ -113,15 +113,18 @@ evidence can be checked in a fresh worktree. For an older anchor without its bou
 restore the original inputs and run `ready` again before delivery.
 Keep the close-generated `consumer-runtime.json` with the native archive. It records the accepted
 input digests, the Change, the preceding runtime versions, the delivery run and the effective scope.
-Keep the close-generated `consumer-scope.json` with a native consumer acceptance. It binds the
-Proposal and scope policy to the delivery revision. Use explicit Scope for intended paths,
+Keep the close-generated `consumer-scope.json` with an inferred native scope or a native consumer
+acceptance. It binds the Proposal, scope policy and inference sources to the final successful
+delivery run, fingerprint and revision. Close the same verified run to retain the same evidence.
+After another delivery run, close again before the native archive to publish the current evidence.
+Use explicit Scope for intended paths,
 including new or non-versioned paths. The parser recognizes a legacy bare reference from
 versioned paths or the ledger at that revision. Archive replay uses the bound inputs regardless
 of when unrelated files are committed.
 
-Older archives can still recover explicit paths or use the policy fallback. If an older
-consumer receipt depends on an implicit path without a verified revision, recover the
-acceptance evidence before using that scope. Successor Changes verify the linkage in archive
+Older archives can recover explicit paths or a provable historical policy default. If an
+archive used implicit scope and its evidence cannot reconstruct the scope, restore the original
+delivery evidence or verify a follow-up with explicit Scope. Successor Changes verify the linkage in archive
 order, including when a later Change restores earlier bytes.
 The replacement inherits the accepted coverage of the former observation. An identity-change
 decision alone cannot adjust that coverage. A subsequent approved restoration makes the old

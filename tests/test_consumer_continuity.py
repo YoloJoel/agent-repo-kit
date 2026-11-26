@@ -114,6 +114,60 @@ class ConsumerContinuityTests(unittest.TestCase):
             self.assertEqual(core.file_change_scope(root, policy, proposal, original), fallback)
             self.assertEqual(core.file_change_scope(root, policy, "Scope: `editorial`", original), declared)
 
+    def test_native_scope_closure_is_idempotent_for_one_delivery(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            policy = core.default_policy("existing", [])
+            change = root / "openspec/changes/scope-probe"
+            proposal = b"Scope: `docs/review.md`\n"
+            core.transact(root, {".ai/policy.json": core.dump(policy),
+                                 "openspec/changes/scope-probe/proposal.md": proposal})
+            metadata = core.file_change_scope(root, policy, proposal.decode(), details=True)
+            result = {"schema_version": 1, "change": change.name, "phase": "delivery", "status": "PASS",
+                      "run_id": "20261126T000000-00000001", "fingerprint": "a" * 64, "source_ref": None,
+                      "scope_inputs": core.native_scope_inputs(policy, metadata, None, proposal)}
+            first, raw = core.prepare_native_scope_acceptance(root, policy, change, metadata, result)
+            core.atomic(change / core.NATIVE_SCOPE_ACCEPTANCE, raw)
+            self.assertEqual(core.prepare_native_scope_acceptance(root, policy, change, metadata, result), (first, None))
+            newer = {**result, "run_id": "20261126T000000-00000002", "fingerprint": "b" * 64}
+            second, raw = core.prepare_native_scope_acceptance(root, policy, change, metadata, newer)
+            self.assertNotEqual(first, second)
+            core.atomic(change / core.NATIVE_SCOPE_ACCEPTANCE, raw)
+            self.assertEqual(core.native_scope_acceptance(root, change, proposal, delivery=result), (None, None))
+            self.assertEqual(core.native_scope_acceptance(root, change, proposal, delivery=newer), (metadata, second))
+
+    def test_legacy_native_scope_requires_evidence_for_contextual_inference(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            policy = core.default_policy("existing", [])
+            policy["source_paths"] = ["runtime"]
+            directory = root / "openspec/changes/archive/2026-11-26-scope-probe"
+            core.git(root, "init")
+            core.transact(root, {".ai/policy.json": core.dump(policy), "editorial/README.md": "# Notes\n"})
+            core.git(root, "add", "-A")
+            core.git(root, "-c", "user.name=Scope Fixture", "-c", "user.email=fixture@example.invalid",
+                     "commit", "-m", "Record the original policy and contextual path")
+            historical = core.native_scope_revision(root)
+            proposal = b"The label `editorial` appears in context.\n"
+            claim = {"change": "scope-probe", "run_id": "20261126T000001-00000001", "fingerprint": "a" * 64}
+            fallback = {"scope": ["runtime"], "scope_source": "repository", "scope_exclusions": []}
+            for raw in (b"Pure default.\n", b"Scope: `runtime`\n"):
+                self.assertEqual(core.legacy_native_scope(root, directory, raw, historical, claim)["scope"], ["runtime"])
+            self.assertIsNone(core.legacy_native_scope(root, directory, proposal, historical, claim))
+            self.assertEqual(core.runtime_scope_identity(core.legacy_native_scope(
+                root, directory, proposal, historical, {**claim, "scope": fallback})), fallback)
+            recorded = {"scope": ["editorial"], "scope_source": "proposal", "scope_exclusions": []}
+            inferred = {**claim, "scope": recorded}
+            self.assertIsNone(core.legacy_native_scope(root, directory, proposal, historical, inferred))
+            core.atomic(directory / "verification.json", core.dump({
+                **claim, "phase": "delivery", "status": "PASS", "source_ref": historical}))
+            core.git(root, "add", "-A")
+            core.git(root, "-c", "user.name=Scope Fixture", "-c", "user.email=fixture@example.invalid",
+                     "commit", "-m", "Publish the historical delivery result")
+            publication = core.native_scope_revision(root)
+            self.assertEqual(core.runtime_scope_identity(core.legacy_native_scope(
+                root, directory, proposal, publication, inferred)), recorded)
+
     def test_consumer_junit_needs_emitter_run_identity(self):
         with TemporaryDirectory() as temporary:
             report = Path(temporary) / "cases.xml"

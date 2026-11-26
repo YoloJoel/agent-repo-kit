@@ -312,17 +312,15 @@ def require_published_consumer_inputs(root, p, metadata, changed, scopes):
     return expected
 
 
-def persist_consumer_runtime(directory, metadata, result, inputs, scope_binding):
-    path = directory / CONSUMER_RUNTIME_RECEIPT
+def consumer_runtime_record(directory, metadata, result, inputs, scope_binding):
     if inputs:
         record = {"schema_version": 1, "change": metadata["id"], "inputs": inputs, "run_id": result["run_id"],
                   "fingerprint": result["fingerprint"], "scope": runtime_scope_identity(metadata),
                   "proposal_sha256": digest((directory / "proposal.md").read_bytes())}
         if scope_binding:
             record["scope_acceptance_sha256"] = scope_binding
-        atomic(path, dump(sealed_governance(record)))
-    elif path.is_file():
-        path.unlink()  # A reversion before archiving cannot leave an earlier provisional acceptance.
+        return dump(sealed_governance(record))
+    return None  # A reversion before archiving withdraws the provisional acceptance.
 
 
 def publish_delivery(root, p, directory, metadata, report, original_ref, local_delta, changed=(), consumer_scopes=()):

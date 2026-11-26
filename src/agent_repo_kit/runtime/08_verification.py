@@ -569,6 +569,9 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
     actual_paths, renames = diff
     changed = actual_paths if candidate_paths is None else candidate_paths
     findings = []
+    if metadata.get("scope_unverified"):
+        return [{"status": "PENDING", "code": "native-scope-origin",
+                 "message": "Restore the verified delivery scope inputs and original archive, or verify a follow-up Change with explicit Scope."}]
     scope_paths = candidate_behavior_paths(root, p, actual_paths, comparison, renames, governed=governed)
     if (scope_complete or comparison or governed and governance_source(root) != "local") and peer_scopes is not None:
         outside = [path for path in scope_paths
@@ -1039,7 +1042,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
     if change:
         directory, metadata = change_at(root, p, change)
         if phase == "delivery" and metadata.get("origin") == "files" and directory.parent.name != "archive":
-            scope_inputs = native_scope_inputs(p, metadata["scope_revision"], (directory / "proposal.md").read_bytes())
+            scope_inputs = native_scope_inputs(p, metadata, metadata["scope_revision"], (directory / "proposal.md").read_bytes())
         target_origin = target_original(root, p, directory, metadata)
         refs = change_verification_refs(root, p, directory, metadata, phase, base, target_origin)
         comparison, original_ref, _ = refs
@@ -1216,7 +1219,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                                               actual_diff[0], accepted_runtime_scopes(accepted, excluding=change))
             if runtime_inputs:
                 report["consumer_runtime_inputs"] = runtime_inputs
-            if scope_inputs and (runtime_inputs or enrollment):
+            if scope_inputs and needs_native_scope_acceptance(change_metadata, runtime_inputs, enrollment):
                 report["scope_inputs"] = scope_inputs
         atomic(directory / "verification.json", dump(report))
         lines = [f"# Verification: {change}", "", f"Conclusion: {report['status']}", f"Phase: {phase}", f"Fingerprint: {start_fingerprint}", f"Run: {run_id}", "", "## Findings", ""]
@@ -1285,15 +1288,18 @@ def close_change(root, p, change):
     observations = close_consumer_observations(root, behavior_plan(root, p, change), result)
     performance_close(root, p, directory, metadata, result, refs, actual)
     scope_binding, scope_report = (None, None)
-    if metadata.get("origin") == "files" and directory.parent.name != "archive" and (runtime_inputs or enrollment):
+    if (metadata.get("origin") == "files" and directory.parent.name != "archive"
+            and needs_native_scope_acceptance(metadata, runtime_inputs, enrollment)):
         scope_binding, scope_report = prepare_native_scope_acceptance(root, p, directory, metadata, result)
-    persist_consumer_acceptance(root, p, directory, enrollment, result, observations, scope_binding)
-    if scope_report:
-        atomic(directory / NATIVE_SCOPE_ACCEPTANCE, scope_report)
+    writes = consumer_acceptance_writes(root, p, directory, enrollment, result, observations, scope_binding)
     if directory.parent.name != "archive":
-        persist_consumer_runtime(directory, metadata, result, runtime_inputs, scope_binding)
-        if not scope_binding and (directory / NATIVE_SCOPE_ACCEPTANCE).is_file():
-            (directory / NATIVE_SCOPE_ACCEPTANCE).unlink()
+        prefix = directory.relative_to(root).as_posix()
+        writes[f"{prefix}/{CONSUMER_RUNTIME_RECEIPT}"] = consumer_runtime_record(
+            directory, metadata, result, runtime_inputs, scope_binding)
+        if scope_report or not scope_binding:
+            writes[f"{prefix}/{NATIVE_SCOPE_ACCEPTANCE}"] = scope_report
+    if writes:
+        transact(root, writes)
     if metadata.get("origin") == "files":
         return {"status": "PENDING", "change": change, "state": "native-archive-required",
                 "message": "Delivery verification passed. Synchronize and archive using the repository's native workflow, then run the local check; the toolkit does not create ark.json or archive native changes."}

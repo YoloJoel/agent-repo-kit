@@ -6,11 +6,16 @@ def native_scope_revision(root):
     return raw.decode().strip() if raw else None
 
 
-def native_scope_inputs(p, revision, proposal):
+def needs_native_scope_acceptance(metadata, runtime_inputs, enrollment):
+    return bool(runtime_inputs or enrollment or (metadata["scope_revision"] and metadata["scope_contextual"]))
+
+
+def native_scope_inputs(p, metadata, revision, proposal):
     policy = {"source_paths": p["source_paths"], "exclude": p.get("exclude", []),
               "paths": {key: p["paths"][key] for key in ("baseline", "changes", "templates", "evidence")
                         if key in p["paths"]}}
-    return {"policy": policy, "revision": revision, "proposal_sha256": digest(proposal)}
+    return {"policy": policy, "revision": revision, "proposal_sha256": digest(proposal),
+            "inferred_paths": metadata["scope_inferences"], "inference_sources": metadata["scope_inference_sources"]}
 
 
 def resolve_native_scope(root, proposal, inputs, tip=None):
@@ -25,10 +30,15 @@ def resolve_native_scope(root, proposal, inputs, tip=None):
     if revision is not None and (not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", revision)
                                  or git(root, "merge-base", "--is-ancestor", revision, tip or "HEAD", optional=True) is None):
         return None
-    return file_change_scope(root, policy, proposal.decode(), revision)
+    scope = file_change_scope(root, policy, proposal.decode(), revision, details=True)
+    if "inferred_paths" in inputs and inputs["inferred_paths"] != scope["scope_inferences"]:
+        return None
+    if "inference_sources" in inputs and inputs["inference_sources"] != scope["scope_inference_sources"]:
+        return None
+    return scope
 
 
-def native_scope_acceptance(root, directory, proposal, ref=None):
+def native_scope_acceptance(root, directory, proposal, ref=None, delivery=None):
     path = safe(root, (directory / NATIVE_SCOPE_ACCEPTANCE).relative_to(root).as_posix())
     if not path.is_file():
         return None, None
@@ -43,17 +53,59 @@ def native_scope_acceptance(root, directory, proposal, ref=None):
                 or not re.fullmatch(r"[0-9]{8}T[0-9]{6}-[a-f0-9]{8}", str(report.get("run_id")))
                 or not re.fullmatch(r"[0-9a-f]{64}", str(report.get("fingerprint")))):
             return None, None
+        if delivery is not None and any(report[key] != delivery.get(key) for key in ("run_id", "fingerprint")):
+            return None, None
         scope = resolve_native_scope(root, proposal, report.get("scope_inputs"), ref)
     except (KitError, ValueError, TypeError):
         return None, None
     return (scope, digest(raw)) if scope else (None, None)
 
 
-def archived_native_scope(root, directory, proposal, ref):
-    scope, binding = native_scope_acceptance(root, directory, proposal, ref)
-    # Older records can still use their Proposal and policy. Without a
-    # witnessed revision, context-only names cannot acquire scope from a tree.
-    return scope or (file_change_scope_at(root, ref, proposal) if ref else None), binding
+def native_scope_legacy_claim(root, directory, change, ref):
+    receipt = (directory / CONSUMER_RUNTIME_RECEIPT).relative_to(root).as_posix()
+    runtime = runtime_receipt_record(git_file(root, ref, receipt)) if ref else {}
+    if runtime:
+        return runtime
+    consumer = archived_consumer_receipt(root, directory, change)
+    return {**consumer["delivery"], "scope": consumer["scope"], "change": change} if consumer else {}
+
+
+def legacy_native_scope(root, directory, proposal, ref, claim):
+    if not ref:
+        return None
+    scope = file_change_scope_at(root, ref, proposal)
+    if not scope or not scope["scope_contextual"]:
+        return scope
+    recorded = claim.get("scope")
+    if not isinstance(recorded, dict) or not isinstance(recorded.get("scope"), list):
+        return None
+    expected = runtime_scope_identity(recorded)
+    if runtime_scope_identity(scope) == expected:
+        return scope
+    path = (directory / "verification.json").relative_to(root).as_posix()
+    raw = git_file(root, ref, path)
+    try:
+        report = json.loads(raw) if raw else {}
+    except (ValueError, UnicodeError):
+        return None
+    if not isinstance(report, dict):
+        return None
+    source = report.get("source_ref")
+    if (report.get("status") != "PASS" or report.get("phase") != "delivery"
+            or any(report.get(key) != claim.get(key) for key in ("change", "run_id", "fingerprint"))
+            or not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", source)
+            or git(root, "merge-base", "--is-ancestor", source, ref, optional=True) is None):
+        return None
+    historical = file_change_scope_at(root, ref, proposal, source)
+    return historical if historical and runtime_scope_identity(historical) == expected else None
+
+
+def archived_native_scope(root, directory, proposal, ref, claim):
+    scope, binding = native_scope_acceptance(root, directory, proposal, ref,
+                                              claim if "scope_acceptance_sha256" in claim else None)
+    if scope or "scope_acceptance_sha256" in claim or (directory / NATIVE_SCOPE_ACCEPTANCE).exists():
+        return scope, binding
+    return legacy_native_scope(root, directory, proposal, ref, claim), None
 
 
 def prepare_native_scope_acceptance(root, p, directory, metadata, result):
@@ -62,11 +114,9 @@ def prepare_native_scope_acceptance(root, p, directory, metadata, result):
     scope = resolve_native_scope(root, proposal, inputs)
     expected = runtime_scope_identity(metadata)
     if (not scope or runtime_scope_identity(scope) != expected or inputs["revision"] != result.get("source_ref")
-            or inputs != native_scope_inputs(p, inputs["revision"], proposal)):
+            or inputs != native_scope_inputs(p, metadata, inputs["revision"], proposal)):
         raise KitError("The verified native scope inputs no longer match; rerun delivery before archiving")
-    previous, binding = native_scope_acceptance(root, directory, proposal)
-    if previous and runtime_scope_identity(previous) == expected:
-        return binding, None
     record = {key: result[key] for key in ("schema_version", "change", "phase", "status", "run_id", "fingerprint", "scope_inputs")}
     raw = dump(record)
-    return digest(raw.encode()), raw
+    path = directory / NATIVE_SCOPE_ACCEPTANCE
+    return digest(raw.encode()), None if path.is_file() and path.read_bytes() == raw.encode() else raw

@@ -7,8 +7,8 @@
 | 项目 | 当前记录 |
 | --- | --- |
 | 最近交付 | [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的独立设计复审批准 `1332a8d6590eb5ed8b8bda5d321c50bc03d241e9`。负责人合入 `32a2f791dde9a315d22b5f3d2e982a76307b480e`，本轮已向 GitHub 核验批准头、合并提交及主线。[I2 验收](docs/iterations/i2-performance-evidence.md#pr-64-首次同步的文件基线)在主线保留。 |
-| 当前迭代 | **I3 原生验收范围修复待原设计者复审。** 在 [PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 的 `ef7b8e9aef8969194bc0d0f10b426c2cb9808e5b` 独立验收已确认 ready 收据与历史工作树对照。本轮继续使用 [`work/i3-cross-component-continuity`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i3-cross-component-continuity)。 |
-| I3 验收 | 原生范围使用已验证交付的 Proposal、范围策略和版本树。回放核验独立范围证据并重算范围。空目录、忽略目录和归档发表分组不改变验收。本地全量 467 项通过，安装入口运行 133 次，留存 53 次对照。[本轮 I3 验收](docs/iterations/i3-cross-component-continuity.md#pr-65-验收时的原生范围)记录入口矩阵和复算证据。 |
+| 当前迭代 | **I3 原生范围证据生命周期修复待原设计者复审。** [PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 的 `ef6ace72b95ff34a990e52c24ea6971c6d972970` 独立验收已确认同批、分批与非版本化目录对照。本轮继续使用 [`work/i3-cross-component-continuity`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i3-cross-component-continuity)。 |
+| I3 验收 | 普通推断范围与持久消费者均保留最终交付的范围证据。再次交付更新绑定，仅同一份已验收证据重复关闭时保留原字节。旧格式只能复用可证明的历史范围。全量 469 项通过，安装入口运行 157 次，留存 24 次矩阵运行。[本轮 I3 验收](docs/iterations/i3-cross-component-continuity.md#pr-65-范围证据生命周期)记录入口矩阵与兼容读取。 |
 | 下一步 | 在同一 I3 PR 复核两次原生 Change、复算记录及继承诊断。候选状态随负责人合入生效。I4 需单独授权及独立保管的未见题。 |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1，按负责人要求由不同 Work 对话依次执行。I4 汇合两条能力线，I5 单独处理分发与发布资格。 |
 | 阻碍与授权 | 原 `schedule` 134 项缺原题包及对应评估环境，保留 `NOT_RUN`。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |

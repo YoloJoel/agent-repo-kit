@@ -254,3 +254,30 @@ I2 的双轮归档控制使用 `ARK_I2_NATIVE_OPENSPEC` 指向本地 OpenSpec 2.
 候选内核 SHA-256 为 `9da22db6ecd26e51e2ca11376de5aa91a6fcedf7e45ee284d8b3acaa175206ac`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。既有并行验收序号、历史 OpenSpec 问题和 I2 模拟归档重复 Purpose 继续单列。
 
 [本轮增量记录](../evidence/engineering-evolution/i3-native-scope-acceptance-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-native-scope-acceptance-review.json` 离线复算。
+
+## PR 65 范围证据生命周期
+
+| 入口 | 明确范围 | 策略默认 | 版本树推断 |
+| --- | --- | --- | --- |
+| 普通原生 Change | 初次交付、再次交付及归档复验通过，可从 Proposal 重建。 | 初次交付、再次交付及归档复验通过，可从历史 policy 重建。 | 初次交付存独立范围证据，再次交付更新到其验收 revision，干净 worktree 复验通过。 |
+| 持久消费者 | 初次和再次交付的范围证据、运行收据和观测收据对齐，归档复验通过。 | 同左，使用交付时策略。 | 同左，另可重建版本树路径的推断来源。 |
+
+矩阵在第二次交付之前先提交第一轮暂存收据，随后验证最终原生归档采用第二轮 run、fingerprint 和 Git revision。再次关闭同一交付保留已有证据字节，重新交付即使范围相同也更新证据。归档后独立 README 文案执行零项检查。
+
+| 兼容来源 | 核验口径 |
+| --- | --- |
+| 已发 main `32a2f791dde9a315d22b5f3d2e982a76307b480e` | I2 已发格式尚无 I3 原生运行收据。普通原生 Change 的明确范围及可证明的历史策略默认值仍可使用。 |
+| PR 中间格式 `4b9868a1ac72148b7cf9fca9186718667dd9e1c0` | 检查真实运行收据，其省略 `scope`。明确范围与无歧义的历史默认值可正常重建。若旧 Proposal 的隐式路径无法独立重建，保持待证。 |
+| PR 中间格式 `ef7b8e9aef8969194bc0d0f10b426c2cb9808e5b` | 检查真实运行收据，其包含 `scope`。已记录的默认值须与历史 policy 一致。推断值还须由同一交付的可核验 Git revision 重新解析。 |
+
+对仍待证的旧档，恢复原始交付及范围证据，或以明确 Scope 验证补充 Change。当前较宽的策略默认值不会替代已失去来源的历史范围。
+
+| 阶段 | 作者本地检查 |
+| --- | --- |
+| 修改前 | 核对 #65 和 main 的远端头，检查两版中间格式的代码与原始收据，并复算 R10 安装证据及 I2 冻结判定。 |
+| 修改中 | 先运行合同层检查，核对同一交付重复关闭、同范围的新交付、明确/default 历史读取与隐式缺证。再运行原生安装矩阵。 |
+| 修改后 | 使用 `unittest` 发现全量测试，按性能、工作流及其他模块分为三个互斥组。以 `PYTHONPATH=src:tests`、`PYTHONDONTWRITEBYTECODE=1` 及本地 OpenSpec 2.0.0 运行，19、187、263 项均通过，共 469 项。无 Git 的普通归档交接兼容对照通过。安装入口完成 157 次运行，留存 24 次矩阵运行并独立复算，前轮 8 项冻结观察和 21 次 I3 测量亦复算通过。重采 14 项 I2 判定与冻结证据一致。公开夹具 11 项、离线 wheel 安装、`doctor`、vendored 内核与说明字节比对、Spec 严格校验及生成物一致性通过。 |
+
+候选内核 SHA-256 为 `24c86d413e915e5358f13b6c7fcd8c0bfb1cb215f5bc1b40bbea7a1be22e2871`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。并行验收序号、历史 OpenSpec 问题和 I2 模拟归档重复 Purpose 继续单列。
+
+[本轮矩阵证据](../evidence/engineering-evolution/i3-native-scope-contract-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-native-scope-contract-review.json` 离线复算。

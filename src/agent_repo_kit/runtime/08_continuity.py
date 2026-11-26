@@ -207,18 +207,26 @@ def stored_consumer_acceptances(root):
     source = governance_source(root)
     history = recorded_paths(root, CONSUMER_RECEIPTS + "/*.json") if source != "local" else {}
     current = {file.relative_to(root).as_posix(): file for file in safe(root, CONSUMER_RECEIPTS).glob("*.json")}
+    archive_refs = {}
+    if history:
+        changes = read_json(safe(root, POLICY)).get("paths", {}).get("changes", "openspec/changes")
+        archive_refs = {re.sub(r"^\d{4}-\d{2}-\d{2}-", "", PurePosixPath(path).parent.name): revision
+                        for path, revision in recorded_paths(root, f"{changes}/archive/*/proposal.md").items()}
     accepted = {}
     for path in dict.fromkeys([*history, *sorted(current)]):
-        revision = history.get(path)
+        revision = archive_refs.get(PurePosixPath(path).stem)
         actual = current[path].read_bytes() if path in current else None
         raw = git_file(root, revision, path) if revision else actual
+        present_at_archive = bool(raw) if revision else True
+        if raw is None and path in history:
+            raw = git_file(root, history[path], path)
         try:
             record = read_consumer_receipt(raw)
             if path != f"{CONSUMER_RECEIPTS}/{record['change']}.json" or not ID.fullmatch(record["change"]):
                 raise KitError("Consumer acceptance path and Change identity differ")
         except (KitError, KeyError, TypeError, ValueError):
             raise KitError(f"Restore the verified consumer acceptance record: {path}") from None
-        accepted[record["change"]] = (record, revision, raw == actual and source != "shallow")
+        accepted[record["change"]] = (record, revision, present_at_archive and raw == actual and source != "shallow")
     sequences = [row["sequence"] for row, _, _ in accepted.values() if "sequence" in row]
     if any(type(number) is not int or number < 1 for number in sequences) or len(set(sequences)) != len(sequences):
         raise KitError("Consumer acceptance order is invalid; restore the original receipts")
@@ -229,9 +237,11 @@ def archived_consumer_receipt(root, directory, change):
     if directory.parent.name != "archive":
         return None
     relative = f"{CONSUMER_RECEIPTS}/{change}.json"
-    revision = recorded_paths(root, relative).get(relative)
+    proposal = (directory / "proposal.md").relative_to(root).as_posix()
+    revision = recorded_paths(root, proposal).get(proposal)
     if revision:
-        return read_consumer_receipt(git_file(root, revision, relative))
+        raw = git_file(root, revision, relative)
+        return read_consumer_receipt(raw) if raw else None
     path = safe(root, relative)
     return read_consumer_receipt(path.read_bytes()) if path.is_file() else None
 
@@ -274,7 +284,7 @@ def consumer_archive_findings(root, p, record, intact):
         proposal_path = f"{relative}/proposal.md"
         ref = recorded_paths(root, proposal_path).get(proposal_path)
         raw = git_file(root, ref, proposal_path) if ref else proposal.read_bytes() if proposal.is_file() else None
-        scope, binding = native_scope_acceptance(root, directory, raw, ref)
+        scope, binding = native_scope_acceptance(root, directory, raw, ref, record["delivery"])
         if not binding or binding != record["delivery"]["scope_acceptance_sha256"]:
             return plan, {"status": "PENDING", "code": "consumer-continuity-origin", "message":
                           f"Restore the verified native scope inputs for {change}."}
@@ -283,6 +293,9 @@ def consumer_archive_findings(root, p, record, intact):
                           f"The recorded scope for {change} differs from its verified native inputs."}
     metadata = (read_json(metadata_file) if metadata_file.is_file()
                 else file_change_metadata(root, p, directory) if proposal.is_file() else {})
+    if metadata.get("scope_unverified"):
+        return plan, {"status": "PENDING", "code": "consumer-continuity-origin", "message":
+                      f"Restore the delivery scope evidence for {change}, or verify a follow-up with explicit Scope."}
     if (file_identity(root, f"{relative}/proposal.md") != record["proposal_sha256"]
             or continuity_scope_identity(metadata) != record["scope"]):
         return plan, {"status": "FAIL", "code": "consumer-continuity-history", "message":
@@ -691,11 +704,11 @@ def runtime_scope_identity(metadata):
             "scope_exclusions": metadata.get("scope_exclusions") or []}
 
 
-def runtime_archive_scope(root, archive, ref, proposal):
+def runtime_archive_scope(root, archive, ref, proposal, claim):
     raw = git_file(root, ref, archive + "/ark.json")
     if raw:
         return json.loads(raw), None
-    return archived_native_scope(root, safe(root, archive), proposal, ref)
+    return archived_native_scope(root, safe(root, archive), proposal, ref, claim)
 
 
 def replay_consumer_runtime(root, p, proposal_path, ref, owner, scopes, files, covered, published):
@@ -709,7 +722,7 @@ def replay_consumer_runtime(root, p, proposal_path, ref, owner, scopes, files, c
     ledger = json.loads(raw).get("consumer_inputs", {}) if raw else {}
     owned = {path for path in registered_consumer_paths(ledger, scopes) if ledger[path].get("change") == owner}
     claims = registered_consumer_paths(declared, scopes)
-    metadata, binding = runtime_archive_scope(root, archive, ref, proposal)
+    metadata, binding = runtime_archive_scope(root, archive, ref, proposal, record)
     scoped = scoped_runtime_inventory(metadata, scopes) if metadata else ()
     expected = {path: row["sha256"] for path, row in files.items() if row and row["sha256"] is not None}
     expected.update({path: entry["sha256"] for path, entry in declared.items()
@@ -777,7 +790,7 @@ def consumer_runtime_authority(root, p, change, scopes, accepted, verified, *, p
                         claimed = record.get("inputs", {}).get(path)
                         if claimed is not None:
                             proposal = (dirs[0] / "proposal.md").read_bytes()
-                            scope, binding = native_scope_acceptance(root, dirs[0], proposal)
+                            scope, binding = native_scope_acceptance(root, dirs[0], proposal, delivery=record)
                             if (record.get("change") == entry["change"] and record.get("proposal_sha256") == digest(proposal)
                                     and ("scope_acceptance_sha256" not in record or
                                          (binding and binding == record["scope_acceptance_sha256"]
@@ -1007,27 +1020,26 @@ def consumer_original_write(root, directory, metadata, original, transitions, ba
     return {}
 
 
-def persist_consumer_acceptance(root, p, directory, enrollment, result, observations, scope_binding):
+def consumer_acceptance_writes(root, p, directory, enrollment, result, observations, scope_binding):
     if enrollment is None:
-        return
+        return {}
     change = enrollment["change"]
     relative = f"{CONSUMER_RECEIPTS}/{change}.json"
     path = safe(root, relative)
-    if path.is_file():
-        accepted = read_consumer_receipt(path.read_bytes())
-        if ({key: value for key, value in accepted.items() if key not in {"delivery", "sequence"}} != enrollment
-                or accepted["delivery"].get("scope_acceptance_sha256") != scope_binding
-                or accepted["delivery"].get("original_observations_sha256") != result.get("consumer_original_sha256")):
-            raise KitError("This Change already has a different verified consumer acceptance; use a follow-up Change")
-        record = accepted
-    else:
+    if continuity_archive_dirs(root, p, change) or any(
+            re.sub(r"^\d{4}-\d{2}-\d{2}-", "", PurePosixPath(item).parent.name) == change
+            for item in recorded_paths(root, p["paths"]["changes"] + "/archive/*/proposal.md")):
+        raise KitError("This Change already has an archived consumer acceptance; use a follow-up Change")
+    previous = read_consumer_receipt(path.read_bytes()) if path.is_file() else {}
+    sequence = previous.get("sequence")
+    if sequence is None:
         sequence = max((old.get("sequence", 0) for old, _, _ in stored_consumer_acceptances(root).values()), default=0) + 1
-        delivery = {"run_id": result["run_id"], "fingerprint": result["fingerprint"], "observations": observations}
-        if scope_binding:
-            delivery["scope_acceptance_sha256"] = scope_binding
-        if result.get("consumer_original_sha256"):
-            delivery["original_observations_sha256"] = result["consumer_original_sha256"]
-        record = {**enrollment, "sequence": sequence, "delivery": delivery}
+    delivery = {"run_id": result["run_id"], "fingerprint": result["fingerprint"], "observations": observations}
+    if scope_binding:
+        delivery["scope_acceptance_sha256"] = scope_binding
+    if result.get("consumer_original_sha256"):
+        delivery["original_observations_sha256"] = result["consumer_original_sha256"]
+    record = {**enrollment, "sequence": sequence, "delivery": delivery}
     writes = {relative: dump({"record": record, "sha256": digest(dump(record).encode())})}
     if enrollment["archived_plan"] == "consumer-plan.json":
         snapshot = directory / "consumer-plan.json"
@@ -1035,4 +1047,4 @@ def persist_consumer_acceptance(root, p, directory, enrollment, result, observat
         if digest(raw) != enrollment["plan_sha256"]:
             raise KitError("The effective consumer plan changed after verification")
         writes[snapshot.relative_to(root).as_posix()] = raw
-    transact(root, writes)
+    return writes

@@ -117,10 +117,14 @@ def recompute_observations(evidence):
 def recompute(evidence):
     assert evidence["fixture"] == "DEV-REFACTOR-01" and evidence["external_peer"] == "NOT_RUN"
     version = evidence["schema_version"]
-    assert version in {1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
+    assert version in {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}
     timeline, runs = evidence["timeline"], evidence["runs"]
     measured = recompute_observations(evidence)
     assert timeline["unrelated_prose"] == {"status": "PASS", "executed_check_count": 0}
+    if evidence.get("kind") == "native-scope-contract":
+        assert version >= 11 and len(runs) < evidence["full_run_count"]
+        verify_native_scope_contract(timeline, runs)
+        return {"status": "PASS", "contract_runs": len(runs), "matrix_rows": len(timeline["native_scope_contract"])}
     if evidence.get("kind") == "ready-anchor-and-effective-scope":
         assert version >= 8 and len(runs) < evidence["full_run_count"]
         verify_runtime_rename_scope(timeline, runs)
@@ -180,6 +184,8 @@ def recompute(evidence):
         verify_consistent_ready_and_scope(timeline, runs)
     if version >= 10:
         verify_scope_at_acceptance(timeline, runs)
+    if version >= 11:
+        verify_native_scope_contract(timeline, runs)
     verify_exceptions(runs)
     return {"status": "PASS", "frozen_cases": 8, "measured_runs": measured, "external_peer": evidence["external_peer"]}
 
@@ -312,6 +318,46 @@ def verify_scope_at_acceptance(timeline, runs):
         assert row["successors"][label]["ref"] == publication["head"]
     proof = [payload(row["successors"][label]["original"])["proof"]["baseline"] for label in ("valid", "split", "together")]
     assert proof[0] == proof[1] == proof[2]
+
+
+def verify_native_scope_contract(timeline, runs):
+    matrix = timeline["native_scope_contract"]
+    assert set(matrix) == {f"{entry}/{mode}" for entry in ("ordinary", "consumer")
+                           for mode in ("explicit", "default", "inferred")}
+    for key, row in matrix.items():
+        entry, mode = key.split("/")
+        asset = "config" if entry == "consumer" else "review-notes"
+        expects_witness = mode == "inferred" or entry == "consumer"
+        assert row["has_scope_evidence"] == expects_witness
+        assert row["readme"] == {"status": "PASS", "checks": 0}
+        assert set(row["rounds"]) == ({"first", "again"} if expects_witness else set())
+        for label in ("ready", "first", "again", "archived"):
+            assert runs[f"scope_contract/{key}/{label}"]["status"] == "PASS"
+        if not expects_witness:
+            continue
+        first, again = (payload(row["rounds"][label]["scope"]) for label in ("first", "again"))
+        assert first["run_id"] != again["run_id"]
+        assert first["scope_inputs"]["revision"] != again["scope_inputs"]["revision"]
+        assert first["scope_inputs"]["proposal_sha256"] == again["scope_inputs"]["proposal_sha256"]
+        for label, scope in (("first", first), ("again", again)):
+            result = runs[f"scope_contract/{key}/{label}"]
+            witness = row["rounds"][label]
+            assert scope["phase"] == "delivery" and scope["status"] == "PASS"
+            assert scope["change"] == "scope-contract-" + key.replace("/", "-")
+            assert scope["run_id"] == result["run_id"] and scope["fingerprint"] == result["fingerprint"]
+            inputs = scope["scope_inputs"]
+            assert inputs["revision"] == result["source_ref"] and inputs["policy"]["source_paths"] == [asset]
+            assert inputs["inferred_paths"] == ([asset] if mode == "inferred" else [])
+            assert inputs["inference_sources"] == ({asset: "tree"} if mode == "inferred" else {})
+            if entry == "consumer":
+                delivery = runtime_receipt(witness["receipt"])["delivery"]
+                runtime = runtime_receipt(witness["runtime"])
+                for claim in (delivery, runtime):
+                    assert claim["scope_acceptance_sha256"] == witness["scope"]["sha256"]
+                    assert claim["run_id"] == result["run_id"] and claim["fingerprint"] == result["fingerprint"]
+        if entry == "consumer":
+            assert runtime_receipt(row["rounds"]["first"]["receipt"])["sequence"] == runtime_receipt(
+                row["rounds"]["again"]["receipt"])["sequence"]
 
 
 def verify_consistent_ready_and_scope(timeline, runs):

@@ -619,6 +619,88 @@ def qualify_scope_publications(c, workspace, archived, receipt, context):
     return results
 
 
+def qualify_native_scope_contract(c, accepted, workspace):
+    original = c.root
+    enrolled = c.read(f".ai/consumer-acceptance/{SECOND}.json")["record"]["plan"]
+    rows = {}
+    for entry in ("ordinary", "consumer"):
+        asset = "review-notes" if entry == "ordinary" else "config"
+        for mode in ("explicit", "default", "inferred"):
+            c.root = original
+            name = f"scope-contract-{entry}-{mode}"
+            label = f"scope_contract/{entry}/{mode}"
+            checkout = workspace / name
+            c.git("worktree", "add", "--detach", str(checkout), accepted)
+            c.root = checkout
+            policy = c.read(".ai/policy.json")
+            policy["source_paths"] = [asset]
+            c.write_json(".ai/policy.json", policy)
+            if entry == "ordinary":
+                c.write(f"{asset}/README.md", "# Review notes\n")
+            base = c.commit("Set a versioned source directory and its policy")
+            plan = enrolled if entry == "consumer" else {"cases": [], "consumers": {}}
+            directory = prepare_runtime_preservation(c, name, plan, [asset] if mode == "explicit" else None)
+            with (c.root / directory / "proposal.md").open("a") as proposal:
+                proposal.write("Preserves: Relay outputs, event order, and failure handling.\n")
+                if mode == "inferred":
+                    proposal.write(f"Record changes in `{asset}`.\n")
+            if entry == "consumer":
+                path = f"{directory}/behavior-plan.json"
+                c.write_json(path, {**c.read(path), "continuity": [CHANNEL_SCOPE]})
+            c.verify(f"{label}/ready", name, "ready", base)
+            if entry == "consumer":
+                c.write(PROFILE, PROFILE_ORIGINAL + f"Preserved runtime for {mode}.\n")
+            else:
+                c.write(f"{asset}/manual.md", "# Local documentation\n")
+            c.commit("Record candidate inputs before verification")
+            scope = f"{directory}/consumer-scope.json"
+            receipt = f".ai/consumer-acceptance/{name}.json"
+            runtime = f"{directory}/consumer-runtime.json"
+            expects_witness = mode == "inferred" or entry == "consumer"
+            row = {"has_scope_evidence": expects_witness, "rounds": {}}
+            for iteration in ("first", "again"):
+                current = c.git("rev-parse", "HEAD")
+                result = c.verify(f"{label}/{iteration}", name, "delivery", current)
+                close = c.ark("change", "close", name, state="PENDING")
+                assert close["state"] == "native-archive-required"
+                assert (c.root / scope).is_file() == expects_witness
+                if expects_witness:
+                    evidence = c.artifact(scope)
+                    proof = json.loads(evidence["raw"])
+                    assert proof["run_id"] == result["run_id"] and proof["fingerprint"] == result["fingerprint"]
+                    assert proof["scope_inputs"]["revision"] == current
+                    assert proof["scope_inputs"]["inferred_paths"] == ([asset] if mode == "inferred" else [])
+                    assert c.ark("change", "close", name, state="PENDING")["state"] == "native-archive-required"
+                    assert c.artifact(scope) == evidence
+                    item = {"scope": evidence}
+                    if entry == "consumer":
+                        item.update(receipt=c.artifact(receipt), runtime=c.artifact(runtime))
+                        assert c.read(receipt)["record"]["delivery"]["scope_acceptance_sha256"] == evidence["sha256"]
+                        assert c.read(runtime)["record"]["scope_acceptance_sha256"] == evidence["sha256"]
+                    row["rounds"][iteration] = item
+                if iteration == "first":
+                    c.write("README.md", "# Independent revision between deliveries\n")
+                    c.commit("Commit the first verified handoff before the next delivery")
+            archive = c.archive(name)
+            published = c.commit("Publish the final native archive")
+            reopened = workspace / f"{name}-reopened"
+            c.git("worktree", "add", "--detach", str(reopened), published)
+            c.root = reopened
+            assert not (reopened / ".ai/runtime/runs").exists()
+            verification = c.verify(f"{label}/archived", name, "delivery", published)
+            assert verification["specification_state"] == "current-after-archive"
+            if expects_witness:
+                assert c.artifact(f"{archive}/consumer-scope.json") == row["rounds"]["again"]["scope"]
+            c.git("restore", "--", f"{archive}/verification.json", f"{archive}/verify-report.md")
+            c.write("README.md", "# Unrelated editorial wording\n")
+            light = c.ark("check")
+            assert light["executed_check_count"] == 0
+            row["readme"] = {"status": light["status"], "checks": light["executed_check_count"]}
+            rows[f"{entry}/{mode}"] = row
+    c.root = original
+    c.timeline["native_scope_contract"] = rows
+
+
 def qualify_scope_tree_view(c, workspace, archive, draft, prefix, proof):
     original = c.root
     checkout = workspace / "archive-scope-editorial-worktree"
@@ -1322,8 +1404,9 @@ def qualify(workspace, cli):
     restored_archive = qualify_committed_archive_specs(c, second_archive, workspace)
     qualify_runtime_rename_scope(c, restored_archive, workspace)
     qualify_approved_replacement(c, restored_archive, policy, workspace)
+    qualify_native_scope_contract(c, restored_archive, workspace)
     assert not c.git("remote") and not (fresh / ".github").exists()
-    return {"schema_version": 10, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
+    return {"schema_version": 11, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
             "toolkit_base": BASE, "core_sha256": sha((fresh / "hack/ai/ark.py").read_bytes()),
             "python": platform.python_version(), "platform": sys.platform, "machine": platform.machine(),
             "openspec": c.native("--version"), "external_peer": "NOT_RUN", "production_load": "NOT_RUN",
@@ -1337,6 +1420,7 @@ def main():
     parser.add_argument("--workspace", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--increment-output", type=Path, help="Also save the ready-anchor and effective-scope review evidence.")
+    parser.add_argument("--scope-contract-output", type=Path, help="Also save the native scope contract matrix.")
     args = parser.parse_args()
     workspace = args.workspace.resolve() if args.workspace else Path(tempfile.mkdtemp(prefix="ark-i3-"))
     workspace.mkdir(parents=True, exist_ok=True)
@@ -1347,6 +1431,11 @@ def main():
         raise SystemExit("Supply the local OpenSpec 2.0.0 executable.")
     result = qualify(workspace, cli)
     args.output.write_text(text_json(result), encoding="utf-8")
+    if args.scope_contract_output:
+        contract = {**result, "kind": "native-scope-contract", "full_run_count": len(result["runs"]),
+                    "timeline": {key: result["timeline"][key] for key in ("native_scope_contract", "unrelated_prose")},
+                    "runs": {name: row for name, row in result["runs"].items() if name.startswith("scope_contract/")}}
+        args.scope_contract_output.write_text(text_json(contract), encoding="utf-8")
     if args.increment_output:
         timeline = result["timeline"]
         keys = ("runtime_rename_scope", "effective_archive_scope", "archive_scope/fallback/narrow_check",

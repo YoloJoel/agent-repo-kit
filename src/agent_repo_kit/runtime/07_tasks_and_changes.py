@@ -1019,7 +1019,7 @@ def proposal_scope_role(label):
     return "context"
 
 
-def proposal_scope(root, p, proposal, ref=None):
+def proposal_scope(root, p, proposal, ref=None, contextual=None, inferred=None):
     """Read positive scope declarations independently of whether paths exist."""
     parts = {"declared": [], "excluded": [], "context": []}
     sections = []
@@ -1083,12 +1083,21 @@ def proposal_scope(root, p, proposal, ref=None):
             path_shaped = re.fullmatch(r"[\w./-]+", candidate) and (path.suffix or "/" in candidate)
             if declared or path_shaped or raw.endswith("/") or not is_behavior(relative):
                 result.add(relative)
-            elif ref and not any(historical_mode(part) == b"120000"
-                                 for part in (path, *path.parents) if part != PurePosixPath(".")):
-                if known_sources is None:
-                    known_sources = committed_source_ledger(root, ref)
-                if historical_mode(path) is not None or relative in known_sources:
-                    result.add(relative)
+            else:
+                if contextual is not None:
+                    contextual.add(relative)
+                if ref and not any(historical_mode(part) == b"120000"
+                                   for part in (path, *path.parents) if part != PurePosixPath(".")):
+                    source = "tree" if historical_mode(path) is not None else None
+                    if not source:
+                        if known_sources is None:
+                            known_sources = committed_source_ledger(root, ref)
+                        if relative in known_sources:
+                            source = "ledger"
+                    if source:
+                        result.add(relative)
+                        if inferred is not None:
+                            inferred[relative] = source
         return result
 
     omitted = paths(parts["excluded"], declared=True)
@@ -1098,16 +1107,20 @@ def proposal_scope(root, p, proposal, ref=None):
     return sorted(remaining or included), sorted(omitted)
 
 
-def file_change_scope(root, p, proposal, ref=None):
-    scope, exclusions = proposal_scope(root, p, proposal, ref)
+def file_change_scope(root, p, proposal, ref=None, *, details=False):
+    contextual, inferred = set(), {}
+    scope, exclusions = proposal_scope(root, p, proposal, ref, contextual, inferred)
     return {"scope": sorted(set(scope or p.get("source_paths", ["."]))),
             "scope_source": "proposal" if scope else "repository",
+            **({"scope_contextual": sorted(contextual), "scope_inferences": sorted(inferred.keys() & set(scope)),
+                "scope_inference_sources": {path: inferred[path] for path in sorted(inferred.keys() & set(scope))}}
+               if details else {}),
             **({"scope_exclusions": exclusions} if exclusions else {})}
 
 
-def file_change_scope_at(root, ref, proposal):
+def file_change_scope_at(root, ref, proposal, tree=None):
     policy = git_file(root, ref, POLICY)
-    return file_change_scope(root, json.loads(policy), proposal.decode()) if policy and proposal else None
+    return file_change_scope(root, json.loads(policy), proposal.decode(), tree, details=True) if policy and proposal else None
 
 
 def file_change_metadata(root, p, directory):
@@ -1118,20 +1131,20 @@ def file_change_metadata(root, p, directory):
     kind = proposal_field(proposal, "Kind")
     records = [item for path in deltas for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)]
     removed = [item["id"] for item in records if item["section"] == "REMOVED"]
-    scope = None
+    scope, scope_unverified = None, False
     scope_revision = native_scope_revision(root)
     if directory.parent.name == "archive":
         relative = (directory / "proposal.md").relative_to(root).as_posix()
         ref = recorded_paths(root, relative).get(relative)
         archived_proposal = git_file(root, ref, relative) if ref else (directory / "proposal.md").read_bytes()
-        scope, _ = archived_native_scope(root, directory, archived_proposal, ref)
+        scope, _ = archived_native_scope(root, directory, archived_proposal, ref,
+                                        native_scope_legacy_claim(root, directory, name, ref))
         if ref or (directory / NATIVE_SCOPE_ACCEPTANCE).is_file():
             scope_revision = None
-            if scope is None and ((directory / CONSUMER_RUNTIME_RECEIPT).is_file()
-                                  or safe(root, f"{CONSUMER_RECEIPTS}/{name}.json").is_file()):
-                raise KitError(f"Restore the policy and Proposal for the archived Change: {name}")
+            scope_unverified = scope is None
     return {"schema_version": 1, "id": name, "kind": kind or ("feature" if deltas else "unclassified"),
-            **(scope or file_change_scope(root, p, proposal, scope_revision)),
+            **(scope or file_change_scope(root, p, proposal, scope_revision, details=True)),
+            "scope_unverified": scope_unverified,
             "scope_revision": scope_revision, "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
             "removed_requirements": sorted(set(removed)), "state": "complete" if directory.parent.name == "archive" else "draft", "origin": "files"}
 
