@@ -1064,6 +1064,8 @@ The toolkit SHALL allow a behavior plan to declare the runtime paths on which it
 - AND a different accepted baseline requires another ready run on the proven original while an equivalent baseline can carry the evidence across worktrees
 - AND repeating delivery of identical runtime inputs preserves their accepted records at narrower comparison points, including verified deletions and restorations
 - AND check, delivery and close reconcile changed managed inputs across the Change's explicit scope against the trusted accepted baseline and honor its exclusions
+- AND reconciliation retains both endpoints of a Git-confirmed managed rename, including when the caller compares against its candidate commit
+- AND close binds each changed runtime input's digest, Change identity and immediately preceding acceptance to the verified delivery; a later Change checks this linkage in the native archive before reusing the baseline
 - AND the verified native archive carries the replacement forward in acceptance order so that a later approved restoration of an old identity makes it required again
 - AND the replacement retains the accepted coverage of its predecessor, including paths omitted by the replacement plan
 

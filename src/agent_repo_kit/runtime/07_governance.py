@@ -269,44 +269,57 @@ def publish_established_behavior(root, p, directory, metadata, original_ref, fil
 def publish_consumer_inputs(root, p, metadata, ledger, changed, scopes):
     change = metadata["id"]
     files = ledger.get("consumer_inputs", {})
-    affected = registered_consumer_paths(changed, scopes)
+    affected = {path for path in registered_consumer_paths(changed, scopes) if change_includes_path(metadata, path)}
     reviewed = {path for path, entry in files.items() if entry.get("change") == change}
-    admitted = {path for path in registered_consumer_paths(affected | reviewed, scopes)
-                if change_includes_path(metadata, path)}
-    withdrawn = reviewed - admitted
-    updates = {path: file_identity(root, path) for path in admitted}
-    updates = {path: sha for path, sha in updates.items() if path not in files or files[path]["sha256"] != sha}
-    if not updates and not withdrawn:
-        return
-    # A change in scope withdraws only this active Change's provisional records.
-    for path in withdrawn:
-        prior = files.pop(path).get("previous")
-        if prior:
-            files[path] = prior
-    originals = original_consumer_inputs(root, p, change, updates) if updates else {}
-    for path, sha in sorted(updates.items()):
-        prior = ledger_before_change(files.get(path, {}), change)
-        if path in originals and originals[path] == sha:
-            # A verified reversion can discard this Change's provisional edit.
-            if path in reviewed:
-                if prior and prior["sha256"] == sha:
-                    files[path] = prior
-                else:
-                    files.pop(path, None)
-        elif path in affected:
-            files[path] = local_accepted_file(sha, change, prior)
+    relevant = scoped_runtime_inventory(metadata, scopes) | affected | reviewed
+    if not relevant:
+        return {}
+    accepted = stored_consumer_acceptances(root)
+    _, verified = continuity_global_findings(root, p, (), accepted)
+    historical = {}
+    prior, covered = consumer_runtime_authority(root, p, change, relevant, accepted, verified, published=historical)
+    original = known_consumer_input_hashes(affected, prior, covered)
+    unknown = {path for path, entry in prior.items() if entry is None and change_includes_path(metadata, path)}
+    if missing := (affected - original.keys()) | unknown:
+        raise KitError(f"The accepted runtime input records have unverified provenance: {sorted(missing)}")
+    expected = {}
+    for path in affected:
+        sha = file_identity(root, path)
+        if sha != original[path]:
+            expected[path] = local_accepted_file(sha, change, prior.get(path))
+    in_scope_records = {path for path in registered_consumer_paths(files.keys() | historical.keys(), relevant)
+                        if change_includes_path(metadata, path)}
+    for path in in_scope_records | reviewed | expected.keys():
+        # Restore an immutable accepted record when this draft reverts or withdraws a path.
+        record = expected.get(path, historical.get(path))
+        if record is None:
+            files.pop(path, None)
+        else:
+            files[path] = record
     if files:
         ledger["consumer_inputs"] = files
     else:
         ledger.pop("consumer_inputs", None)
+    return expected
 
 
 def require_published_consumer_inputs(root, p, metadata, changed, scopes):
     ledger = read_json(safe(root, ".ai/established.json"), {})
     previous = ledger.get("consumer_inputs", {}).copy()
-    publish_consumer_inputs(root, p, metadata, ledger, changed, scopes)
+    expected = publish_consumer_inputs(root, p, metadata, ledger, changed, scopes)
     if previous != ledger.get("consumer_inputs", {}):
         raise KitError("The verified runtime input records are incomplete or stale; rerun delivery before closing the Change")
+    return expected
+
+
+def persist_consumer_runtime(directory, metadata, result, inputs):
+    path = directory / CONSUMER_RUNTIME_RECEIPT
+    if inputs:
+        record = {"schema_version": 1, "change": metadata["id"], "inputs": inputs, "run_id": result["run_id"],
+                  "fingerprint": result["fingerprint"], "proposal_sha256": digest((directory / "proposal.md").read_bytes())}
+        atomic(path, dump(sealed_governance(record)))
+    elif path.is_file():
+        path.unlink()  # A reversion before archiving cannot leave an earlier provisional acceptance.
 
 
 def publish_delivery(root, p, directory, metadata, report, original_ref, local_delta, changed=(), consumer_scopes=()):
@@ -324,7 +337,9 @@ def publish_delivery(root, p, directory, metadata, report, original_ref, local_d
             publish_local_files(root, p, directory, metadata, local_delta, known, ledger)
         publish_local_performance(root, p, directory, metadata["id"], report, known, ledger["files"])
         ledger["governance"] = sealed_governance(known)
+    inputs = {}
     if directory.parent.name != "archive":
-        publish_consumer_inputs(root, p, metadata, ledger, changed, consumer_scopes)
+        inputs = publish_consumer_inputs(root, p, metadata, ledger, changed, consumer_scopes)
     if dump(ledger) != original:
         atomic(ledger_path, dump(ledger))
+    return inputs

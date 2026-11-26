@@ -25,6 +25,8 @@ ANNOTATIONS_ORIGINAL = "# Transport annotations\nKeep both device streams observ
 PROFILE = f"{CHANNEL_SCOPE}/profile.md"
 PROFILE_ORIGINAL = "# Relay profile\nUse the ordinary relay workload.\n"
 EXCLUDED_PROFILE = f"{CHANNEL_SCOPE}/separate-profile.md"
+SIDE_PROFILE = "docs/side-profile.md"
+SCOPE_WORDING = "docs/scope-wording.md"
 CHANNEL_ORIGINAL = "# Transport channel\nmode: native\ngeneration: 1\n"
 CHANNEL_ADVANCED = "# Transport channel\nmode: native\ngeneration: 2\n"
 EXIT = {"PASS": 0, "FAIL": 1, "PENDING": 2}
@@ -378,7 +380,7 @@ def advance_consumer_baseline(c, replacement, base, proof, workspace):
     c.timeline["forward_previous_baseline"] = c.artifact(proof)
     anchor = str(Path(proof).parent / "baseline-anchor.json")
     prior_anchor = c.read(anchor)
-    c.commit("Save the reviewed observer plan and its original sample")
+    draft_ref = c.commit("Save the reviewed observer plan and its original sample")
     draft = c.root
     newer = workspace / "advance-accepted-baseline"
     c.git("worktree", "add", "--detach", str(newer), base)
@@ -395,6 +397,7 @@ def advance_consumer_baseline(c, replacement, base, proof, workspace):
     accepted = acceptance["restore_runtime_input"]["archive_commit"]
     c.timeline["repeated_runtime_delivery"] = acceptance
     c.timeline["advanced_baseline"] = {"previous": base, "current": accepted, "input": c.artifact(CHANNEL)}
+    qualify_runtime_archive_provenance(c, replacement, base, draft_ref, accepted, workspace)
     c.root = draft
     c.git("rebase", "--onto", accepted, base)
     for mode, args in (("default", ()), ("explicit", ("--base", accepted)), ("previous_base", ("--base", base))):
@@ -419,6 +422,39 @@ def advance_consumer_baseline(c, replacement, base, proof, workspace):
     assert c.git("status", "--porcelain") == "" and not (handoff / ".ai/runtime/runs").exists()
     c.record("same_baseline_worktree", c.ark("verify", "--change", replacement, "--phase", "delivery", "--base", prepared))
     return accepted
+
+
+def qualify_runtime_archive_provenance(c, replacement, base, draft_ref, accepted, workspace):
+    original = c.root
+    results = {}
+    for label in ("wrong_owner", "wrong_predecessor", "wrong_digest", "missing_receipt"):
+        c.git("worktree", "add", "--detach", str(workspace / label), accepted)
+        c.root = workspace / label
+        published = c.read(".ai/established.json")
+        row = published["consumer_inputs"][ANNOTATIONS]
+        if label == "wrong_owner":
+            row["change"] = FIRST
+        elif label == "wrong_predecessor":
+            row["previous"] = {"change": FIRST, "sha256": row["sha256"]}
+        elif label == "wrong_digest":
+            row["sha256"] = "f" * 64
+        else:
+            receipt, = (c.root / "openspec/changes/archive").glob("*-restore-channel-annotations/consumer-runtime.json")
+            receipt.unlink()
+        c.write_json(".ai/established.json", published)
+        actual_sha = c.artifact(ANNOTATIONS)["sha256"]
+        assert (row["sha256"] == actual_sha) == (label != "wrong_digest")
+        c.git("add", "-A")
+        c.git("commit", "--amend", "--no-edit")
+        candidate = c.git("rev-parse", "HEAD")
+        c.git("worktree", "add", "--detach", str(workspace / (label + "-successor")), draft_ref)
+        c.root = workspace / (label + "-successor")
+        c.git("rebase", "--onto", candidate, base)
+        report = c.verify(f"runtime_provenance/{label}", replacement, "ready", candidate, "PENDING")
+        assert "consumer-original" in code_set(report)
+        results[label] = {"record": row, "file_sha256": actual_sha, "comparison": candidate}
+    c.root = original
+    c.timeline["runtime_archive_provenance"] = results
 
 
 def qualify_switched_runtime_input(c, change, base):
@@ -463,6 +499,15 @@ def qualify_switched_runtime_input(c, change, base):
     rejected_close = c.ark("change", "close", change, state="FAIL")
     assert "runtime input record" in rejected_close["error"]
     c.write(established, recorded)
+    rejected_provenance = {}
+    for field, value in (("change", FIRST), ("previous", {"change": FIRST, "sha256": ledger[CHANNEL]["sha256"]}),
+                         ("sha256", "f" * 64)):
+        stale = c.read(established)
+        stale["consumer_inputs"][CHANNEL][field] = value
+        c.write_json(established, stale)
+        rejected_provenance[field] = c.ark("change", "close", change, state="FAIL")
+        assert "runtime input record" in rejected_provenance[field]["error"]
+        c.write(established, recorded)
 
     original = c.root
     side = original.parent / "switch-excluded-and-unrelated"
@@ -478,7 +523,8 @@ def qualify_switched_runtime_input(c, change, base):
     c.root = original
     c.timeline["switched_runtime_input"] = {"rejected_commit": rejected, "recovered_commit": recovered,
                                            "first": provisional, "accepted": ledger[CHANNEL],
-                                           "rejected_close": rejected_close, "scope_control": checked["behavior_files"]}
+                                           "rejected_close": rejected_close, "scope_control": checked["behavior_files"],
+                                           "rejected_provenance": rejected_provenance}
 
 
 def qualify_repeated_runtime_delivery(c, label, change, scope, base, previous):
@@ -530,7 +576,8 @@ def qualify_repeated_runtime_delivery(c, label, change, scope, base, previous):
     delivered, = [row for row in ordinary["changes"] if row.get("change") == change]
     assert delivered["phase"] == "delivery" and sampled_inputs() == first
     c.record(f"{label}_repeat_check", c.read(f'.ai/runtime/runs/{delivered["run_id"]}/result.json'))
-    c.archive(change)
+    native = c.archive(change)
+    receipt = c.artifact(f"{native}/consumer-runtime.json")
     archive = c.commit("Publish the verified runtime inputs with the native archive")
     assert sampled_inputs() == first
     archived = json.loads(c.git("show", f"{archive}:.ai/established.json"))["consumer_inputs"]
@@ -540,7 +587,7 @@ def qualify_repeated_runtime_delivery(c, label, change, scope, base, previous):
     c.record(f"{label}_archive_recheck", c.ark("verify", "--change", change, "--phase", "delivery", "--base", archive))
     assert sampled_inputs() == first, "Revalidating the archive changed the accepted records"
     return {"change": change, "candidate": candidate, "archive_commit": archive, "before": first, "after": repeated,
-            "archived": verified, "narrow_input_diff": narrow,
+            "archived": verified, "narrow_input_diff": narrow, "receipt": receipt,
             "annotations": c.artifact(ANNOTATIONS) if (c.root / ANNOTATIONS).is_file() else None}
 
 
@@ -659,6 +706,72 @@ def qualify_committed_archive_specs(c, second_archive, workspace):
     (c.root / "spec-editorial-notes.md").unlink()
     return restored
 
+def qualify_runtime_rename_scope(c, accepted, workspace):
+    original = c.root
+    plan = c.read(f".ai/consumer-acceptance/{SECOND}.json")["record"]["plan"]
+    results = {}
+    for label, source, target, exclusion in (
+        ("outbound", PROFILE, "docs/moved-profile.md", "docs/moved-profile.md"),
+        ("inbound", SIDE_PROFILE, f"{CHANNEL_SCOPE}/inbound-profile.md", SIDE_PROFILE),
+        ("within", PROFILE, f"{CHANNEL_SCOPE}/renamed-profile.md", SCOPE_WORDING),
+    ):
+        change = f"rename-runtime-{label}"
+        c.git("worktree", "add", "--detach", str(workspace / change), accepted)
+        c.root = workspace / change
+        c.native("new", "change", change, "--json")
+        prefix = f"openspec/changes/{change}"
+        c.write(f"{prefix}/proposal.md", f"# Preserve relay observations\nKind: maintenance\n"
+                f"Scope: `{CHANNEL_SCOPE}/`, `docs/`\nOut of scope: `{exclusion}`\n")
+        native_config = f"{prefix}/.openspec.yaml"
+        c.write(native_config, (c.root / native_config).read_text() + "\nskip_specs: true\n")
+        describe_verification(c, prefix)
+        c.write_json(f"{prefix}/behavior-plan.json", {"consumers": plan["consumers"],
+                     "cases": [{**case, "effect": "preserve"} for case in plan["cases"]]})
+        c.verify(f"rename_runtime/{label}/ready", change, "ready", accepted)
+        c.commit("Save the original relay observations before the move")
+        row = {"source": source, "target": target, "excluded": exclusion}
+        if label == "within":
+            with (c.root / SCOPE_WORDING).open("a") as output:
+                output.write("\nA standalone editorial revision.\n")
+            light = c.ark("check")
+            assert light["executed_check_count"] == 0 and not light["behavior_files"]
+            row["independent_prose"] = {"status": light["status"], "checks": light["executed_check_count"]}
+            c.git("restore", "--", SCOPE_WORDING)
+
+        (c.root / target).parent.mkdir(parents=True, exist_ok=True)
+        c.git("mv", source, target)
+        state = "PASS" if label == "within" else "FAIL"
+
+        def check(mode, *args):
+            report = c.ark("check", *args, state=state)
+            assert {source, target} <= set(report["behavior_files"])
+            row[mode] = {"status": report["status"], "paths": report["behavior_files"]}
+
+        check("staged_full", "--base", accepted)
+        staged = c.verify(f"rename_runtime/{label}/staged", change, "delivery", accepted, state)
+        assert ("scope" in code_set(staged)) == (state == "FAIL")
+        candidate = c.commit("Commit the linked runtime rename")
+        row["git_rename"] = c.git("diff", "--name-status", "-M", accepted, candidate, "--", source, target).split("\t")
+        assert row["git_rename"] == ["R100", source, target]
+        assert not c.git("diff", "--name-only", candidate, "--", source, target)
+        check("committed_default")
+        check("committed_narrow", "--base", candidate)
+        for mode, args in (("default", ()), ("narrow", ("--base", candidate))):
+            report = c.ark("verify", "--change", change, "--phase", "delivery", *args, state=state)
+            assert ("scope" in code_set(report)) == (state == "FAIL")
+            c.record(f"rename_runtime/{label}/{mode}", report)
+        if label == "within":
+            archive = c.archive(change)
+            row["close"] = {"status": "PENDING", "archive": archive,
+                            "receipt": c.artifact(f"{archive}/consumer-runtime.json")}
+            c.commit("Archive the relayed runtime path rename")
+        else:
+            row["close"] = c.ark("change", "close", change, state="FAIL")
+        results[label] = row
+    c.root = original
+    c.timeline["runtime_rename_scope"] = results
+
+
 def qualify(workspace, cli):
     first_root = workspace / "first"
     first_root.mkdir()
@@ -681,6 +794,8 @@ def qualify(workspace, cli):
     c.write(CHANNEL, CHANNEL_ORIGINAL)
     c.write(ANNOTATIONS, ANNOTATIONS_ORIGINAL)
     c.write(PROFILE, PROFILE_ORIGINAL)
+    c.write(SIDE_PROFILE, "# Existing stand-alone profile\nOutside the relay runtime inputs.\n")
+    c.write(SCOPE_WORDING, "# Editing guidance\nStart with the local guide.\n")
     c.write(EXCLUDED_PROFILE, "# Profile maintained independently\n")
     copied(c, "tests/test_downstream.py")
     c.write("tests/consumer-contract.md", "# Observer input\nPreserve the current epoch at transport.\n")
@@ -920,9 +1035,10 @@ def qualify(workspace, cli):
     c.write(snapshot, original_snapshot)
     shutil.rmtree(fresh / "openspec/changes/next-relay-change")
     restored_archive = qualify_committed_archive_specs(c, second_archive, workspace)
+    qualify_runtime_rename_scope(c, restored_archive, workspace)
     qualify_approved_replacement(c, restored_archive, policy, workspace)
     assert not c.git("remote") and not (fresh / ".github").exists()
-    return {"schema_version": 6, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
+    return {"schema_version": 7, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
             "toolkit_base": BASE, "core_sha256": sha((fresh / "hack/ai/ark.py").read_bytes()),
             "python": platform.python_version(), "platform": sys.platform, "machine": platform.machine(),
             "openspec": c.native("--version"), "external_peer": "NOT_RUN", "production_load": "NOT_RUN",

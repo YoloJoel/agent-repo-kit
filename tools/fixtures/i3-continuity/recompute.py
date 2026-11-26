@@ -99,7 +99,7 @@ def verify_exceptions(runs):
 def recompute(evidence):
     assert evidence["fixture"] == "DEV-REFACTOR-01" and evidence["external_peer"] == "NOT_RUN"
     version = evidence["schema_version"]
-    assert version in {1, 2, 3, 4, 5, 6}
+    assert version in {1, 2, 3, 4, 5, 6, 7}
     timeline, runs = evidence["timeline"], evidence["runs"]
     assert timeline["second_base"] == timeline["first_commit"] and timeline["fresh_worktree_clean"]
     assert timeline["first_base"] != timeline["second_base"]
@@ -156,10 +156,67 @@ def recompute(evidence):
         verify_baseline_controls(timeline, runs)
     if version >= 5:
         verify_repeated_deliveries(timeline, runs)
-    if version == 6:
+    if version >= 6:
         verify_runtime_input_switch(timeline, runs)
+    if version >= 7:
+        verify_runtime_provenance(timeline, runs)
     verify_exceptions(runs)
     return {"status": "PASS", "frozen_cases": 8, "measured_runs": measured, "external_peer": evidence["external_peer"]}
+
+
+def runtime_receipt(artifact):
+    envelope = payload(artifact)
+    record = envelope["record"]
+    encoded = (json.dumps(record, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode()
+    assert hashlib.sha256(encoded).hexdigest() == envelope["sha256"]
+    return record
+
+
+def verify_runtime_provenance(timeline, runs):
+    renamed = timeline["runtime_rename_scope"]
+    for label, row in renamed.items():
+        expect = "PASS" if label == "within" else "FAIL"
+        assert row["git_rename"] == ["R100", row["source"], row["target"]]
+        for mode in ("staged_full", "committed_default", "committed_narrow"):
+            assert row[mode]["status"] == expect and set(row["git_rename"][1:]) <= set(row[mode]["paths"])
+        for mode in ("staged", "default", "narrow"):
+            report = runs[f"rename_runtime/{label}/{mode}"]
+            assert report["status"] == expect
+            assert ({"status": "FAIL", "code": "scope"} in report["findings"]) == (expect == "FAIL")
+        close = row["close"]
+        if label == "within":
+            assert row["independent_prose"] == {"status": "PASS", "checks": 0}
+            receipt = runtime_receipt(close["receipt"])
+            before, after = (receipt["inputs"][row[key]] for key in ("source", "target"))
+            assert close["status"] == "PENDING" and receipt["change"] == "rename-runtime-within"
+            assert before["sha256"] is None and before["previous"]["sha256"] == after["sha256"]
+            assert before["change"] == after["change"] == receipt["change"]
+        else:
+            assert close["status"] == "FAIL" and row["excluded"] in row["git_rename"][1:]
+    for label, row in timeline["repeated_runtime_delivery"].items():
+        receipt = runtime_receipt(row["receipt"])
+        report = runs[f"{label}_repeat_check"]
+        assert receipt["change"] == row["change"] and receipt["run_id"] == report["run_id"]
+        assert receipt["fingerprint"] == report["fingerprint"]
+        assert receipt["inputs"] == {path: entry for path, entry in row["archived"].items() if entry["change"] == row["change"]}
+    rejected = timeline["switched_runtime_input"]["rejected_provenance"]
+    assert set(rejected) == {"change", "previous", "sha256"}
+    for result in rejected.values():
+        assert result["status"] == "FAIL" and "runtime input record" in result["error"]
+    latest = timeline["repeated_runtime_delivery"]["restore_runtime_input"]
+    restored = latest["archived"]["config/relay/annotations.md"]
+    rejected = timeline["runtime_archive_provenance"]
+    assert set(rejected) == {"wrong_owner", "wrong_predecessor", "wrong_digest", "missing_receipt"}
+    for label, row in rejected.items():
+        assert row["file_sha256"] == restored["sha256"]
+        assert (row["record"]["sha256"] == restored["sha256"]) == (label != "wrong_digest")
+        if label == "wrong_owner":
+            assert row["record"]["change"] != restored["change"]
+        if label == "wrong_predecessor":
+            assert row["record"]["previous"] != restored["previous"]
+        report = runs[f"runtime_provenance/{label}"]
+        assert report["comparison"] == row["comparison"] and report["status"] == "PENDING"
+        assert {"status": "PENDING", "code": "consumer-original"} in report["findings"]
 
 
 def verify_review_controls(timeline, runs):

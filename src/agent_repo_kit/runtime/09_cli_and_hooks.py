@@ -100,7 +100,7 @@ def ci_verify(root, p, base, local=False):
     accepted = stored_consumer_acceptances(root)
     active = (read_json(directory / "ark.json") if (directory / "ark.json").is_file()
               else file_change_metadata(root, p, directory) for directory in change_directories(root, p))
-    changed = sorted(set(changed) | consumer_delivery_paths(root, p, active, accepted))
+    changed, renames = delivery_consumer_diff(root, p, active, (changed, renames), accepted)
     immutable = []
     comparison = git(root, "merge-base", base, "HEAD").decode().strip() if base else "HEAD"
     for relative in changed:

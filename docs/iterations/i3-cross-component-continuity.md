@@ -166,3 +166,25 @@ I2 的双轮归档控制使用 `ARK_I2_NATIVE_OPENSPEC` 指向本地 OpenSpec 2.
 候选内核 SHA-256 为 `99ed13032ef219e582cf394124de050704a1265d01d70db0459d2ce9eda93b46`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。并行验收序号和前轮 OpenSpec 及 I2 模拟夹具的历史问题继续单列。
 
 [本轮原始记录](../evidence/engineering-evolution/i3-runtime-input-switch-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-runtime-input-switch-review.json` 离线复算。
+
+## PR 65 重命名与验收来源
+
+| 变更状态 | 比较点和入口 | 验收判据 |
+| --- | --- | --- |
+| 受管文件移出显式范围，或明确排除的文件移进范围 | 暂存态全量比较，已提交后默认和无端点 diff 的窄比较。分别走普通检查与交付。 | Git 的重命名保留两端，跨界返回失败，无法关闭。 |
+| 受管范围内改名 | 同样的普通检查与交付矩阵，随后关闭并执行原生归档。 | 两端通过范围检查，归档收据分别记录源路径缺失和目标摘要。另行编辑排除的独立文案时执行零项检查。 |
+| 字节相同、待关闭记录的归属、直接前驱或摘要错误 | 最近一轮本地交付后单独更改台账，再调用关闭。 | 关闭拒绝，恢复已验证记录后可继续。 |
+| 两次原生归档删除和恢复相同字节 | 重试默认、窄比较交付和普通检查，核对归档收据。 | 重试记录稳定。恢复的摘要与最初相同，直接前驱仍是上一轮已接受删除。 |
+| 恢复字节正确，归档归属、前驱、摘要或收据失效 | 独立 worktree 以该归档为比较基准执行后继 `ready`。 | 四种错误均保持待证。可信基线上的 fresh `ready` 和同基线干净 worktree 交付通过。 |
+
+在旧头 `efd4ab7` 的安装入口，提交后默认普通检查丢失跨界改名的一端。后继 `ready` 在恢复字节相同但归档前驱错误时也返回通过。旧头的恢复路径可用本地前轮已记录的两次原生归档复核。
+
+| 阶段 | 作者本地检查 |
+| --- | --- |
+| 修改前 | 核对远端 #65 和主线，检查生成物一致性，复算上一轮 I3 及 I2 冻结证据。 |
+| 修改中 | 在旧安装版复现两项阻断，在候选安装版核对已提交和暂存的双向改名，跑 6 项消费者定向检查。 |
+| 修改后 | 设置 `PYTHONDONTWRITEBYTECODE=1`、`PYTHONPATH=src` 和 `ARK_I2_NATIVE_OPENSPEC`（指向本地 OpenSpec 2.0.0），运行 `python -m unittest discover -s tests -v`，全量 466 项通过，用时 825.290 秒。安装入口留存 92 次运行，独立复算 8 项冻结观察和 21 次 I3 测量。新采的 14 项 I2 判定与冻结证据一致。公开夹具 11 项、离线 wheel 安装、消费者 `doctor`、vendored 内核及分发说明字节比对、工具包 Spec 严格校验及生成物一致性通过。 |
+
+候选内核 SHA-256 为 `d509f0dd63b2d95d414d23541209ac687d51471b2717ce805451b1422fe8b296`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。并行验收序号、九项历史 OpenSpec 问题及 I2 模拟归档重复 Purpose 延续前轮留档。
+
+[本轮原始记录](../evidence/engineering-evolution/i3-runtime-provenance-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-runtime-provenance-review.json` 离线复算。

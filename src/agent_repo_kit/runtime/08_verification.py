@@ -1083,7 +1083,8 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                        if comparison or candidate_paths is None else ([], []))
         accepted = stored_consumer_acceptances(root) if phase in {"ready", "delivery"} else {}
         if phase == "delivery" and directory.parent.name != "archive":
-            actual_diff = delivery_consumer_diff(root, p, metadata, actual_diff, accepted)
+            actual_diff = delivery_consumer_diff(root, p, (metadata,), actual_diff, accepted)
+            findings += consumer_rename_findings(metadata, actual_diff[1], consumer_runtime_scopes(root, p, change, accepted))
         authority, performance_paths, rename_pairs = (performance_context(root, p, directory, metadata, base, actual_diff)
                                                       if phase in {"ready", "delivery"} else (({}, {}, {}), set(), ()))
         governed = performance_paths
@@ -1238,8 +1239,10 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         if ready_writes:
             transact(root, ready_writes)
         if phase == "delivery" and report["status"] == "PASS":
-            publish_delivery(root, p, directory, change_metadata, report, original_ref, local_delta,
-                             actual_diff[0], consumer_runtime_scopes(root, p, change, accepted))
+            runtime_inputs = publish_delivery(root, p, directory, change_metadata, report, original_ref, local_delta,
+                                              actual_diff[0], accepted_runtime_scopes(accepted, excluding=change))
+            if runtime_inputs:
+                report["consumer_runtime_inputs"] = runtime_inputs
         atomic(directory / "verification.json", dump(report))
         lines = [f"# Verification: {change}", "", f"Conclusion: {report['status']}", f"Phase: {phase}", f"Fingerprint: {start_fingerprint}", f"Run: {run_id}", "", "## Findings", ""]
         lines += [f"- {x['status']}: {x['message']}" for x in findings] or ["- No structural findings. This does not establish semantic completeness."]
@@ -1282,14 +1285,22 @@ def close_change(root, p, change):
     actual = verification_diff(root, p, refs[0], change)
     accepted = stored_consumer_acceptances(root)
     if directory.parent.name != "archive":
-        actual = delivery_consumer_diff(root, p, metadata, actual, accepted)
-        require_published_consumer_inputs(root, p, metadata, actual[0], consumer_runtime_scopes(root, p, change, accepted))
+        actual = delivery_consumer_diff(root, p, (metadata,), actual, accepted)
+        scope_findings = consumer_rename_findings(metadata, actual[1], consumer_runtime_scopes(root, p, change, accepted))
+        if scope_findings:
+            raise KitError(scope_findings[0]["message"])
     continuity, inherited, enrollment, transitions, baseline = continuity_findings(
         root, p, directory, metadata, actual[0], accepted, "delivery", refs, bool(result.get("base")))
     findings = [item for item in structure_findings(root, p) + change_findings(root, p, change, "delivery", refs=refs, diff=actual) + continuity
                 if item["status"] in {"FAIL", "PENDING", "NOT_RUN"}]
     if findings:
         raise KitError("Change completion conditions no longer hold: " + findings[0]["message"])
+    runtime_inputs = {}
+    if directory.parent.name != "archive":
+        runtime_inputs = require_published_consumer_inputs(root, p, metadata, actual[0],
+                                                           accepted_runtime_scopes(accepted, excluding=change))
+        if runtime_inputs != result.get("consumer_runtime_inputs", {}):
+            raise KitError("The verified runtime input records differ from the delivery report; rerun delivery")
     if inherited != result.get("inherited_consumers", []) or enrollment != result.get("consumer_acceptance"):
         raise KitError("Inherited consumer obligations differ from the delivery report; rerun delivery")
     original = consumer_original_receipt(root, directory, metadata, transitions, baseline)
@@ -1299,6 +1310,8 @@ def close_change(root, p, change):
     observations = close_consumer_observations(root, behavior_plan(root, p, change), result)
     performance_close(root, p, directory, metadata, result, refs, actual)
     persist_consumer_acceptance(root, p, directory, enrollment, result, observations)
+    if directory.parent.name != "archive":
+        persist_consumer_runtime(directory, metadata, result, runtime_inputs)
     if metadata.get("origin") == "files":
         return {"status": "PENDING", "change": change, "state": "native-archive-required",
                 "message": "Delivery verification passed. Synchronize and archive using the repository's native workflow, then run the local check; the toolkit does not create ark.json or archive native changes."}

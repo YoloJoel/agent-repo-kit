@@ -307,8 +307,8 @@ def accepted_consumer_paths(record):
                                               for path in row["assertion"]["files"])}
 
 
-def accepted_runtime_scopes(accepted):
-    return {path for record, _, _ in accepted.values() for path in record["plan"]["continuity"]}
+def accepted_runtime_scopes(accepted, excluding=None):
+    return {path for name, (record, _, _) in accepted.items() if name != excluding for path in record["plan"]["continuity"]}
 
 
 def consumer_runtime_scopes(root, p, change, accepted):
@@ -631,33 +631,114 @@ def consumer_runtime_files(root, p, scopes, *, ref=None, expected=None, exclusio
     return files
 
 
-def consumer_runtime_authority(root, p, change, scopes, accepted, verified):
-    """Recover scoped files from verified archive receipts and later accepted delivery."""
+CONSUMER_RUNTIME_RECEIPT = "consumer-runtime.json"
+
+
+def consumer_runtime_identity(entry):
+    return {"sha256": entry["sha256"], "change": entry.get("change")} if entry else None
+
+
+def apply_consumer_runtime_snapshot(root, p, name, acceptance, scopes, files, covered):
+    record, revision, _ = acceptance
+    declared = record["plan"]["continuity"]
+    if not any(under(path, anchor) or under(anchor, path) for path in scopes for anchor in declared):
+        return
+    archived = record.get("runtime_files")
+    if archived is None and revision:
+        directory = continuity_archive_dirs(root, p, name)[0]
+        plan = (directory / record["archived_plan"]).relative_to(root).as_posix()
+        if git_file(root, revision, plan) is not None:
+            archived = consumer_runtime_files(root, p, declared, ref=revision)
+    if archived is None:
+        return
+    for path in registered_consumer_paths(files, declared) | registered_consumer_paths(archived, scopes):
+        sha = archived.get(path)
+        if path in files or registered_consumer_paths((path,), covered):
+            prior = files.get(path, {"sha256": None})
+            if prior is None or prior["sha256"] != sha:
+                # A snapshot cannot replace an earlier accepted runtime version.
+                files[path] = None
+        else:
+            files[path] = {"sha256": sha, "change": name}
+    covered.update(declared)
+
+
+def runtime_receipt_record(raw):
+    try:
+        value = json.loads(raw) if raw else {}
+    except (ValueError, UnicodeError):
+        return {}
+    record = value.get("record") if isinstance(value, dict) else None
+    if (isinstance(record, dict) and record.get("schema_version") == 1
+            and isinstance(record.get("inputs"), dict) and value.get("sha256") == digest(dump(record).encode())):
+        return record
+    return {}
+
+
+def runtime_archive_scope(root, p, archive, ref, proposal):
+    raw = git_file(root, ref, archive + "/ark.json")
+    if raw:
+        return json.loads(raw)
+    scope, exclusions = proposal_scope(root, p, proposal.decode())
+    return {"scope": scope, "scope_exclusions": exclusions}
+
+
+def replay_consumer_runtime(root, p, proposal_path, ref, owner, scopes, files, covered, published):
+    archive = PurePosixPath(proposal_path).parent.as_posix()
+    proposal = git_file(root, ref, proposal_path)
+    receipt_path = f"{archive}/{CONSUMER_RUNTIME_RECEIPT}"
+    receipt = git_file(root, ref, receipt_path)
+    record = runtime_receipt_record(receipt)
+    declared = record.get("inputs", {})
+    raw = git_file(root, ref, ".ai/established.json")
+    ledger = json.loads(raw).get("consumer_inputs", {}) if raw else {}
+    owned = {path for path in registered_consumer_paths(ledger, scopes) if ledger[path].get("change") == owner}
+    claims = registered_consumer_paths(declared, scopes)
+    metadata = runtime_archive_scope(root, p, archive, ref, proposal)
+    scoped = scoped_runtime_inventory(metadata, scopes)
+    expected = {path: row["sha256"] for path, row in files.items() if row and row["sha256"] is not None}
+    expected.update({path: entry["sha256"] for path, entry in declared.items()
+                     if isinstance(entry, dict) and entry.get("sha256")})
+    visible = consumer_runtime_files(root, p, scoped, ref=ref, expected=expected,
+                                     exclusions=metadata.get("scope_exclusions", ())) or {}
+    before = known_consumer_input_hashes(visible, files, covered)
+    modified = {path for path in before if change_includes_path(metadata, path) and before[path] != visible.get(path)}
+    witness = safe(root, receipt_path)
+    valid_receipt = (record.get("change") == owner and record.get("proposal_sha256") == digest(proposal)
+                     and witness.is_file() and witness.read_bytes() == receipt)
+    for path in owned | claims | modified:
+        entry = ledger.get(path)
+        prior = files.get(path)
+        if (valid_receipt and path in modified and path in owned and path in claims
+                and entry == declared[path] == local_accepted_file(visible.get(path), owner, prior)):
+            files[path] = consumer_runtime_identity(entry)
+            published[path] = entry
+        else:
+            files[path] = None
+            published.pop(path, None)
+
+
+def consumer_runtime_authority(root, p, change, scopes, accepted, verified, *, published=None):
+    """Recover only scoped, ordered runtime acceptances with verified provenance."""
     files, covered = {}, set()
-    for name, (record, revision, _) in accepted.items():
-        declared = record["plan"]["continuity"]
-        if name not in verified or not any(under(path, anchor) or under(anchor, path) for path in scopes for anchor in declared):
-            continue
-        archived = record.get("runtime_files")
-        if archived is None and revision:
-            # Older Git receipts can use their original archive publication. A
-            # receipt commit that predates the archive supplies no such witness.
-            dirs = continuity_archive_dirs(root, p, name)
-            archive = dirs[0].relative_to(root).as_posix()
-            if git_file(root, revision, f"{archive}/{record['archived_plan']}") is not None:
-                archived = consumer_runtime_files(root, p, declared, ref=revision)
-        if archived is None:
-            continue
-        prior = registered_consumer_paths(files, declared)
-        for path in prior - archived.keys():
-            del files[path]
-        for path in registered_consumer_paths(archived, scopes):
-            if files.get(path, {}).get("sha256") != archived[path]:
-                files[path] = {"sha256": archived[path], "change": name}
-        covered.update(declared)
+    if published is None:
+        published = {}
+    pending = {name: row for name, row in accepted.items() if name in verified and name != change}
 
     source = governance_source(root)
     local = local_governance(root) if source == "local" else None
+    if source == "git":
+        archives = recorded_paths(root, p["paths"]["changes"] + "/archive/*/proposal.md")
+        for proposal, ref in archives.items():
+            owner = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", PurePosixPath(proposal).parent.name)
+            if owner == change:
+                continue
+            replay_consumer_runtime(root, p, proposal, ref, owner, scopes, files, covered, published)
+            if owner in pending:
+                apply_consumer_runtime_snapshot(root, p, owner, pending.pop(owner), scopes, files, covered)
+    for name, row in pending.items():
+        apply_consumer_runtime_snapshot(root, p, name, row, scopes, files, covered)
+
     if local:
         covered.update(scopes)  # The original local inventory also proves absent paths.
         native_archives = {re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name)
@@ -667,30 +748,23 @@ def consumer_runtime_authority(root, p, change, scopes, accepted, verified):
             if entry.get("change") and (entry["change"] == change or entry["change"] not in native_archives):
                 entry = entry.get("previous")
             if entry and "sha256" in entry and (not entry.get("change") or entry["change"] in native_archives):
-                files[path] = {"sha256": entry["sha256"], "change": entry.get("change")}
-    elif source == "git":
-        archives = recorded_paths(root, p["paths"]["changes"] + "/archive/*/proposal.md")
-        for proposal, ref in archives.items():
-            owner = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", PurePosixPath(proposal).parent.name)
-            if owner == change:
-                continue
-            raw = git_file(root, ref, ".ai/established.json")
-            published = json.loads(raw).get("consumer_inputs", {}) if raw else {}
-            admitted = {path: published[path]["sha256"] for path in registered_consumer_paths(published, scopes)
-                        if published[path].get("change") == owner}
-            if admitted:
-                expected = {path: sha for path, sha in admitted.items() if sha is not None}
-                actual = consumer_runtime_files(root, p, admitted, ref=ref, expected=expected)
-                for path, sha in admitted.items():
-                    files[path] = {"sha256": sha, "change": owner} if actual is not None and actual.get(path) == sha else None
+                files[path] = consumer_runtime_identity(entry)
+                if entry.get("change"):
+                    dirs = continuity_archive_dirs(root, p, entry["change"])
+                    witness = dirs[0] / CONSUMER_RUNTIME_RECEIPT if len(dirs) == 1 else None
+                    if witness and witness.is_file():
+                        raw = witness.read_bytes()
+                        record = runtime_receipt_record(raw)
+                        claimed = record.get("inputs", {}).get(path)
+                        if claimed is not None:
+                            proposal = (dirs[0] / "proposal.md").read_bytes()
+                            if (record.get("change") == entry["change"] and record.get("proposal_sha256") == digest(proposal)
+                                    and claimed == local_accepted_file(entry["sha256"], entry["change"],
+                                                                      consumer_runtime_identity(entry.get("previous")))):
+                                published[path] = claimed
+                            else:
+                                files[path] = None
     return files, covered
-
-
-def original_consumer_inputs(root, p, change, paths):
-    accepted = stored_consumer_acceptances(root)
-    _, verified = continuity_global_findings(root, p, paths, accepted)
-    files, covered = consumer_runtime_authority(root, p, change, paths, accepted, verified)
-    return known_consumer_input_hashes(paths, files, covered)
 
 
 def known_consumer_input_hashes(paths, files, covered):
@@ -707,14 +781,45 @@ def scoped_runtime_inventory(metadata, registered):
             | {scope for scope in registered if any(under(scope, path) for path in declared)})
 
 
-def consumer_delivery_paths(root, p, changes, accepted):
-    """Find actual managed input changes independently of the selected comparison."""
+def consumer_scope_renames(root, p, metadata, delta, registered, accepted, verified, known_pairs):
+    if not delta or governance_source(root) != "git":
+        return set()
+    change = metadata["id"]
+    directory, _ = change_at(root, p, change)
+    archives = recorded_paths(root, p["paths"]["changes"] + "/archive/*/proposal.md")
+    refs = {re.sub(r"^\d{4}-\d{2}-\d{2}-", "", PurePosixPath(path).parent.name): ref for path, ref in archives.items()}
+    relevant, _ = consumer_runtime_authority(root, p, change, delta, accepted, verified)
+    boundaries = dict.fromkeys([change_history_ref(root, p, directory, change),
+                                next(reversed(refs.values()), None),
+                                *(refs.get(row["change"]) for row in relevant.values() if row)])
+    pairs = set()
+    for ref in filter(None, boundaries):
+        for pair in changed_diff(root, comparison=ref)[1]:
+            origin, target = pair
+            if pair in known_pairs or pair in pairs or not delta.intersection(pair):
+                continue
+            if file_identity(root, origin) is not None or file_identity(root, target) is None:
+                continue
+            managed = registered_consumer_paths(pair, registered)
+            before, covered = consumer_runtime_authority(root, p, change, managed, accepted, verified)
+            expected = known_consumer_input_hashes(managed, before, covered)
+            # Require the Git comparison to agree with the currently accepted
+            # managed endpoints. Earlier, already accepted moves stay historical.
+            git_before = consumer_runtime_files(root, p, managed, ref=ref, expected=expected)
+            if git_before is not None and all(path in expected and git_before.get(path) == expected[path]
+                                              for path in managed):
+                pairs.add(pair)
+    return pairs
+
+
+def delivery_consumer_diff(root, p, changes, diff, accepted):
+    """Find actual managed changes and retain Git-confirmed linked endpoints."""
+    paths, renames = set(diff[0]), set(diff[1])
     ledger = read_json(safe(root, ".ai/established.json"), {})
     files = ledger.get("consumer_inputs", {})
     registered = accepted_runtime_scopes(accepted)
-    paths = set()
     if not (files or registered):
-        return paths
+        return diff
     verified = None
     for metadata in changes:
         change = metadata["id"]
@@ -729,14 +834,21 @@ def consumer_delivery_paths(root, p, changes, accepted):
         prior, covered = consumer_runtime_authority(root, p, change, scopes, accepted, verified)
         working = consumer_runtime_files(root, p, scopes, exclusions=metadata.get("scope_exclusions", ()))
         original = known_consumer_input_hashes(working.keys() | owned, prior, covered)
-        paths.update(path for path in original.keys() | owned if change_includes_path(metadata, path)
-                     and (path not in original or working.get(path) != original[path]))
-    return paths
+        delta = {path for path in original.keys() | owned if change_includes_path(metadata, path)
+                 and (path not in original or working.get(path) != original[path])}
+        paths.update(delta)
+        recovered = consumer_scope_renames(root, p, metadata, delta, registered, accepted, verified, renames)
+        renames.update(recovered)
+        paths.update(path for pair in recovered for path in pair)
+    return sorted(paths), sorted(renames)
 
 
-def delivery_consumer_diff(root, p, metadata, diff, accepted):
-    paths, renames = diff
-    return sorted(set(paths) | consumer_delivery_paths(root, p, (metadata,), accepted)), renames
+def consumer_rename_findings(metadata, renames, scopes):
+    outside = {path for pair in renames if registered_consumer_paths(pair, scopes)
+               and any(change_includes_path(metadata, endpoint) for endpoint in pair)
+               for path in pair if not change_includes_path(metadata, path)}
+    return ([{"status": "FAIL", "code": "scope", "message":
+              f"Managed runtime rename crosses the declared Change scope: {sorted(outside)}"}] if outside else [])
 
 
 def consumer_enrollment_files(root, p, metadata, declared, ref, accepted, verified):
