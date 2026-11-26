@@ -104,6 +104,54 @@ class BehaviorVerificationTests(RepositoryCase):
         self.assertEqual(delivery["status"], "PASS", delivery)
         self.assertEqual((directory / "baseline-anchor.json").read_bytes(), anchor)
 
+    def test_delivered_deletion_is_preserved_for_the_next_change_without_git(self):
+        config = self.write("inputs/config.json", '{"factor": 2}\n')
+        self.write("elsewhere/unrelated.json", '{"keep": true}\n')
+        p = self.prepare()
+        first = self.root / "openspec/changes/refactor"
+        (first / "ark.json").unlink()
+        self.write("openspec/changes/refactor/proposal.md",
+                   "# Retire config\nKind: maintenance\nPreserves: doubled output\n"
+                   "Scope: `app.py`, `inputs/config.json` and `tests/`.\n")
+        scope = kit.change_at(self.root, p, "refactor")[1]["scope"]
+        self.assertIn("inputs/config.json", scope)
+        self.write("docs/baseline/modules/config.md",
+                   "# Config\n## Purpose\nOld factor.\n## Flow\nRead once.\n## State and failure\nStatic.\n## Evidence\ninputs/config.json:L1\n## Gaps\nNone known.\n")
+        kit.baseline_review(self.root, p, "docs/baseline/modules/config.md", ["inputs/config.json"], "fixture")
+        ledger_path = self.root / ".ai/established.json"
+        before = kit.read_json(ledger_path)["files"]
+        ready = kit.verify(self.root, p, "ready", "refactor")
+        self.assertEqual(ready["status"], "PASS", ready)
+
+        config.unlink()
+        self.write("docs/retire-factor.md", "# Decision\nThe shipped default now owns the same factor.\n")
+        kit.knowledge_transition(self.root, p, "docs/baseline/modules/config.md", "fixture",
+                                 "docs/retire-factor.md", obsolete=True)
+        kit.baseline_inventory(self.root, p)
+        delivery = kit.verify(self.root, p, "delivery", "refactor")
+        self.assertEqual(delivery["status"], "PASS", delivery)
+        self.assertEqual(kit.change_at(self.root, p, "refactor")[1]["scope"], scope)
+        archived = self.root / "openspec/changes/archive/2026-11-26-refactor"
+        archived.parent.mkdir(exist_ok=True)
+        first.rename(archived)
+        archived_delivery = kit.verify(self.root, p, "delivery", "refactor")
+        self.assertEqual(archived_delivery["status"], "PASS", archived_delivery)
+        ledger = kit.read_json(ledger_path)["files"]
+        self.assertEqual(ledger["elsewhere/unrelated.json"], before["elsewhere/unrelated.json"])
+        self.assertIsNone(ledger["inputs/config.json"]["sha256"])
+        self.assertEqual(ledger["inputs/config.json"]["previous"]["sha256"], before["inputs/config.json"]["sha256"])
+
+        self.change(p, change="next", scope=scope)
+        plan = (archived / "behavior-plan.json").read_text()
+        self.write("openspec/changes/next/behavior-plan.json", plan)
+        config = self.write("inputs/config.json", '{"factor": 2}\n')
+        late = kit.verify(self.root, p, "ready", "next")
+        self.assertIn("baseline-late", {item["code"] for item in late["findings"]}, late)
+        self.assertFalse((self.root / "openspec/changes/next/baseline-anchor.json").exists())
+        config.unlink()
+        next_ready = kit.verify(self.root, p, "ready", "next")
+        self.assertEqual(next_ready["status"], "PASS", next_ready)
+
     def test_proposal_parent_with_implementation_cannot_establish_original(self):
         self.git_start()
         p = self.prepare()
@@ -381,6 +429,76 @@ class BehaviorVerificationTests(RepositoryCase):
             with self.subTest(base=base):
                 report = kit.verify(self.root, p, "delivery", "second", base)
                 self.assertEqual(report["status"], "PASS", report)
+
+    def test_matching_initial_bytes_cannot_displace_a_later_accepted_original(self):
+        self.git_start()
+        p = self.prepare("new")
+        plan = (self.root / "openspec/changes/refactor/behavior-plan.json").read_text()
+        initial_bytes = (self.root / "app.py").read_text()
+        old_snapshot_path = "docs/baseline/raw/earlier-record.json"
+        self.write(old_snapshot_path, "{}\n")
+        earlier = self.commit()
+        self.assertEqual(kit.verify(self.root, p, "ready", "refactor")["status"], "PASS")
+        self.write("app.py", initial_bytes.replace("x * 2", "x + x"))
+        kit.baseline_inventory(self.root, p)
+        self.review_app(p, "Return x + x.")
+        self.assertEqual(kit.verify(self.root, p, "delivery", "refactor")["status"], "PASS")
+        kit.close_change(self.root, p, "refactor")
+        accepted = self.commit()
+
+        self.change(p, change="second", scope=["app.py", "tests"])
+        self.write("openspec/changes/second/behavior-plan.json", plan)
+        self.write("app.py", initial_bytes)
+        kit.baseline_inventory(self.root, p)
+        self.review_app(p)
+        draft = self.run_git("rev-parse", "HEAD")
+        pending = kit.verify(self.root, p, "ready", "second")
+        self.assertEqual(pending["status"], "PENDING", pending)
+        self.assertEqual(draft, accepted)
+        self.run_git("add", "app.py", "docs/baseline")
+        self.run_git("commit", "-m", "Restore initial bytes after the accepted change")
+        self.commit()
+        ready = kit.verify(self.root, p, "ready", "second")
+        self.assertEqual(ready["status"], "PENDING", ready)
+        self.assertIn("baseline-origin", {item["code"] for item in ready["findings"]})
+        self.assertEqual(ready["checks"][0]["status"], "NOT_RUN")
+        anchor_path = self.root / "openspec/changes/second/baseline-anchor.json"
+        self.assertFalse(anchor_path.exists())
+
+        # Recreate a legacy snapshot that called the initial commit its original.
+        self.assertEqual(kit.verify(self.root, p, "ready", "second", earlier)["status"], "PASS")
+        self.strip_explicit_origin("second")
+        legacy = anchor_path.read_bytes()
+        for base in (None, accepted, earlier):
+            with self.subTest(legacy=True, base=base):
+                blocked = kit.verify(self.root, p, "delivery", "second", base)
+                self.assertEqual(blocked["status"], "PENDING", blocked)
+                self.assertIn("baseline-anchor", {item["code"] for item in blocked["findings"]})
+        self.assertEqual(anchor_path.read_bytes(), legacy)
+
+        # An old path in Git cannot date newly written snapshot bytes.
+        replaced = kit.read_json(anchor_path)
+        self.write(old_snapshot_path, (self.root / replaced["snapshot"]).read_text())
+        replaced["snapshot"] = old_snapshot_path
+        anchor_path.write_text(kit.dump(replaced), encoding="utf-8")
+        unverifiable = kit.verify(self.root, p, "delivery", "second", earlier)
+        self.assertEqual(unverifiable["status"], "PENDING", unverifiable)
+        self.assertIn("baseline-anchor", {item["code"] for item in unverifiable["findings"]})
+        self.run_git("restore", "--", old_snapshot_path)
+
+        # In a clean fixture state, use the actual original and then deliver the
+        # same revert as a legitimate candidate.
+        anchor_path.unlink()
+        self.run_git("restore", "--source", accepted, "--", "app.py", "docs/baseline")
+        original = kit.verify(self.root, p, "ready", "second", accepted)
+        self.assertEqual(original["status"], "PASS", original)
+        correct = anchor_path.read_bytes()
+        self.run_git("restore", "--source", "HEAD", "--", "app.py", "docs/baseline")
+        for base in (None, accepted, earlier):
+            with self.subTest(legacy=False, base=base):
+                delivered = kit.verify(self.root, p, "delivery", "second", base)
+                self.assertEqual(delivered["status"], "PASS", delivered)
+        self.assertEqual(anchor_path.read_bytes(), correct)
 
     def test_original_checkout_bytes_remain_valid_after_candidate_commit(self):
         self.git_start()

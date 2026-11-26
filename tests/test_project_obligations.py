@@ -138,13 +138,19 @@ class ProjectObligationsTests(RepositoryCase):
         self.assertEqual(report["executed_check_count"], 1)
 
     def test_committed_docs_scope_routes_subsequent_document_diff(self):
-        self.run_git("reset", "--hard", self.base)
+        for scope in ("docs/usage/", "docs/usage/guide.md"):
+            with self.subTest(scope=scope):
+                self.check_committed_document_scope(scope)
+
+    def check_committed_document_scope(self, scope):
+        self.run_git("reset", "--hard")
+        self.run_git("checkout", "--detach", self.base)
         self.run_git("clean", "-fd")
-        guide = self.write("docs/usage/start.md", "# Start here\n")
-        self.write("tests/test_guide.py", "from pathlib import Path\nassert Path('docs/usage/start.md').read_text().startswith('# Start')\n")
+        guide = self.write("docs/usage/guide.md", "# Start here\n")
+        self.write("tests/test_guide.py", "from pathlib import Path\nassert Path('docs/usage/guide.md').read_text().startswith('# Start')\n")
         self.configure(self.p, [{"name": "guide", "argv": ["{python}", "-c", "exec(open('tests/test_guide.py').read())"]}])
         directory = "openspec/changes/update-guide/"
-        self.write(directory + "proposal.md", "# Guide\nKind: docs\nUpdate `docs/usage/`.\n")
+        self.write(directory + "proposal.md", f"# Guide\nKind: docs\nUpdate `{scope}`.\n")
         self.write(directory + "tasks.md", "- [x] Update the guide.\n")
         self.write(directory + "behavior-plan.json", kit.dump({"cases": [
             {"id": "GUIDE", "effect": "target", "source": "proposal", "expected": "Start heading", "checks": ["guide"]}
@@ -156,7 +162,7 @@ class ProjectObligationsTests(RepositoryCase):
         self.assertEqual(light["status"], "PASS", light)
         self.assertEqual(light["executed_check_count"], 0)
 
-        self.write("docs/usage/start.md", "# Broken heading\n")
+        self.write("docs/usage/guide.md", "# Broken heading\n")
         for committed in (False, True):
             if committed:
                 self.commit()
@@ -165,12 +171,16 @@ class ProjectObligationsTests(RepositoryCase):
                 self.assertEqual(broken["status"], "FAIL", broken)
                 self.assertEqual(broken["changes"][0]["checks"][0]["status"], "FAIL")
                 self.assertEqual(broken["executed_check_count"], 1)
+                for base in (None, docs_base):
+                    direct = kit.verify(self.root, self.p, "delivery", "update-guide", base)
+                    self.assertEqual(direct["status"], "FAIL", direct)
+                    self.assertEqual(direct["checks"][0]["status"], "FAIL")
         guide.unlink()
         guide.parent.rmdir()
         deleted = kit.local_check(self.root, self.p, docs_base)
         self.assertEqual(deleted["status"], "FAIL", deleted)
         self.assertEqual(deleted["executed_check_count"], 1)
-        self.write("docs/usage/start.md", "# Start again\n")
+        self.write("docs/usage/guide.md", "# Start again\n")
         restored = kit.local_check(self.root, self.p, docs_base)
         self.assertEqual(restored["status"], "PASS", restored)
         self.assertEqual(restored["executed_check_count"], 1)

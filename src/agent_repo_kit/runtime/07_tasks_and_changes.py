@@ -1017,6 +1017,7 @@ def file_change_metadata(root, p, directory):
     deltas = list(directory.glob("specs/**/*.md"))
     kind = proposal_field(proposal, "Kind")
     scope = []
+    known_sources = None
     for candidate in re.findall(r"`([^`\n]+)`", proposal):
         declared_directory = candidate.endswith("/")
         candidate = candidate.rstrip("/")
@@ -1024,9 +1025,16 @@ def file_change_metadata(root, p, directory):
             path = safe(root, candidate)
         except KitError:
             continue
-        if not excluded(candidate, p) and (path.is_dir() or declared_directory and not path.exists()
-                                           or path.is_file() and is_behavior(candidate, p)):
+        if excluded(candidate, p):
+            continue
+        # Keep exact declarations when a known source or document is removed.
+        if path.exists() or declared_directory or not is_behavior(candidate):
             scope.append(candidate)
+        else:
+            if known_sources is None:
+                known_sources = read_json(safe(root, ".ai/established.json"), {"files": {}})["files"]
+            if candidate in known_sources:
+                scope.append(candidate)
     origin = "proposal" if scope else "repository"
     if not scope:
         origin = "repository"

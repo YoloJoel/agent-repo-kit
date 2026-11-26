@@ -78,13 +78,26 @@ def scoped_sources(root, p, scope):
             if scoped_behavior_input(path, p, scope) and not initializer_only_input(path, item["sha256"])}
 
 
+def scoped_ledger_entries(p, scope, records):
+    return {path: item for path, item in records.items() if not excluded(path, p)
+            and scoped_behavior_input(path, p, scope) and not initializer_only_input(path, item.get("sha256"))}
+
+
+def ledger_before_change(item, change):
+    return item.get("previous") if item.get("change") == change else item
+
+
 def established_ledger_sources(p, scope, change, records):
-    result = {}
-    for path, item in records.items():
-        original = item.get("previous") if item.get("change") == change else item
-        if original and not excluded(path, p) and scoped_behavior_input(path, p, scope) and not initializer_only_input(path, original["sha256"]):
-            result[path] = original["sha256"]
-    return result
+    originals = ((path, ledger_before_change(item, change))
+                 for path, item in scoped_ledger_entries(p, scope, records).items())
+    return {path: item["sha256"] for path, item in originals if item and item.get("sha256")}
+
+
+def accepted_ledger_sources(p, metadata, records):
+    """Keep explicit absences as accepted state; setup alone records no delivery."""
+    originals = ((path, ledger_before_change(item, metadata["id"]))
+                 for path, item in scoped_ledger_entries(p, metadata["scope"], records).items())
+    return {path: item["sha256"] for path, item in originals if item and item.get("change") and "sha256" in item}
 
 
 def established_behavior(root, p, metadata, change, original_ref=None, anchored_sources=None):
@@ -98,7 +111,7 @@ def established_behavior(root, p, metadata, change, original_ref=None, anchored_
         path = raw.decode("utf-8")
         if not path or excluded(path, p) or not scoped_behavior_input(path, p, scope):
             continue
-        if path in result or records.get(path, {}).get("change") == change:
+        if path in records:
             continue
         revision_path = ref + ":" + path
         stored = git(root, "show", revision_path, optional=True)
@@ -120,21 +133,70 @@ def established_behavior(root, p, metadata, change, original_ref=None, anchored_
     return result
 
 
+def first_recorded_ref(root, *paths):
+    added = git(root, "log", "--first-parent", "--diff-filter=A", "--format=%H",
+                "HEAD", "--", *paths, optional=True)
+    return added.decode().splitlines()[-1] if added else None
+
+
 def change_history_ref(root, p, directory, change):
     """Find the boundary before a Change first entered the branch history."""
     active = p["paths"]["changes"] + "/" + change + "/proposal.md"
     current = (directory / "proposal.md").relative_to(root).as_posix()
-    added = git(root, "log", "--first-parent", "--diff-filter=A", "--format=%H",
-                "HEAD", "--", *sorted({active, current}), optional=True)
-    if not added:
+    first = first_recorded_ref(root, *sorted({active, current}))
+    if not first:
         return None
-    first = added.decode().splitlines()[-1]
     parent = git(root, "rev-parse", "--verify", first + "^", optional=True)
     return parent.decode().strip() if parent else first
 
 
-def implicit_original_supported(root, p, metadata, ref, earlier=None, source_files=None):
-    """Git history locates a candidate boundary. Earlier sources or a prior delivery confirm it."""
+def committed_source_ledger(root, ref):
+    data = git(root, "show", f"{ref}:.ai/established.json", optional=True)
+    try:
+        records = json.loads(data).get("files", {}) if data else {}
+    except (ValueError, AttributeError):
+        return {}
+    return records if isinstance(records, dict) else {}
+
+
+def committed_accepted_sources(root, p, metadata, ref):
+    records = committed_source_ledger(root, ref)
+    accepted = accepted_ledger_sources(p, metadata, records)
+    # Old ledger entries name the current Change but kept only the previous hash.
+    # Recover the last independently attributed delivery from committed records.
+    change = metadata["id"]
+    unresolved = {path for path, item in scoped_ledger_entries(p, metadata["scope"], records).items()
+                  if path not in accepted and item.get("change") == change}
+    if unresolved:
+        history = git(root, "log", "--first-parent", "--format=%H", ref, "--", ".ai/established.json", optional=True)
+        for revision in (history or b"").decode().splitlines():
+            record = committed_source_ledger(root, revision)
+            accepted.update({path: sha for path, sha in accepted_ledger_sources(p, metadata, record).items()
+                             if path in unresolved})
+            unresolved -= {path for path in unresolved if path in accepted
+                           or path in record and record[path].get("change") != change}
+            if not unresolved:
+                break
+    return accepted
+
+
+def latest_accepted_sources(root, p, metadata):
+    committed = committed_accepted_sources(root, p, metadata, "HEAD")
+    live = read_json(safe(root, ".ai/established.json"), {"files": {}})["files"]
+    return committed | accepted_ledger_sources(p, metadata, live)
+
+
+def original_conflicts(root, p, metadata, ref, accepted):
+    if not accepted:
+        return False
+    observed = established_behavior(root, p, metadata, metadata["id"], ref, anchored_sources=accepted)
+    return any(observed.get(path) != sha for path, sha in accepted.items())
+
+
+def implicit_original_supported(root, p, metadata, ref, accepted, earlier=None, source_files=None):
+    """Compare accepted sources first, then corroborate the rest of the scope from Git."""
+    if original_conflicts(root, p, metadata, ref, accepted):
+        return False
     if earlier is None:
         if git(root, "rev-parse", "--is-shallow-repository", optional=True) == b"true\n":
             return False
@@ -147,20 +209,7 @@ def implicit_original_supported(root, p, metadata, ref, earlier=None, source_fil
     change = metadata["id"]
     old = established_behavior(root, p, metadata, change, earlier, anchored_sources=source_files)
     current = established_behavior(root, p, metadata, change, ref, anchored_sources=source_files)
-    different = {name for name in old.keys() | current.keys() if old.get(name) != current.get(name)}
-    if not different:
-        return True
-    # Only an earlier, committed delivery of another Change can explain displaced inputs.
-    data = git(root, "show", f"{ref}:.ai/established.json", optional=True)
-    try:
-        records = json.loads(data).get("files", {}) if data else {}
-    except (ValueError, AttributeError):
-        return False
-    if not isinstance(records, dict):
-        return False
-    delivered = {name: item["sha256"] for name, item in records.items()
-                 if isinstance(item, dict) and item.get("change") and item["change"] != change and item.get("sha256")}
-    return all(name in current and delivered.get(name) == current[name] for name in different)
+    return all(path in accepted or old.get(path) == current.get(path) for path in old.keys() | current.keys())
 
 
 def change_verification_refs(root, p, directory, metadata, phase, base, target_origin):
@@ -171,26 +220,48 @@ def change_verification_refs(root, p, directory, metadata, phase, base, target_o
     if not comparison and target_origin:
         ref = target_origin["ref"]
         return ref if phase == "delivery" else None, ref, True
-    history = change_history_ref(root, p, directory, metadata["id"]) if not comparison else None
+    if phase == "ready" and comparison:
+        return comparison, comparison, True
+
+    latest = latest_accepted_sources(root, p, metadata)
+    conflict = False
     if phase == "delivery":
         anchor, snapshot, record = read_change_baseline_anchor(root, directory)
         ref = anchor.get("source_ref")
         if (isinstance(ref, str) and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", ref)
                 and record.get("status") == "PASS" and record.get("source_ref") == ref
                 and snapshot and snapshot.is_file() and digest(snapshot.read_bytes()) == anchor.get("snapshot_sha256")
-                and git(root, "merge-base", "--is-ancestor", ref, "HEAD", optional=True) is not None
-                and (not comparison or git(root, "merge-base", "--is-ancestor", comparison, ref, optional=True) is not None)):
+                and git(root, "merge-base", "--is-ancestor", ref, "HEAD", optional=True) is not None):
+            relative = snapshot.relative_to(root).as_posix()
+            published = first_recorded_ref(root, relative)
+            stored = git(root, "show", f"{published}:{relative}", optional=True) if published else None
+            published_evidence = (stored is not None and digest(stored) == anchor["snapshot_sha256"]
+                                  and git(root, "merge-base", "--is-ancestor", ref, published, optional=True) is not None)
+            accepted = committed_accepted_sources(root, p, metadata, published) if published_evidence else latest
+            # A tracked snapshot can be older than later, unrelated work. Retain the
+            # accepted state at publication and also check the claimed source revision.
+            at_source = committed_accepted_sources(root, p, metadata, ref)
+            conflict = (original_conflicts(root, p, metadata, ref, at_source)
+                        or original_conflicts(root, p, metadata, ref, accepted))
+            on_comparison_lineage = not comparison or git(root, "merge-base", "--is-ancestor", comparison, ref, optional=True) is not None
             source_files = record.get("source_files")
-            if record.get("comparison_ref") == ref or implicit_original_supported(
-                    root, p, metadata, ref, comparison, source_files if isinstance(source_files, dict) else None):
+            if not conflict and on_comparison_lineage and (record.get("comparison_ref") == ref or implicit_original_supported(
+                    root, p, metadata, ref, accepted, comparison, source_files if isinstance(source_files, dict) else None)):
                 return comparison or ref, ref, True
     if comparison:
-        return comparison, comparison, True
+        return comparison, comparison, not conflict
+    history = change_history_ref(root, p, directory, metadata["id"])
     head = git(root, "rev-parse", "--verify", "HEAD", optional=True)
-    ref = history or (head.decode().strip() if head else None)
-    trusted = not ref or implicit_original_supported(root, p, metadata, ref)
+    head = head.decode().strip() if head else None
+    ref = history or head
+    trusted = not conflict and (not ref or implicit_original_supported(root, p, metadata, ref, latest))
+    if phase == "ready" and not trusted and history and head and head != history and latest:
+        # A draft may predate the latest accepted delivery. Use HEAD only when its
+        # complete scoped state independently agrees with that delivery and Git.
+        if implicit_original_supported(root, p, metadata, head, latest):
+            return None, head, True
     # For an uncommitted proposal, HEAD covers the worktree diff while the ledger
-    # supplements the original scope with any known sources outside Git.
+    # supplies the original scope, including accepted states outside Git.
     return ref if phase == "delivery" else None, history, trusted
 
 
@@ -317,7 +388,7 @@ def behavior_findings(root, p, change, phase, original_ref=None, trusted_origin=
         if late:
             findings.append({"status": "PENDING", "code": "baseline-late", "message": f"Affected original inputs already differ: {late}. Run pre-change characterization on the original version; do not relabel modified code as a baseline."})
         if not trusted_origin and signature["before_checks"]:
-            findings.append({"status": "PENDING", "code": "baseline-origin", "message": "Proposal history does not establish original inputs. Run ready on the original version and supply --base REV."})
+            findings.append({"status": "PENDING", "code": "baseline-origin", "message": "The original scope cannot be confirmed against accepted sources. Restore the accepted inputs and run ready with --base REV at the confirmed original."})
     elif prior or anchor:
         valid = (trusted_origin and anchor.get("scope") == metadata["scope"] and anchor.get("signature") == signature["sha256"]
                  and raw and raw.is_file() and digest(raw.read_bytes()) == anchor.get("snapshot_sha256")
@@ -1162,9 +1233,16 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
             _, _, anchored = read_change_baseline_anchor(root, directory)
             original = established_behavior(root, p, change_metadata, change, original_ref,
                                             anchored_sources=anchored.get("source_files"))
-            for relative, sha in scoped_sources(root, p, change_metadata["scope"]).items():
-                prior = {"sha256": original[relative]} if relative in original else None
-                established["files"][relative] = {"sha256": sha, "change": change, "previous": prior}
+            files = established["files"]
+            current = scoped_sources(root, p, change_metadata["scope"])
+            active = {name for name, item in scoped_ledger_entries(p, change_metadata["scope"], files).items()
+                      if item.get("sha256")}
+            for relative in original.keys() | current.keys() | active:
+                prior = ledger_before_change(files.get(relative, {}), change)
+                previous = {"sha256": original[relative]} if relative in original else None
+                if prior and prior.get("change") and prior.get("sha256") == original.get(relative):
+                    previous = {"sha256": prior["sha256"], "change": prior["change"]}
+                files[relative] = {"sha256": current.get(relative), "change": change, "previous": previous}
             atomic(established_path, dump(established))
         atomic(directory / "verification.json", dump(report))
         lines = [f"# Verification: {change}", "", f"Conclusion: {report['status']}", f"Phase: {phase}", f"Fingerprint: {start_fingerprint}", f"Run: {run_id}", "", "## Findings", ""]

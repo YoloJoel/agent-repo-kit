@@ -121,3 +121,32 @@ OpenSpec 2.0.0。以下为作者本地验证，设计者对修复候选的复审
 
 专项性能实测、I3 跨组件评估、I4 独立留出、原 134 项 `schedule`、内部模型、模块 M、
 Windows/macOS、原生模型宿主及 GitHub Actions 仍为 `NOT_RUN`。
+
+## PR 63 已接受状态与精确范围复验
+
+设计者在 `5ad69fddfbe1632353e52d28e63d4f8e45914f9e` 上确认前轮四个反例符合预期，关闭默认与显式交付的范围问题。
+本轮候选及 Git 树见 [PR #63](https://github.com/YoloJoel/agent-repo-kit/pull/63)。内核 SHA-256 为
+`aa78d3874484941e374c357d88c66dc3f39beb368223fe67542ddff7d49b562b`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。
+本节记录作者本地验证，新候选待设计者复审。
+
+| 边界 | 结果 |
+| --- | --- |
+| 无 Git 存量仓的新增与删除 | 原版就绪后，使用精确路径的原生 Change 删除配置并更新台账。交付和原生归档布局下的复验通过。同一 Change 能读取原哈希，下一 Change 读到已接受的缺失状态。无关条目保留。随后补入同一旧配置会触发 `baseline-late`，移除后下一 Change 正常就绪。 |
+| 初始 Git 字节、较晚已接受状态和旧锚点 | 合法交付后重新出现最早提交的字节，提交前后的默认 `ready` 均为 `PENDING`。晚补旧格式锚点在默认和显式交付中都被拒绝。旧文件名承载了新快照字节时，以当前证据判断。恢复真实原版后可按其提交重新验证，候选随后通过默认、真实原版和更早 PR 比较点。可核对的历史锚点与连续 Change 保持可用。 |
+| 活动文档 Change 的文件和目录 | 已提交的 Change 在显式目录和精确文件范围上均路由消费方检查。后续正文修改分别在工作区和提交后核对，默认与显式 delivery 及普通 `check --base` 都能报告真实断言失败。删除时仍执行断言，恢复后通过。未声明义务的 README 执行零项业务检查。 |
+
+原版证据不足时，恢复最后一次已接受的作用域输入，并对该提交执行 `verify --phase ready --change ID --base REV`。
+若已有冲突锚点，在隔离工作树从已接受提交和批准的 Change 文档重建原版证据，保留旧记录供审查。随后带着新证据复验候选。
+
+| 本地验证 | 结果 |
+| --- | --- |
+| 审查头定向复现 | 删除后的台账保留旧配置哈希，回到初始字节后误录原版，文件范围的普通检查误报通过。 |
+| 原生安装入口和隔离仓中的 vendored `verify`、`check`、`change close` | 退出 0。11 个隔离用例通过，覆盖本轮边界矩阵及已关闭条目。 |
+| `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python -m unittest discover -s tests -v` | 退出 0，437 项通过（319.940 秒）。 |
+| `python tools/build_native.py --check`、`git diff --check`、离线 wheel 安装与消费者 `doctor` | 均退出 0。wheel 消费者的内核与工程指南匹配候选源文件。 |
+| 两次 OpenSpec Change 的本地原生校验、归档、归档后复验及当前 Toolkit Spec 严格校验 | 退出 0。两轮均通过，小范围故障注入使保留行为断言失败，恢复后通过。 |
+
+原生验证的首次交付为 `20261126T091622-23246ace`，第二次 Change 的原版和候选为 `20261126T091634-7b100608`、`20261126T091637-c5d2edde`。
+
+专项性能、I3 跨组件评估、I4 独立留出、原 `schedule` 134 项、内部模型、模块 M、
+Windows/macOS、原生模型宿主和 GitHub Actions 仍为 `NOT_RUN`。
