@@ -3,6 +3,8 @@
 This repository builds a generic toolkit; keep business domains, programming languages,
 model providers and runtime adapters separate. The user's requested scope takes priority.
 
+For work on the toolkit itself, start at [HANDOVER.md](HANDOVER.md). Resume the current iteration or its open PR and update that same handover in the change before passing work to the next conversation.
+
 - Runtime implementation: authoritative domain modules in `src/agent_repo_kit/runtime/` (`01_*.py`–`09_*.py`, Python 3.11+ standard library only); `python tools/build_native.py` deterministically assembles both `src/agent_repo_kit/core.py` and `skills/initialize-repo/scripts/engine.py` (vendored as `hack/ai/ark.py`). Never hand-edit generated `core.py` or `engine.py`.
 - Distribution assets: `src/agent_repo_kit/assets/`. Native installers manage Skills;
   project initialization writes rules/runtime and preserves installer-owned folders;

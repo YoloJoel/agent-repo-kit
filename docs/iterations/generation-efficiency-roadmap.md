@@ -2,6 +2,8 @@
 
 状态：阶段 0（PR `#45`）与阶段 1 工程实现（PR `#46`–`#48`、`#52`、`#53`）已合入 `main`；外部 `flash` 线已完成微基准 `8/8`（PR `#51`）、`schedule@82a43db` 24 题双副本（PR `#53`）、`circuitbreaker@f7f216c` 一次性启封盲测（`23/24 PASS` 与 `24/24 PASS`，PR `#57`）以及阶段 2 三入口连续变更（PR `#55`）与 `Claude 2.1.226`/跨 worktree 宿主实测（PR `#56`）。内部 `DeepSeek V4.1 Flash` / `GLM 5.3` 与私仓模块 M `R1–R8` 仍独立待验，当前主线生成资格保持 `FAIL_DO_NOT_PROMOTE`。
 
+本页保留四阶段原始计划与生成资格门槛。新一轮执行顺序和交接分别见[已批准的迭代设计](engineering-evolution.md)和[Work 交接](../../HANDOVER.md)。
+
 ## 一、当前基线与拐点诊断
 
 - **已发布基线**：Claude Marketplace 当前固定在 `0.4.0-rc.13`（提交 `ed21df0`，PR `#36`）。`rc.13` 的工程检查与跨平台安装均已通过，但两轮预注册的弱模型生成试点判定为 `FAILED` / `FAIL_DO_NOT_PROMOTE`。

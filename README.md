@@ -4,6 +4,8 @@
 
 ---
 
+维护本仓库的 ChatGPT Work 对话从 [HANDOVER.md](HANDOVER.md) 接手；其中有当前迭代、开放工作和下一步。业务仓安装方式见本页「快速开始」。
+
 ## 为什么需要 agent-repo-kit
 
 AI 辅助研发在真实软件仓库中常常失真，根源不在于代码补全不够快，而在于工程基础设施缺失：
@@ -43,7 +45,7 @@ flowchart LR
 1. **一次接入（`initialize-repo`）**：识别新仓、普通存量仓或已有治理资产的仓库，保留原人工规则、OpenSpec 原生结构、编号与脏文件；写入简洁的 `AGENTS.md` / `CLAUDE.md` 入口、路径与验证命令映射（`.ai/policy.json`）及自包含运行内核（`hack/ai/ark.py`）。
 2. **行为基线与独立回读（`baseline-repo`）**：
    - **L1（全仓薄导航）**：建立全仓能力覆盖地图、七段入口与真实 `policy.checks`，立即支撑日常变更影响分析。
-   - **L2（能力级深度自足 Spec）**：通过 `work-packet`（含 Python AST 风险线索 `decision_hazards`）→ `spec.md` 与精简 `draft.json` → `behavior-compile` 编译补全 → `challenge-packet` 只读质询 → `baseline verify --counterexamples` 反例实跑 → 隔离 `readback` 盲读裁定，逐批沉淀可独立验收的规格。
+   - **L2（能力级深度自足 Spec）**：通过 `work-packet`（含 `decision_hazards` 风险线索）→ `spec.md` 与精简 `draft.json` → `behavior-compile` 编译补全 → `challenge-packet` 只读质询 → `baseline verify --counterexamples` 反例实跑 → 隔离 `readback` 盲读裁定，逐批沉淀可独立验收的规格。
 3. **日常开发与本地守门**：开发者和 Agent 沿用自己喜欢的工具推进 Change，归档交由原生工具完成；本地 `python hack/ai/ark.py check --base <ref>` 持续校验受影响 Spec 同步、真实测试执行与证据新鲜度。
 
 ---
@@ -131,11 +133,10 @@ python hack/ai/ark.py check --base <提交或分支>
 | 渠道 / 基线 | 当前状态 | 说明与边界 |
 | --- | --- | --- |
 | **Claude Marketplace** | 固定在 `0.4.0-rc.13`（[`ed21df0`](.claude-plugin/marketplace.json)） | 已通过跨平台安装与工程 CI；因弱模型生成未过既定门槛，发布钉保持冻结 |
-| **本仓 `main`** | 已合入阶段 0 与阶段 1 工程重构（PR `#45`–`#48`） | 新增微基准脚手架、`decision_hazards`、`challenge-packet`、`behavior-compile` 与 178 行精简生成主路径；内核版本仍保留 `0.4.0-rc.13` |
-| **生成质量门禁** | **`FAIL_DO_NOT_PROMOTE`** | PR `#44` 后 `schedule` 切片复测未达 `121/134`；PR `#48` 后仅完成 `examples/task-dispatcher` 微基准冒烟（`4/8`），`schedule` 复测、留出仓 `circuitbreaker` 与模块 M 对照仍待验收 |
+| **主线实现** | 已合入至 PR #60 的工程演进 | 包含可执行反例、草稿编译、三入口连续 Change 的限定样例、内核运行模块拆分和多语言 `decision_hazards`。拟新增的性能 Skill 见[目标架构](docs/target-architecture.md)。 |
+| **生成质量门禁** | **`FAIL_DO_NOT_PROMOTE`** | 外部 `schedule` 24 题的两份冻结裁定为 `23/24 FAIL`；已启封的 `circuitbreaker` 两份为 `23/24 PASS`、`24/24 PASS`。原 `schedule` 双副本 ≥121/134、内网模型与模块 M 各按独立口径验收。 |
 
-- **工程校验不等于语义认证**：本仓 400+ 项单测与 8 项 CI 检查验证工具机制与确定性反例，**不替代**真实业务仓生成质量与独立盲读验收。
-- **详细记录与退出门槛**：参见 [当前能力与质量状态](docs/quality-status.md)、[四阶段生成效率与产品化路线图](docs/iterations/generation-efficiency-roadmap.md)、[质量评测协议](docs/evaluation.md) 与 [支持矩阵与边界](docs/compatibility.md)。
+实测范围、原始证据与未验项目见[当前能力与质量状态](docs/quality-status.md)、[质量评测协议](docs/evaluation.md)和[兼容范围](docs/compatibility.md)。后续实施按[已批准的迭代设计](docs/iterations/engineering-evolution.md)执行。
 
 ---
 
@@ -150,6 +151,6 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python -m unittest discover -s tests -v
 
 > 根 `skills/` 与 `.claude-plugin/` 中的分发产物由 [build_native.py](tools/build_native.py) 从 `src/agent_repo_kit/assets/skills/*/WORKFLOW.md`、内核与资源生成，请勿直接手改生成副本。贡献规范见 [AGENTS.md](AGENTS.md)。
 
-- **使用与设计**：[接入指南](docs/getting-started.md) · [系统架构](docs/architecture.md) · [CLI 参考](docs/cli.md) · [本地运行与 Hook](docs/local-operation.md)
+- **使用与设计**：[接入指南](docs/getting-started.md) · [当前实现架构](docs/architecture.md) · [目标架构](docs/target-architecture.md) · [CLI 参考](docs/cli.md) · [本地运行与 Hook](docs/local-operation.md)
 - **验收与演进**：[实仓对标与最终验收](docs/acceptance.md) · [支持状态](docs/compatibility.md) · [历史路线图](docs/roadmap.md) · [Changelog](CHANGELOG.md)
-- **本地自主研发交接**：[agent-repo-kit-handover/](agent-repo-kit-handover/README.md)（面向本地 Claude Code + `DeepSeek V4.1 Flash` / `GLM 5.3` 接续研发的完整检查点、Backlog 与三阶段独立校验规范）
+- **Work 研发交接**：[HANDOVER.md](HANDOVER.md) · [已批准的迭代设计](docs/iterations/engineering-evolution.md)
