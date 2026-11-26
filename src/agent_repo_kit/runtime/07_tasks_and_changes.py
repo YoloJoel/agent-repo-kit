@@ -1167,25 +1167,81 @@ def new_change(root, p, change, kind, scope, requirements, removed=None):
     return {"status": "PENDING", "change": change, "state": "draft", "path": base}
 
 
-def changed_files(root, base=None, *, comparison=None):
-    answer = set()
+def git_diff_entries(root, *revisions, optional=False, env=None):
+    if env is None:
+        env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
+    raw = git(root, "diff", "--no-ext-diff", "--no-textconv", "--find-renames=50%", "--name-status", "-z",
+              *revisions, "--", optional=optional, env=env)
+    if raw is None:
+        return None
+    columns = iter(raw.decode("utf-8").split("\0")[:-1])
+    entries = []
+    for status in columns:
+        path = next(columns)
+        if status.startswith("C"):
+            path = next(columns)
+        paths = (path, next(columns)) if status.startswith("R") else (path,)
+        entries.append((status[0], paths))
+    return entries
+
+
+def worktree_diff_entries(root, optional, env=None):
+    entries = git_diff_entries(root, "HEAD", optional=optional, env=env)
+    if entries is None:
+        # Before the first commit there is no HEAD tree to compare.
+        return ((git_diff_entries(root, "--cached", optional=True, env=env) or [])
+                + (git_diff_entries(root, optional=True, env=env) or []))
+    return entries
+
+
+def diff_with_untracked(root, comparison, untracked, optional):
+    """Let Git detect unstaged moves without changing the real index or object store."""
+    index = root / os.fsdecode(git(root, "rev-parse", "--git-path", "index").rstrip(b"\n"))
+    repository_objects = root / os.fsdecode(git(root, "rev-parse", "--git-path", "objects").rstrip(b"\n"))
+    with tempfile.TemporaryDirectory(prefix="ark-diff-") as temporary:
+        scratch = Path(temporary)
+        objects = scratch / "objects"
+        (objects / "info").mkdir(parents=True)
+        (objects / "info/alternates").write_bytes(os.fsencode(repository_objects.resolve()) + b"\n")
+        if index.is_file():
+            shutil.copyfile(index, scratch / "index")
+        pathspec = scratch / "untracked"
+        # Embedded repositories appear as untracked directories, not file pairs.
+        files = [path for path in untracked.split(b"\0") if path and not path.endswith(b"/")]
+        pathspec.write_bytes(b"".join(path + b"\0" for path in files))
+        env = {**os.environ, "GIT_INDEX_FILE": str(scratch / "index"),
+               "GIT_OBJECT_DIRECTORY": str(objects), "GIT_OPTIONAL_LOCKS": "0"}
+        if files:
+            git(root, "--literal-pathspecs", "-c", "core.splitIndex=false", "-c", "core.fsmonitor=false",
+                "add", "--intent-to-add", f"--pathspec-from-file={pathspec}", "--pathspec-file-nul", env=env)
+        worktree = worktree_diff_entries(root, optional, env=env)
+        combined = git_diff_entries(root, comparison, optional=optional, env=env) if comparison else []
+        return worktree, combined or []
+
+
+def changed_diff(root, base=None, *, comparison=None):
+    """Return changed paths plus the source/destination pairs Git can substantiate."""
+    optional = not bool(base)
     if base:
         comparison = git(root, "merge-base", base, "HEAD").decode().strip()
-    values = []
-    if comparison:
-        values.append(git(root, "diff", "--no-renames", "--name-only", "-z", comparison, "HEAD", optional=not bool(base)))
-    diff = git(root, "diff", "--no-renames", "--name-only", "-z", "HEAD", optional=not bool(base))
-    if diff is None:
-        # Before the first commit, staged and unstaged files still form the candidate.
-        values.append(git(root, "diff", "--cached", "--no-renames", "--name-only", "-z", optional=True))
-        diff = git(root, "diff", "--no-renames", "--name-only", "-z", optional=True)
-    values.append(diff)
-    untracked = git(root, "ls-files", "--others", "--exclude-standard", "-z", optional=True)
-    if untracked:
-        values.append(untracked)
-    for value in values:
-        answer.update(x.decode("utf-8") for x in (value or b"").split(b"\0") if x)
-    return sorted(answer)
+    committed = (git_diff_entries(root, comparison, "HEAD", optional=optional) or []) if comparison else []
+    worktree = worktree_diff_entries(root, optional)
+    untracked = git(root, "ls-files", "--others", "--exclude-standard", "-z", optional=True) or b""
+    # Adjacent comparisons preserve staged and committed changes. The combined
+    # view can pair a move whose two endpoints straddle these boundaries.
+    if untracked and any(status == "D" for status, _ in committed + worktree):
+        worktree, combined = diff_with_untracked(root, comparison, untracked, optional)
+    else:
+        combined = (git_diff_entries(root, comparison, optional=optional) or []) if committed and worktree else []
+    entries = committed + worktree
+    paths = {path for _, names in entries for path in names}
+    paths.update(path for path in untracked.decode("utf-8").split("\0") if path)
+    renames = {names for status, names in entries + combined if status == "R" and all(path in paths for path in names)}
+    return sorted(paths), sorted(renames)
+
+
+def changed_files(root, base=None, *, comparison=None):
+    return changed_diff(root, base, comparison=comparison)[0]
 
 
 def context_key(root, session="default"):

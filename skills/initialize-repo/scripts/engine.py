@@ -184,9 +184,9 @@ def block(text, body):
     return text[:begin] + generated + text[finish:]
 
 
-def git(root, *arguments, optional=False):
+def git(root, *arguments, optional=False, env=None):
     try:
-        result = subprocess.run(["git", "-C", str(root), *arguments], capture_output=True, timeout=20, check=False)
+        result = subprocess.run(["git", "-C", str(root), *arguments], capture_output=True, timeout=20, check=False, env=env)
     except (OSError, subprocess.TimeoutExpired) as exc:
         if optional:
             return None
@@ -5772,25 +5772,81 @@ def new_change(root, p, change, kind, scope, requirements, removed=None):
     return {"status": "PENDING", "change": change, "state": "draft", "path": base}
 
 
-def changed_files(root, base=None, *, comparison=None):
-    answer = set()
+def git_diff_entries(root, *revisions, optional=False, env=None):
+    if env is None:
+        env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
+    raw = git(root, "diff", "--no-ext-diff", "--no-textconv", "--find-renames=50%", "--name-status", "-z",
+              *revisions, "--", optional=optional, env=env)
+    if raw is None:
+        return None
+    columns = iter(raw.decode("utf-8").split("\0")[:-1])
+    entries = []
+    for status in columns:
+        path = next(columns)
+        if status.startswith("C"):
+            path = next(columns)
+        paths = (path, next(columns)) if status.startswith("R") else (path,)
+        entries.append((status[0], paths))
+    return entries
+
+
+def worktree_diff_entries(root, optional, env=None):
+    entries = git_diff_entries(root, "HEAD", optional=optional, env=env)
+    if entries is None:
+        # Before the first commit there is no HEAD tree to compare.
+        return ((git_diff_entries(root, "--cached", optional=True, env=env) or [])
+                + (git_diff_entries(root, optional=True, env=env) or []))
+    return entries
+
+
+def diff_with_untracked(root, comparison, untracked, optional):
+    """Let Git detect unstaged moves without changing the real index or object store."""
+    index = root / os.fsdecode(git(root, "rev-parse", "--git-path", "index").rstrip(b"\n"))
+    repository_objects = root / os.fsdecode(git(root, "rev-parse", "--git-path", "objects").rstrip(b"\n"))
+    with tempfile.TemporaryDirectory(prefix="ark-diff-") as temporary:
+        scratch = Path(temporary)
+        objects = scratch / "objects"
+        (objects / "info").mkdir(parents=True)
+        (objects / "info/alternates").write_bytes(os.fsencode(repository_objects.resolve()) + b"\n")
+        if index.is_file():
+            shutil.copyfile(index, scratch / "index")
+        pathspec = scratch / "untracked"
+        # Embedded repositories appear as untracked directories, not file pairs.
+        files = [path for path in untracked.split(b"\0") if path and not path.endswith(b"/")]
+        pathspec.write_bytes(b"".join(path + b"\0" for path in files))
+        env = {**os.environ, "GIT_INDEX_FILE": str(scratch / "index"),
+               "GIT_OBJECT_DIRECTORY": str(objects), "GIT_OPTIONAL_LOCKS": "0"}
+        if files:
+            git(root, "--literal-pathspecs", "-c", "core.splitIndex=false", "-c", "core.fsmonitor=false",
+                "add", "--intent-to-add", f"--pathspec-from-file={pathspec}", "--pathspec-file-nul", env=env)
+        worktree = worktree_diff_entries(root, optional, env=env)
+        combined = git_diff_entries(root, comparison, optional=optional, env=env) if comparison else []
+        return worktree, combined or []
+
+
+def changed_diff(root, base=None, *, comparison=None):
+    """Return changed paths plus the source/destination pairs Git can substantiate."""
+    optional = not bool(base)
     if base:
         comparison = git(root, "merge-base", base, "HEAD").decode().strip()
-    values = []
-    if comparison:
-        values.append(git(root, "diff", "--no-renames", "--name-only", "-z", comparison, "HEAD", optional=not bool(base)))
-    diff = git(root, "diff", "--no-renames", "--name-only", "-z", "HEAD", optional=not bool(base))
-    if diff is None:
-        # Before the first commit, staged and unstaged files still form the candidate.
-        values.append(git(root, "diff", "--cached", "--no-renames", "--name-only", "-z", optional=True))
-        diff = git(root, "diff", "--no-renames", "--name-only", "-z", optional=True)
-    values.append(diff)
-    untracked = git(root, "ls-files", "--others", "--exclude-standard", "-z", optional=True)
-    if untracked:
-        values.append(untracked)
-    for value in values:
-        answer.update(x.decode("utf-8") for x in (value or b"").split(b"\0") if x)
-    return sorted(answer)
+    committed = (git_diff_entries(root, comparison, "HEAD", optional=optional) or []) if comparison else []
+    worktree = worktree_diff_entries(root, optional)
+    untracked = git(root, "ls-files", "--others", "--exclude-standard", "-z", optional=True) or b""
+    # Adjacent comparisons preserve staged and committed changes. The combined
+    # view can pair a move whose two endpoints straddle these boundaries.
+    if untracked and any(status == "D" for status, _ in committed + worktree):
+        worktree, combined = diff_with_untracked(root, comparison, untracked, optional)
+    else:
+        combined = (git_diff_entries(root, comparison, optional=optional) or []) if committed and worktree else []
+    entries = committed + worktree
+    paths = {path for _, names in entries for path in names}
+    paths.update(path for path in untracked.decode("utf-8").split("\0") if path)
+    renames = {names for status, names in entries + combined if status == "R" and all(path in paths for path in names)}
+    return sorted(paths), sorted(renames)
+
+
+def changed_files(root, base=None, *, comparison=None):
+    return changed_diff(root, base, comparison=comparison)[0]
 
 
 def context_key(root, session="default"):
@@ -6566,11 +6622,12 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
         origin = target_original(root, p, directory, metadata) if phase == "delivery" else None
         refs = change_verification_refs(root, p, directory, metadata, phase, base, origin)
     comparison, original_ref, trusted_origin = refs
-    actual_paths = verification_paths(root, p, comparison) if comparison or candidate_paths is None else []
+    actual_paths, renames = verification_diff(root, p, comparison) if comparison or candidate_paths is None else ([], [])
     changed = actual_paths if candidate_paths is None else candidate_paths
     findings = []
+    scope_paths = candidate_behavior_paths(root, p, actual_paths, comparison, renames) if actual_paths else []
     if comparison and peer_scopes is not None:
-        outside = [path for path in candidate_behavior_paths(root, p, actual_paths, comparison)
+        outside = [path for path in scope_paths
                    if not any(change_includes_path(item, path) for item in (metadata, *peer_scopes))]
         if outside:
             findings.append({"status": "FAIL", "code": "scope", "message": f"Behavior/config changes outside declared scope: {outside}"})
@@ -6594,7 +6651,7 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
     if phase != "structure":
         production = [path for path in changed if path == "." or (
             change_includes_path(metadata, path)
-            and is_behavior(path, p) and not excluded(path, p)
+            and (is_behavior(path, p) or path in scope_paths) and not excluded(path, p)
             and not any(under(path, test) for test in p["test_paths"]))]
         # Concrete paths stated in an active proposal also matter before the first edit.
         declared = [path for path in metadata["scope"] if path != "." and change_includes_path(metadata, path)
@@ -7091,7 +7148,19 @@ def baseline_verify(root, p, selected=None, counterexamples=False):
         return report
 
 
-def candidate_behavior_paths(root, p, changed, comparison):
+def managed_rename_paths(behavior, renames):
+    """Treat both sides as managed when any endpoint of a linked move is managed."""
+    managed = set(behavior)
+    endpoints = set()
+    while True:
+        paired = {path for pair in renames if managed.intersection(pair) for path in pair}
+        if paired == endpoints:
+            return endpoints
+        endpoints = paired
+        managed.update(endpoints)
+
+
+def candidate_behavior_paths(root, p, changed, comparison, renames=()):
     manifest = read_json(safe(root, MANIFEST))
     owned = set(manifest.get("files", {}))
     behavior = [x for x in changed if is_behavior(x, p) and not excluded(x, p) and x not in owned]
@@ -7113,14 +7182,14 @@ def candidate_behavior_paths(root, p, changed, comparison):
         if (not target.is_symlink() and target.is_file() and not target.stat().st_mode & 0o111
                 and target.read_bytes() == b"" and previous is None):
             behavior.remove(marker)
-    return behavior
+    return sorted(set(behavior) | managed_rename_paths(behavior, renames))
 
 
-def verification_paths(root, p, comparison):
-    paths = changed_files(root, comparison=comparison)
+def verification_diff(root, p, comparison):
+    paths, renames = changed_diff(root, comparison=comparison)
     if not paths and git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None:
-        return list(inventory_files(root, p))
-    return paths
+        return list(inventory_files(root, p)), renames
+    return paths, renames
 
 
 def verify(root, p, phase="structure", change=None, base=None, selected=None, peer_scopes=None, candidate_paths=None):
@@ -7351,11 +7420,15 @@ def doctor(root, p):
     return {"status": overall(findings, []), "kit_version": VERSION, "mode": p["mode"], "python": sys.version.split()[0], "git": shutil.which("git"), "ark_on_path": shutil.which("ark"), "findings": findings, "adapters": adapters, "branch_protection": "NOT_VERIFIED", "checks_configured": len(p["checks"]), "unconfirmed_command_candidates": [x for x in p.get("command_candidates", []) if not x.get("confirmed", False)], "baseline_findings": baseline_findings(root, p)}
 
 
-def work_selection(root, p, changed=None, behavior=None):
-    changed = changed_files(root) if changed is None else changed
-    behavior = [path for path in changed if is_behavior(path, p) and not excluded(path, p)] if behavior is None else behavior
+def work_selection(root, p, changed=None, behavior=None, renames=()):
+    if changed is None:
+        changed, renames = changed_diff(root)
+    if behavior is None:
+        behavior = [path for path in changed if is_behavior(path, p) and not excluded(path, p)]
+        behavior = sorted(set(behavior) | managed_rename_paths(behavior, renames))
     candidates, catalog = [], []
-    documents = [path for path in changed if not is_behavior(path, p) and not excluded(path, p)]
+    managed = set(behavior)
+    documents = [path for path in changed if path not in managed and not is_behavior(path, p) and not excluded(path, p)]
     associations = p.get("change_associations", {})
     def owner(path):
         prefixes = [prefix for prefix in associations if under(path, prefix)]
@@ -7435,7 +7508,8 @@ def context(root, p, session="default"):
 
 
 def impact(root, p, base=None):
-    selection = work_selection(root, p, changed_files(root, base))
+    changed, renames = changed_diff(root, base)
+    selection = work_selection(root, p, changed, renames=renames)
     affected = set(knowledge_navigation(root, p, selection["changed_files"]))
     documents = [item for item in knowledge_status(root, p)["documents"] if item["document"] in affected]
     result = {"status": "PENDING" if selection["ambiguous"] or any(item["freshness"] == "stale" for item in documents) else "PASS",
@@ -7500,7 +7574,7 @@ def ci_verify(root, p, base, local=False):
     """Re-execute candidate changes; never trust committed verification reports."""
     if (not base or set(base) == {"0"}) and not local:
         raise KitError("CI requires a real comparison base; configure the main-branch base for an initial push.")
-    changed = changed_files(root, base)
+    changed, renames = changed_diff(root, base)
     without_git = git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None
     if local and without_git:
         changed = sorted(inventory_files(root, p))
@@ -7525,7 +7599,7 @@ def ci_verify(root, p, base, local=False):
                 immutable.append({"status": "FAIL", "code": "accepted-adr-status", "message": f"Accepted decision can only remain Accepted or name a superseding decision: {relative}"})
             if adr_body(old_text) != adr_body(new_text):
                 immutable.append({"status": "FAIL", "code": "accepted-adr", "message": f"Accepted ADR body changed; preserve it and add a superseding decision: {relative}"})
-    behavior = candidate_behavior_paths(root, p, changed, comparison)
+    behavior = candidate_behavior_paths(root, p, changed, comparison, renames)
     lightweight = set()
     for path in safe(root, ".ai/notes").glob("*.json"):
         if path.relative_to(root).as_posix() not in changed:
@@ -7538,7 +7612,8 @@ def ci_verify(root, p, base, local=False):
             actual = digest(target.read_bytes()) if target.is_file() else None
             if actual == expected:
                 lightweight.add(relative)
-    protected = {path for path in lightweight if matching_artifact_rules(p, [path])}
+    protected = ({path for path in lightweight if matching_artifact_rules(p, [path])}
+                 | managed_rename_paths(behavior, renames))
     lightweight -= protected
     behavior = [relative for relative in behavior if relative not in lightweight]
     selection = work_selection(root, p, changed, behavior)

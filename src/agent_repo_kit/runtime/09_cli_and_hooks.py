@@ -27,7 +27,8 @@ def context(root, p, session="default"):
 
 
 def impact(root, p, base=None):
-    selection = work_selection(root, p, changed_files(root, base))
+    changed, renames = changed_diff(root, base)
+    selection = work_selection(root, p, changed, renames=renames)
     affected = set(knowledge_navigation(root, p, selection["changed_files"]))
     documents = [item for item in knowledge_status(root, p)["documents"] if item["document"] in affected]
     result = {"status": "PENDING" if selection["ambiguous"] or any(item["freshness"] == "stale" for item in documents) else "PASS",
@@ -92,7 +93,7 @@ def ci_verify(root, p, base, local=False):
     """Re-execute candidate changes; never trust committed verification reports."""
     if (not base or set(base) == {"0"}) and not local:
         raise KitError("CI requires a real comparison base; configure the main-branch base for an initial push.")
-    changed = changed_files(root, base)
+    changed, renames = changed_diff(root, base)
     without_git = git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None
     if local and without_git:
         changed = sorted(inventory_files(root, p))
@@ -117,7 +118,7 @@ def ci_verify(root, p, base, local=False):
                 immutable.append({"status": "FAIL", "code": "accepted-adr-status", "message": f"Accepted decision can only remain Accepted or name a superseding decision: {relative}"})
             if adr_body(old_text) != adr_body(new_text):
                 immutable.append({"status": "FAIL", "code": "accepted-adr", "message": f"Accepted ADR body changed; preserve it and add a superseding decision: {relative}"})
-    behavior = candidate_behavior_paths(root, p, changed, comparison)
+    behavior = candidate_behavior_paths(root, p, changed, comparison, renames)
     lightweight = set()
     for path in safe(root, ".ai/notes").glob("*.json"):
         if path.relative_to(root).as_posix() not in changed:
@@ -130,7 +131,8 @@ def ci_verify(root, p, base, local=False):
             actual = digest(target.read_bytes()) if target.is_file() else None
             if actual == expected:
                 lightweight.add(relative)
-    protected = {path for path in lightweight if matching_artifact_rules(p, [path])}
+    protected = ({path for path in lightweight if matching_artifact_rules(p, [path])}
+                 | managed_rename_paths(behavior, renames))
     lightweight -= protected
     behavior = [relative for relative in behavior if relative not in lightweight]
     selection = work_selection(root, p, changed, behavior)

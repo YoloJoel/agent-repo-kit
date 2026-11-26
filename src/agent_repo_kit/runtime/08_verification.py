@@ -599,11 +599,12 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
         origin = target_original(root, p, directory, metadata) if phase == "delivery" else None
         refs = change_verification_refs(root, p, directory, metadata, phase, base, origin)
     comparison, original_ref, trusted_origin = refs
-    actual_paths = verification_paths(root, p, comparison) if comparison or candidate_paths is None else []
+    actual_paths, renames = verification_diff(root, p, comparison) if comparison or candidate_paths is None else ([], [])
     changed = actual_paths if candidate_paths is None else candidate_paths
     findings = []
+    scope_paths = candidate_behavior_paths(root, p, actual_paths, comparison, renames) if actual_paths else []
     if comparison and peer_scopes is not None:
-        outside = [path for path in candidate_behavior_paths(root, p, actual_paths, comparison)
+        outside = [path for path in scope_paths
                    if not any(change_includes_path(item, path) for item in (metadata, *peer_scopes))]
         if outside:
             findings.append({"status": "FAIL", "code": "scope", "message": f"Behavior/config changes outside declared scope: {outside}"})
@@ -627,7 +628,7 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
     if phase != "structure":
         production = [path for path in changed if path == "." or (
             change_includes_path(metadata, path)
-            and is_behavior(path, p) and not excluded(path, p)
+            and (is_behavior(path, p) or path in scope_paths) and not excluded(path, p)
             and not any(under(path, test) for test in p["test_paths"]))]
         # Concrete paths stated in an active proposal also matter before the first edit.
         declared = [path for path in metadata["scope"] if path != "." and change_includes_path(metadata, path)
@@ -1124,7 +1125,19 @@ def baseline_verify(root, p, selected=None, counterexamples=False):
         return report
 
 
-def candidate_behavior_paths(root, p, changed, comparison):
+def managed_rename_paths(behavior, renames):
+    """Treat both sides as managed when any endpoint of a linked move is managed."""
+    managed = set(behavior)
+    endpoints = set()
+    while True:
+        paired = {path for pair in renames if managed.intersection(pair) for path in pair}
+        if paired == endpoints:
+            return endpoints
+        endpoints = paired
+        managed.update(endpoints)
+
+
+def candidate_behavior_paths(root, p, changed, comparison, renames=()):
     manifest = read_json(safe(root, MANIFEST))
     owned = set(manifest.get("files", {}))
     behavior = [x for x in changed if is_behavior(x, p) and not excluded(x, p) and x not in owned]
@@ -1146,14 +1159,14 @@ def candidate_behavior_paths(root, p, changed, comparison):
         if (not target.is_symlink() and target.is_file() and not target.stat().st_mode & 0o111
                 and target.read_bytes() == b"" and previous is None):
             behavior.remove(marker)
-    return behavior
+    return sorted(set(behavior) | managed_rename_paths(behavior, renames))
 
 
-def verification_paths(root, p, comparison):
-    paths = changed_files(root, comparison=comparison)
+def verification_diff(root, p, comparison):
+    paths, renames = changed_diff(root, comparison=comparison)
     if not paths and git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None:
-        return list(inventory_files(root, p))
-    return paths
+        return list(inventory_files(root, p)), renames
+    return paths, renames
 
 
 def verify(root, p, phase="structure", change=None, base=None, selected=None, peer_scopes=None, candidate_paths=None):
@@ -1384,11 +1397,15 @@ def doctor(root, p):
     return {"status": overall(findings, []), "kit_version": VERSION, "mode": p["mode"], "python": sys.version.split()[0], "git": shutil.which("git"), "ark_on_path": shutil.which("ark"), "findings": findings, "adapters": adapters, "branch_protection": "NOT_VERIFIED", "checks_configured": len(p["checks"]), "unconfirmed_command_candidates": [x for x in p.get("command_candidates", []) if not x.get("confirmed", False)], "baseline_findings": baseline_findings(root, p)}
 
 
-def work_selection(root, p, changed=None, behavior=None):
-    changed = changed_files(root) if changed is None else changed
-    behavior = [path for path in changed if is_behavior(path, p) and not excluded(path, p)] if behavior is None else behavior
+def work_selection(root, p, changed=None, behavior=None, renames=()):
+    if changed is None:
+        changed, renames = changed_diff(root)
+    if behavior is None:
+        behavior = [path for path in changed if is_behavior(path, p) and not excluded(path, p)]
+        behavior = sorted(set(behavior) | managed_rename_paths(behavior, renames))
     candidates, catalog = [], []
-    documents = [path for path in changed if not is_behavior(path, p) and not excluded(path, p)]
+    managed = set(behavior)
+    documents = [path for path in changed if path not in managed and not is_behavior(path, p) and not excluded(path, p)]
     associations = p.get("change_associations", {})
     def owner(path):
         prefixes = [prefix for prefix in associations if under(path, prefix)]

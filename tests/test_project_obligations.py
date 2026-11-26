@@ -306,6 +306,101 @@ class ProjectObligationsTests(RepositoryCase):
             self.run_git("reset", "--hard", control)
             self.run_git("clean", "-fd")
 
+    def test_mixed_type_renames_enforce_scope_for_both_paths(self):
+        self.run_git("reset", "--hard", self.base)
+        self.run_git("clean", "-fd")
+        self.p.pop("artifact_rules")
+        self.configure(self.p, [{"name": "settings", "argv": ["{python}", "-c", "exec(open('tests/settings.py').read())"]}])
+        self.write("tests/settings.py",
+                   "import json\nfrom pathlib import Path\n"
+                   "paths = ['pkg/live.json', 'pkg/renamed.md', 'pkg/hidden/config.md']\n"
+                   "settings = next(Path(p) for p in paths if Path(p).exists())\n"
+                   "assert json.loads(settings.read_text())['value'] == 2\n")
+        self.write("pkg/live.json", '{"value": 2, "route": "service-setting"}\n')
+        self.write("pkg/hidden/guide.md", '{"manual": "setup instructions"}\n')
+        self.write("pkg/allowed.md", '{"manual": "ordinary usage"}\n')
+        change = "move-config"
+        directory = f"openspec/changes/{change}/"
+        self.write(directory + "proposal.md",
+                   "# Move config\nKind: maintenance\nPreserves: the configured value\n"
+                   "Scope: `pkg/` and `tests/`\n## Out of scope\n- `pkg/hidden/`\n")
+        self.write(directory + "tasks.md", "- [x] Verify the preserved value.\n")
+        self.write(directory + "behavior-plan.json", kit.dump({"cases": [
+            {"id": "VALUE", "effect": "preserve", "source": "pkg/live.json", "expected": "Configured value is two",
+             "checks": ["settings"], "fixtures": ["tests/settings.py"]}
+        ], "consumers": {"service reader": ["VALUE"]}}))
+        kit.baseline_inventory(self.root, self.p)
+        self.write("docs/baseline/modules/settings.md",
+                   "# Settings\n## Purpose\nSet value.\n## Flow\nRead JSON.\n"
+                   "## State and failure\nStatic.\n## Evidence\npkg/live.json:L1\n## Gaps\nNone.\n")
+        kit.baseline_review(self.root, self.p, "docs/baseline/modules/settings.md", ["pkg/live.json"], "fixture")
+        self.write("docs/settings-transition.md", "# Decision\nThe config location may move while the value is preserved.\n")
+        kit.knowledge_transition(self.root, self.p, "docs/baseline/modules/settings.md", "fixture",
+                                 "docs/settings-transition.md", obsolete=True)
+        original = self.commit()
+        ready = kit.verify(self.root, self.p, "ready", change, original)
+        self.assertEqual(ready["status"], "PASS", ready)
+        control = self.commit()
+        anchor = self.root / directory / "baseline-anchor.json"
+        original_anchor = anchor.read_bytes()
+
+        scenarios = [
+            ("pkg/hidden/guide.md", "pkg/guide.json", "pkg/hidden/guide.md"),
+            ("pkg/live.json", "pkg/hidden/config.md", "pkg/hidden/config.md"),
+            ("pkg/live.json", "pkg/renamed.md", None),
+        ]
+        for source, destination, blocked in scenarios:
+            for mode in ("worktree", "staged", "committed"):
+                self.run_git("reset", "--hard", control)
+                self.run_git("clean", "-fd")
+                if mode == "worktree":
+                    moved = (self.root / source).rename(self.root / destination)
+                    moved.write_text(moved.read_text() + "\n", encoding="utf-8")
+                else:
+                    self.run_git("mv", source, destination)
+                    if mode == "committed":
+                        self.commit()
+                with self.subTest(source=source, destination=destination, mode=mode):
+                    index = self.run_git("ls-files", "--stage")
+                    objects = self.run_git("cat-file", "--batch-all-objects", "--batch-check=%(objectname)")
+                    wanted = "FAIL" if blocked else "PASS"
+                    for base in ((control,) if mode == "committed" else (None, control)):
+                        report = kit.local_check(self.root, self.p, base)
+                        self.assertEqual(report["status"], wanted, report)
+                        self.assertTrue({source, destination}.issubset(report["behavior_files"]), report)
+                        if blocked:
+                            self.assertTrue(any(blocked in f.get("message", "") for row in report["changes"]
+                                                for f in [row, *row.get("findings", [])]), report)
+                    for base in (None, control):
+                        report = kit.verify(self.root, self.p, "delivery", change, base)
+                        self.assertEqual(report["status"], wanted, report)
+                        if blocked:
+                            self.assertTrue(any(f["code"] == "scope" and blocked in f["message"]
+                                                for f in report["findings"]), report)
+                    self.assertEqual(anchor.read_bytes(), original_anchor)
+                    self.assertEqual(self.run_git("ls-files", "--stage"), index)
+                    self.assertEqual(self.run_git("cat-file", "--batch-all-objects", "--batch-check=%(objectname)"), objects)
+
+        self.run_git("reset", "--hard", control)
+        self.run_git("clean", "-fd")
+        self.run_git("mv", "pkg/hidden/guide.md", "pkg/hidden/renamed.md")
+        light_rename = kit.local_check(self.root, self.p, control)
+        self.assertEqual(light_rename["status"], "PASS", light_rename)
+        self.assertEqual(light_rename["executed_check_count"], 0)
+        self.run_git("reset", "--hard", control)
+        self.write("pkg/hidden/guide.md", "# Independent copy edit\n")
+        for base in (None, control):
+            light = kit.local_check(self.root, self.p, base)
+            self.assertEqual(light["status"], "PASS", light)
+            self.assertEqual(light["executed_check_count"], 0)
+        (self.root / "pkg/hidden/guide.md").unlink()
+        self.write("pkg/unrelated.json", '{"new": [15, 38, 54], "unrelated": true}\n')
+        for base in (None, control):
+            separate = kit.local_check(self.root, self.p, base)
+            self.assertEqual(separate["status"], "PASS", separate)
+            self.assertNotIn("pkg/hidden/guide.md", separate["behavior_files"])
+            self.assertEqual(separate["executed_check_count"], 1)
+
     def test_broken_or_recursive_workflow_document_cannot_be_delivered(self):
         self.write(self.change + "tasks.md", "Workflow-Source: docs/superpowers/plans/store.md\n")
         with self.assertRaisesRegex(kit.KitError, "Workflow-Source"):

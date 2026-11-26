@@ -202,3 +202,29 @@ Windows/macOS、原生模型宿主和 GitHub Actions 仍为 `NOT_RUN`。
 
 专项性能、I3 跨组件评估、I4 独立留出、原 `schedule` 134 项、内部模型、模块 M、
 Windows/macOS、原生模型宿主和 GitHub Actions 仍为 `NOT_RUN`。
+
+## PR 63 混合类型重命名复验
+
+设计者在 `4a5f2e064e2e28c61540995b097c5911b9f54a76` 确认显式排除、同类型跨界改名与普通文案路径。
+本轮候选及 Git 树见 [PR #63](https://github.com/YoloJoel/agent-repo-kit/pull/63)，内核 SHA-256 为
+`567d5c8145d9cb75da9762d758f143d30016a75a20b5654b2a6a6ff92f0daf49`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。
+本节为作者本地验证，待设计者复审。
+
+| 边界 | 结果 |
+| --- | --- |
+| Markdown 与受管配置跨界 | 同一结构化 Git 差异保留重命名两端。普通 `check` 和交付范围校验在任一端受管时核对两端。两个方向在工作区、暂存区和提交后均拒绝越界，差异包括 Git 可识别的改名后编辑。默认和显式交付一致，普通 `check` 核对待提交差异，已提交差异通过 `check --base` 核对。 |
+| 允许和轻量路径 | 同范围的混合类型改名通过，旧锚点保留原字节。独立文案改动和仅涉及文案的改名执行零项业务检查。不相干的配置新增和文案删除各自判定。 |
+| Git 状态 | 工作区未跟踪的目的路径通过临时索引参与 Git 重命名识别。用例核对真实暂存内容与对象库，验证前后相同。 |
+
+| 本地验证 | 结果 |
+| --- | --- |
+| 审查头定向复现 | 两个跨界方向均错误通过普通检查，允许的同范围改名也遗漏 Markdown 一端。 |
+| 原生安装入口与 vendored CLI | 退出 0。16 个隔离用例通过，用时 140.295 秒，覆盖本轮改名矩阵与历史回归。 |
+| `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python -m unittest discover -s tests -v` | 退出 0。441 项通过，用时 302.409 秒。 |
+| `python tools/build_native.py --check`、`git diff --check`、离线 wheel 和消费者 `doctor` | 均退出 0。原生生成物与安装后的消费者内核字节一致。 |
+| 两次原生 OpenSpec Change、归档后复验和当前 Spec 严格校验 | 退出 0。两次原生 Change 及归档后复验通过，回归负控按预期失败，恢复后通过。当前 Spec 严格校验零问题。 |
+
+原生夹具首次交付为 `20261126T105352-d6c3b23f`，后续 Change 的原版与候选分别为 `20261126T105356-90dea1db`、`20261126T105357-dcc715a7`。
+
+专项性能、I3 跨组件评估、I4 独立留出、原 `schedule` 134 项、内部模型、模块 M、
+Windows/macOS、原生模型宿主和 GitHub Actions 仍为 `NOT_RUN`。

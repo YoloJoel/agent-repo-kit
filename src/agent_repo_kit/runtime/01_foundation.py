@@ -184,9 +184,9 @@ def block(text, body):
     return text[:begin] + generated + text[finish:]
 
 
-def git(root, *arguments, optional=False):
+def git(root, *arguments, optional=False, env=None):
     try:
-        result = subprocess.run(["git", "-C", str(root), *arguments], capture_output=True, timeout=20, check=False)
+        result = subprocess.run(["git", "-C", str(root), *arguments], capture_output=True, timeout=20, check=False, env=env)
     except (OSError, subprocess.TimeoutExpired) as exc:
         if optional:
             return None
