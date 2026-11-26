@@ -160,16 +160,52 @@ def change_adr_findings(root, p, directory, metadata, paths):
     return accepted_adr_findings(root, p, delivery_adr_paths(root, p, directory, metadata, paths))
 
 
-def persist_local_governance(root, p, directory, metadata, report, verified_delta):
-    """Advance only verified declarations and verified, synchronized archive targets."""
-    if verified_delta is None:
+def local_agreement_origin(entry):
+    return {"path": entry["path"], "sha256": entry["sha256"], "change": entry.get("change")} if entry else None
+
+
+def local_archive_proof(known, change, identity, candidate):
+    incumbent = known["agreements"].get(identity)
+    origin = local_agreement_origin(incumbent)
+    target, sha = candidate[0], candidate[2]
+    if origin == {"path": target, "sha256": sha, "change": change}:
+        return "replay"
+    approval = known.get("pending_archives", {}).get(change, {}).get(identity)
+    if approval == {"origin": origin, "sha256": sha}:
+        return "publish"
+    return None
+
+
+def publish_local_performance(root, p, directory, change, report, known):
+    rows = report.get("performance", {}).get("contracts", [])
+    if not rows:
         return
-    known = local_governance(root)
-    if known is None:
+    explicit = planned_performance(root, p, directory, change)
+    if directory.parent.name != "archive":
+        pending = {row["id"]: {"origin": local_agreement_origin(known["agreements"].get(row["id"])),
+                               "sha256": explicit[row["id"]][1][2]}
+                   for row in rows if row["id"] in explicit}
+        if pending:
+            known.setdefault("pending_archives", {})[change] = pending
         return
+    published = performance_catalog(root, p)
+    for row in rows:
+        identity = row["id"]
+        target = published.get(identity)
+        if (identity in explicit and target and explicit[identity][1][2] == target[2]
+                and local_archive_proof(known, change, identity, target) == "publish"):
+            previous = known["agreements"].get(identity)
+            record = stored_performance_entry(root, target)
+            if previous is None or any(previous[key] != record[key] for key in ("path", "sha256")):
+                prior = {key: previous[key] for key in record} if previous else None
+                known["agreements"][identity] = {**record, "change": change, "previous": prior}
+            del known["pending_archives"][change][identity]
+            if not known["pending_archives"][change]:
+                del known["pending_archives"][change]
+
+
+def publish_local_files(root, p, directory, metadata, verified_delta, known, ledger):
     change = metadata["id"]
-    ledger_path = safe(root, ".ai/established.json")
-    ledger = read_json(ledger_path)
     admitted = {path for path in verified_delta if change_includes_path(metadata, path)}
     files = known["files"]
     # Also publish a verified reversion to the original within this same Change.
@@ -189,18 +225,37 @@ def persist_local_governance(root, p, directory, metadata, report, verified_delt
             path = safe(root, relative)
             if path.is_file() and (identity := accepted_adr_identity(path.read_bytes())):
                 known["adrs"][relative] = identity
-    if directory.parent.name == "archive":
-        published = performance_catalog(root, p)
-        explicit = planned_performance(root, p, directory, metadata["id"])
-        for row in report.get("performance", {}).get("contracts", []):
-            identity = row["id"]
-            if identity in explicit and identity in published and explicit[identity][1][2] == published[identity][2]:
-                candidate = stored_performance_entry(root, published[identity])
-                previous = known["agreements"].get(identity)
-                if not previous or any(previous.get(key) != value for key, value in candidate.items()):
-                    record = {key: previous[key] for key in candidate} if previous else None
-                    known["agreements"][identity] = {**candidate, "change": metadata["id"], "previous": record}
-    updated = sealed_governance(known)
-    if ledger.get("governance") != updated:
-        ledger["governance"] = updated
+
+
+def publish_established_behavior(root, p, directory, metadata, original_ref, files):
+    change = metadata["id"]
+    scope, exclusions = metadata["scope"], metadata.get("scope_exclusions", [])
+    _, _, anchored = read_change_baseline_anchor(root, directory)
+    original = established_behavior(root, p, metadata, change, original_ref, anchored_sources=anchored.get("source_files"))
+    current = scoped_sources(root, p, scope, exclusions)
+    active = {name for name, item in scoped_ledger_entries(p, scope, files, exclusions).items() if item.get("sha256")}
+    for relative in original.keys() | current.keys() | active:
+        prior = ledger_before_change(files.get(relative, {}), change)
+        previous = {"sha256": original[relative]} if relative in original else None
+        if prior and prior.get("change") and prior.get("sha256") == original.get(relative):
+            previous = {"sha256": prior["sha256"], "change": prior["change"]}
+        files[relative] = {"sha256": current.get(relative), "change": change, "previous": previous}
+
+
+def publish_delivery(root, p, directory, metadata, report, original_ref, local_delta):
+    """Publish current acceptance only for active work or proved native synchronization."""
+    local = governance_source(root) == "local"
+    archived_replay = local and directory.parent.name == "archive"
+    ledger_path = safe(root, ".ai/established.json")
+    ledger = read_json(ledger_path, {"files": {}})
+    original = dump(ledger)
+    known = local_governance(root) if local and local_delta is not None else None
+    if not archived_replay and metadata["kind"] != "docs":
+        publish_established_behavior(root, p, directory, metadata, original_ref, ledger["files"])
+    if known is not None:
+        if not archived_replay:
+            publish_local_files(root, p, directory, metadata, local_delta, known, ledger)
+        publish_local_performance(root, p, directory, metadata["id"], report, known)
+        ledger["governance"] = sealed_governance(known)
+    if dump(ledger) != original:
         atomic(ledger_path, dump(ledger))

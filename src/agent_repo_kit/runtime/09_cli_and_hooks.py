@@ -112,8 +112,8 @@ def ci_verify(root, p, base, local=False):
     immutable.extend(accepted_adr_findings(root, p, changed))
     authority = performance_authority(root, p, comparison)
     existing_performance, current_performance, _ = authority
-    catalogs = [*authority, *active_performance_paths(root, p, changed)]
-    performance_paths_changed = performance_changed_paths(p, catalogs, changed, renames)
+    plans = active_performance_paths(root, p, changed)
+    performance_paths_changed = performance_changed_paths(p, authority, changed, renames, plans)
     behavior = candidate_behavior_paths(root, p, changed, comparison, renames, governed=performance_paths_changed)
     lightweight = set()
     for path in safe(root, ".ai/notes").glob("*.json"):
@@ -162,8 +162,7 @@ def ci_verify(root, p, base, local=False):
                 row.update(performance=report["performance"], fingerprint=report["fingerprint"])
             results.append(row)
     if not any(row.get("phase") == "delivery" for row in results):
-        relevant = {key for key, row in current_performance.items()
-                    if without_git or POLICY in changed or performance_matches(row, changed)}
+        relevant = performance_obligations(authority, changed, local_origin=without_git)
         results.extend(unproven_performance(root, *authority, relevant))
         if any(current_performance.get(identity) != old for identity, old in existing_performance.items()):
             results.append({"status": "FAIL", "code": "performance-current-policy",

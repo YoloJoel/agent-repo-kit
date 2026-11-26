@@ -7,8 +7,8 @@
 | 项目 | 当前记录 |
 | --- | --- |
 | 最近交付 | [PR #63](https://github.com/YoloJoel/agent-repo-kit/pull/63) 的独立设计审查批准 `c00b5203b3641ea931286d18ef853275c64a199e`，负责人合入 `197a14834266e275d60094e0d0fa9dfd6868bb89`，接手时已向 GitHub 核对 PR 状态、审核头及 `main`。I1 [验收记录](docs/iterations/i1-change-obligations.md#pr-63-混合类型重命名复验)保留在主线。 |
-| 当前迭代 | **I2 验收状态与连续变更修复待原设计者复审。** 原设计者在 [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的 `d66a53ed75fd626a5407f14de3a17d39fade1183` 关闭上轮四个反例，并明确剩余状态不变量。修复在原分支 [`work/i2-performance-evidence`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i2-performance-evidence)。 |
-| I2 验收 | 同一个消费者仓验证浅历史的可见义务、无 Git 的 Accepted ADR 和受管文件验收状态、入口一致性及归档后的连续两次 Change。详见 [#64 状态与连续变更复验](docs/iterations/i2-performance-evidence.md#pr-64-验收状态与连续变更)。 |
+| 当前迭代 | **I2 浅历史义务与归档复验修复待原设计者复审。** 原设计者审查了 [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的 `594b839b0909bd580b3fd7a00ba9157148ed79aa`，确认既有 ADR 身份、无 Git 范围排除及正常连续交付，并保留两项阻断。修复继续使用 [`work/i2-performance-evidence`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i2-performance-evidence)。 |
+| I2 验收 | 浅历史按原范围与候选范围并集选择义务。无 Git 归档复验保留当前已验收状态和未验候选。获批契约的首次同步核对活动交付收据和接受前序。全量 459 项、定向 6 项、14 条原始证据复算及离线安装通过。详见 [#64 浅历史义务与归档复验](docs/iterations/i2-performance-evidence.md#pr-64-浅历史义务与归档复验)。 |
 | 下一步 | 由原设计者在 I2 PR 复算冻结样本并复审实现和本地验证，意见在同一 PR 修复。候选状态随合入生效，合入后从最新 `main` 核对。下一迭代等明确授权。 |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1，按负责人要求由不同 Work 对话依次执行。I4 汇合两条能力线，I5 单独处理分发与发布资格。 |
 | 阻碍与授权 | 原 `schedule` 134 项缺原题包及对应评估环境，保留 `NOT_RUN`。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |

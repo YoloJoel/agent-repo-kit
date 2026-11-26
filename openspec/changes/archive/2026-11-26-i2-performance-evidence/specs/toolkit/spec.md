@@ -80,9 +80,9 @@ ordinary Changes matched by affected paths, including mapped shared configuratio
 
 #### Scenario: Retain a visible registration in a shallow checkout
 
-- GIVEN an agreement visible at a comparison revision and a shallow candidate that removed it
-- WHEN readiness or delivery evaluates that registration
-- THEN it reports missing acceptance evidence until complete history can confirm the obligation
+- GIVEN an agreement visible at a comparison revision or in readable shallow history
+- WHEN readiness, delivery or ordinary check detects its removal or a change within the union of its earlier and candidate scopes, including when the identifier is unchanged
+- THEN it reports missing acceptance evidence without collecting samples until complete history can confirm the obligation
 
 #### Scenario: Advance only verified local files after acceptance
 
@@ -90,3 +90,10 @@ ordinary Changes matched by affected paths, including mapped shared configuratio
 - WHEN a Change passes scope and delivery verification
 - THEN its verified files and Accepted ADR identities advance together, and the next Change compares with the accepted state
 - AND excluded or otherwise unverified files retain their previous evidence
+
+#### Scenario: Replay an archived Change without advancing local acceptance
+
+- GIVEN an archived Change and a valid local governance receipt
+- WHEN delivery rechecks the archive immediately or after later Changes
+- THEN it can re-evaluate evidence while retaining the current accepted files, ADR identities and agreements
+- AND the first synchronization of a new approved agreement requires its verified active delivery receipt and the same accepted predecessor

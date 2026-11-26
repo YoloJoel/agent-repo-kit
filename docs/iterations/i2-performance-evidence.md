@@ -117,3 +117,29 @@ ARK_I2_EVIDENCE_DIR=/tmp/ark-i2-review PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:
 | 修改后 | 全量 `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python -m unittest discover -s tests -v` 通过 458 项，用时 659.459 秒。安装与性能定向 27 项通过，用时 357.523 秒。新采样与保留的 14 条冻结记录离线复算判定一致，包含绝对与相对门槛和绩效批准对照。生成物一致性、离线 wheel 和消费者 `doctor`、现行 Spec 严格校验及两轮原生 OpenSpec Change 与归档后复验通过。差异检查通过。 |
 
 环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。候选内核 SHA-256 为 `265ed2efc1b6023c74748fd82f913416dac06a516a8bcc34e7c4448156124abc`。生产负载、跨平台、真实模型宿主、旧资格和 I4 留出仍为 `NOT_RUN`。同仓连续 Change 为作者开发夹具，独立设计者复审待进行。
+
+## PR 64 浅历史义务与归档复验
+
+复现起点为 `594b839b0909bd580b3fd7a00ba9157148ed79aa`。设计者已确认上一轮的 ADR 身份、无 Git 排除范围和顺序交接，余下两个阻断按下表验收。
+
+| 来源与状态 | 默认、显式与普通入口的预期 |
+| --- | --- |
+| 浅 Git，登记 ID 保留但协议或路径改变 | 默认与显式 `delivery` 和普通 `check` 都按可见原范围与候选范围的并集选择义务。命中任一侧而缺可信历史时保持 `PENDING`，零采样。无关文案零压测。 |
+| 补全 Git 历史 | 同一入口按已接受契约判断。未经批准的改写被拒绝，恢复原登记后正常复验。 |
+| 无 Git，活动 Change 的候选与当前已验收状态不同 | 默认 `delivery` 和普通 `check` 只在成功交付时推进已核验文件和 ADR。无 Git 没有可用的显式 Git 比较点。 |
+| 无 Git，原生归档后首次同步获批契约 | 只有已经验证的活动候选能同步其批准的契约，且当前接受状态仍与交付时一致。同步只推进该契约。 |
+| 无 Git，立即复验最新归档或随后复验较早归档 | 公开交付入口可重算样本，当前文件、ADR、性能契约及其来源保持原值。较晚未验候选仍待验证，恢复真正最新基线后的独立文案零压测。 |
+
+浅历史的可见登记包含比较提交、当前提交及可读取的登记和协议版本。差异分类和义务选择共用这些范围。实际判定仍以可信接受状态为依据。无 Git 的成功交付统一写入行为台账和治理收据。归档重跑可生成新报告和原始样本，文件和 ADR 接受状态逐字节保留。新的获批契约凭活动交付凭证完成一次同步。该凭证同时绑定候选摘要和当时的已接受契约来源，前序已变化或凭证缺失时保持待证。
+
+| 阶段 | 作者本地验收 |
+| --- | --- |
+| 修改前 | 核对 PR、审查头、主线和生成物。用原审查头的安装入口复验，旧范围的三条入口均遗漏 `performance-origin`，较早归档复验覆盖了最新收据。保留原始 14 条样本的独立复算。 |
+| 修改中 | 安装入口四项定向回归通过，含浅历史登记移除及补全、同 ID 旧范围与新范围、无 Git 连续归档及获批契约同步。独立 AST 校验核对 11 个运行模块的 311 个顶层定义和分模块行数。生成物与差异校验通过。 |
+| 修改后 | `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python -m unittest discover -s tests -v` 全量 459 项通过，用时 872.164 秒。最终串行复验 6 项通过，用时 152.860 秒，包括同一无 Git 消费者的两次原生归档。`recompute.py` 重算新采样及仓内 14 条冻结记录，两组判据以及批准和阈值时效性对照一致。离线 wheel 安装、消费者 `doctor`、内核字节比对、现行 Spec 的 OpenSpec 严格校验和 `tools/qualify_openspec.py` 原生生命周期均通过。 |
+
+测试 `test_offline_consumer_carries_only_accepted_files_and_adrs_through_two_changes` 可用 `ARK_I2_NATIVE_OPENSPEC` 指向 OpenSpec 2.0.0 的可执行文件，复验在同一安装后无 Git 消费者里的两次原生归档、归档收据、未验工作及恢复后的零压测。测试 `test_shallow_same_registration_uses_both_sides_of_a_scope_change` 覆盖同 ID 的协议与范围都改变时的显式、默认和普通入口。
+
+并行探索运行的一次慢样本测得 2.001 秒，超过夹具既有 2 秒门槛。全量中的性能用例及最终复采按顺序运行并通过，沿用相同门槛。
+
+环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。候选内核 SHA-256 为 `934d650a52a8608694ed2aa69993811e54e2180c37eefedca6bd7ef5ddf325a4`。生产负载、Windows/macOS、真实模型宿主、旧资格和 I4 留出仍为 `NOT_RUN`。验收由作者本地执行，独立设计者复审待进行。

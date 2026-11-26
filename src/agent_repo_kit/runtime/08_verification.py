@@ -1303,25 +1303,8 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                     transact(root, {snapshot: dump(record), anchor_path.relative_to(root).as_posix(): dump({"scope": scope, **({"scope_exclusions": scope_exclusions} if scope_exclusions else {}), "source_ref": record["source_ref"],
                         "ready_fingerprint": start_fingerprint, "signature": signature["sha256"], "snapshot": snapshot, "snapshot_sha256": digest(dump(record).encode()),
                         "run_id": run_id, "reviewed_files": {path: item for path, item in coverage["files"].items() if path in record["source_files"]}})})
-        if phase == "delivery" and report["status"] == "PASS" and change_metadata["kind"] != "docs":
-            established_path = safe(root, ".ai/established.json")
-            established = read_json(established_path, {"files": {}})
-            _, _, anchored = read_change_baseline_anchor(root, directory)
-            original = established_behavior(root, p, change_metadata, change, original_ref,
-                                            anchored_sources=anchored.get("source_files"))
-            files = established["files"]
-            current = scoped_sources(root, p, scope, scope_exclusions)
-            active = {name for name, item in scoped_ledger_entries(p, scope, files, scope_exclusions).items()
-                      if item.get("sha256")}
-            for relative in original.keys() | current.keys() | active:
-                prior = ledger_before_change(files.get(relative, {}), change)
-                previous = {"sha256": original[relative]} if relative in original else None
-                if prior and prior.get("change") and prior.get("sha256") == original.get(relative):
-                    previous = {"sha256": prior["sha256"], "change": prior["change"]}
-                files[relative] = {"sha256": current.get(relative), "change": change, "previous": previous}
-            atomic(established_path, dump(established))
         if phase == "delivery" and report["status"] == "PASS":
-            persist_local_governance(root, p, directory, change_metadata, report, local_delta)
+            publish_delivery(root, p, directory, change_metadata, report, original_ref, local_delta)
         atomic(directory / "verification.json", dump(report))
         lines = [f"# Verification: {change}", "", f"Conclusion: {report['status']}", f"Phase: {phase}", f"Fingerprint: {start_fingerprint}", f"Run: {run_id}", "", "## Findings", ""]
         lines += [f"- {x['status']}: {x['message']}" for x in findings] or ["- No structural findings. This does not establish semantic completeness."]
