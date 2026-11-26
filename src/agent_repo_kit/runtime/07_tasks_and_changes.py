@@ -1019,8 +1019,7 @@ def proposal_scope_role(label):
     return "context"
 
 
-def proposal_scope(root, p, proposal, ref=None, contextual=None, inferred=None):
-    """Read positive scope declarations independently of whether paths exist."""
+def proposal_scope_sections(proposal):
     parts = {"declared": [], "excluded": [], "context": []}
     sections = []
     continuation = None
@@ -1058,8 +1057,12 @@ def proposal_scope(root, p, proposal, ref=None, contextual=None, inferred=None):
         if line.strip():
             continuation = None
         parts["declared" if "declared" in roles else "context"].append(line)
+    return parts, has_declaration
 
-    historical_modes, stable = {}, set()
+
+def proposal_scope_paths(root, p, proposal, ref, *, legacy=False):
+    parts, has_declaration = proposal_scope_sections(proposal)
+    historical_modes, stable, contextual, inferred = {}, set(), set(), {}
     def historical_mode(path):
         if path not in historical_modes:
             raw = git(root, "--literal-pathspecs", "ls-tree", "-z", ref, "--", path.as_posix())
@@ -1078,6 +1081,8 @@ def proposal_scope(root, p, proposal, ref=None, contextual=None, inferred=None):
             relative = path.as_posix()
             if excluded(relative, p) or not in_scope(relative, (".",), exclusions):
                 continue
+            if legacy and ref and has_historical_symlink(path):
+                continue
             # Legacy proposals may cite known bare paths. Path-shaped references
             # and explicit declarations have stable identity even before creation.
             path_shaped = re.fullmatch(r"[\w./-]+", candidate) and (path.suffix or "/" in candidate)
@@ -1086,10 +1091,8 @@ def proposal_scope(root, p, proposal, ref=None, contextual=None, inferred=None):
                 if not declared:
                     stable.add(relative)
             else:
-                if contextual is not None:
-                    contextual.add(relative)
-                if ref and not any(historical_mode(part) == b"120000"
-                                   for part in (path, *path.parents) if part != PurePosixPath(".")):
+                contextual.add(relative)
+                if ref and not has_historical_symlink(path):
                     source = "tree" if historical_mode(path) is not None else None
                     if not source:
                         if known_sources is None:
@@ -1098,40 +1101,46 @@ def proposal_scope(root, p, proposal, ref=None, contextual=None, inferred=None):
                             source = "ledger"
                     if source:
                         result.add(relative)
-                        if inferred is not None:
-                            inferred[relative] = source
+                        inferred[relative] = source
         return result
+
+    def has_historical_symlink(path):
+        return any(historical_mode(part) == b"120000" for part in (path, *path.parents)
+                   if part != PurePosixPath("."))
 
     omitted = paths(parts["excluded"], declared=True)
     included = paths(parts["declared" if has_declaration else "context"], declared=has_declaration,
-                     exclusions=() if has_declaration else omitted)
-    remaining = {path for path in included if in_scope(path, included, omitted)}
-    if contextual is not None:
+                     exclusions=() if has_declaration or legacy else omitted)
+    if not legacy:
         contextual.difference_update(path for path in tuple(contextual) if in_scope(path, stable, omitted))
-    # An explicit scope fully covered by exclusions must not fall back to the repository.
-    return sorted(remaining or included), sorted(omitted)
+    return included, omitted, contextual, inferred
+
+
+def proposal_scope_metadata(p, included, omitted):
+    remaining = {path for path in included if in_scope(path, included, omitted)}
+    # The stored prefix list and exclusions together express an empty range.
+    scope = remaining or included or p.get("source_paths", ["."])
+    return {"scope": sorted(set(scope)), "scope_source": "proposal" if included else "repository",
+            **({"scope_exclusions": sorted(omitted)} if omitted else {})}
+
+
+def effective_scope_roots(scope, exclusions):
+    roots = {path for path in scope if in_scope(path, (".",), exclusions)}
+    return {path for path in roots if not any(other != path and under(path, other) for other in roots)}
 
 
 def file_change_scope(root, p, proposal, ref=None, *, details=False):
-    contextual, inferred = set(), {}
-    scope, exclusions = proposal_scope(root, p, proposal, ref, contextual, inferred)
-    effective = sorted(set(scope or p.get("source_paths", ["."])))
-    if not scope:
-        roots = {path for path in effective if in_scope(path, (".",), exclusions)}
-        roots = {path for path in roots if not any(other != path and under(path, other) for other in roots)}
+    included, omitted, contextual, inferred = proposal_scope_paths(root, p, proposal, ref)
+    metadata = proposal_scope_metadata(p, included, omitted)
+    if not included:
+        roots = effective_scope_roots(metadata["scope"], omitted)
         if len(roots) == 1:
             contextual.difference_update(roots)
-    return {"scope": effective,
-            "scope_source": "proposal" if scope else "repository",
-            **({"scope_contextual": sorted(contextual), "scope_inferences": sorted(inferred.keys() & set(scope)),
-                "scope_inference_sources": {path: inferred[path] for path in sorted(inferred.keys() & set(scope))}}
-               if details else {}),
-            **({"scope_exclusions": exclusions} if exclusions else {})}
-
-
-def file_change_scope_at(root, ref, proposal, tree=None):
-    policy = git_file(root, ref, POLICY)
-    return file_change_scope(root, json.loads(policy), proposal.decode(), tree, details=True) if policy and proposal else None
+    if details:
+        paths = sorted(inferred.keys() & set(metadata["scope"])) if included else []
+        metadata.update(scope_contextual=sorted(contextual), scope_inferences=paths,
+                        scope_inference_sources={path: inferred[path] for path in paths})
+    return metadata
 
 
 def file_change_metadata(root, p, directory):

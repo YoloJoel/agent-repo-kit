@@ -7,9 +7,9 @@
 | 项目 | 当前记录 |
 | --- | --- |
 | 最近交付 | [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的独立设计复审批准 `1332a8d6590eb5ed8b8bda5d321c50bc03d241e9`。负责人合入 `32a2f791dde9a315d22b5f3d2e982a76307b480e`，本轮已向 GitHub 核验批准头、合并提交及主线。[I2 验收](docs/iterations/i2-performance-evidence.md#pr-64-首次同步的文件基线)在主线保留。 |
-| 当前迭代 | **I3 原生归档的最终交付范围绑定待原设计者复审。** [PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 的 `77b1fb666b1ae4019373d93845989e0781317057` 已独立复审普通推断与持久消费者的重复交付，本轮在同一 [`work/i3-cross-component-continuity`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i3-cross-component-continuity) 补齐普通原生归档。 |
-| I3 验收 | 普通与持久消费者的 Git 原生交付共用最终验收绑定。二次交付范围改变后，缺少新绑定或保留旧绑定的归档待证，补齐随后可复验。策略修改与归档同批或分批发表时仍解析验收时的默认范围。已发 main 生成的旧档在明确排除路径存在或缺失时均通过。469 项本地测试通过，安装入口运行 169 次，留存并复算 36 次矩阵运行。[本轮 I3 验收](docs/iterations/i3-cross-component-continuity.md#pr-65-原生归档的最终交付范围)记录矩阵及复算证据。 |
-| 下一步 | 在同一 I3 PR 复核两次原生 Change、复算记录及继承诊断。候选状态随负责人合入生效。I4 需单独授权及独立保管的未见题。 |
+| 当前迭代 | **I3 历史归档范围重建待原设计者复审。** [PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 的 `82c1901728033f0b10208b23a489efbce003caea` 已独立关闭最终交付绑定、默认策略发表分组和有独立纳入项的旧档问题。本轮继续使用 [`work/i3-cross-component-continuity`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i3-cross-component-continuity)。 |
+| I3 验收 | 历史读取区分未纳入路径与纳入后全部排除，并按可核验历史交付恢复过渡收据的 Proposal 来源标签。推断范围即使与默认策略同值，来源仍由原收据、运行、指纹及解析 revision 共同确认。18 次历史回放符合预期，469 项本地测试通过。[本轮历史范围验收](docs/iterations/i3-cross-component-continuity.md#pr-65-历史范围重建)记录旧安装器对照及回归证据。 |
+| 下一步 | 在同一 I3 PR 独立复核两种历史格式和继承诊断。候选状态随负责人合入生效。I4 需单独授权及独立保管的未见题。 |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1，按负责人要求由不同 Work 对话依次执行。I4 汇合两条能力线，I5 单独处理分发与发布资格。 |
 | 阻碍与授权 | 原 `schedule` 134 项缺原题包及对应评估环境，保留 `NOT_RUN`。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |
 | I3 已知限制 | 并行分支各自封存同一验收序号时，合流后会拒绝该顺序，需独立核对并协调。单线 I3 出口依本轮矩阵验收。 |

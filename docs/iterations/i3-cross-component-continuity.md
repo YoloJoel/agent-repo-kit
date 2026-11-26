@@ -304,3 +304,24 @@ Git 原生 Change 的 `close` 同时保留 `consumer-scope.json` 和 `native-del
 候选内核 SHA-256 为 `fbee4b3891813b9b9de67d2ebb775b6fe30894d5ded16a992eca633fc2167c50`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3、OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。既有并行验收序号、OpenSpec 历史校验项和 I2 模拟归档的重复 Purpose 继续单列。
 
 [原始范围矩阵](../evidence/engineering-evolution/i3-final-native-delivery-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-final-native-delivery-review.json` 离线复算。
+
+## PR 65 历史范围重建
+
+历史读取先解释 Proposal 的纳入项，再应用排除。没有可证明纳入项时才可能采用策略默认值。旧格式用纳入前缀与排除前缀一起表达空覆盖，保留原有来源标签。过渡收据中的范围和来源作为同一个历史身份核验。当文字本身不足以重建该身份时，核对与旧收据匹配的已通过交付、指纹和可用的验收 revision，再用该树重建。当前分支中新交付的范围绑定和收据格式沿用前轮契约。
+
+| 历史安装入口 | 组合与预期 |
+| --- | --- |
+| 已发 main `32a2f791dde9a315d22b5f3d2e982a76307b480e` | 8 个原生归档全部通过。零项含空 Scope 声明，按历史默认并应用排除。单项或多项纳入时，未排除或部分排除按原样恢复。全部排除时，有效覆盖为空，来源仍为 `proposal`。R12 对单项全排除曾错误恢复为覆盖 `fallback` 的 `repository`。 |
+| 过渡版 `ef7b8e9aef8969194bc0d0f10b426c2cb9808e5b` | 实际生成的 `consumer-runtime.json` 记录 `proposal` 来源。推断路径等于或不同于策略默认的 2 个正例均通过。报告缺失、运行标识不符、指纹不符或旧 revision 不支持推断的 8 个负例均返回 `PENDING (native-scope-origin)`。R12 曾把同默认路径重判为 `repository`。 |
+
+无法独立重建且会改变实际覆盖的旧范围仍保持待证。恢复原交付报告及其 Git 历史，或用明确 Scope 验证后续 Change。负控只替换临时 worktree 中的报告，原归档及收据字节保留。公开夹具以外的旧归档格式和环境沿用现有适用边界。
+
+| 阶段 | 作者本地检查 |
+| --- | --- |
+| 修改前 | 核对 #65 和 main 精确提交、逐一阅读两版实际旧 CLI 范围规则、在发布版 main 和过渡安装版生成原生归档并复现 R12 的两项差异。 |
+| 修改中 | 核对旧元数据的纳入、排除和来源解释，复算实际过渡收据和报告的身份。对比 R12 与候选的 288 组当前范围解析结果，输出一致。历史安装入口的 18 次归档回放均符合预期。 |
+| 修改后 | 469 项本地回归全部通过，分为工作流 187 项、性能 19 项、其他 263 项。I3 实际安装入口运行 169 次，复算 8 项冻结观察、21 次性能测量和 R12 六格的 36 次矩阵运行。重采 I2 的 14 项判定、批准预算及门槛时效与冻结证据一致。公开夹具 11 项、离线 wheel 安装、vendored `doctor` 和字节比对、Spec 严格校验、生成物一致性均通过。 |
+
+候选内核 SHA-256 为 `811c5cf741d1e6b96b880215b02b218110e4b2cca168947f8aa9f61bb125a10f`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。
+
+用 `python tools/qualify_legacy_native_scope.py --openspec <本地 OpenSpec 2.0.0> --output /tmp/i3-legacy-scope.json` 重建对照。[历史矩阵原始记录](../evidence/engineering-evolution/i3-legacy-native-scope-review.json)

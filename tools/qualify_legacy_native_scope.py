@@ -1,0 +1,240 @@
+"""Recreate historical scope evidence with the installers that originally wrote it."""
+import argparse
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from qualify_refactor_continuity import (BASE, ROOT, Consumer, code_set, prepare_runtime_preservation,
+                                        resolved_native_scope, sha, text_json)
+
+SCRIPTS = "skills/initialize-repo/scripts"
+TRANSITION = "ef7b8e9aef8969194bc0d0f10b426c2cb9808e5b"
+PREVIOUS = "82c1901728033f0b10208b23a489efbce003caea"
+BODY = "config/settings.md"
+OBSERVER = """import json, os, sys
+from pathlib import Path
+
+assert Path("config/settings.md").read_text().startswith("# Settings")
+Path(sys.argv[1]).write_text(json.dumps({"schema_version": 1, "run_id": os.environ["ARK_RUN_ID"],
+                                       "cases": [{"id": "reads-settings", "status": "PASS"}]}))
+"""
+PLAN = {"continuity": ["config"], "consumers": {"settings-reader": ["SETTINGS"]},
+        "cases": [{"id": "SETTINGS", "effect": "preserve", "source": BODY,
+                   "expected": "The settings header remains readable.", "fixtures": ["tests/observe.py"],
+                   "checks": ["observe"], "observations": {"observe": ["reads-settings"]}}]}
+EMPTY_PLAN = {"consumers": {}, "cases": []}
+
+
+def saved_installer(workspace, revision):
+    path = workspace / revision[:7]
+    path.mkdir()
+    for name in ("engine.py", "initialize.py", "resources.json"):
+        (path / name).write_bytes(subprocess.check_output(["git", "show", f"{revision}:{SCRIPTS}/{name}"], cwd=ROOT))
+    return path
+
+
+def install(c, path):
+    c.run(sys.executable, "-I", "-S", str(path / "initialize.py"), str(c.root),
+          "--mode", "new", "--agents", "codex", "--no-hooks", "--ci", "none")
+
+
+def initialize(workspace, openspec, revision, runtime):
+    installer = saved_installer(workspace, revision)
+    root = workspace / f"consumer-{revision[:7]}"
+    root.mkdir()
+    c = Consumer(root, openspec)
+    c.git("init", "-b", "main")
+    c.git("config", "user.name", "Public scope fixture")
+    c.git("config", "user.email", "fixture@example.invalid")
+    install(c, installer)
+    version = c.artifact("hack/ai/ark.py")["sha256"]
+    c.native("init", "--tools", "none", "--no-animation", "--no-copilot-cloud")
+    policy = c.read(".ai/policy.json")
+    policy["source_paths"] = ["config" if runtime else "fallback"]
+    checks = [{"name": "notes", "argv": ["{python}", "-c", "from pathlib import Path; assert Path('config/settings.md').is_file()"]}]
+    if runtime:
+        c.write("tests/observe.py", OBSERVER)
+        checks = [{"name": "observe", "argv": ["{python}", "tests/observe.py", "{case_report}"],
+                   "case_report": {"format": "ark-json"}}]
+    policy["checks"] = checks
+    c.write_json(".ai/policy.json", policy)
+    bootstrap = c.commit("Record policy before the runtime path exists")
+    c.write(BODY, "# Settings\n")
+    for path in ("editorial", "fallback"):
+        c.write(f"{path}/README.md", f"# {path}\n")
+    return c, {"revision": revision, "engine_sha256": version}, bootstrap, c.commit("Record the original files")
+
+
+def draft(c, name, body=(), exclusions=(), scope=None, plan=EMPTY_PLAN):
+    directory = prepare_runtime_preservation(c, name, plan, scope)
+    if "continuity" in plan:
+        c.write_json(f"{directory}/behavior-plan.json", plan)
+    with (c.root / directory / "proposal.md").open("a") as proposal:
+        proposal.write("Preserves: Existing behavior.\n")
+        if exclusions:
+            proposal.write("Out of scope: " + ", ".join(f"`{path}`" for path in exclusions) + "\n")
+        if body:
+            proposal.write("Context references " + ", ".join(f"`{path}`" for path in body) + ".\n")
+    return directory
+
+
+def archived_replay(c, relative, change, base, state="PASS"):
+    before = c.artifact(f"{relative}/proposal.md")
+    report = c.verify(change, change, "delivery", base, state)
+    assert c.artifact(f"{relative}/proposal.md") == before
+    return {"status": report["status"], "findings": sorted(code_set(report))}
+
+
+def scope(c, name):
+    return {key: value for key, value in resolved_native_scope(c, name).items() if key != "scope_unverified"}
+
+
+def scope_members(c, name):
+    observed = scope(c, name)
+    def covered(path):
+        return any(prefix == "." or path == prefix or path.startswith(prefix + "/") for prefix in observed["scope"])
+    return [path for path in (BODY, "editorial/README.md", "fallback/README.md")
+            if covered(path) and not any(path == prefix or path.startswith(prefix + "/") for prefix in observed["exclusions"])]
+
+
+def released_matrix(workspace, openspec, previous):
+    c, origin, _, revision = initialize(workspace, openspec, BASE, False)
+    rows = {}
+    for label, body, exclusions, expected in (
+        ("zero-none", [], [], ["fallback/README.md"]),
+        ("zero-excluded", [], ["editorial"], ["fallback/README.md"]),
+        ("zero-declared", ["config/"], [], ["fallback/README.md"]),
+        ("one-none", ["editorial/"], [], ["editorial/README.md"]),
+        ("one-all", ["editorial/"], ["editorial"], []),
+        ("many-none", ["config/", "editorial/"], [], [BODY, "editorial/README.md"]),
+        ("many-partial", ["config/", "editorial/"], ["editorial"], [BODY]),
+        ("many-all", ["config/", "editorial/"], ["config", "editorial"], []),
+    ):
+        name = f"released-{label}"
+        draft(c, name, body, exclusions, scope=[] if label == "zero-declared" else None)
+        original = scope(c, name)
+        assert scope_members(c, name) == expected
+        result = c.verify(name, name, "delivery", revision)
+        archive = c.archive(name)
+        revision = c.commit("Publish archive from released main")
+        rows[label] = {"change": name, "archive": archive, "body": body, "scope": original, "members": expected,
+                       "original_delivery": result["status"], "proposal": c.artifact(f"{archive}/proposal.md")}
+
+    worktree = workspace / "released-r12"
+    c.git("worktree", "add", "--detach", str(worktree), revision)
+    prior = Consumer(worktree, openspec)
+    install(prior, previous)
+    name = rows["one-all"]["change"]
+    r12 = {"scope": scope(prior, name), "members": scope_members(prior, name)}
+    assert r12["scope"]["scope_source"] == "repository" and r12["members"] == ["fallback/README.md"]
+    rows["one-all"]["r12"] = r12
+
+    install(c, ROOT / SCRIPTS)
+    candidate = c.commit("Upgrade while preserving all released archives")
+    for row in rows.values():
+        archive, name = row["archive"], row["change"]
+        assert not c.git("diff", "--name-only", revision, candidate, "--", archive)
+        assert scope(c, name) == row["scope"] and scope_members(c, name) == row["members"]
+        assert c.artifact(f"{archive}/proposal.md") == row["proposal"]
+        row["replay"] = archived_replay(c, archive, name, candidate)
+        c.git("restore", "--", f"{archive}/verification.json", f"{archive}/verify-report.md")
+    return {"origin": origin, "published": revision, "upgraded": candidate, "rows": rows}
+
+
+def transition_matrix(workspace, openspec, previous):
+    c, origin, bootstrap, base = initialize(workspace, openspec, TRANSITION, True)
+    enrollment = "enroll-settings-reader"
+    draft(c, enrollment, scope=["config"], plan=PLAN)
+    c.verify(enrollment, enrollment, "ready", base)
+    c.verify(enrollment, enrollment, "delivery", base)
+    c.archive(enrollment)
+    accepted = c.commit("Publish the genuinely accepted downstream reader")
+    rows = {}
+    for relation in ("equal", "different"):
+        worktree = workspace / f"transition-{relation}"
+        c.git("worktree", "add", "--detach", str(worktree), accepted)
+        old = Consumer(worktree, openspec)
+        policy = old.read(".ai/policy.json")
+        default = "config" if relation == "equal" else "fallback"
+        policy["source_paths"] = [default]
+        old.write_json(".ai/policy.json", policy)
+        start = old.commit("Record the historical default for this installation") if relation == "different" else accepted
+        name = f"transition-inferred-{relation}"
+        draft(old, name, ["config"], plan=PLAN)
+        old.verify(name, name, "ready", start)
+        old.write(BODY, "# Settings\nPreserve the reviewed runtime input.\n")
+        source = old.commit("Record the candidate revision before measuring")
+        result = old.verify(name, name, "delivery", start)
+        assert result["source_ref"] == source
+        archive = old.archive(name)
+        published = old.commit("Publish archive and the historical runtime receipt")
+        receipt_path = f"{archive}/consumer-runtime.json"
+        report_path = f"{archive}/verification.json"
+        receipt = old.artifact(receipt_path)
+        record = old.read(receipt_path)["record"]
+        assert record["scope"] == {"scope": ["config"], "scope_source": "proposal", "scope_exclusions": []}
+        assert set(record["inputs"]) == {BODY}
+        for key in ("change", "run_id", "fingerprint"):
+            assert record[key] == result[key]
+        original_scope = scope(old, name)
+        rows[relation] = row = {"change": name, "source": source, "default": default, "published": published,
+                                "scope": original_scope, "receipt": receipt,
+                                "verification": {key: result[key] for key in ("change", "run_id", "fingerprint", "source_ref", "status", "phase")},
+                                "variants": {}}
+        if relation == "equal":
+            prior_root = workspace / "transition-r12"
+            old.git("worktree", "add", "--detach", str(prior_root), published)
+            prior = Consumer(prior_root, openspec)
+            install(prior, previous)
+            assert scope(prior, name)["scope_source"] == "repository"
+            row["r12_scope"] = scope(prior, name)
+        variants = {"valid": {}, "missing-report": None, "wrong-run": {"run_id": "20261126T000000-00000000"},
+                    "wrong-fingerprint": {"fingerprint": "0" * 64}, "wrong-revision": {"source_ref": bootstrap}}
+        for label, altered in variants.items():
+            target = workspace / f"{name}-{label}"
+            old.git("worktree", "add", "--detach", str(target), published)
+            reader = Consumer(target, openspec)
+            if label != "valid":
+                if altered is None:
+                    (target / report_path).unlink()
+                else:
+                    reader.write_json(report_path, {**reader.read(report_path), **altered})
+                reader.git("add", "-A")
+                reader.git("commit", "--amend", "--no-edit")
+            install(reader, ROOT / SCRIPTS)
+            updated = reader.commit("Install the archival reader")
+            assert reader.artifact(receipt_path) == receipt
+            expected = "PASS" if label == "valid" else "PENDING"
+            readback = resolved_native_scope(reader, name)
+            observed = archived_replay(reader, archive, name, updated, expected)
+            if label == "valid":
+                assert not readback["scope_unverified"] and scope(reader, name) == original_scope
+            else:
+                assert readback["scope_unverified"] and "native-scope-origin" in observed["findings"]
+            row["variants"][label] = {**observed, "scope": readback, "report_edit": altered}
+    return {"origin": origin, "rows": rows}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--openspec", default="openspec")
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    openspec = shutil.which(args.openspec)
+    if not openspec:
+        parser.error("Supply a local OpenSpec executable")
+    with tempfile.TemporaryDirectory(prefix="ark-i3-legacy-scope-") as directory:
+        workspace = Path(directory)
+        previous = saved_installer(workspace, PREVIOUS)
+        released = released_matrix(workspace, openspec, previous)
+        transition = transition_matrix(workspace, openspec, previous)
+    artifact = {"status": "PASS", "comparison": PREVIOUS, "engine_sha256": sha((ROOT / SCRIPTS / "engine.py").read_bytes()),
+                "released": released, "transition": transition}
+    args.output.write_text(text_json(artifact), encoding="utf-8")
+    print(f"Historical matrices passed ({args.output})")
+
+
+if __name__ == "__main__":
+    main()

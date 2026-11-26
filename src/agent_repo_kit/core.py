@@ -5079,33 +5079,40 @@ def native_scope_legacy_claim(root, directory, change, ref):
 
 
 def legacy_native_scope(root, directory, proposal, ref, claim):
-    if not ref:
+    policy = git_file(root, ref, POLICY) if ref else None
+    if not policy or not proposal:
         return None
-    scope = file_change_scope_at(root, ref, proposal)
-    if not scope or not scope["scope_contextual"]:
-        return scope
-    recorded = claim.get("scope")
+    policy, proposal = json.loads(policy), proposal.decode()
+    included, omitted, contextual, _ = proposal_scope_paths(root, policy, proposal, None, legacy=True)
+    scope = proposal_scope_metadata(policy, included, omitted)
+    if "scope" not in claim:
+        # For formats without a recorded scope, a possible bare path matters only
+        # if admitting it could change membership after exclusions.
+        roots = effective_scope_roots(scope["scope"], omitted)
+        return scope if all(effective_scope_roots(proposal_scope_metadata(policy, included | {path}, omitted)["scope"],
+                                                  omitted) == roots for path in contextual) else None
+    recorded = claim["scope"]
     if not isinstance(recorded, dict) or not isinstance(recorded.get("scope"), list):
         return None
     expected = runtime_scope_identity(recorded)
     if runtime_scope_identity(scope) == expected:
         return scope
-    path = (directory / "verification.json").relative_to(root).as_posix()
-    raw = git_file(root, ref, path)
-    try:
-        report = json.loads(raw) if raw else {}
-    except (ValueError, UnicodeError):
-        return None
-    if not isinstance(report, dict):
-        return None
+    report = native_verification_report(root, directory, ref)
     source = report.get("source_ref")
     if (report.get("status") != "PASS" or report.get("phase") != "delivery"
             or any(report.get(key) != claim.get(key) for key in ("change", "run_id", "fingerprint"))
+            or not re.fullmatch(r"[0-9]{8}T[0-9]{6}-[a-f0-9]{8}", str(report.get("run_id")))
+            or not re.fullmatch(r"[0-9a-f]{64}", str(report.get("fingerprint")))
             or not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", source)
             or git(root, "merge-base", "--is-ancestor", source, ref, optional=True) is None):
         return None
-    historical = file_change_scope_at(root, ref, proposal, source)
-    return historical if historical and runtime_scope_identity(historical) == expected else None
+    old_policy = git_file(root, source, POLICY)
+    if not old_policy:
+        return None
+    old_policy = json.loads(old_policy)
+    included, omitted, _, _ = proposal_scope_paths(root, old_policy, proposal, source, legacy=True)
+    historical = proposal_scope_metadata(old_policy, included, omitted)
+    return historical if runtime_scope_identity(historical) == expected else None
 
 
 def archived_native_scope(root, directory, proposal, ref, claim):
@@ -6151,8 +6158,7 @@ def proposal_scope_role(label):
     return "context"
 
 
-def proposal_scope(root, p, proposal, ref=None, contextual=None, inferred=None):
-    """Read positive scope declarations independently of whether paths exist."""
+def proposal_scope_sections(proposal):
     parts = {"declared": [], "excluded": [], "context": []}
     sections = []
     continuation = None
@@ -6190,8 +6196,12 @@ def proposal_scope(root, p, proposal, ref=None, contextual=None, inferred=None):
         if line.strip():
             continuation = None
         parts["declared" if "declared" in roles else "context"].append(line)
+    return parts, has_declaration
 
-    historical_modes, stable = {}, set()
+
+def proposal_scope_paths(root, p, proposal, ref, *, legacy=False):
+    parts, has_declaration = proposal_scope_sections(proposal)
+    historical_modes, stable, contextual, inferred = {}, set(), set(), {}
     def historical_mode(path):
         if path not in historical_modes:
             raw = git(root, "--literal-pathspecs", "ls-tree", "-z", ref, "--", path.as_posix())
@@ -6210,6 +6220,8 @@ def proposal_scope(root, p, proposal, ref=None, contextual=None, inferred=None):
             relative = path.as_posix()
             if excluded(relative, p) or not in_scope(relative, (".",), exclusions):
                 continue
+            if legacy and ref and has_historical_symlink(path):
+                continue
             # Legacy proposals may cite known bare paths. Path-shaped references
             # and explicit declarations have stable identity even before creation.
             path_shaped = re.fullmatch(r"[\w./-]+", candidate) and (path.suffix or "/" in candidate)
@@ -6218,10 +6230,8 @@ def proposal_scope(root, p, proposal, ref=None, contextual=None, inferred=None):
                 if not declared:
                     stable.add(relative)
             else:
-                if contextual is not None:
-                    contextual.add(relative)
-                if ref and not any(historical_mode(part) == b"120000"
-                                   for part in (path, *path.parents) if part != PurePosixPath(".")):
+                contextual.add(relative)
+                if ref and not has_historical_symlink(path):
                     source = "tree" if historical_mode(path) is not None else None
                     if not source:
                         if known_sources is None:
@@ -6230,40 +6240,46 @@ def proposal_scope(root, p, proposal, ref=None, contextual=None, inferred=None):
                             source = "ledger"
                     if source:
                         result.add(relative)
-                        if inferred is not None:
-                            inferred[relative] = source
+                        inferred[relative] = source
         return result
+
+    def has_historical_symlink(path):
+        return any(historical_mode(part) == b"120000" for part in (path, *path.parents)
+                   if part != PurePosixPath("."))
 
     omitted = paths(parts["excluded"], declared=True)
     included = paths(parts["declared" if has_declaration else "context"], declared=has_declaration,
-                     exclusions=() if has_declaration else omitted)
-    remaining = {path for path in included if in_scope(path, included, omitted)}
-    if contextual is not None:
+                     exclusions=() if has_declaration or legacy else omitted)
+    if not legacy:
         contextual.difference_update(path for path in tuple(contextual) if in_scope(path, stable, omitted))
-    # An explicit scope fully covered by exclusions must not fall back to the repository.
-    return sorted(remaining or included), sorted(omitted)
+    return included, omitted, contextual, inferred
+
+
+def proposal_scope_metadata(p, included, omitted):
+    remaining = {path for path in included if in_scope(path, included, omitted)}
+    # The stored prefix list and exclusions together express an empty range.
+    scope = remaining or included or p.get("source_paths", ["."])
+    return {"scope": sorted(set(scope)), "scope_source": "proposal" if included else "repository",
+            **({"scope_exclusions": sorted(omitted)} if omitted else {})}
+
+
+def effective_scope_roots(scope, exclusions):
+    roots = {path for path in scope if in_scope(path, (".",), exclusions)}
+    return {path for path in roots if not any(other != path and under(path, other) for other in roots)}
 
 
 def file_change_scope(root, p, proposal, ref=None, *, details=False):
-    contextual, inferred = set(), {}
-    scope, exclusions = proposal_scope(root, p, proposal, ref, contextual, inferred)
-    effective = sorted(set(scope or p.get("source_paths", ["."])))
-    if not scope:
-        roots = {path for path in effective if in_scope(path, (".",), exclusions)}
-        roots = {path for path in roots if not any(other != path and under(path, other) for other in roots)}
+    included, omitted, contextual, inferred = proposal_scope_paths(root, p, proposal, ref)
+    metadata = proposal_scope_metadata(p, included, omitted)
+    if not included:
+        roots = effective_scope_roots(metadata["scope"], omitted)
         if len(roots) == 1:
             contextual.difference_update(roots)
-    return {"scope": effective,
-            "scope_source": "proposal" if scope else "repository",
-            **({"scope_contextual": sorted(contextual), "scope_inferences": sorted(inferred.keys() & set(scope)),
-                "scope_inference_sources": {path: inferred[path] for path in sorted(inferred.keys() & set(scope))}}
-               if details else {}),
-            **({"scope_exclusions": exclusions} if exclusions else {})}
-
-
-def file_change_scope_at(root, ref, proposal, tree=None):
-    policy = git_file(root, ref, POLICY)
-    return file_change_scope(root, json.loads(policy), proposal.decode(), tree, details=True) if policy and proposal else None
+    if details:
+        paths = sorted(inferred.keys() & set(metadata["scope"])) if included else []
+        metadata.update(scope_contextual=sorted(contextual), scope_inferences=paths,
+                        scope_inference_sources={path: inferred[path] for path in paths})
+    return metadata
 
 
 def file_change_metadata(root, p, directory):

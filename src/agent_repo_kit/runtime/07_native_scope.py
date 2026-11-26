@@ -114,33 +114,40 @@ def native_scope_legacy_claim(root, directory, change, ref):
 
 
 def legacy_native_scope(root, directory, proposal, ref, claim):
-    if not ref:
+    policy = git_file(root, ref, POLICY) if ref else None
+    if not policy or not proposal:
         return None
-    scope = file_change_scope_at(root, ref, proposal)
-    if not scope or not scope["scope_contextual"]:
-        return scope
-    recorded = claim.get("scope")
+    policy, proposal = json.loads(policy), proposal.decode()
+    included, omitted, contextual, _ = proposal_scope_paths(root, policy, proposal, None, legacy=True)
+    scope = proposal_scope_metadata(policy, included, omitted)
+    if "scope" not in claim:
+        # For formats without a recorded scope, a possible bare path matters only
+        # if admitting it could change membership after exclusions.
+        roots = effective_scope_roots(scope["scope"], omitted)
+        return scope if all(effective_scope_roots(proposal_scope_metadata(policy, included | {path}, omitted)["scope"],
+                                                  omitted) == roots for path in contextual) else None
+    recorded = claim["scope"]
     if not isinstance(recorded, dict) or not isinstance(recorded.get("scope"), list):
         return None
     expected = runtime_scope_identity(recorded)
     if runtime_scope_identity(scope) == expected:
         return scope
-    path = (directory / "verification.json").relative_to(root).as_posix()
-    raw = git_file(root, ref, path)
-    try:
-        report = json.loads(raw) if raw else {}
-    except (ValueError, UnicodeError):
-        return None
-    if not isinstance(report, dict):
-        return None
+    report = native_verification_report(root, directory, ref)
     source = report.get("source_ref")
     if (report.get("status") != "PASS" or report.get("phase") != "delivery"
             or any(report.get(key) != claim.get(key) for key in ("change", "run_id", "fingerprint"))
+            or not re.fullmatch(r"[0-9]{8}T[0-9]{6}-[a-f0-9]{8}", str(report.get("run_id")))
+            or not re.fullmatch(r"[0-9a-f]{64}", str(report.get("fingerprint")))
             or not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", source)
             or git(root, "merge-base", "--is-ancestor", source, ref, optional=True) is None):
         return None
-    historical = file_change_scope_at(root, ref, proposal, source)
-    return historical if historical and runtime_scope_identity(historical) == expected else None
+    old_policy = git_file(root, source, POLICY)
+    if not old_policy:
+        return None
+    old_policy = json.loads(old_policy)
+    included, omitted, _, _ = proposal_scope_paths(root, old_policy, proposal, source, legacy=True)
+    historical = proposal_scope_metadata(old_policy, included, omitted)
+    return historical if runtime_scope_identity(historical) == expected else None
 
 
 def archived_native_scope(root, directory, proposal, ref, claim):
