@@ -231,3 +231,26 @@ I2 的双轮归档控制使用 `ARK_I2_NATIVE_OPENSPEC` 指向本地 OpenSpec 2.
 候选内核 SHA-256 为 `afdf77d2be0661f4cb6e83719ec36e40369fcdea4b68a7fc6f28bed35994cfce`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。既有并行验收序号、历史 OpenSpec 问题及 I2 模拟归档重复 Purpose 继续单列。
 
 [本轮增量记录](../evidence/engineering-evolution/i3-ready-witness-history-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-ready-witness-history-review.json` 离线复算。
+
+## PR 65 验收时的原生范围
+
+| 场景 | 本地组合 | 验收判据 |
+| --- | --- | --- |
+| 同一原生归档与无关文档分批或同批提交 | 两条 Git 历史的最终树、运行收据和独立范围证据逐字节相同。分别从干净克隆运行后继 ready。 | 两次通过，后继有效基线相同。 |
+| 工作区中的空目录和忽略目录 | 在接受 revision 不变时，分别创建 Proposal 中提及的空目录，及其中被 Git 忽略的文档。 | 活动交付通过并使用相同范围输入。 |
+| 省略 Scope 接显式范围 | 同一受管输入连续通过默认及窄比较，执行两次原生归档，再从干净克隆接续。 | 第二轮引用第一轮的 Change 与摘要。明确范围及已在验收树中版本化的旧式裸路径可识别。 |
+| 错误或缺失证据 | 分别替换范围声明或解析 revision，删除运行收据或独立范围证据。 | 后继保持待证。对错误解析 revision 重新封存摘要也不能通过。 |
+
+旧安装版 `ef7b8e9` 对同一最终树和收据在分批发表时返回 PASS，同批发表时返回 `PENDING (consumer-original)`。仅创建同名空目录也会让活动交付待证。
+
+新原生验收生成 `consumer-scope.json`，保存成功交付使用的 Proposal 摘要、范围策略和解析 revision。运行收据和持久观测收据引用此证据。归档回放重新计算范围后核对收据。当前 worktree 只从版本树识别上下文中的旧式裸路径。早期归档仍可核验明确路径和策略默认范围。旧收据若依赖缺少验收树证据的隐式路径，保持待证。
+
+| 阶段 | 作者本地检查 |
+| --- | --- |
+| 修改前 | 核对 #65 和 main 的远端头，检查生成物一致性，复算 R9 和冻结 I2 记录，在上一版安装入口复现分组差异和空目录差异。 |
+| 修改中 | 核对版本化旧式路径、无版本化目录和明确路径边界，执行消费者定向检查与分发结构检查。用两份旧版归档验证已有默认范围收据还能一致解析。 |
+| 修改后 | 设置 `PYTHONPATH=src`、`PYTHONDONTWRITEBYTECODE=1` 和 `ARK_I2_NATIVE_OPENSPEC` 指向本地 OpenSpec 2.0.0，运行 `python -m unittest discover -s tests -v`，全量 467 项通过，用时 764.286 秒。安装入口运行 133 次，独立复算 8 项冻结观察及 21 次 I3 性能测量。保存 53 次可独立复算的对照，含 6 次本轮新增运行。新采的 14 项 I2 判定与冻结证据一致。公开夹具 11 项、离线 wheel 安装、`doctor`、vendored 内核与说明字节比对、Spec 严格校验及生成物一致性通过。 |
+
+候选内核 SHA-256 为 `9da22db6ecd26e51e2ca11376de5aa91a6fcedf7e45ee284d8b3acaa175206ac`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。既有并行验收序号、历史 OpenSpec 问题和 I2 模拟归档重复 Purpose 继续单列。
+
+[本轮增量记录](../evidence/engineering-evolution/i3-native-scope-acceptance-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-native-scope-acceptance-review.json` 离线复算。

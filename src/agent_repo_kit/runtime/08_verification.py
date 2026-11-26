@@ -1035,8 +1035,11 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
     original_proof = None
     consumer_baseline = None
     refresh_original = False
+    scope_inputs = None
     if change:
         directory, metadata = change_at(root, p, change)
+        if phase == "delivery" and metadata.get("origin") == "files" and directory.parent.name != "archive":
+            scope_inputs = native_scope_inputs(p, metadata["scope_revision"], (directory / "proposal.md").read_bytes())
         target_origin = target_original(root, p, directory, metadata)
         refs = change_verification_refs(root, p, directory, metadata, phase, base, target_origin)
         comparison, original_ref, _ = refs
@@ -1213,6 +1216,8 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                                               actual_diff[0], accepted_runtime_scopes(accepted, excluding=change))
             if runtime_inputs:
                 report["consumer_runtime_inputs"] = runtime_inputs
+            if scope_inputs and (runtime_inputs or enrollment):
+                report["scope_inputs"] = scope_inputs
         atomic(directory / "verification.json", dump(report))
         lines = [f"# Verification: {change}", "", f"Conclusion: {report['status']}", f"Phase: {phase}", f"Fingerprint: {start_fingerprint}", f"Run: {run_id}", "", "## Findings", ""]
         lines += [f"- {x['status']}: {x['message']}" for x in findings] or ["- No structural findings. This does not establish semantic completeness."]
@@ -1279,9 +1284,16 @@ def close_change(root, p, change):
         raise KitError("The original consumer observation proof cannot be verified; rerun ready on the original inputs")
     observations = close_consumer_observations(root, behavior_plan(root, p, change), result)
     performance_close(root, p, directory, metadata, result, refs, actual)
-    persist_consumer_acceptance(root, p, directory, enrollment, result, observations)
+    scope_binding, scope_report = (None, None)
+    if metadata.get("origin") == "files" and directory.parent.name != "archive" and (runtime_inputs or enrollment):
+        scope_binding, scope_report = prepare_native_scope_acceptance(root, p, directory, metadata, result)
+    persist_consumer_acceptance(root, p, directory, enrollment, result, observations, scope_binding)
+    if scope_report:
+        atomic(directory / NATIVE_SCOPE_ACCEPTANCE, scope_report)
     if directory.parent.name != "archive":
-        persist_consumer_runtime(directory, metadata, result, runtime_inputs)
+        persist_consumer_runtime(directory, metadata, result, runtime_inputs, scope_binding)
+        if not scope_binding and (directory / NATIVE_SCOPE_ACCEPTANCE).is_file():
+            (directory / NATIVE_SCOPE_ACCEPTANCE).unlink()
     if metadata.get("origin") == "files":
         return {"status": "PENDING", "change": change, "state": "native-archive-required",
                 "message": "Delivery verification passed. Synchronize and archive using the repository's native workflow, then run the local check; the toolkit does not create ark.json or archive native changes."}

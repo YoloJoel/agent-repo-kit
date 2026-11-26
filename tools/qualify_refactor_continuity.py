@@ -473,6 +473,9 @@ def qualify_effective_archive_scope(c, base, draft, workspace):
         policy = c.read(".ai/policy.json")
         policy["source_paths"] = scope
         c.write_json(".ai/policy.json", policy)
+        if mode == "fallback":
+            with (directory / ".gitignore").open("a") as ignore:
+                ignore.write("\n/editorial/\n")
         c.review_original(["relay.py"])
         configured = c.commit("Set the effective source paths before accepting a Change")
         prepared = prepare_runtime_preservation(c, change, plan, scope if mode == "explicit" else None)
@@ -485,18 +488,33 @@ def qualify_effective_archive_scope(c, base, draft, workspace):
         checked = ordinary_evidence(c, f"archive_scope/{mode}/narrow_check", ("--base", candidate))
         assert [PROFILE] == checked["behavior_files"]
         c.verify(f"archive_scope/{mode}/narrow_delivery", change, "delivery", candidate)
+        workspace_scope = []
+        if mode == "fallback":
+            (directory / "editorial").mkdir()
+            for case in ("empty", "ignored"):
+                if case == "ignored":
+                    c.write("editorial/README.md", "# Independent wording\n")
+                    assert c.git("check-ignore", "editorial/README.md") == "editorial/README.md"
+                probe = c.verify(f"archive_scope/fallback/{case}/delivery", change, "delivery", candidate)
+                workspace_scope.append({"case": case, "scope_inputs": probe["scope_inputs"]})
+            shutil.rmtree(directory / "editorial")
         report = c.record(f"archive_scope/{mode}/delivery", c.ark("verify", "--phase", "delivery", "--change", change))
         archive = c.archive(change)
         archived = c.commit("Publish the verified runtime change and receipt")
         receipt_rel = f"{archive}/consumer-runtime.json"
-        summary = {"archive": archived, "receipt": c.artifact(receipt_rel)}
+        context_rel = f"{archive}/consumer-scope.json"
+        summary = {"archive": archived, "receipt": c.artifact(receipt_rel), "context": c.artifact(context_rel)}
         receipt = c.read(receipt_rel)["record"]
         assert receipt["inputs"] == report["consumer_runtime_inputs"]
+        assert receipt["scope_acceptance_sha256"] == summary["context"]["sha256"]
+        assert c.read(context_rel)["scope_inputs"] == report["scope_inputs"]
         if mode == "explicit":
             previous = json.loads(observations["fallback"]["receipt"]["raw"])["record"]["inputs"][PROFILE]
             assert receipt["inputs"][PROFILE]["previous"] == {key: previous[key] for key in ("change", "sha256")}
         refs = {"valid": archived}
         if mode == "fallback":
+            assert all(row["scope_inputs"] == report["scope_inputs"] for row in workspace_scope)
+            summary["workspace_scope"] = workspace_scope
             prepare_runtime_preservation(c, "archive-scope-unrelated", plan, None, PROFILE)
             c.record("archive_scope/unrelated/verify",
                      c.ark("verify", "--phase", "ready", "--change", "archive-scope-unrelated"))
@@ -510,15 +528,25 @@ def qualify_effective_archive_scope(c, base, draft, workspace):
             unrelated_archive = c.archive("archive-scope-unrelated")
             assert not (c.root / unrelated_archive / "consumer-runtime.json").exists()
             refs["unrelated"] = c.commit("Archive independent wording without a runtime receipt")
-            for defect in ("wrong_scope", "missing_receipt"):
+            summary["publication"] = qualify_scope_publications(c, workspace, archived, receipt_rel, context_rel)
+            refs.update({label: value["head"] for label, value in summary["publication"].items()})
+            for defect in ("wrong_scope", "missing_receipt", "missing_scope_inputs", "wrong_scope_revision"):
                 bad = workspace / f"archive-scope-{defect}"
                 c.root = directory
                 c.git("worktree", "add", "--detach", str(bad), archived)
                 c.root = bad
                 if defect == "missing_receipt":
                     (bad / receipt_rel).unlink()
-                else:
+                elif defect == "wrong_scope":
                     incorrect = {**receipt, "scope": {**receipt["scope"], "scope": ["relay.py"]}}
+                elif defect == "missing_scope_inputs":
+                    (bad / context_rel).unlink()
+                else:
+                    proof = c.read(context_rel)
+                    proof["scope_inputs"]["revision"] = "f" * 40
+                    c.write_json(context_rel, proof)
+                    incorrect = {**receipt, "scope_acceptance_sha256": c.artifact(context_rel)["sha256"]}
+                if defect in {"wrong_scope", "wrong_scope_revision"}:
                     c.write_json(receipt_rel, {"record": incorrect, "sha256": sha(text_json(incorrect).encode())})
                 c.git("add", "-A")
                 c.git("commit", "--amend", "--no-edit")
@@ -548,7 +576,7 @@ def qualify_effective_archive_scope(c, base, draft, workspace):
             draft_ref = None
             if mode == "fallback" and scenario == "valid":
                 draft_ref = c.commit("Keep the same successor inputs for both tree views")
-            state = "PASS" if scenario in {"valid", "unrelated"} else "PENDING"
+            state = "PASS" if scenario in {"valid", "unrelated", "split", "together"} else "PENDING"
             ready = c.verify(f"archive_scope/{mode}/{scenario}/ready", "revise-observation", "ready", ref, state)
             assert ("consumer-original" in code_set(ready)) == (state == "PENDING")
             result = {"ref": ref, "clean": True}
@@ -566,6 +594,31 @@ def qualify_effective_archive_scope(c, base, draft, workspace):
     c.timeline["effective_archive_scope"] = observations
 
 
+def qualify_scope_publications(c, workspace, archived, receipt, context):
+    original = c.root
+    results = {}
+    path = "editorial/README.md"
+    for label in ("split", "together"):
+        c.root = original
+        checkout = workspace / f"archive-scope-{label}"
+        c.git("worktree", "add", "--detach", str(checkout), archived)
+        c.root = checkout
+        c.write(path, "# Independent wording\n")
+        c.git("add", "-f", path)
+        if label == "split":
+            head = c.commit("Publish independent wording after acceptance")
+        else:
+            c.git("commit", "--amend", "--no-edit")
+            head = c.git("rev-parse", "HEAD")
+        results[label] = {"head": head, "tree": c.git("rev-parse", head + "^{tree}"),
+                          "receipt_sha256": c.artifact(receipt)["sha256"], "context_sha256": c.artifact(context)["sha256"]}
+    assert results["split"]["head"] != results["together"]["head"]
+    assert {key: value for key, value in results["split"].items() if key != "head"} == {
+        key: value for key, value in results["together"].items() if key != "head"}
+    c.root = original
+    return results
+
+
 def qualify_scope_tree_view(c, workspace, archive, draft, prefix, proof):
     original = c.root
     checkout = workspace / "archive-scope-editorial-worktree"
@@ -574,6 +627,7 @@ def qualify_scope_tree_view(c, workspace, archive, draft, prefix, proof):
     c.root = checkout
     assert not (checkout / ".ai/runtime/runs").exists()
     c.write("editorial/README.md", "# Independent wording\n")
+    c.git("add", "-f", "editorial/README.md")
     changed = c.commit("Record independent wording after the predecessor archive")
     report = c.verify("archive_scope/fallback/editorial/ready", "revise-observation", "ready", archive)
     rebound = c.artifact(f"{prefix}/consumer-original.json")
@@ -1269,7 +1323,7 @@ def qualify(workspace, cli):
     qualify_runtime_rename_scope(c, restored_archive, workspace)
     qualify_approved_replacement(c, restored_archive, policy, workspace)
     assert not c.git("remote") and not (fresh / ".github").exists()
-    return {"schema_version": 9, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
+    return {"schema_version": 10, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
             "toolkit_base": BASE, "core_sha256": sha((fresh / "hack/ai/ark.py").read_bytes()),
             "python": platform.python_version(), "platform": sys.platform, "machine": platform.machine(),
             "openspec": c.native("--version"), "external_peer": "NOT_RUN", "production_load": "NOT_RUN",

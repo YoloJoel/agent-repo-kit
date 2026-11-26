@@ -117,16 +117,18 @@ def recompute_observations(evidence):
 def recompute(evidence):
     assert evidence["fixture"] == "DEV-REFACTOR-01" and evidence["external_peer"] == "NOT_RUN"
     version = evidence["schema_version"]
-    assert version in {1, 2, 3, 4, 5, 6, 7, 8, 9}
+    assert version in {1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
     timeline, runs = evidence["timeline"], evidence["runs"]
     measured = recompute_observations(evidence)
     assert timeline["unrelated_prose"] == {"status": "PASS", "executed_check_count": 0}
     if evidence.get("kind") == "ready-anchor-and-effective-scope":
         assert version >= 8 and len(runs) < evidence["full_run_count"]
         verify_runtime_rename_scope(timeline, runs)
-        verify_ready_scope_resolution(timeline, runs)
+        verify_ready_scope_resolution(timeline, runs, version)
         if version >= 9:
             verify_consistent_ready_and_scope(timeline, runs)
+        if version >= 10:
+            verify_scope_at_acceptance(timeline, runs)
         return {"status": "PASS", "incremental_runs": len(runs), "measured_runs": measured}
     assert timeline["second_base"] == timeline["first_commit"] and timeline["fresh_worktree_clean"]
     assert timeline["first_base"] != timeline["second_base"]
@@ -173,9 +175,11 @@ def recompute(evidence):
     if version >= 7:
         verify_runtime_provenance(timeline, runs)
     if version >= 8:
-        verify_ready_scope_resolution(timeline, runs)
+        verify_ready_scope_resolution(timeline, runs, version)
     if version >= 9:
         verify_consistent_ready_and_scope(timeline, runs)
+    if version >= 10:
+        verify_scope_at_acceptance(timeline, runs)
     verify_exceptions(runs)
     return {"status": "PASS", "frozen_cases": 8, "measured_runs": measured, "external_peer": evidence["external_peer"]}
 
@@ -239,7 +243,7 @@ def verify_runtime_provenance(timeline, runs):
         assert {"status": "PENDING", "code": "consumer-original"} in report["findings"]
 
 
-def verify_ready_scope_resolution(timeline, runs):
+def verify_ready_scope_resolution(timeline, runs, version):
     renamed = timeline["runtime_rename_scope"]
     for label in ("late_outbound", "late_inbound"):
         row = renamed[label]
@@ -266,11 +270,13 @@ def verify_ready_scope_resolution(timeline, runs):
         assert receipt["scope"] == {"scope": ["config/relay", "relay.py"], "scope_exclusions": [],
                                     "scope_source": "repository" if label == "fallback" else "proposal"}
         expected = {"valid", "unrelated", "wrong_scope", "missing_receipt"} if label == "fallback" else {"valid"}
+        if label == "fallback" and version >= 10:
+            expected |= {"split", "together", "missing_scope_inputs", "wrong_scope_revision"}
         assert set(row["successors"]) == expected
         for scenario, data in row["successors"].items():
             ready = runs[f"archive_scope/{label}/{scenario}/ready"]
             assert ready["comparison"] == data["ref"] and data["clean"]
-            if scenario in {"valid", "unrelated"}:
+            if scenario in {"valid", "unrelated", "split", "together"}:
                 proof = payload(data["original"])["proof"]
                 accepted = receipt["inputs"][profile]
                 assert ready["status"] == "PASS"
@@ -278,6 +284,34 @@ def verify_ready_scope_resolution(timeline, runs):
             else:
                 assert {"status": "PENDING", "code": "consumer-original"} in ready["findings"]
     assert scopes["fallback"]["readme"] == {"status": "PASS", "checks": 0}
+
+
+def verify_scope_at_acceptance(timeline, runs):
+    scopes = timeline["effective_archive_scope"]
+    for mode, row in scopes.items():
+        accepted = runtime_receipt(row["receipt"])
+        certificate = payload(row["context"])
+        delivered = runs[f"archive_scope/{mode}/delivery"]
+        assert accepted["scope_acceptance_sha256"] == row["context"]["sha256"]
+        assert certificate["phase"] == "delivery" and certificate["status"] == "PASS"
+        assert certificate["change"] == accepted["change"]
+        assert certificate["run_id"] == delivered["run_id"] and certificate["fingerprint"] == delivered["fingerprint"]
+        assert certificate["scope_inputs"]["revision"] == delivered["source_ref"]
+        assert certificate["scope_inputs"]["proposal_sha256"] == accepted["proposal_sha256"]
+        assert certificate["scope_inputs"]["policy"]["source_paths"] == ["config/relay", "relay.py"]
+    row = scopes["fallback"]
+    sealed = payload(row["context"])["scope_inputs"]
+    assert row["workspace_scope"] == [{"case": state, "scope_inputs": sealed} for state in ("empty", "ignored")]
+    for state in ("empty", "ignored"):
+        assert runs[f"archive_scope/fallback/{state}/delivery"]["status"] == "PASS"
+    split, together = (row["publication"][key] for key in ("split", "together"))
+    assert split["head"] != together["head"] and split["tree"] == together["tree"]
+    for label, publication in (("split", split), ("together", together)):
+        assert publication["receipt_sha256"] == row["receipt"]["sha256"]
+        assert publication["context_sha256"] == row["context"]["sha256"]
+        assert row["successors"][label]["ref"] == publication["head"]
+    proof = [payload(row["successors"][label]["original"])["proof"]["baseline"] for label in ("valid", "split", "together")]
+    assert proof[0] == proof[1] == proof[2]
 
 
 def verify_consistent_ready_and_scope(timeline, runs):

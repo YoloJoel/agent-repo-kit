@@ -88,6 +88,32 @@ class ConsumerContinuityTests(unittest.TestCase):
         self.assertFalse(core.continuity_scope(metadata, ["README.md"], ["relay.py"]))
         self.assertTrue(core.continuity_scope(metadata, ["relay.py"], ["relay.py"]))
 
+    def test_legacy_bare_scope_uses_only_the_selected_version_tree(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            policy = core.default_policy("existing", [])
+            policy["source_paths"] = ["runtime"]
+            core.git(root, "init")
+            core.atomic(root / ".gitignore", "/editorial/\n")
+            core.git(root, "add", ".gitignore")
+            core.git(root, "-c", "user.name=Scope Fixture", "-c", "user.email=fixture@example.invalid",
+                     "commit", "-m", "Initial configuration")
+            original = core.native_scope_revision(root)
+            proposal = "The label `editorial` appears in context.\n"
+            fallback = {"scope": ["runtime"], "scope_source": "repository"}
+            (root / "editorial").mkdir()
+            self.assertEqual(core.file_change_scope(root, policy, proposal, original), fallback)
+            core.atomic(root / "editorial" / "README.md", "# Independent wording\n")
+            self.assertEqual(core.file_change_scope(root, policy, proposal, original), fallback)
+            self.assertEqual(core.file_change_scope(root, policy, proposal), fallback)
+            core.git(root, "add", "-f", "editorial/README.md")
+            core.git(root, "-c", "user.name=Scope Fixture", "-c", "user.email=fixture@example.invalid",
+                     "commit", "-m", "Record the legacy directory")
+            declared = {"scope": ["editorial"], "scope_source": "proposal"}
+            self.assertEqual(core.file_change_scope(root, policy, proposal, core.native_scope_revision(root)), declared)
+            self.assertEqual(core.file_change_scope(root, policy, proposal, original), fallback)
+            self.assertEqual(core.file_change_scope(root, policy, "Scope: `editorial`", original), declared)
+
     def test_consumer_junit_needs_emitter_run_identity(self):
         with TemporaryDirectory() as temporary:
             report = Path(temporary) / "cases.xml"

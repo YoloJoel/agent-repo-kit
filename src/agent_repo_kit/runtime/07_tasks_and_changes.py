@@ -1073,27 +1073,21 @@ def proposal_scope(root, p, proposal, ref=None):
             candidate = raw.strip().rstrip("/")
             try:
                 path = repository_path(candidate)
-                if not ref:
-                    exists = safe(root, candidate).exists()
             except KitError:
                 continue
-            if ref:
-                if any(historical_mode(part) == b"120000" for part in (path, *path.parents) if part != PurePosixPath(".")):
-                    continue
-                exists = historical_mode(path) is not None
             relative = path.as_posix()
             if excluded(relative, p):
                 continue
             # Legacy proposals may cite known bare paths. Path-shaped references
             # and explicit declarations have stable identity even before creation.
             path_shaped = re.fullmatch(r"[\w./-]+", candidate) and (path.suffix or "/" in candidate)
-            if declared or path_shaped or raw.endswith("/") or exists or not is_behavior(relative):
+            if declared or path_shaped or raw.endswith("/") or not is_behavior(relative):
                 result.add(relative)
-            else:
+            elif ref and not any(historical_mode(part) == b"120000"
+                                 for part in (path, *path.parents) if part != PurePosixPath(".")):
                 if known_sources is None:
-                    known_sources = (committed_source_ledger(root, ref) if ref else
-                                     read_json(safe(root, ".ai/established.json"), {"files": {}})["files"])
-                if relative in known_sources:
+                    known_sources = committed_source_ledger(root, ref)
+                if historical_mode(path) is not None or relative in known_sources:
                     result.add(relative)
         return result
 
@@ -1113,7 +1107,7 @@ def file_change_scope(root, p, proposal, ref=None):
 
 def file_change_scope_at(root, ref, proposal):
     policy = git_file(root, ref, POLICY)
-    return file_change_scope(root, json.loads(policy), proposal.decode(), ref) if policy and proposal else None
+    return file_change_scope(root, json.loads(policy), proposal.decode()) if policy and proposal else None
 
 
 def file_change_metadata(root, p, directory):
@@ -1125,16 +1119,20 @@ def file_change_metadata(root, p, directory):
     records = [item for path in deltas for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)]
     removed = [item["id"] for item in records if item["section"] == "REMOVED"]
     scope = None
+    scope_revision = native_scope_revision(root)
     if directory.parent.name == "archive":
         relative = (directory / "proposal.md").relative_to(root).as_posix()
         ref = recorded_paths(root, relative).get(relative)
-        if ref:
-            scope = file_change_scope_at(root, ref, git_file(root, ref, relative))
+        archived_proposal = git_file(root, ref, relative) if ref else (directory / "proposal.md").read_bytes()
+        scope, _ = archived_native_scope(root, directory, archived_proposal, ref)
+        if ref or (directory / NATIVE_SCOPE_ACCEPTANCE).is_file():
+            scope_revision = None
             if scope is None and ((directory / CONSUMER_RUNTIME_RECEIPT).is_file()
                                   or safe(root, f"{CONSUMER_RECEIPTS}/{name}.json").is_file()):
                 raise KitError(f"Restore the policy and Proposal for the archived Change: {name}")
     return {"schema_version": 1, "id": name, "kind": kind or ("feature" if deltas else "unclassified"),
-            **(scope or file_change_scope(root, p, proposal)), "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
+            **(scope or file_change_scope(root, p, proposal, scope_revision)),
+            "scope_revision": scope_revision, "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
             "removed_requirements": sorted(set(removed)), "state": "complete" if directory.parent.name == "archive" else "draft", "origin": "files"}
 
 

@@ -270,6 +270,17 @@ def consumer_archive_findings(root, p, record, intact):
     plan = f"{relative}/{record['archived_plan']}"
     metadata_file = directory / "ark.json"
     proposal = directory / "proposal.md"
+    if "scope_acceptance_sha256" in record["delivery"]:
+        proposal_path = f"{relative}/proposal.md"
+        ref = recorded_paths(root, proposal_path).get(proposal_path)
+        raw = git_file(root, ref, proposal_path) if ref else proposal.read_bytes() if proposal.is_file() else None
+        scope, binding = native_scope_acceptance(root, directory, raw, ref)
+        if not binding or binding != record["delivery"]["scope_acceptance_sha256"]:
+            return plan, {"status": "PENDING", "code": "consumer-continuity-origin", "message":
+                          f"Restore the verified native scope inputs for {change}."}
+        if runtime_scope_identity(scope) != runtime_scope_identity(record["scope"]):
+            return plan, {"status": "FAIL", "code": "consumer-continuity-history", "message":
+                          f"The recorded scope for {change} differs from its verified native inputs."}
     metadata = (read_json(metadata_file) if metadata_file.is_file()
                 else file_change_metadata(root, p, directory) if proposal.is_file() else {})
     if (file_identity(root, f"{relative}/proposal.md") != record["proposal_sha256"]
@@ -677,14 +688,14 @@ def runtime_receipt_record(raw):
 
 def runtime_scope_identity(metadata):
     return {"scope": metadata["scope"], "scope_source": metadata.get("scope_source", "declared"),
-            "scope_exclusions": metadata.get("scope_exclusions", [])}
+            "scope_exclusions": metadata.get("scope_exclusions") or []}
 
 
 def runtime_archive_scope(root, archive, ref, proposal):
     raw = git_file(root, ref, archive + "/ark.json")
     if raw:
-        return json.loads(raw)
-    return file_change_scope_at(root, ref, proposal)
+        return json.loads(raw), None
+    return archived_native_scope(root, safe(root, archive), proposal, ref)
 
 
 def replay_consumer_runtime(root, p, proposal_path, ref, owner, scopes, files, covered, published):
@@ -698,7 +709,7 @@ def replay_consumer_runtime(root, p, proposal_path, ref, owner, scopes, files, c
     ledger = json.loads(raw).get("consumer_inputs", {}) if raw else {}
     owned = {path for path in registered_consumer_paths(ledger, scopes) if ledger[path].get("change") == owner}
     claims = registered_consumer_paths(declared, scopes)
-    metadata = runtime_archive_scope(root, archive, ref, proposal)
+    metadata, binding = runtime_archive_scope(root, archive, ref, proposal)
     scoped = scoped_runtime_inventory(metadata, scopes) if metadata else ()
     expected = {path: row["sha256"] for path, row in files.items() if row and row["sha256"] is not None}
     expected.update({path: entry["sha256"] for path, entry in declared.items()
@@ -711,6 +722,8 @@ def replay_consumer_runtime(root, p, proposal_path, ref, owner, scopes, files, c
     witness = safe(root, receipt_path)
     valid_receipt = (metadata and record.get("change") == owner and record.get("proposal_sha256") == digest(proposal)
                      and ("scope" not in record or record["scope"] == runtime_scope_identity(metadata))
+                     and ("scope_acceptance_sha256" not in record or
+                          (binding and binding == record["scope_acceptance_sha256"]))
                      and witness.is_file() and witness.read_bytes() == receipt)
     for path in owned | claims | modified:
         entry = ledger.get(path)
@@ -764,7 +777,11 @@ def consumer_runtime_authority(root, p, change, scopes, accepted, verified, *, p
                         claimed = record.get("inputs", {}).get(path)
                         if claimed is not None:
                             proposal = (dirs[0] / "proposal.md").read_bytes()
+                            scope, binding = native_scope_acceptance(root, dirs[0], proposal)
                             if (record.get("change") == entry["change"] and record.get("proposal_sha256") == digest(proposal)
+                                    and ("scope_acceptance_sha256" not in record or
+                                         (binding and binding == record["scope_acceptance_sha256"]
+                                          and runtime_scope_identity(scope) == record.get("scope")))
                                     and claimed == local_accepted_file(entry["sha256"], entry["change"],
                                                                       consumer_runtime_identity(entry.get("previous")))):
                                 published[path] = claimed
@@ -990,7 +1007,7 @@ def consumer_original_write(root, directory, metadata, original, transitions, ba
     return {}
 
 
-def persist_consumer_acceptance(root, p, directory, enrollment, result, observations):
+def persist_consumer_acceptance(root, p, directory, enrollment, result, observations, scope_binding):
     if enrollment is None:
         return
     change = enrollment["change"]
@@ -999,12 +1016,15 @@ def persist_consumer_acceptance(root, p, directory, enrollment, result, observat
     if path.is_file():
         accepted = read_consumer_receipt(path.read_bytes())
         if ({key: value for key, value in accepted.items() if key not in {"delivery", "sequence"}} != enrollment
+                or accepted["delivery"].get("scope_acceptance_sha256") != scope_binding
                 or accepted["delivery"].get("original_observations_sha256") != result.get("consumer_original_sha256")):
             raise KitError("This Change already has a different verified consumer acceptance; use a follow-up Change")
         record = accepted
     else:
         sequence = max((old.get("sequence", 0) for old, _, _ in stored_consumer_acceptances(root).values()), default=0) + 1
         delivery = {"run_id": result["run_id"], "fingerprint": result["fingerprint"], "observations": observations}
+        if scope_binding:
+            delivery["scope_acceptance_sha256"] = scope_binding
         if result.get("consumer_original_sha256"):
             delivery["original_observations_sha256"] = result["consumer_original_sha256"]
         record = {**enrollment, "sequence": sequence, "delivery": delivery}
