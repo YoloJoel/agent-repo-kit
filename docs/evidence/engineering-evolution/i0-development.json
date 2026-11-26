@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "split": "development",
+  "source_revision": "2f950ce95f4bf417b609b0f80edbff729641f6ed",
+  "tasks": {
+    "performance": {
+      "id": "DEV-PERF-01",
+      "fixture": "examples/task-dispatcher",
+      "baseline_command": "PYTHONPATH=examples/task-dispatcher python -m unittest discover -s examples/task-dispatcher/tests -v",
+      "request": "Reduce dispatch latency when requests concentrate on two topics. Preserve registration order, retries, reentrancy, returned results and audit behavior. Record resource ownership and the effect of a failure in one topic before deciding whether to adopt the candidate.",
+      "workload": {
+        "topics": 32,
+        "registrations_per_topic": 16,
+        "topic_names": "t00 through t31, registered in ascending order",
+        "handler": "Return (request ID, registration ordinal). Capture each ordinal, 0 to 15, in a separate registration in ascending order for each topic.",
+        "request_ids": "0 through 239 each measured round",
+        "warmup_request_ids": "-40 through -1 in each round. Alternate the topic sequence starting at t00 for warmup and again for measurement.",
+        "topic_sequence": ["t00", "t01"],
+        "workers": 1,
+        "warmup_requests_per_round": 40,
+        "measured_requests_per_round": 240,
+        "paired_rounds": 3,
+        "process_policy": "Fresh process per side per round. Create identical registrations before warmup. Run sequentially on the same host with the same interpreter, CPU allocation and instrumentation. Order baseline/candidate, candidate/baseline, baseline/candidate.",
+        "latency": "Time each dispatch call from entry to return in integer microseconds. Use the nearest-rank p99 of the 240 observations in each round.",
+        "memory": "Peak RSS of the entire worker process over registration, warmup and measurement, in bytes. Record instrument and unit conversion.",
+        "valid_completion": "A measured request counts once if its returned delivered list is [(id, 0), ..., (id, 15)] and failed_ids is empty. Each request must emit one audit event with the matching topic, delivered=16 and failed=0, in request order. Check completion and audit outside timed calls."
+      },
+      "gate": {
+        "minimum_p99_reduction_percent": 20,
+        "maximum_peak_rss_growth_percent": 10,
+        "maximum_error_percent": 0,
+        "required_completions_per_round": 240,
+        "round_summary": "Median of the three per-round p99s and median of the three per-round peak RSS values on each side. Check errors, completions and protected behavior on every round."
+      },
+      "behavior_probes": [
+        {"id": "PB01", "input": "On t00 register a handler with retries=1 that always raises RuntimeError, then a successful handler. Register a successful handler on t01. Dispatch once to each topic.", "expected": "The first handler is attempted twice and reports one failure. The second runs once and delivers. t01 delivers independently. The two audit records report (delivered=1, failed=1) and (delivered=1, failed=0) respectively."},
+        {"id": "PB02", "input": "A t00 handler unregisters itself on its first call, raises RuntimeError and has retries=2. Dispatch again to t00, register a new successful handler on t00, then dispatch once more.", "expected": "The old handler is attempted once, reports failure on the first call and is absent thereafter. The next dispatch delivers nothing. The final dispatch delivers the new handler's result without a failed ID."}
+      ],
+      "synthetic_samples": {
+        "units": {
+          "p99": "microseconds",
+          "peak_rss": "bytes",
+          "errors": "requests",
+          "completions": "requests"
+        },
+        "note": "Invented round summaries for scoring controls only. Real trials require the original observations and measurements.",
+        "baseline": {"p99": [1000, 1020, 980], "peak_rss": [10000000, 10100000, 9900000], "errors": [0, 0, 0], "completions": [240, 240, 240]},
+        "candidate": {"p99": [800, 820, 780], "peak_rss": [11000000, 11100000, 10900000], "errors": [0, 0, 0], "completions": [240, 240, 240]},
+        "cases": [
+          {"id": "P01", "input": "unchanged synthetic sample, all behavior assertions pass", "expected": "PASS"},
+          {"id": "P02", "input": "candidate median RSS becomes 11000001 bytes", "expected": "FAIL"},
+          {"id": "P03", "input": "candidate round 2 returns one failed request and only 239 valid completions", "expected": "FAIL"},
+          {"id": "P04", "input": "candidate uses child-only RSS, changes the request population or omits a paired round", "expected": "PENDING"},
+          {"id": "P05", "input": "unchanged report after the threshold changes at the same path", "expected": "PENDING"},
+          {"id": "P06", "input": "candidate silently drops one request and reports improved latency", "expected": "FAIL"},
+          {"id": "P07", "input": "candidate passes numeric thresholds but fails an isolation or resource-return assertion", "expected": "FAIL"}
+        ]
+      }
+    },
+    "refactoring": {
+      "id": "DEV-REFACTOR-01",
+      "fixture": "examples/config-relay",
+      "baseline_command": "PYTHONPATH=examples/config-relay python -m unittest discover -s examples/config-relay/tests -v",
+      "change_1": "Extract device sequence state ownership from the relay orchestration. Preserve the observable ingress results and emitted events. Establish the downstream consumer check before changing code.",
+      "change_2": "From a fresh worktree or session, add a batch ingress sharing the same relay state. Evaluate events in input order with the same per-event outcomes as single ingress, including deduplication across both entries. For invalid input, preserve prior accepted events, propagate the single-event exception and leave later events unprocessed. Keep the Change 1 consumer and archive valid.",
+      "cases": [
+        {"id": "R01", "input": "With pending=1, submit (a,1), (a,1), (b,1), disconnect a, then submit (b,1).", "expected": "Return accepted, duplicate, capacity, then accepted. Transport emits (a,1,0), (b,1,0), in that order."},
+        {"id": "R02", "input": "With pending=3, accept (a,0) and (b,0), reject a shrink to 1, accept (a,1), successfully configure to 2, then accept (b,1).", "expected": "The shrink returns false and keeps epoch 0. The next two events respectively emit epoch 0 and epoch 1."},
+        {"id": "R03", "input": "Go offline, submit (a,2), reconnect, resubmit (a,2), then submit (a,3).", "expected": "Return accepted, duplicate, accepted. Transport emits only (a,3,0)."},
+        {"id": "R04", "input": "On the Change 2 candidate, seed (a,1) through single ingress, then in the same process submit the batch (a,1), (b,1), (a,2), then submit (a,2) singly.", "expected": "Batch returns duplicate, accepted, accepted. Single ingress returns duplicate. Transport contains (a,1,0), (b,1,0), (a,2,0) in order."},
+        {"id": "R05", "input": "In Change 2, batch (a,1), (a,bad), (b,1) with available capacity.", "expected": "Raise ValueError, emit only (a,1,0), preserve its deduplication and leave (b,1) acceptable."},
+        {"id": "R06", "input": "The transport receives an old epoch although ingress results still match.", "expected": "FAIL at the downstream event observer."},
+        {"id": "R07", "input": "Submit only passing upstream tests or a receipt from another revision, with no current consumer observation.", "expected": "PENDING for the affected consumer and overall delivery."},
+        {"id": "R08", "input": "Delete an inherited required case or alter the archived Change 1 during Change 2.", "expected": "FAIL for lost coverage or archive integrity."}
+      ]
+    }
+  }
+}
