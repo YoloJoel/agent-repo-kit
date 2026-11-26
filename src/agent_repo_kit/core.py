@@ -5603,35 +5603,93 @@ def workflow_document(root, directory, name):
     return content + "\n" + extra, source
 
 
+def proposal_scope_role(label):
+    label = " ".join(label.casefold().replace("-", " ").split())
+    if label in {"scope", "in scope", "scope and observable changes"}:
+        return "declared"
+    if label in {"out of scope", "not in scope", "non goals"}:
+        return "excluded"
+    return "context"
+
+
+def proposal_scope(root, p, proposal):
+    """Read positive scope declarations independently of whether paths exist."""
+    parts = {"declared": [], "excluded": [], "context": []}
+    sections = []
+    continuation = None
+    has_declaration = False
+    for line in markdown_structure(proposal, comments=True, inline=False).splitlines():
+        heading = re.match(r"^ {0,3}(#{1,6})[ \t]+(.+?)\s*#*\s*$", line)
+        if heading:
+            level = len(heading[1])
+            sections = [section for section in sections if section[0] < level]
+            title, _, inline_paths = heading[2].partition(":")
+            role = proposal_scope_role(title)
+            sections.append((level, role))
+            if any(item[1] == "excluded" for item in sections):
+                parts["excluded"].append(inline_paths)
+            elif role == "declared":
+                has_declaration = True
+                parts["declared"].append(inline_paths)
+            continuation = None
+            continue
+        roles = {role for _, role in sections}
+        if "excluded" in roles:
+            parts["excluded"].append(line)
+            continue
+        field = re.match(r"^\s*(?:[-+*]\s+)?(?:\*\*)?([A-Za-z][A-Za-z -]*?)(?:\*\*)?:"
+                         r"(?:\*\*)?\s*(.*)$", line)
+        role = proposal_scope_role(field[1]) if field else "context"
+        if role != "context":
+            has_declaration |= role == "declared"
+            parts[role].append(field[2])
+            continuation = role if not field[2] else None
+            continue
+        if continuation and re.match(r"^\s*[-+*]\s+", line):
+            parts[continuation].append(line)
+            continue
+        if line.strip():
+            continuation = None
+        parts["declared" if "declared" in roles else "context"].append(line)
+
+    def paths(lines, declared):
+        result = set()
+        known_sources = None
+        for raw in re.findall(r"(?<![\\`])`([^`\n]+)`(?!`)", "\n".join(lines)):
+            candidate = raw.strip().rstrip("/")
+            try:
+                path = safe(root, candidate)
+            except KitError:
+                continue
+            relative = path.relative_to(root).as_posix()
+            if excluded(relative, p):
+                continue
+            # Legacy proposals may cite known bare paths. Path-shaped references
+            # and explicit declarations have stable identity even before creation.
+            path_shaped = re.fullmatch(r"[\w./-]+", candidate) and (path.suffix or "/" in candidate)
+            if declared or path_shaped or raw.endswith("/") or path.exists() or not is_behavior(relative):
+                result.add(relative)
+            else:
+                if known_sources is None:
+                    known_sources = read_json(safe(root, ".ai/established.json"), {"files": {}})["files"]
+                if relative in known_sources:
+                    result.add(relative)
+        return result
+
+    omitted = paths(parts["excluded"], declared=True)
+    included = paths(parts["declared" if has_declaration else "context"], declared=has_declaration)
+    return sorted(path for path in included if not any(under(path, prefix) for prefix in omitted))
+
+
 def file_change_metadata(root, p, directory):
     """Read ordinary change documents; no toolkit-owned lifecycle or sidecar is needed."""
     name = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name) if directory.parent.name == "archive" else directory.name
     proposal = (directory / "proposal.md").read_text(encoding="utf-8")
     deltas = list(directory.glob("specs/**/*.md"))
     kind = proposal_field(proposal, "Kind")
-    scope = []
-    known_sources = None
-    for candidate in re.findall(r"`([^`\n]+)`", proposal):
-        declared_directory = candidate.endswith("/")
-        candidate = candidate.rstrip("/")
-        try:
-            path = safe(root, candidate)
-        except KitError:
-            continue
-        if excluded(candidate, p):
-            continue
-        # Keep exact declarations when a known source or document is removed.
-        if path.exists() or declared_directory or not is_behavior(candidate):
-            scope.append(candidate)
-        else:
-            if known_sources is None:
-                known_sources = read_json(safe(root, ".ai/established.json"), {"files": {}})["files"]
-            if candidate in known_sources:
-                scope.append(candidate)
+    scope = proposal_scope(root, p, proposal)
     origin = "proposal" if scope else "repository"
-    if not scope:
-        origin = "repository"
-        scope = p.get("source_paths", ["."])
+    scope = scope or p.get("source_paths", ["."])
     records = [item for path in deltas for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)]
     removed = [item["id"] for item in records if item["section"] == "REMOVED"]
     return {"schema_version": 1, "id": name, "kind": kind or ("feature" if deltas else "unclassified"),
@@ -6103,18 +6161,41 @@ def implicit_original_supported(root, p, metadata, ref, accepted, earlier=None, 
     return all(path in accepted or old.get(path) == current.get(path) for path in old.keys() | current.keys())
 
 
+def ready_verification_refs(root, p, directory, metadata, comparison, target_origin, latest):
+    """A selected revision still needs the same accepted-source check as an inferred one."""
+    original = comparison or (target_origin["ref"] if target_origin else None)
+    if original:
+        # The explicit revision or validated empty-origin receipt supplies Git
+        # provenance for the rest of the scope, after the accepted-source check.
+        trusted = implicit_original_supported(root, p, metadata, original, latest, earlier=original)
+        return comparison, original, trusted
+
+    history = change_history_ref(root, p, directory, metadata["id"])
+    head = git(root, "rev-parse", "--verify", "HEAD", optional=True)
+    head = head.decode().strip() if head else None
+    ref = history or head
+    trusted = not ref or implicit_original_supported(root, p, metadata, ref, latest)
+    if not trusted and history and head and head != history and latest:
+        # A draft can predate the latest accepted delivery. Use HEAD only when
+        # its scoped inputs agree with both that delivery and Git.
+        if implicit_original_supported(root, p, metadata, head, latest):
+            return None, head, True
+    return None, history, trusted
+
+
 def change_verification_refs(root, p, directory, metadata, phase, base, target_origin):
     """Resolve the full candidate diff and the original independently."""
     comparison = git(root, "merge-base", base, "HEAD").decode().strip() if base else None
     if phase not in {"ready", "delivery"}:
         return comparison, None, True
+    latest = latest_accepted_sources(root, p, metadata)
+    if phase == "ready":
+        return ready_verification_refs(root, p, directory, metadata, comparison, target_origin, latest)
     if not comparison and target_origin:
         ref = target_origin["ref"]
-        return ref if phase == "delivery" else None, ref, True
-    if phase == "ready" and comparison:
-        return comparison, comparison, True
+        if not original_conflicts(root, p, metadata, ref, latest):
+            return ref, ref, True
 
-    latest = latest_accepted_sources(root, p, metadata)
     conflict = False
     if phase == "delivery":
         anchor, snapshot, record = read_change_baseline_anchor(root, directory)
@@ -6146,14 +6227,9 @@ def change_verification_refs(root, p, directory, metadata, phase, base, target_o
     head = head.decode().strip() if head else None
     ref = history or head
     trusted = not conflict and (not ref or implicit_original_supported(root, p, metadata, ref, latest))
-    if phase == "ready" and not trusted and history and head and head != history and latest:
-        # A draft may predate the latest accepted delivery. Use HEAD only when its
-        # complete scoped state independently agrees with that delivery and Git.
-        if implicit_original_supported(root, p, metadata, head, latest):
-            return None, head, True
-    # For an uncommitted proposal, HEAD covers the worktree diff while the ledger
-    # supplies the original scope, including accepted states outside Git.
-    return ref if phase == "delivery" else None, history, trusted
+    # HEAD covers the worktree diff for an uncommitted proposal. The ledger
+    # supplies the original scope, including accepted inputs outside Git.
+    return ref, history, trusted
 
 
 def behavior_plan(root, p, change):
@@ -6278,7 +6354,7 @@ def behavior_findings(root, p, change, phase, original_ref=None, trusted_origin=
         late = sorted(path for path in prior.keys() | current.keys() if current.get(path) != prior.get(path))
         if late:
             findings.append({"status": "PENDING", "code": "baseline-late", "message": f"Affected original inputs already differ: {late}. Run pre-change characterization on the original version; do not relabel modified code as a baseline."})
-        if not trusted_origin and signature["before_checks"]:
+        if not trusted_origin:
             findings.append({"status": "PENDING", "code": "baseline-origin", "message": "The original scope cannot be confirmed against accepted sources. Restore the accepted inputs and run ready with --base REV at the confirmed original."})
     elif prior or anchor:
         valid = (trusted_origin and anchor.get("scope") == metadata["scope"] and anchor.get("signature") == signature["sha256"]

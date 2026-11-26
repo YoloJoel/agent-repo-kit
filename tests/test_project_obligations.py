@@ -185,6 +185,46 @@ class ProjectObligationsTests(RepositoryCase):
         self.assertEqual(restored["status"], "PASS", restored)
         self.assertEqual(restored["executed_check_count"], 1)
 
+    def test_out_of_scope_document_does_not_route_a_consumer_check(self):
+        self.run_git("reset", "--hard", self.base)
+        self.run_git("clean", "-fd")
+        self.p.pop("artifact_rules")
+        self.configure(self.p, [{"name": "guide", "argv": ["{python}", "-c", "assert False"]}])
+        self.write("docs/usage/guide.md", "# Guide\n")
+        self.write("docs/usage/ignored.md", "# Ignored\n")
+        directory = "openspec/changes/update-guide/"
+        self.write(directory + "proposal.md",
+                   "# Guide\nKind: docs\n## In scope\nUpdate `docs/usage/guide.md`.\n"
+                   "## Out of scope\n- `README.md`\n### Also excluded\n- `docs/usage/ignored.md`\n"
+                   "## Context\nSee `README.md` for project background.\n")
+        self.write(directory + "tasks.md", "- [x] Review guide.\n")
+        self.write(directory + "behavior-plan.json", kit.dump({"cases": [
+            {"id": "GUIDE", "effect": "target", "source": "proposal", "expected": "Guide policy", "checks": ["guide"]}
+        ], "consumers": {"guide reader": ["GUIDE"]}}))
+        self.assertEqual(kit.change_at(self.root, self.p, "update-guide")[1]["scope"], ["docs/usage/guide.md"])
+        # A line declaration and legacy prose preserve the same exclusion.
+        for opening in ("Scope: `docs/usage/guide.md`", "Update `docs/usage/guide.md`."):
+            self.write(directory + "proposal.md",
+                       f"# Guide\nKind: docs\n{opening}\n"
+                       "- **Out of scope:** `README.md`\n"
+                       "See `README.md` for context.\n"
+                       "~~~markdown\nScope: `docs/usage/ignored.md`\n~~~\n")
+            self.assertEqual(kit.change_at(self.root, self.p, "update-guide")[1]["scope"], ["docs/usage/guide.md"])
+        base = self.commit()
+        self.write("README.md", "# Typo only\n")
+        for committed in (False, True):
+            if committed:
+                self.commit()
+            with self.subTest(committed=committed):
+                report = kit.local_check(self.root, self.p, base)
+                self.assertEqual(report["status"], "PASS", report)
+                self.assertEqual(report["executed_check_count"], 0)
+                self.assertEqual(report["changes"], [])
+        self.write("docs/usage/guide.md", "# Changed guide\n")
+        report = kit.local_check(self.root, self.p, base)
+        self.assertEqual(report["status"], "FAIL", report)
+        self.assertEqual(report["executed_check_count"], 1)
+
     def test_broken_or_recursive_workflow_document_cannot_be_delivered(self):
         self.write(self.change + "tasks.md", "Workflow-Source: docs/superpowers/plans/store.md\n")
         with self.assertRaisesRegex(kit.KitError, "Workflow-Source"):

@@ -8,8 +8,9 @@ Describe the user's goal and the observable success conditions.
 
 ## Scope and observable changes
 
-State the allowed changes and the scoped entry points and consumers. Use stable directories
-when the Change creates or deletes files.
+State the allowed changes and scoped entry points and consumers. Put repository-relative
+file or directory paths in backticks under this heading or in a `Scope:` line. Include
+planned paths before creating them. Put exclusions under an `Out of scope` heading.
 
 ## Preserved behavior
 

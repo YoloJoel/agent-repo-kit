@@ -212,18 +212,41 @@ def implicit_original_supported(root, p, metadata, ref, accepted, earlier=None, 
     return all(path in accepted or old.get(path) == current.get(path) for path in old.keys() | current.keys())
 
 
+def ready_verification_refs(root, p, directory, metadata, comparison, target_origin, latest):
+    """A selected revision still needs the same accepted-source check as an inferred one."""
+    original = comparison or (target_origin["ref"] if target_origin else None)
+    if original:
+        # The explicit revision or validated empty-origin receipt supplies Git
+        # provenance for the rest of the scope, after the accepted-source check.
+        trusted = implicit_original_supported(root, p, metadata, original, latest, earlier=original)
+        return comparison, original, trusted
+
+    history = change_history_ref(root, p, directory, metadata["id"])
+    head = git(root, "rev-parse", "--verify", "HEAD", optional=True)
+    head = head.decode().strip() if head else None
+    ref = history or head
+    trusted = not ref or implicit_original_supported(root, p, metadata, ref, latest)
+    if not trusted and history and head and head != history and latest:
+        # A draft can predate the latest accepted delivery. Use HEAD only when
+        # its scoped inputs agree with both that delivery and Git.
+        if implicit_original_supported(root, p, metadata, head, latest):
+            return None, head, True
+    return None, history, trusted
+
+
 def change_verification_refs(root, p, directory, metadata, phase, base, target_origin):
     """Resolve the full candidate diff and the original independently."""
     comparison = git(root, "merge-base", base, "HEAD").decode().strip() if base else None
     if phase not in {"ready", "delivery"}:
         return comparison, None, True
+    latest = latest_accepted_sources(root, p, metadata)
+    if phase == "ready":
+        return ready_verification_refs(root, p, directory, metadata, comparison, target_origin, latest)
     if not comparison and target_origin:
         ref = target_origin["ref"]
-        return ref if phase == "delivery" else None, ref, True
-    if phase == "ready" and comparison:
-        return comparison, comparison, True
+        if not original_conflicts(root, p, metadata, ref, latest):
+            return ref, ref, True
 
-    latest = latest_accepted_sources(root, p, metadata)
     conflict = False
     if phase == "delivery":
         anchor, snapshot, record = read_change_baseline_anchor(root, directory)
@@ -255,14 +278,9 @@ def change_verification_refs(root, p, directory, metadata, phase, base, target_o
     head = head.decode().strip() if head else None
     ref = history or head
     trusted = not conflict and (not ref or implicit_original_supported(root, p, metadata, ref, latest))
-    if phase == "ready" and not trusted and history and head and head != history and latest:
-        # A draft may predate the latest accepted delivery. Use HEAD only when its
-        # complete scoped state independently agrees with that delivery and Git.
-        if implicit_original_supported(root, p, metadata, head, latest):
-            return None, head, True
-    # For an uncommitted proposal, HEAD covers the worktree diff while the ledger
-    # supplies the original scope, including accepted states outside Git.
-    return ref if phase == "delivery" else None, history, trusted
+    # HEAD covers the worktree diff for an uncommitted proposal. The ledger
+    # supplies the original scope, including accepted inputs outside Git.
+    return ref, history, trusted
 
 
 def behavior_plan(root, p, change):
@@ -387,7 +405,7 @@ def behavior_findings(root, p, change, phase, original_ref=None, trusted_origin=
         late = sorted(path for path in prior.keys() | current.keys() if current.get(path) != prior.get(path))
         if late:
             findings.append({"status": "PENDING", "code": "baseline-late", "message": f"Affected original inputs already differ: {late}. Run pre-change characterization on the original version; do not relabel modified code as a baseline."})
-        if not trusted_origin and signature["before_checks"]:
+        if not trusted_origin:
             findings.append({"status": "PENDING", "code": "baseline-origin", "message": "The original scope cannot be confirmed against accepted sources. Restore the accepted inputs and run ready with --base REV at the confirmed original."})
     elif prior or anchor:
         valid = (trusted_origin and anchor.get("scope") == metadata["scope"] and anchor.get("signature") == signature["sha256"]

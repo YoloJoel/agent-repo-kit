@@ -150,3 +150,29 @@ Windows/macOS、原生模型宿主及 GitHub Actions 仍为 `NOT_RUN`。
 
 专项性能、I3 跨组件评估、I4 独立留出、原 `schedule` 134 项、内部模型、模块 M、
 Windows/macOS、原生模型宿主和 GitHub Actions 仍为 `NOT_RUN`。
+
+## PR 63 原版证据与声明范围复验
+
+设计者在 `081ef88529cf6bc5a8120a011539b5b7e70709db` 关闭无 Git 合法删除及文档精确文件消费方两项。
+本轮候选及 Git 树见 [PR #63](https://github.com/YoloJoel/agent-repo-kit/pull/63)。运行内核 SHA-256 为
+`be6ce57bf4c6ea524d58daeb46bb133e1274acb02610256b4775088fc3a1e2b7`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。
+以下为作者本地验证，修复候选待设计者复审。
+
+| 边界 | 结果 |
+| --- | --- |
+| 显式与默认 `ready` | 两入口使用同一已接受源码判定与作用域输入比对。中间版本交付后，候选恢复最早提交的相同字节，提交前后均为 `PENDING`，旧断言为 `NOT_RUN`，也未写锚点。恢复真实原版可取得证据，连续 Change、较早交付比较点和可核对的旧锚点通过。 |
+| Proposal 的排除与正向声明 | 标明 `Out of scope` 的 README 从正向路径中排除，背景重复引用及围栏示例不改变正向声明。只改 README 时，提交前后普通 `check --base` 均执行零项业务检查。实际修改声明的指南时仍执行消费方断言。 |
+| 首个实现与稳定范围 | 同一 Proposal 同时声明新增 `app.py` 和更新既有 `README.md`。源码未创建时即保留两条路径，目标为 `NOT_RUN`。候选在工作区及首个提交后保留范围和真实比较点，默认、显式 `delivery` 和 `check --base` 均执行并通过目标检查。 |
+
+| 本地验证 | 结果 |
+| --- | --- |
+| 审查头定向复现 | 明知有较晚接受状态仍误录早期锚点、排除路径进入正向范围、首次实现前后范围漂移均复现。 |
+| 原生安装入口与 vendored CLI 隔离用例 | 退出 0。13 个用例通过，包含本轮矩阵、无 Git 删除、精确文件与目录消费方及先前的范围回归。 |
+| `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python -m unittest discover -s tests -v` | 退出 0，438 项通过（333.032 秒）。 |
+| `python tools/build_native.py --check`、`git diff --check`、离线 wheel 与消费者 `doctor` | 均退出 0。wheel 消费者的内核和 Proposal 模板与候选源文件逐字节一致。 |
+| 两次 OpenSpec Change 的原生校验、归档后复验和现行 Spec 严格校验 | 退出 0。原生两轮通过，负控仍能使保留行为检查失败，恢复后通过。现行 Spec 严格校验零问题。 |
+
+原生夹具首次交付为 `20261126T093621-bbfaff9a`，第二个 Change 的原版和候选分别为 `20261126T093626-2d9a361d`、`20261126T093627-cc34413f`。
+
+专项性能、I3 跨组件评估、I4 独立留出、原 `schedule` 134 项、内部模型、模块 M、
+Windows/macOS、原生模型宿主和 GitHub Actions 仍为 `NOT_RUN`。
