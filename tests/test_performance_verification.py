@@ -242,6 +242,9 @@ class PerformanceVerificationTests(unittest.TestCase):
         self.ark("check", expected="FAIL")
         self.ark("check", "--base", self.original, expected="FAIL")
         self.write("docs/adr/0001-budget.md", accepted_decision)
+        self.verify("delivery")
+        close = self.ark("change", "close", "tune-service", expected="PENDING")
+        self.assertEqual(close["state"], "native-archive-required")
         archive = self.repo / "openspec/changes/archive/2026-11-26-tune-service"
         archive.parent.mkdir(exist_ok=True)
         (self.repo / self.prefix).rename(archive)

@@ -43,6 +43,7 @@ class PortableWorkflowTests(RepositoryCase):
     def test_native_archive_is_recognized_after_the_selected_tool_moves_it(self):
         p, base, directory = self.native()
         self.assertEqual(kit.ci_verify(self.root, p, base, local=True)['status'], 'PASS')
+        self.assertEqual(kit.close_change(self.root, p, 'add-scale')['state'], 'native-archive-required')
         target = self.root / p['paths']['changes'] / 'archive/2026-11-13-add-scale'
         target.parent.mkdir(parents=True)
         shutil.move(self.root / directory, target)

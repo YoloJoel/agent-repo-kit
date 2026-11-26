@@ -281,3 +281,26 @@ I2 的双轮归档控制使用 `ARK_I2_NATIVE_OPENSPEC` 指向本地 OpenSpec 2.
 候选内核 SHA-256 为 `24c86d413e915e5358f13b6c7fcd8c0bfb1cb215f5bc1b40bbea7a1be22e2871`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。并行验收序号、历史 OpenSpec 问题和 I2 模拟归档重复 Purpose 继续单列。
 
 [本轮矩阵证据](../evidence/engineering-evolution/i3-native-scope-contract-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-native-scope-contract-review.json` 离线复算。
+
+## PR 65 原生归档的最终交付范围
+
+Git 原生 Change 的 `close` 同时保留 `consumer-scope.json` 和 `native-delivery.json`。前者保存 Proposal 摘要、有效策略、解析 revision 和推断来源。后者将范围证据摘要绑定到最终交付的 Change、run、fingerprint 和 revision。复验同时核对活动交付时保留下来的运行身份，避免将过期但自洽的收据当成本次收据。归档复验保留交付身份，同一交付重复关闭保留原字节。运行和观察收据继续引用同一份范围证据。
+
+| 安装入口对照 | 实测结果 |
+| --- | --- |
+| 普通与持久消费者 × 明确、策略默认、版本树推断 | 六格均完成 ready、两次交付和干净 worktree 归档复验。每次交付有独立绑定，同一交付重复关闭保持两份文件字节不变，README 单改执行零项。 |
+| 普通 Change 将范围从 `review-target` 扩展至 `review-target`、`extra-notes` | 两次交付通过。缺少最终绑定的副本，以及恢复了原 Proposal 和完整第一轮绑定的副本，均返回 `PENDING (native-scope-origin)`。最终关闭并原生归档后，复验通过，并恢复第二轮的范围、run、fingerprint 和 revision。 |
+| 普通策略默认随后改变 | 验收时 scope 为 `review-target`。归档与默认策略改为 `extra-notes` 同批或分批提交，两种历史的最终树、收据字节和复验范围均相同。 |
+| 已发 main 原生归档兼容 | 使用 `32a2f791dde9a315d22b5f3d2e982a76307b480e` 的实际安装器生成原生旧档。正文中的裸引用 `editorial` 已被明确排除。Git 树中有无该路径，R11 安装入口均待证，候选安装入口均通过并恢复同一范围。另从两份升级提交各建干净 worktree，直接交付复验及随后普通 Change 的 `ready` 均通过。 |
+
+无法重建历史有效范围的旧档仍保持待证。已有交付证据时保留原始 Proposal、策略和解析来源用于复核。缺少新格式最终绑定时，从活动 Change 的输入重新执行交付并关闭，再按原生流程归档。
+
+| 阶段 | 作者本地检查 |
+| --- | --- |
+| 修改前 | 核对始点和已发 main、R11 记录及旧格式。用已发 main 安装器生成两份原生旧档，并以 R11 安装入口复现明确排除引用仍待证。 |
+| 修改中 | 在合同层检查同一次关闭的幂等性、新交付替换与旧绑定拒绝。用实际安装入口新增 12 次运行。原生交付和绝对性能契约的模拟归档按交接顺序执行 `close`，另保留缺最终绑定和旧绑定的负控。 |
+| 修改后 | 本地 469 项通过。`unittest` 发现后分为工作流 187 项、其他 263 项及性能 19 项，性能组含更新模拟归档顺序后重跑通过的 1 项。真实安装入口运行 169 次，独立复算 8 项冻结观察和 21 次 I3 性能测量，留存并复算 36 次范围矩阵运行。新采 I2 的 14 项判定、批准后预算和门槛时效与冻结证据一致。公开夹具 11 项、离线 wheel 安装、vendored `doctor`、分发文件字节比对、Spec 严格校验及生成物一致性通过。 |
+
+候选内核 SHA-256 为 `fbee4b3891813b9b9de67d2ebb775b6fe30894d5ded16a992eca633fc2167c50`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3、OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。既有并行验收序号、OpenSpec 历史校验项和 I2 模拟归档的重复 Purpose 继续单列。
+
+[原始范围矩阵](../evidence/engineering-evolution/i3-final-native-delivery-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-final-native-delivery-review.json` 离线复算。

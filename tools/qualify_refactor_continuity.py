@@ -656,28 +656,26 @@ def qualify_native_scope_contract(c, accepted, workspace):
             scope = f"{directory}/consumer-scope.json"
             receipt = f".ai/consumer-acceptance/{name}.json"
             runtime = f"{directory}/consumer-runtime.json"
-            expects_witness = mode == "inferred" or entry == "consumer"
-            row = {"has_scope_evidence": expects_witness, "rounds": {}}
+            row = {"has_scope_evidence": True, "rounds": {}}
             for iteration in ("first", "again"):
                 current = c.git("rev-parse", "HEAD")
                 result = c.verify(f"{label}/{iteration}", name, "delivery", current)
                 close = c.ark("change", "close", name, state="PENDING")
                 assert close["state"] == "native-archive-required"
-                assert (c.root / scope).is_file() == expects_witness
-                if expects_witness:
-                    evidence = c.artifact(scope)
-                    proof = json.loads(evidence["raw"])
-                    assert proof["run_id"] == result["run_id"] and proof["fingerprint"] == result["fingerprint"]
-                    assert proof["scope_inputs"]["revision"] == current
-                    assert proof["scope_inputs"]["inferred_paths"] == ([asset] if mode == "inferred" else [])
-                    assert c.ark("change", "close", name, state="PENDING")["state"] == "native-archive-required"
-                    assert c.artifact(scope) == evidence
-                    item = {"scope": evidence}
-                    if entry == "consumer":
-                        item.update(receipt=c.artifact(receipt), runtime=c.artifact(runtime))
-                        assert c.read(receipt)["record"]["delivery"]["scope_acceptance_sha256"] == evidence["sha256"]
-                        assert c.read(runtime)["record"]["scope_acceptance_sha256"] == evidence["sha256"]
-                    row["rounds"][iteration] = item
+                evidence = c.artifact(scope)
+                proof = json.loads(evidence["raw"])
+                assert proof["run_id"] == result["run_id"] and proof["fingerprint"] == result["fingerprint"]
+                assert proof["scope_inputs"]["revision"] == current
+                assert proof["scope_inputs"]["inferred_paths"] == ([asset] if mode == "inferred" else [])
+                final = f"{directory}/native-delivery.json"
+                item = {"scope": evidence, "final": c.artifact(final), "attempt": result["native_delivery_attempt"]}
+                assert c.ark("change", "close", name, state="PENDING")["state"] == "native-archive-required"
+                assert c.artifact(scope) == evidence and c.artifact(final) == item["final"]
+                if entry == "consumer":
+                    item.update(receipt=c.artifact(receipt), runtime=c.artifact(runtime))
+                    assert c.read(receipt)["record"]["delivery"]["scope_acceptance_sha256"] == evidence["sha256"]
+                    assert c.read(runtime)["record"]["scope_acceptance_sha256"] == evidence["sha256"]
+                row["rounds"][iteration] = item
                 if iteration == "first":
                     c.write("README.md", "# Independent revision between deliveries\n")
                     c.commit("Commit the first verified handoff before the next delivery")
@@ -689,8 +687,9 @@ def qualify_native_scope_contract(c, accepted, workspace):
             assert not (reopened / ".ai/runtime/runs").exists()
             verification = c.verify(f"{label}/archived", name, "delivery", published)
             assert verification["specification_state"] == "current-after-archive"
-            if expects_witness:
-                assert c.artifact(f"{archive}/consumer-scope.json") == row["rounds"]["again"]["scope"]
+            assert c.artifact(f"{archive}/consumer-scope.json") == row["rounds"]["again"]["scope"]
+            assert c.artifact(f"{archive}/native-delivery.json") == row["rounds"]["again"]["final"]
+            assert verification["native_delivery_attempt"] == row["rounds"]["again"]["attempt"]
             c.git("restore", "--", f"{archive}/verification.json", f"{archive}/verify-report.md")
             c.write("README.md", "# Unrelated editorial wording\n")
             light = c.ark("check")
@@ -699,6 +698,149 @@ def qualify_native_scope_contract(c, accepted, workspace):
             rows[f"{entry}/{mode}"] = row
     c.root = original
     c.timeline["native_scope_contract"] = rows
+
+
+def resolved_native_scope(c, change):
+    script = ('import json, runpy; from pathlib import Path; root = Path.cwd(); '
+              'ark = runpy.run_path("hack/ai/ark.py"); '
+              '_, metadata = ark["change_at"](root, ark["policy_at"](root), __import__("sys").argv[1]); '
+              'print(json.dumps({key: metadata.get(key) for key in ("scope", "scope_source", "scope_unverified")} '
+              '| {"exclusions": metadata.get("scope_exclusions", [])}))')
+    return c.run(sys.executable, "-I", "-S", "-c", script, change, json_out=True)
+
+
+def qualify_final_native_delivery(c, workspace):
+    original = c.root
+    scripts = "skills/initialize-repo/scripts"
+    installer = workspace / "released-main-installer"
+    installer.mkdir()
+    for name in ("engine.py", "initialize.py", "resources.json"):
+        (installer / name).write_bytes(subprocess.check_output(["git", "show", f"{BASE}:{scripts}/{name}"], cwd=ROOT))
+
+    def install(installer_path):
+        c.run(sys.executable, "-I", "-S", str(installer_path / "initialize.py"), str(c.root),
+              "--mode", "new", "--agents", "codex", "--no-hooks", "--ci", "none")
+
+    def handoff(directory):
+        return {"proposal": c.artifact(f"{directory}/proposal.md"), "scope": c.artifact(f"{directory}/consumer-scope.json"),
+                "final": c.artifact(f"{directory}/native-delivery.json"),
+                "attempt": c.read(f"{directory}/verification.json")["native_delivery_attempt"]}
+
+    def draft(name, scope=None, exclusion=None):
+        directory = prepare_runtime_preservation(c, name, {"cases": [], "consumers": {}}, scope, exclusion)
+        with (c.root / directory / "proposal.md").open("a") as proposal:
+            proposal.write("Preserves: Existing behavior.\n")
+        return directory
+
+    legacy = {}
+    for mode in ("absent", "present"):
+        c.root = workspace / f"released-main-{mode}"
+        c.root.mkdir()
+        c.git("init", "-b", "main")
+        c.git("config", "user.name", "Public scope fixture")
+        c.git("config", "user.email", "fixture@example.invalid")
+        install(installer)
+        released_core = c.artifact("hack/ai/ark.py")["sha256"]
+        c.native("init", "--tools", "none", "--no-animation", "--no-copilot-cloud")
+        c.write("review-target/README.md", "# Review target\n")
+        if mode == "present":
+            c.write("editorial/README.md", "# Editorial context\n")
+        policy = c.read(".ai/policy.json")
+        policy["source_paths"] = ["review-target"]
+        policy["checks"] = [{"name": "notes", "argv": ["{python}", "-c",
+                             "from pathlib import Path; assert Path('review-target/README.md').is_file()"]}]
+        c.write_json(".ai/policy.json", policy)
+        base = c.commit("Install published main and record the source tree")
+        name = f"released-scope-{mode}"
+        directory = draft(name, exclusion="editorial")
+        with (c.root / directory / "proposal.md").open("a") as proposal:
+            proposal.write("Reference `review-target/` and the unrelated `editorial` notes.\n")
+        prearchive = resolved_native_scope(c, name)
+        c.write("review-target/notes.md", "# Accepted notes\n")
+        c.verify(f"scope_contract/published_main/{mode}/delivery", name, "delivery", base)
+        archive = c.archive(name)
+        published = c.commit("Publish a native archive made by released main")
+        assert not any((c.root / archive / file).exists() for file in ("consumer-scope.json", "native-delivery.json"))
+        install(ROOT / scripts)
+        upgraded = c.commit("Upgrade the installation without changing the native archive")
+        scope = resolved_native_scope(c, name)
+        assert prearchive["scope"] == scope["scope"] == ["review-target"]
+        assert scope == {"scope": ["review-target"], "scope_source": "proposal", "scope_unverified": False,
+                         "exclusions": ["editorial"]}
+        c.verify(f"scope_contract/published_main/{mode}/replay", name, "delivery", upgraded)
+        c.git("restore", "--", f"{archive}/verification.json", f"{archive}/verify-report.md")
+        legacy[mode] = {"revision": BASE, "core_sha256": released_core, "archive": published, "upgraded": upgraded,
+                        "path_present": bool(c.git("ls-tree", published, "--", "editorial")),
+                        "proposal": c.artifact(f"{archive}/proposal.md"), "scope": scope}
+
+    c.write("extra-notes/README.md", "# Supplementary review\n")
+    base = c.commit("Add a second review directory")
+    name = "ordinary-scope-revision"
+    directory = draft(name, ["review-target"])
+    c.verify("scope_contract/final_delivery/first", name, "delivery", base)
+    assert c.ark("change", "close", name, state="PENDING")["state"] == "native-archive-required"
+    first = handoff(directory)
+    first_commit = c.commit("Publish the first approved handoff before the scope revision")
+    path = f"{directory}/proposal.md"
+    c.write(path, first["proposal"]["raw"].replace("Scope: `review-target`", "Scope: `review-target`, `extra-notes`"))
+    c.write("extra-notes/supplement.md", "# Accepted supplement\n")
+    c.verify("scope_contract/final_delivery/again", name, "delivery", first_commit)
+    assert c.artifact(f"{directory}/consumer-scope.json") == first["scope"]
+    assert not (c.root / directory / "native-delivery.json").exists()
+    unclosed = c.commit("Retain the proposal of the unclosed second delivery for comparison")
+    installed = c.root
+    for variant in ("unbound", "stale"):
+        c.root = installed
+        incomplete = workspace / f"native-{variant}-final-delivery"
+        c.git("worktree", "add", "--detach", str(incomplete), unclosed)
+        c.root = incomplete
+        if variant == "stale":
+            c.write(path, first["proposal"]["raw"])
+            c.write(f"{directory}/native-delivery.json", first["final"]["raw"])
+        c.native("archive", name, "--yes", "--json")
+        rejected = c.commit(f"Publish the {variant} archive in the scratch control")
+        report = c.verify(f"scope_contract/final_delivery/{variant}", name, "delivery", rejected, "PENDING")
+        assert "native-scope-origin" in code_set(report)
+    c.root = installed
+    archive = c.archive(name)
+    final = handoff(archive)
+    published = c.commit("Publish the second, fully bound native archive")
+    scope = resolved_native_scope(c, name)
+    assert scope["scope"] == ["extra-notes", "review-target"] and not scope["scope_unverified"]
+    c.verify("scope_contract/final_delivery/replay", name, "delivery", published)
+    c.git("restore", "--", f"{archive}/verification.json", f"{archive}/verify-report.md")
+
+    name = "ordinary-policy-default"
+    draft(name)
+    c.verify("scope_contract/default_policy/delivery", name, "delivery", published)
+    archive = c.archive(name)
+    accepted = handoff(archive)
+    ref = c.commit("Publish the ordinary default-scope archive")
+    variants = {}
+    for variant in ("split", "together"):
+        c.root = installed
+        checkout = workspace / f"ordinary-policy-{variant}"
+        c.git("worktree", "add", "--detach", str(checkout), ref)
+        c.root = checkout
+        policy = c.read(".ai/policy.json")
+        policy["source_paths"] = ["extra-notes"]
+        c.write_json(".ai/policy.json", policy)
+        c.git("add", ".ai/policy.json")
+        if variant == "split":
+            c.commit("Change the default policy after publishing the archive")
+        else:
+            c.git("commit", "--amend", "--no-edit")
+        head = c.git("rev-parse", "HEAD")
+        tree = c.git("rev-parse", "HEAD^{tree}")
+        used = resolved_native_scope(c, name)
+        assert used["scope"] == ["review-target"] and used["scope_source"] == "repository" and not used["scope_unverified"]
+        assert handoff(archive) == accepted
+        c.verify(f"scope_contract/default_policy/{variant}", name, "delivery", head)
+        variants[variant] = {"head": head, "tree": tree, "scope": used, "final_sha256": accepted["final"]["sha256"]}
+    assert variants["split"]["tree"] == variants["together"]["tree"]
+    c.root = original
+    c.timeline["native_final_scope"] = {"legacy": legacy, "changed_scope": {"first": first, "final": final, "scope": scope},
+                                        "default_policy": {"accepted": accepted, "publication": variants}}
 
 
 def qualify_scope_tree_view(c, workspace, archive, draft, prefix, proof):
@@ -1405,8 +1547,9 @@ def qualify(workspace, cli):
     qualify_runtime_rename_scope(c, restored_archive, workspace)
     qualify_approved_replacement(c, restored_archive, policy, workspace)
     qualify_native_scope_contract(c, restored_archive, workspace)
+    qualify_final_native_delivery(c, workspace)
     assert not c.git("remote") and not (fresh / ".github").exists()
-    return {"schema_version": 11, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
+    return {"schema_version": 12, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
             "toolkit_base": BASE, "core_sha256": sha((fresh / "hack/ai/ark.py").read_bytes()),
             "python": platform.python_version(), "platform": sys.platform, "machine": platform.machine(),
             "openspec": c.native("--version"), "external_peer": "NOT_RUN", "production_load": "NOT_RUN",
@@ -1433,7 +1576,7 @@ def main():
     args.output.write_text(text_json(result), encoding="utf-8")
     if args.scope_contract_output:
         contract = {**result, "kind": "native-scope-contract", "full_run_count": len(result["runs"]),
-                    "timeline": {key: result["timeline"][key] for key in ("native_scope_contract", "unrelated_prose")},
+                    "timeline": {key: result["timeline"][key] for key in ("native_scope_contract", "native_final_scope", "unrelated_prose")},
                     "runs": {name: row for name, row in result["runs"].items() if name.startswith("scope_contract/")}}
         args.scope_contract_output.write_text(text_json(contract), encoding="utf-8")
     if args.increment_output:

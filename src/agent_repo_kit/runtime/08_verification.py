@@ -1219,9 +1219,26 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                                               actual_diff[0], accepted_runtime_scopes(accepted, excluding=change))
             if runtime_inputs:
                 report["consumer_runtime_inputs"] = runtime_inputs
-            if scope_inputs and needs_native_scope_acceptance(change_metadata, runtime_inputs, enrollment):
+            if scope_inputs and needs_native_scope_acceptance(root, runtime_inputs, enrollment):
                 report["scope_inputs"] = scope_inputs
-        atomic(directory / "verification.json", dump(report))
+        prefix = directory.relative_to(root).as_posix()
+        report_writes = {}
+        if change_metadata.get("origin") == "files":
+            live_delivery = phase == "delivery" and directory.parent.name != "archive"
+            if (live_delivery and needs_native_scope_acceptance(root, (), enrollment)
+                    or "scope_inputs" in report or native_delivery_expected(root, directory)):
+                report["native_scope_version"] = NATIVE_SCOPE_VERSION
+                if live_delivery:
+                    report["native_delivery_attempt"] = native_delivery_identity(report)
+                else:
+                    previous = native_verification_report(root, directory).get("native_delivery_attempt")
+                    if previous is not None:
+                        report["native_delivery_attempt"] = previous
+            if live_delivery:
+                # A new delivery attempt must be closed before it can replace an accepted run.
+                report_writes[f"{prefix}/{NATIVE_DELIVERY}"] = None
+        report_writes[f"{prefix}/verification.json"] = dump(report)
+        transact(root, report_writes)
         lines = [f"# Verification: {change}", "", f"Conclusion: {report['status']}", f"Phase: {phase}", f"Fingerprint: {start_fingerprint}", f"Run: {run_id}", "", "## Findings", ""]
         lines += [f"- {x['status']}: {x['message']}" for x in findings] or ["- No structural findings. This does not establish semantic completeness."]
         lines += ["", "## Checks", ""] + [f"- {x['name']}: {x['status']} — {x.get('reason', x.get('log', ''))}" for x in checks]
@@ -1289,7 +1306,7 @@ def close_change(root, p, change):
     performance_close(root, p, directory, metadata, result, refs, actual)
     scope_binding, scope_report = (None, None)
     if (metadata.get("origin") == "files" and directory.parent.name != "archive"
-            and needs_native_scope_acceptance(metadata, runtime_inputs, enrollment)):
+            and needs_native_scope_acceptance(root, runtime_inputs, enrollment)):
         scope_binding, scope_report = prepare_native_scope_acceptance(root, p, directory, metadata, result)
     writes = consumer_acceptance_writes(root, p, directory, enrollment, result, observations, scope_binding)
     if directory.parent.name != "archive":
@@ -1298,6 +1315,8 @@ def close_change(root, p, change):
             directory, metadata, result, runtime_inputs, scope_binding)
         if scope_report or not scope_binding:
             writes[f"{prefix}/{NATIVE_SCOPE_ACCEPTANCE}"] = scope_report
+        if metadata.get("origin") == "files":
+            writes[f"{prefix}/{NATIVE_DELIVERY}"] = dump(native_delivery_record(result, scope_binding)) if scope_binding else None
     if writes:
         transact(root, writes)
     if metadata.get("origin") == "files":

@@ -128,11 +128,20 @@ class ConsumerContinuityTests(unittest.TestCase):
                       "scope_inputs": core.native_scope_inputs(policy, metadata, None, proposal)}
             first, raw = core.prepare_native_scope_acceptance(root, policy, change, metadata, result)
             core.atomic(change / core.NATIVE_SCOPE_ACCEPTANCE, raw)
+            verification = change / "verification.json"
+            core.atomic(verification, core.dump({"native_delivery_attempt": core.native_delivery_identity(result)}))
+            self.assertEqual(core.native_scope_acceptance(root, change, proposal), (None, None))
+            core.atomic(change / core.NATIVE_DELIVERY, core.dump(core.native_delivery_record(result, first)))
+            self.assertEqual(core.native_scope_acceptance(root, change, proposal), (metadata, first))
             self.assertEqual(core.prepare_native_scope_acceptance(root, policy, change, metadata, result), (first, None))
             newer = {**result, "run_id": "20261126T000000-00000002", "fingerprint": "b" * 64}
+            core.atomic(verification, core.dump({"native_delivery_attempt": core.native_delivery_identity(newer)}))
+            self.assertEqual(core.native_scope_acceptance(root, change, proposal), (None, None))
             second, raw = core.prepare_native_scope_acceptance(root, policy, change, metadata, newer)
             self.assertNotEqual(first, second)
             core.atomic(change / core.NATIVE_SCOPE_ACCEPTANCE, raw)
+            self.assertEqual(core.native_scope_acceptance(root, change, proposal), (None, None))
+            core.atomic(change / core.NATIVE_DELIVERY, core.dump(core.native_delivery_record(newer, second)))
             self.assertEqual(core.native_scope_acceptance(root, change, proposal, delivery=result), (None, None))
             self.assertEqual(core.native_scope_acceptance(root, change, proposal, delivery=newer), (metadata, second))
 

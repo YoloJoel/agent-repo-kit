@@ -279,6 +279,16 @@ as proof of semantic equivalence.
 - THEN it reports PENDING/native-archive-required with exit 2 and preserves the active files
 - AND the selected native workflow remains responsible for synchronization and archive
 
+#### Scenario: Retain the accepted scope of a Git-backed native Change
+
+- GIVEN a Git-backed native Change has passed delivery verification
+- WHEN toolkit close prepares it for native archive
+- THEN it binds the exact final run, fingerprint and revision to the Proposal, scope policy and any path inference inputs
+- AND this evidence is required for explicit scope, policy defaults and inferred scope, with or without persistent consumers
+- AND repeating close for the same delivery preserves the evidence bytes
+- AND archive replay uses the accepted inputs independently of the commits that publish the archive and later policy changes
+- AND a new delivery requires its own final binding before archive replay can accept its scope
+
 ### Requirement: Isolate resumable work and bound hook continuation (REQ-CONTEXT-001)
 
 Verification: automated
@@ -1070,9 +1080,8 @@ The toolkit SHALL allow a behavior plan to declare the runtime paths on which it
 - AND close binds each changed runtime input's digest, Change identity and immediately preceding acceptance to the verified delivery; a later Change checks this linkage in the native archive before reusing the baseline
 - AND a native Proposal without declared Scope uses the effective source paths from the policy at acceptance, including during archive replay
 - AND native acceptance binds the verified Proposal and scope policy to the revision used to resolve legacy contextual paths
-- AND a native Change that infers scope from the version tree preserves the scope evidence even without a persistent consumer
-- AND scope evidence and consumer receipts identify the final successful delivery, with byte-stable closure of that same delivery
-- AND archive replay derives the scope from those accepted inputs independently of archive publication grouping and unversioned directories
+- AND consumer receipts identify the same final successful delivery as the native scope evidence
+- AND archive replay derives inferred scope from the accepted revision independently of unversioned directories
 - AND the verified native archive carries the replacement forward in acceptance order so that a later approved restoration of an old identity makes it required again
 - AND the replacement retains the accepted coverage of its predecessor, including paths omitted by the replacement plan
 

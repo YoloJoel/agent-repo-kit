@@ -117,13 +117,15 @@ def recompute_observations(evidence):
 def recompute(evidence):
     assert evidence["fixture"] == "DEV-REFACTOR-01" and evidence["external_peer"] == "NOT_RUN"
     version = evidence["schema_version"]
-    assert version in {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}
+    assert version in {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
     timeline, runs = evidence["timeline"], evidence["runs"]
     measured = recompute_observations(evidence)
     assert timeline["unrelated_prose"] == {"status": "PASS", "executed_check_count": 0}
     if evidence.get("kind") == "native-scope-contract":
         assert version >= 11 and len(runs) < evidence["full_run_count"]
-        verify_native_scope_contract(timeline, runs)
+        verify_native_scope_contract(timeline, runs, version)
+        if version >= 12:
+            verify_final_native_delivery(timeline, runs)
         return {"status": "PASS", "contract_runs": len(runs), "matrix_rows": len(timeline["native_scope_contract"])}
     if evidence.get("kind") == "ready-anchor-and-effective-scope":
         assert version >= 8 and len(runs) < evidence["full_run_count"]
@@ -185,7 +187,9 @@ def recompute(evidence):
     if version >= 10:
         verify_scope_at_acceptance(timeline, runs)
     if version >= 11:
-        verify_native_scope_contract(timeline, runs)
+        verify_native_scope_contract(timeline, runs, version)
+    if version >= 12:
+        verify_final_native_delivery(timeline, runs)
     verify_exceptions(runs)
     return {"status": "PASS", "frozen_cases": 8, "measured_runs": measured, "external_peer": evidence["external_peer"]}
 
@@ -320,14 +324,68 @@ def verify_scope_at_acceptance(timeline, runs):
     assert proof[0] == proof[1] == proof[2]
 
 
-def verify_native_scope_contract(timeline, runs):
+def verify_final_scope_binding(witness, result):
+    scope = payload(witness["scope"])
+    final = payload(witness["final"])
+    assert scope["schema_version"] == 2 and scope["phase"] == "delivery" and scope["status"] == "PASS"
+    assert final == {"schema_version": 1, "change": scope["change"], "run_id": result["run_id"],
+                     "fingerprint": result["fingerprint"], "source_ref": result["source_ref"],
+                     "scope_acceptance_sha256": witness["scope"]["sha256"]}
+    assert all(scope[key] == final[key] for key in ("run_id", "fingerprint", "change"))
+    assert witness["attempt"] == {key: final[key] for key in ("run_id", "fingerprint", "change", "source_ref")}
+    assert scope["scope_inputs"]["revision"] == final["source_ref"]
+    if "proposal" in witness:
+        assert scope["scope_inputs"]["proposal_sha256"] == witness["proposal"]["sha256"]
+        artifact_bytes(witness["proposal"])
+    return scope["scope_inputs"]
+
+
+def verify_final_native_delivery(timeline, runs):
+    outcomes = timeline["native_final_scope"]
+    for mode, row in outcomes["legacy"].items():
+        assert row["revision"] == "32a2f791dde9a315d22b5f3d2e982a76307b480e"
+        assert row["core_sha256"] == "fad3206a08e697bc98d64f8c0cac45cbd0d83566b18af03f7372b552f18cacd3"
+        assert row["path_present"] == (mode == "present")
+        assert row["scope"] == {"scope": ["review-target"], "scope_source": "proposal", "scope_unverified": False,
+                                "exclusions": ["editorial"]}
+        assert b"Out of scope: `editorial`" in artifact_bytes(row["proposal"])
+        assert runs[f"scope_contract/published_main/{mode}/delivery"]["status"] == "PASS"
+        replay = runs[f"scope_contract/published_main/{mode}/replay"]
+        assert replay["status"] == "PASS" and replay["source_ref"] == row["upgraded"]
+    assert set(outcomes["legacy"]) == {"absent", "present"}
+    revised = outcomes["changed_scope"]
+    first = verify_final_scope_binding(revised["first"], runs["scope_contract/final_delivery/first"])
+    final = verify_final_scope_binding(revised["final"], runs["scope_contract/final_delivery/again"])
+    assert first["proposal_sha256"] != final["proposal_sha256"]
+    assert revised["scope"] == {"scope": ["extra-notes", "review-target"], "scope_source": "proposal",
+                                "scope_unverified": False, "exclusions": []}
+    for variant in ("unbound", "stale"):
+        rejected = runs[f"scope_contract/final_delivery/{variant}"]
+        assert rejected["status"] == "PENDING"
+        assert {"code": "native-scope-origin", "status": "PENDING"} in rejected["findings"]
+    assert runs["scope_contract/final_delivery/replay"]["status"] == "PASS"
+    default = outcomes["default_policy"]
+    inputs = verify_final_scope_binding(default["accepted"], runs["scope_contract/default_policy/delivery"])
+    assert inputs["policy"]["source_paths"] == ["review-target"]
+    assert b"Scope:" not in artifact_bytes(default["accepted"]["proposal"])
+    split, together = (default["publication"][mode] for mode in ("split", "together"))
+    assert split["head"] != together["head"] and split["tree"] == together["tree"]
+    for mode, row in (("split", split), ("together", together)):
+        assert row["final_sha256"] == default["accepted"]["final"]["sha256"]
+        assert row["scope"] == {"scope": inputs["policy"]["source_paths"], "scope_source": "repository",
+                                "scope_unverified": False, "exclusions": []}
+        replay = runs[f"scope_contract/default_policy/{mode}"]
+        assert replay["status"] == "PASS" and replay["source_ref"] == row["head"]
+
+
+def verify_native_scope_contract(timeline, runs, version):
     matrix = timeline["native_scope_contract"]
     assert set(matrix) == {f"{entry}/{mode}" for entry in ("ordinary", "consumer")
                            for mode in ("explicit", "default", "inferred")}
     for key, row in matrix.items():
         entry, mode = key.split("/")
         asset = "config" if entry == "consumer" else "review-notes"
-        expects_witness = mode == "inferred" or entry == "consumer"
+        expects_witness = version >= 12 or mode == "inferred" or entry == "consumer"
         assert row["has_scope_evidence"] == expects_witness
         assert row["readme"] == {"status": "PASS", "checks": 0}
         assert set(row["rounds"]) == ({"first", "again"} if expects_witness else set())
@@ -349,6 +407,8 @@ def verify_native_scope_contract(timeline, runs):
             assert inputs["revision"] == result["source_ref"] and inputs["policy"]["source_paths"] == [asset]
             assert inputs["inferred_paths"] == ([asset] if mode == "inferred" else [])
             assert inputs["inference_sources"] == ({asset: "tree"} if mode == "inferred" else {})
+            if version >= 12:
+                verify_final_scope_binding(witness, result)
             if entry == "consumer":
                 delivery = runtime_receipt(witness["receipt"])["delivery"]
                 runtime = runtime_receipt(witness["runtime"])

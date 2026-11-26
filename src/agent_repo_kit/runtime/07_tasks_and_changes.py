@@ -1059,14 +1059,14 @@ def proposal_scope(root, p, proposal, ref=None, contextual=None, inferred=None):
             continuation = None
         parts["declared" if "declared" in roles else "context"].append(line)
 
-    historical_modes = {}
+    historical_modes, stable = {}, set()
     def historical_mode(path):
         if path not in historical_modes:
             raw = git(root, "--literal-pathspecs", "ls-tree", "-z", ref, "--", path.as_posix())
             historical_modes[path] = raw.split(b" ", 1)[0] if raw else None
         return historical_modes[path]
 
-    def paths(lines, declared):
+    def paths(lines, declared, exclusions=()):
         result = set()
         known_sources = None
         for raw in re.findall(r"(?<![\\`])`([^`\n]+)`(?!`)", "\n".join(lines)):
@@ -1076,13 +1076,15 @@ def proposal_scope(root, p, proposal, ref=None, contextual=None, inferred=None):
             except KitError:
                 continue
             relative = path.as_posix()
-            if excluded(relative, p):
+            if excluded(relative, p) or not in_scope(relative, (".",), exclusions):
                 continue
             # Legacy proposals may cite known bare paths. Path-shaped references
             # and explicit declarations have stable identity even before creation.
             path_shaped = re.fullmatch(r"[\w./-]+", candidate) and (path.suffix or "/" in candidate)
             if declared or path_shaped or raw.endswith("/") or not is_behavior(relative):
                 result.add(relative)
+                if not declared:
+                    stable.add(relative)
             else:
                 if contextual is not None:
                     contextual.add(relative)
@@ -1101,8 +1103,11 @@ def proposal_scope(root, p, proposal, ref=None, contextual=None, inferred=None):
         return result
 
     omitted = paths(parts["excluded"], declared=True)
-    included = paths(parts["declared" if has_declaration else "context"], declared=has_declaration)
+    included = paths(parts["declared" if has_declaration else "context"], declared=has_declaration,
+                     exclusions=() if has_declaration else omitted)
     remaining = {path for path in included if in_scope(path, included, omitted)}
+    if contextual is not None:
+        contextual.difference_update(path for path in tuple(contextual) if in_scope(path, stable, omitted))
     # An explicit scope fully covered by exclusions must not fall back to the repository.
     return sorted(remaining or included), sorted(omitted)
 
@@ -1110,7 +1115,13 @@ def proposal_scope(root, p, proposal, ref=None, contextual=None, inferred=None):
 def file_change_scope(root, p, proposal, ref=None, *, details=False):
     contextual, inferred = set(), {}
     scope, exclusions = proposal_scope(root, p, proposal, ref, contextual, inferred)
-    return {"scope": sorted(set(scope or p.get("source_paths", ["."]))),
+    effective = sorted(set(scope or p.get("source_paths", ["."])))
+    if not scope:
+        roots = {path for path in effective if in_scope(path, (".",), exclusions)}
+        roots = {path for path in roots if not any(other != path and under(path, other) for other in roots)}
+        if len(roots) == 1:
+            contextual.difference_update(roots)
+    return {"scope": effective,
             "scope_source": "proposal" if scope else "repository",
             **({"scope_contextual": sorted(contextual), "scope_inferences": sorted(inferred.keys() & set(scope)),
                 "scope_inference_sources": {path: inferred[path] for path in sorted(inferred.keys() & set(scope))}}
@@ -1139,7 +1150,7 @@ def file_change_metadata(root, p, directory):
         archived_proposal = git_file(root, ref, relative) if ref else (directory / "proposal.md").read_bytes()
         scope, _ = archived_native_scope(root, directory, archived_proposal, ref,
                                         native_scope_legacy_claim(root, directory, name, ref))
-        if ref or (directory / NATIVE_SCOPE_ACCEPTANCE).is_file():
+        if ref or (directory / NATIVE_SCOPE_ACCEPTANCE).is_file() or native_delivery_expected(root, directory):
             scope_revision = None
             scope_unverified = scope is None
     return {"schema_version": 1, "id": name, "kind": kind or ("feature" if deltas else "unclassified"),
