@@ -699,10 +699,10 @@ def linked_source_cases(root, p, data):
     units = [u for u in data["units"] if "source_case_refs" in u]
     if not units:
         return {}
-    record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
+    record = read_json(fingerprint_file(root, ".ai/capability-coverage-review.json"), {})
     cases = {}
     if record:
-        path = safe(root, record["document"])
+        path = fingerprint_file(root, record["document"])
         current = (path.is_file() and digest(path.read_bytes()) == record["sha256"]
                    and capability_sources(root, p) == record["sources"])
         if current:
@@ -888,7 +888,7 @@ def refresh_behavior_views(root, p, document, contract, cases, identities):
 def behavior_view_findings(root, p, documents):
     findings = []
     for name in sorted(documents):
-        path = safe(root, name)
+        path = fingerprint_file(root, name)
         if not path.is_file(): continue
         text = markdown_structure(path.read_text(encoding="utf-8"))
         if BEHAVIOR_VIEW_START not in text and BEHAVIOR_VIEW_END not in text: continue
@@ -898,7 +898,7 @@ def behavior_view_findings(root, p, documents):
                 raise KitError("Keep one complete derived-view block")
             match = matches[0]
             metadata = json.loads(match.group(1))
-            data = behavior_expand(read_json(safe(root, metadata["document"])))
+            data = behavior_expand(read_json(fingerprint_file(root, metadata["document"])))
             expected = behavior_view_block(p, data, metadata["document"], metadata["kind"], metadata["units"], linked_source_cases(root, p, data))
             if match.group(0) != expected: raise KitError("Derived content differs from its inventory; review changed evidence then refresh the view")
         except (KitError, KeyError, TypeError, ValueError) as exc:

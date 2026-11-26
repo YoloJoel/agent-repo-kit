@@ -1,0 +1,1830 @@
+{
+  "agreement": {
+    "check": "partner-measure",
+    "conditions": {
+      "environment": {
+        "machine": "x86_64",
+        "os": "linux",
+        "python": "3.12.14"
+      },
+      "repetitions": 8,
+      "resource_limits": {
+        "pending": 2
+      },
+      "warmup": 1,
+      "window_seconds": 5,
+      "workload": {
+        "offered": 3,
+        "profile": "ordered-three-event-group"
+      }
+    },
+    "exceptions": [
+      "docs/adr/0002-batch-window.md",
+      "docs/adr/0003-expired-window.md"
+    ],
+    "guards": {
+      "behavior": [
+        "observer-order-epoch"
+      ]
+    },
+    "id": "relay-budget",
+    "inputs": [
+      "perf/collect.py"
+    ],
+    "metrics": {
+      "group-p99": {
+        "absolute": 50000000,
+        "aggregate": "p99",
+        "boundary": "public ingress group through transport",
+        "denominator": "one fixed ordered three-event group",
+        "direction": "lower",
+        "unit": "ns"
+      }
+    },
+    "paths": [
+      "relay.py",
+      "state.py",
+      "settings.py",
+      "transport.py",
+      "perf/rename-source.md"
+    ],
+    "schema_version": 1,
+    "source": {
+      "clause": "PARTNER-RELAY-01",
+      "path": "perf/partner.md"
+    }
+  },
+  "core_sha256": "24c86d413e915e5358f13b6c7fcd8c0bfb1cb215f5bc1b40bbea7a1be22e2871",
+  "external_peer": "NOT_RUN",
+  "fixture": "DEV-REFACTOR-01",
+  "frozen_sha256": "a4557782e84931de7be109f1e29865a0f4b4d0d18cbb1838e5a3c4f3c40f3c97",
+  "full_run_count": 157,
+  "i4_holdout": "NOT_RUN",
+  "kind": "native-scope-contract",
+  "machine": "x86_64",
+  "model_session": "NOT_RUN",
+  "openspec": "2.0.0",
+  "platform": "linux",
+  "production_load": "NOT_RUN",
+  "python": "3.12.14",
+  "runs": {
+    "scope_contract/consumer/default/again": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211009-4383918b\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "6e7cd910c02b975fa3ce2fce3748f5d638c86db2457d4c08c1510cb03c4a8467"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T211009-4383918b",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211009-4383918b\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "df7c85f3d0b067f6eeff3524dfbeecc740e8162382531fbbee57d6149d569e52"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T211009-4383918b",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211009-4383918b\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "835d13e95c0cf8c7296e1afb58420d3a12ead045e316f01290361ac635e30f03"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T211009-4383918b",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "330b63a020e5f20f71eb979510265cec28c543e5",
+      "findings": [],
+      "fingerprint": "a5551c5653ab12aa5b10c1b4dc40067d5de730b40dc0cce64520b91a1727a6de",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "33f0bc09818bada72280ba20e4396e59199e0f9a",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "4428e3068edbfdae9ced9e9aa3fed9e4c95e0e7d",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T211009-4383918b",
+      "source_ref": "330b63a020e5f20f71eb979510265cec28c543e5",
+      "status": "PASS"
+    },
+    "scope_contract/consumer/default/archived": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211015-4e2ec209\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "c34b7b8cc70704b04c8543464e0e9108be5f7bb9e385b8763b360e55b78244a6"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T211015-4e2ec209",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211015-4e2ec209\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "becdddd506c92689b701ccd3cfd39baf4c8963ca333fe617c96e8ac12f12ad91"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T211015-4e2ec209",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211015-4e2ec209\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "a0c4b02eed5ec11e85483762138fbb2e3e7a8ded387796c13754464c4e1f16e1"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T211015-4e2ec209",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "52c719df3ca51ee06a28d674a54eb45202206ba0",
+      "findings": [],
+      "fingerprint": "a5551c5653ab12aa5b10c1b4dc40067d5de730b40dc0cce64520b91a1727a6de",
+      "inherited": [],
+      "performance": [],
+      "run_id": "20261126T211015-4e2ec209",
+      "source_ref": "52c719df3ca51ee06a28d674a54eb45202206ba0",
+      "status": "PASS"
+    },
+    "scope_contract/consumer/default/first": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211005-52b259fb\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "379ff84cc6098057cf1ad5e50b8ae45766456156066af0eff4dbed0eab55db02"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T211005-52b259fb",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211005-52b259fb\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "ea771373fe4ed10b586ba37e677772b7ffac7a9afecba6495dcd42a922e8d51a"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T211005-52b259fb",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211005-52b259fb\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "60d017d1bde17ff4867e770a5a38192d74c1174d5b8d25b7200b33cffad24c4d"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T211005-52b259fb",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "15016aa1cef371ae42e1d9968a5a36b80947f149",
+      "findings": [],
+      "fingerprint": "d37488322f64847deae174d1b2e7d0c7b1253bc2f812a382e95765fd0f2e0d65",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "33f0bc09818bada72280ba20e4396e59199e0f9a",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "4428e3068edbfdae9ced9e9aa3fed9e4c95e0e7d",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T211005-52b259fb",
+      "source_ref": "15016aa1cef371ae42e1d9968a5a36b80947f149",
+      "status": "PASS"
+    },
+    "scope_contract/consumer/default/ready": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211003-765f1d1b\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "6df87d838bd157cebc08beec9455426fd8e346efeefacb03d730f223b5780644"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T211003-765f1d1b",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211003-765f1d1b\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "98809609f11df3fe90516cd4a41fe23815a859d0d15cf320541411ea1aef5841"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T211003-765f1d1b",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "dc8e3db83c8b1cdb825c146f95ef6464c9990969",
+      "findings": [],
+      "fingerprint": "38a0e3ab533e9c281b910a1ab6e8f5bcf13b33eb16db0f399d1e661fb80d7105",
+      "inherited": [],
+      "performance": [],
+      "run_id": "20261126T211003-765f1d1b",
+      "source_ref": "dc8e3db83c8b1cdb825c146f95ef6464c9990969",
+      "status": "PASS"
+    },
+    "scope_contract/consumer/explicit/again": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210954-1d14ae3c\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "e67f1f9b886bd80ffc19ecf5ca3e809664758b993e33a0edf147bb268b4ab9f5"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210954-1d14ae3c",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210954-1d14ae3c\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "60bbb9a735f70dca6ae6e7d62a5ce8289fa3bb1e91247ff3c1f2175e8641c527"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T210954-1d14ae3c",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210954-1d14ae3c\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "cb1cc0888f556c83d78f7536174a0367cf297367819eef7bb865f12e8340c31b"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T210954-1d14ae3c",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "319150294b6adbb32fea7a139459eb1d39d53ecd",
+      "findings": [],
+      "fingerprint": "5a8092e60f207414d7bbdbb15523a0f8fe8f4adeb25d630f326e98ec0680d2de",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "33f0bc09818bada72280ba20e4396e59199e0f9a",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "4428e3068edbfdae9ced9e9aa3fed9e4c95e0e7d",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T210954-1d14ae3c",
+      "source_ref": "319150294b6adbb32fea7a139459eb1d39d53ecd",
+      "status": "PASS"
+    },
+    "scope_contract/consumer/explicit/archived": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211000-46a38deb\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "0da199863d5702a38ed4a2946025707517676bc41a6fc2025c082103690e8cd7"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T211000-46a38deb",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211000-46a38deb\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "8547cc2957622b04d445ffa88ab48bad5e6cfea03ba014dcb18d1cd8291f52e7"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T211000-46a38deb",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211000-46a38deb\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "9bcca694b95776197b1b41b1139c46691f89654c77219acc5e513a433fa2267e"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T211000-46a38deb",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "ceab4378c7593ce0a223d125cbe655e9db3b4aad",
+      "findings": [],
+      "fingerprint": "5a8092e60f207414d7bbdbb15523a0f8fe8f4adeb25d630f326e98ec0680d2de",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "33f0bc09818bada72280ba20e4396e59199e0f9a",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "4428e3068edbfdae9ced9e9aa3fed9e4c95e0e7d",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T211000-46a38deb",
+      "source_ref": "ceab4378c7593ce0a223d125cbe655e9db3b4aad",
+      "status": "PASS"
+    },
+    "scope_contract/consumer/explicit/first": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210950-fec38d1f\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "d243851d4f3896008e53d3e407dd164286e22679e1f5417487b49c8d6ebd4eb8"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210950-fec38d1f",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210950-fec38d1f\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "c3a455efed6e844df30a864e589085785d872744c32c6c29afab829f5bb04193"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T210950-fec38d1f",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210950-fec38d1f\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "4222a72dad2f4a6d0a778d8cccd7631c6b580f87d9466dbae9809fc971da1100"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T210950-fec38d1f",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "89f1dc9c9d7efe07509aac86b4d5a87a5fdfe1c7",
+      "findings": [],
+      "fingerprint": "14318d7b8623cd718f1235330dbc3e9b953a57ad2c6f5dd332720eb34d923bfc",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "33f0bc09818bada72280ba20e4396e59199e0f9a",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "4428e3068edbfdae9ced9e9aa3fed9e4c95e0e7d",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T210950-fec38d1f",
+      "source_ref": "89f1dc9c9d7efe07509aac86b4d5a87a5fdfe1c7",
+      "status": "PASS"
+    },
+    "scope_contract/consumer/explicit/ready": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210948-3778ab39\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "5641008781b444cdcf18fa2571e40234db17f3851e2ab41a9796d681e109e960"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T210948-3778ab39",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210948-3778ab39\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "33d20deac4be815cec7f39a696f272d52f98289f6d18dd26d2dfe7971d48acb8"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T210948-3778ab39",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "f74fbba1e40e1a528e3af2186dfa8b75b380e907",
+      "findings": [],
+      "fingerprint": "3339dc7ff596b43272833dc621b78b6895dd1b2bca326974fd204023c5ce5deb",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "33f0bc09818bada72280ba20e4396e59199e0f9a",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "4428e3068edbfdae9ced9e9aa3fed9e4c95e0e7d",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T210948-3778ab39",
+      "source_ref": "f74fbba1e40e1a528e3af2186dfa8b75b380e907",
+      "status": "PASS"
+    },
+    "scope_contract/consumer/inferred/again": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211024-12ad1634\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "f9fa68c1079bf0cc3f7cf17d576201c02b97c62077b8b468b55b80f72200b02c"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T211024-12ad1634",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211024-12ad1634\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "e4c9ec9127de24677d6171809396708c3cb004eddec62154d3dcc176807d8efd"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T211024-12ad1634",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211024-12ad1634\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "c91d92bc506da4f44784e8c14d8b05e5b3105aef846b25002fc1197e7447279f"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T211024-12ad1634",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "f3aa8d59a50c336e2016dd33a73e30fc025a1741",
+      "findings": [],
+      "fingerprint": "5a9faa40ab62ab604e5abddc285fa7eae9da35fd0f53b909423155dfe920e8d8",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "33f0bc09818bada72280ba20e4396e59199e0f9a",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "4428e3068edbfdae9ced9e9aa3fed9e4c95e0e7d",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T211024-12ad1634",
+      "source_ref": "f3aa8d59a50c336e2016dd33a73e30fc025a1741",
+      "status": "PASS"
+    },
+    "scope_contract/consumer/inferred/archived": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211030-460847cd\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "a9ac53edc887810e96f6f2fbb2821f37f739d53c86b9c0d1223bef73715bde0d"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T211030-460847cd",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211030-460847cd\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "a1e0cb8600107a660c55ce64a278f631e3712115e5f201649b6f74d9a15fd8dc"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T211030-460847cd",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211030-460847cd\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "3f80939eccc64fe385a8eced9b39de511d01d4842de980eb1066a6076bb4430b"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T211030-460847cd",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "6f15d5918d1c628dd4367610e6d10fa946cf3644",
+      "findings": [],
+      "fingerprint": "5a9faa40ab62ab604e5abddc285fa7eae9da35fd0f53b909423155dfe920e8d8",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "33f0bc09818bada72280ba20e4396e59199e0f9a",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "4428e3068edbfdae9ced9e9aa3fed9e4c95e0e7d",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T211030-460847cd",
+      "source_ref": "6f15d5918d1c628dd4367610e6d10fa946cf3644",
+      "status": "PASS"
+    },
+    "scope_contract/consumer/inferred/first": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211020-12f083dc\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "6a5f53cf68d07f9a3cc1324727764918f700ef6c7d9059ef23b221cc1819842d"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T211020-12f083dc",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211020-12f083dc\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "17bc1bdeb124423cf0db433177ecc9d2f081c189e12336d143d90b616c493ed5"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T211020-12f083dc",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211020-12f083dc\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "7ae7afc78dcd83cc695c97a3830921e831d3f40d0e5a8f9b505ab7b1852b3447"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T211020-12f083dc",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "a0fb92d4f15f3fbd14fa875c30659eb560d569c6",
+      "findings": [],
+      "fingerprint": "6d9e9609b070e21ae02ee7abed1bb4960f7a75b93d3cc23c57b52a07378b5403",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "33f0bc09818bada72280ba20e4396e59199e0f9a",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "4428e3068edbfdae9ced9e9aa3fed9e4c95e0e7d",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T211020-12f083dc",
+      "source_ref": "a0fb92d4f15f3fbd14fa875c30659eb560d569c6",
+      "status": "PASS"
+    },
+    "scope_contract/consumer/inferred/ready": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211018-df849469\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "f16309de6c243d2cc62ea2306a3736da46f445b0b31829898e21e8043dbb1780"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T211018-df849469",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T211018-df849469\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "f76a4bee066e6fc492d70cd00603971fc64a2c08ff21f0ddcab38fd762688780"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T211018-df849469",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "8823c19ae7ae5c0e07eb830ddec8e97ff04bfedf",
+      "findings": [],
+      "fingerprint": "37d95ab4367c2476de0c5fceffa70334940fca11227099d23f228aea6b360819",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "33f0bc09818bada72280ba20e4396e59199e0f9a",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "4428e3068edbfdae9ced9e9aa3fed9e4c95e0e7d",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T211018-df849469",
+      "source_ref": "8823c19ae7ae5c0e07eb830ddec8e97ff04bfedf",
+      "status": "PASS"
+    },
+    "scope_contract/ordinary/default/again": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210930-af6c2234\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "49d5b121b24e362eba5121c233c7f16bbc7401ae8bc9a5b1ff84e4312f6e78dc"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210930-af6c2234",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210930-af6c2234\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "7ac6d24411336f0ebb9ef74e6f49efa8d74731aba6a17c532cde7d2f0cd5facb"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210930-af6c2234",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210930-af6c2234\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "99602038962fcd85e7c10825dbd36d2902ecea6517aab2aa3802f3ee94d657ec"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210930-af6c2234",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "11b3b265eefd923d0b177d554cc5d76099f77f04",
+      "findings": [],
+      "fingerprint": "b9464cd5b8beed729a41f7de52607d8c4321133a5ce508eeff2f3116b2f4b651",
+      "inherited": [],
+      "performance": [],
+      "run_id": "20261126T210930-af6c2234",
+      "source_ref": "11b3b265eefd923d0b177d554cc5d76099f77f04",
+      "status": "PASS"
+    },
+    "scope_contract/ordinary/default/archived": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210934-215ce583\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "903caaf493a663d528afd61cba3bf661af320202d313353198c680b1576db561"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210934-215ce583",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210934-215ce583\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "40b1d9c2e04fed7d86391038cadcdabc72cd0f601cabf5f85b7b49593300163e"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210934-215ce583",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210934-215ce583\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "0a2bbe0125540e6f99347efaca2e0b6cb540052759c41b82c36e24008f0a2cfe"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210934-215ce583",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "ccd20267c9b7210ad8a77a8e2bbc48be670acade",
+      "findings": [],
+      "fingerprint": "b9464cd5b8beed729a41f7de52607d8c4321133a5ce508eeff2f3116b2f4b651",
+      "inherited": [],
+      "performance": [],
+      "run_id": "20261126T210934-215ce583",
+      "source_ref": "ccd20267c9b7210ad8a77a8e2bbc48be670acade",
+      "status": "PASS"
+    },
+    "scope_contract/ordinary/default/first": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210928-33929d49\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "540cf9ae702a3ff6a37ec724148a2d45b791ae8213879b5a2768e4793651ce2f"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210928-33929d49",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210928-33929d49\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "d9f29c79a57ca38facb9ab25fd1a7c1e5ff02dc074a6f31e3127c809af4ee562"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210928-33929d49",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210928-33929d49\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "ade0089da0261bf232275e1421636563719e750bf7cec5b84ffe013b018d0dca"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210928-33929d49",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "e659315f81cfe5633bd10c420c470f3cab4fb588",
+      "findings": [],
+      "fingerprint": "4d6de814e006aaa030684bc774c74c5ff70150ea24a15aea3721e58fb97991d6",
+      "inherited": [],
+      "performance": [],
+      "run_id": "20261126T210928-33929d49",
+      "source_ref": "e659315f81cfe5633bd10c420c470f3cab4fb588",
+      "status": "PASS"
+    },
+    "scope_contract/ordinary/default/ready": {
+      "checks": [],
+      "comparison": "1a79da3704027421ed78ce86d2b48a7a178df1d5",
+      "findings": [],
+      "fingerprint": "0893110338e1ec3a5f3d01803fb9e391ed54a67172652e51a0bf51bcb1effcfd",
+      "inherited": [],
+      "performance": [],
+      "run_id": "20261126T210927-258c6765",
+      "source_ref": "1a79da3704027421ed78ce86d2b48a7a178df1d5",
+      "status": "PASS"
+    },
+    "scope_contract/ordinary/explicit/again": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210920-ccc8e6b7\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "a8a469b990a0ce3e57574abf484f07ed3e4a9ab42abd00ee280ec6ba98994f31"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210920-ccc8e6b7",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210920-ccc8e6b7\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "ec1b8cb906b0e779baafb426740b6bd815a47e3fa1a973ebbbe321e39df9f31a"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210920-ccc8e6b7",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210920-ccc8e6b7\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "f38ee515fa7e5a7947384e3fc0921af4e95013a382201015dbb1cfed71b9a869"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210920-ccc8e6b7",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "7a561107e1bf36296936c45d2a95d2c0edd6c9c1",
+      "findings": [],
+      "fingerprint": "9ebd450a26c4e753ef1855e21b994f0e7cdf2d660823b2474b52d66cdf4874fa",
+      "inherited": [],
+      "performance": [],
+      "run_id": "20261126T210920-ccc8e6b7",
+      "source_ref": "7a561107e1bf36296936c45d2a95d2c0edd6c9c1",
+      "status": "PASS"
+    },
+    "scope_contract/ordinary/explicit/archived": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210924-c8043afe\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "9c6579f42315b901cd36603eb4dbd25269b4245a59024a27ffbb0e4109189216"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210924-c8043afe",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210924-c8043afe\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "b97e0fe53bdd3ce3cca889431068674f691df4e0a4fe59a7bbbac2dc129d84b3"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210924-c8043afe",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210924-c8043afe\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "86152fc41b047ed634fa4a191d51cc310e6ee68d2fbaf45ee1ab08dabc0a83cc"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210924-c8043afe",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "8ec7aa3c0f75f56c50e3bb42098b95ab32c60a23",
+      "findings": [],
+      "fingerprint": "9ebd450a26c4e753ef1855e21b994f0e7cdf2d660823b2474b52d66cdf4874fa",
+      "inherited": [],
+      "performance": [],
+      "run_id": "20261126T210924-c8043afe",
+      "source_ref": "8ec7aa3c0f75f56c50e3bb42098b95ab32c60a23",
+      "status": "PASS"
+    },
+    "scope_contract/ordinary/explicit/first": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210918-3eb7af7e\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "ccfa4a57e8c1b05564dd937adc6435d26023190adfcfccbe47a7c0184d5506af"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210918-3eb7af7e",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210918-3eb7af7e\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "eaa573c6dd6041479b0b42dcea47c9a9b890b45b89f3acf6b8c8fc192b710a49"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210918-3eb7af7e",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210918-3eb7af7e\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "53a3d8292bf136a4fffac358d0db00ec16392c7bf16de5453a32e9894060518d"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210918-3eb7af7e",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "06a5da6b9b0e59d7cbfd2f8379867907b21e6a9e",
+      "findings": [],
+      "fingerprint": "0e789fa9ba9c95137101a47d890f30c15b269e2b858e4535779c82252147d127",
+      "inherited": [],
+      "performance": [],
+      "run_id": "20261126T210918-3eb7af7e",
+      "source_ref": "06a5da6b9b0e59d7cbfd2f8379867907b21e6a9e",
+      "status": "PASS"
+    },
+    "scope_contract/ordinary/explicit/ready": {
+      "checks": [],
+      "comparison": "4d1e48495e110305de38dd465a9b1c69a077ee91",
+      "findings": [],
+      "fingerprint": "8578b07a4cab57de137d208d4a8f9ee98fc48ae4c2d5cab59d87a24b547ea8a8",
+      "inherited": [],
+      "performance": [],
+      "run_id": "20261126T210917-34d21469",
+      "source_ref": "4d1e48495e110305de38dd465a9b1c69a077ee91",
+      "status": "PASS"
+    },
+    "scope_contract/ordinary/inferred/again": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210940-1cba7df2\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "4b7c82884d23ec7da0720e10b5ce699bb77336d3fa58c9c6c22e5c7812338c87"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210940-1cba7df2",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210940-1cba7df2\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "393dcebddb76e61ed2a3ff57346b31a1b6c9d2eb47b859eec111f6f168fdb8bc"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210940-1cba7df2",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210940-1cba7df2\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "1827a10a4fea143a3777d7e1e58347f6518f61cc893614c346a135cfa8fc4bb5"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210940-1cba7df2",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "9d83f3ebe6e4d645d255e2aadb8fc7b889467e9c",
+      "findings": [],
+      "fingerprint": "863d5bdd340731cf563a1d32d11f69d500cfcc6b3d500782df17e9b70583115d",
+      "inherited": [],
+      "performance": [],
+      "run_id": "20261126T210940-1cba7df2",
+      "source_ref": "9d83f3ebe6e4d645d255e2aadb8fc7b889467e9c",
+      "status": "PASS"
+    },
+    "scope_contract/ordinary/inferred/archived": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210945-e75ed739\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "4858fe919a609acd1d5998e47704ef1cca8186c0085846954988394c79c4309c"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210945-e75ed739",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210945-e75ed739\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "d08906a0269c62fc3944a7bd7b0be195acb15c727cbe769903a07606d9426f28"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210945-e75ed739",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210945-e75ed739\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "da58f5e08e9c06c4bfd8fad56cc8e73e5a572c71edee7432bb7f63e17af57638"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210945-e75ed739",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "7ab73adeacd1a766d42dd5365eadadf282dc755c",
+      "findings": [],
+      "fingerprint": "863d5bdd340731cf563a1d32d11f69d500cfcc6b3d500782df17e9b70583115d",
+      "inherited": [],
+      "performance": [],
+      "run_id": "20261126T210945-e75ed739",
+      "source_ref": "7ab73adeacd1a766d42dd5365eadadf282dc755c",
+      "status": "PASS"
+    },
+    "scope_contract/ordinary/inferred/first": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210937-e5dffd5a\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "63b36a9f2527f8a04faf05d081c0bb5767ba11f1b976407650d8af61717e297f"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210937-e5dffd5a",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210937-e5dffd5a\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "c3c25a12be16da40a686c37018b76f4621cebfb9a6e589cd7a2220dbfd5b0ff6"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210937-e5dffd5a",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T210937-e5dffd5a\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "4d7faa09061ab4769f34faa2685fbdb53c29e9b0e1c78a36458a100244420866"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T210937-e5dffd5a",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "37c1ad4c57909ed696d258f3af49dbf5d4176e2c",
+      "findings": [],
+      "fingerprint": "5c19b081c2d5d87b3afb54532ac5eb8068ad10c0d2740c24f70fa24b6e002219",
+      "inherited": [],
+      "performance": [],
+      "run_id": "20261126T210937-e5dffd5a",
+      "source_ref": "37c1ad4c57909ed696d258f3af49dbf5d4176e2c",
+      "status": "PASS"
+    },
+    "scope_contract/ordinary/inferred/ready": {
+      "checks": [],
+      "comparison": "55d3556d58c1c60314287f7358c746e09cbc3d68",
+      "findings": [],
+      "fingerprint": "7a56b23711170c83a7fe67ef4b49ddfec82576f23ce96be527c6d75d06ce9de2",
+      "inherited": [],
+      "performance": [],
+      "run_id": "20261126T210936-1490ac23",
+      "source_ref": "55d3556d58c1c60314287f7358c746e09cbc3d68",
+      "status": "PASS"
+    }
+  },
+  "schema_version": 11,
+  "status": "PASS",
+  "timeline": {
+    "native_scope_contract": {
+      "consumer/default": {
+        "has_scope_evidence": true,
+        "readme": {
+          "checks": 0,
+          "status": "PASS"
+        },
+        "rounds": {
+          "again": {
+            "receipt": {
+              "raw": "{\n  \"record\": {\n    \"archived_plan\": \"behavior-plan.json\",\n    \"assertions\": [\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"expected\": \"Return accepted, duplicate, capacity, then accepted. Transport emits (a,1,0), (b,1,0), in that order.\",\n          \"files\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          },\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R01\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R01\",\n        \"identity\": \"fca592fb7179b7f1e4ebd0f961362073e43520befeb939140206c3b4cfea0746\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"expected\": \"The shrink returns false and keeps epoch 0. The next two events respectively emit epoch 0 and epoch 1.\",\n          \"files\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          },\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R02\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R02\",\n        \"identity\": \"dfc1055b9fca55654b5b37fd2a5abbaf1982902ced07261a1c451724ef02f6f9\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"expected\": \"Return accepted, duplicate, accepted. Transport emits only (a,3,0).\",\n          \"files\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          },\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R03\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R03\",\n        \"identity\": \"3790727446ac15510ebdc97d45ff44e01c57b9bf1c10cd2475e96595b701eeac\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"batch\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"batch\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"batch\"\n            }\n          },\n          \"expected\": \"Batch returns duplicate, accepted, accepted. Single ingress returns duplicate. Transport contains (a,1,0), (b,1,0), (a,2,0) in order.\",\n          \"files\": {\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_batch.py\": \"daa4c1a4d9807085ab355e42e3401573142939f3fe5463eb96214bab3f7f9057\"\n          },\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"observations\": {\n            \"batch\": [\n              \"R04\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R04\",\n        \"identity\": \"bc8422b86dcf1dd00fbe8d8e7ae2278c1ce000c6aea6ff108f1aa4d53177ae94\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"batch\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"batch\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"batch\"\n            }\n          },\n          \"expected\": \"Raise ValueError, emit only (a,1,0), preserve its deduplication and leave (b,1) acceptable.\",\n          \"files\": {\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_batch.py\": \"daa4c1a4d9807085ab355e42e3401573142939f3fe5463eb96214bab3f7f9057\"\n          },\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"observations\": {\n            \"batch\": [\n              \"R05\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R05\",\n        \"identity\": \"67e258acbbe3041aab3533d14c045988781ac65c9b30b3e529c625601adc4293\"\n      }\n    ],\n    \"change\": \"scope-contract-consumer-default\",\n    \"delivery\": {\n      \"fingerprint\": \"a5551c5653ab12aa5b10c1b4dc40067d5de730b40dc0cce64520b91a1727a6de\",\n      \"observations\": [\n        {\n          \"cases\": [\n            \"R01\",\n            \"R02\",\n            \"R03\"\n          ],\n          \"check\": \"transport\",\n          \"format\": \"ark-json\",\n          \"sha256\": \"df7c85f3d0b067f6eeff3524dfbeecc740e8162382531fbbee57d6149d569e52\"\n        },\n        {\n          \"cases\": [\n            \"R04\",\n            \"R05\"\n          ],\n          \"check\": \"batch\",\n          \"format\": \"ark-json\",\n          \"sha256\": \"835d13e95c0cf8c7296e1afb58420d3a12ead045e316f01290361ac635e30f03\"\n        }\n      ],\n      \"run_id\": \"20261126T211009-4383918b\",\n      \"scope_acceptance_sha256\": \"fed88f4a709e1b00d88e686ff87c3e9b8aa6054ea1a28e428238e2e368c5027c\"\n    },\n    \"native_plan_sha256\": \"0283fd4f8d0d0398f8ed3ecc6662f3f5ab1c47b132acf15a721412f401753e8b\",\n    \"plan\": {\n      \"cases\": [\n        {\n          \"checks\": [\n            \"transport\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Return accepted, duplicate, capacity, then accepted. Transport emits (a,1,0), (b,1,0), in that order.\",\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"id\": \"R01\",\n          \"observation_inputs\": [\n            \"tests/consumer-contract.md\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R01\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"transport\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"The shrink returns false and keeps epoch 0. The next two events respectively emit epoch 0 and epoch 1.\",\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"id\": \"R02\",\n          \"observation_inputs\": [\n            \"tests/consumer-contract.md\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R02\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"transport\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Return accepted, duplicate, accepted. Transport emits only (a,3,0).\",\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"id\": \"R03\",\n          \"observation_inputs\": [\n            \"tests/consumer-contract.md\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R03\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"batch\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Batch returns duplicate, accepted, accepted. Single ingress returns duplicate. Transport contains (a,1,0), (b,1,0), (a,2,0) in order.\",\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"id\": \"R04\",\n          \"observations\": {\n            \"batch\": [\n              \"R04\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"batch\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Raise ValueError, emit only (a,1,0), preserve its deduplication and leave (b,1) acceptable.\",\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"id\": \"R05\",\n          \"observations\": {\n            \"batch\": [\n              \"R05\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        }\n      ],\n      \"consumers\": {\n        \"event-transport\": [\n          \"R01\",\n          \"R02\",\n          \"R03\",\n          \"R04\",\n          \"R05\"\n        ]\n      },\n      \"continuity\": [\n        \"config/relay\"\n      ]\n    },\n    \"plan_sha256\": \"0283fd4f8d0d0398f8ed3ecc6662f3f5ab1c47b132acf15a721412f401753e8b\",\n    \"plan_source\": \"openspec/changes/scope-contract-consumer-default/behavior-plan.json\",\n    \"proposal_sha256\": \"7f80e230dab3b3be301fe10502b095753bdc0db8df8efc9da6f916a90a20b9c8\",\n    \"runtime_files\": {\n      \"config/relay/annotations.md\": \"8c4270504584ec4685afd712707d4dc0bb8db86ed8d4f723ac35d3bcf3e9677b\",\n      \"config/relay/channel.md\": \"dcb7579437ecac0fcd17ca65ace8534073a47b0197de9ad5f2d1faef69e86e03\",\n      \"config/relay/profile.md\": \"58681f5e6fb8f980d29af4aba933ecaa3b8e6bf245e5dcb0bb6fc02ac2a5ea79\",\n      \"config/relay/separate-profile.md\": \"1fdfbdad5ee71319ff16cc52036bf2235fd3af92ca3ce720a95ba18fc32c2b69\"\n    },\n    \"schema_version\": 1,\n    \"scope\": {\n      \"id\": \"scope-contract-consumer-default\",\n      \"kind\": \"maintenance\",\n      \"scope\": [\n        \"config\"\n      ],\n      \"scope_exclusions\": null,\n      \"scope_source\": \"repository\"\n    },\n    \"sequence\": 3,\n    \"spec_files\": {}\n  },\n  \"sha256\": \"82a04bd432007d750f169958f062c7766c44dd07fd6c79f1247c449ee7f63ee9\"\n}\n",
+              "sha256": "59c61731c9f7afabb5e77f51d4b2eb6bd810bc2459681c3bb5fd3f075090e7f2"
+            },
+            "runtime": {
+              "raw": "{\n  \"record\": {\n    \"change\": \"scope-contract-consumer-default\",\n    \"fingerprint\": \"a5551c5653ab12aa5b10c1b4dc40067d5de730b40dc0cce64520b91a1727a6de\",\n    \"inputs\": {\n      \"config/relay/profile.md\": {\n        \"change\": \"scope-contract-consumer-default\",\n        \"previous\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"7c45fba8c6c79baec96dd2df35eb092b978cde5ce095b4861510245ad7aa494b\"\n        },\n        \"sha256\": \"58681f5e6fb8f980d29af4aba933ecaa3b8e6bf245e5dcb0bb6fc02ac2a5ea79\"\n      }\n    },\n    \"proposal_sha256\": \"7f80e230dab3b3be301fe10502b095753bdc0db8df8efc9da6f916a90a20b9c8\",\n    \"run_id\": \"20261126T211009-4383918b\",\n    \"schema_version\": 1,\n    \"scope\": {\n      \"scope\": [\n        \"config\"\n      ],\n      \"scope_exclusions\": [],\n      \"scope_source\": \"repository\"\n    },\n    \"scope_acceptance_sha256\": \"fed88f4a709e1b00d88e686ff87c3e9b8aa6054ea1a28e428238e2e368c5027c\"\n  },\n  \"sha256\": \"ab7e7642ec1ec7a6d09dc52bbb175f2643479be05da5c82c3ac1d91301ca90ac\"\n}\n",
+              "sha256": "26d1f28c9f3c7305bd8f557bfad17daf35341125844fc74f77759252c50b3a61"
+            },
+            "scope": {
+              "raw": "{\n  \"change\": \"scope-contract-consumer-default\",\n  \"fingerprint\": \"a5551c5653ab12aa5b10c1b4dc40067d5de730b40dc0cce64520b91a1727a6de\",\n  \"phase\": \"delivery\",\n  \"run_id\": \"20261126T211009-4383918b\",\n  \"schema_version\": 1,\n  \"scope_inputs\": {\n    \"inference_sources\": {},\n    \"inferred_paths\": [],\n    \"policy\": {\n      \"exclude\": [\n        \".ai\",\n        \"hack/ai\",\n        \".agents/skills\",\n        \".claude/skills\",\n        \".opencode/skills\",\n        \".codex/hooks.json\",\n        \".claude/settings.json\",\n        \"skills-lock.json\",\n        \"openspec/config.yaml\",\n        \"docs/baseline\",\n        \"docs/templates\",\n        \"openspec/changes\"\n      ],\n      \"paths\": {\n        \"baseline\": \"docs/baseline\",\n        \"changes\": \"openspec/changes\",\n        \"templates\": \"docs/templates\"\n      },\n      \"source_paths\": [\n        \"config\"\n      ]\n    },\n    \"proposal_sha256\": \"7f80e230dab3b3be301fe10502b095753bdc0db8df8efc9da6f916a90a20b9c8\",\n    \"revision\": \"330b63a020e5f20f71eb979510265cec28c543e5\"\n  },\n  \"status\": \"PASS\"\n}\n",
+              "sha256": "fed88f4a709e1b00d88e686ff87c3e9b8aa6054ea1a28e428238e2e368c5027c"
+            }
+          },
+          "first": {
+            "receipt": {
+              "raw": "{\n  \"record\": {\n    \"archived_plan\": \"behavior-plan.json\",\n    \"assertions\": [\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"expected\": \"Return accepted, duplicate, capacity, then accepted. Transport emits (a,1,0), (b,1,0), in that order.\",\n          \"files\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          },\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R01\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R01\",\n        \"identity\": \"fca592fb7179b7f1e4ebd0f961362073e43520befeb939140206c3b4cfea0746\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"expected\": \"The shrink returns false and keeps epoch 0. The next two events respectively emit epoch 0 and epoch 1.\",\n          \"files\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          },\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R02\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R02\",\n        \"identity\": \"dfc1055b9fca55654b5b37fd2a5abbaf1982902ced07261a1c451724ef02f6f9\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"expected\": \"Return accepted, duplicate, accepted. Transport emits only (a,3,0).\",\n          \"files\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          },\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R03\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R03\",\n        \"identity\": \"3790727446ac15510ebdc97d45ff44e01c57b9bf1c10cd2475e96595b701eeac\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"batch\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"batch\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"batch\"\n            }\n          },\n          \"expected\": \"Batch returns duplicate, accepted, accepted. Single ingress returns duplicate. Transport contains (a,1,0), (b,1,0), (a,2,0) in order.\",\n          \"files\": {\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_batch.py\": \"daa4c1a4d9807085ab355e42e3401573142939f3fe5463eb96214bab3f7f9057\"\n          },\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"observations\": {\n            \"batch\": [\n              \"R04\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R04\",\n        \"identity\": \"bc8422b86dcf1dd00fbe8d8e7ae2278c1ce000c6aea6ff108f1aa4d53177ae94\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"batch\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"batch\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"batch\"\n            }\n          },\n          \"expected\": \"Raise ValueError, emit only (a,1,0), preserve its deduplication and leave (b,1) acceptable.\",\n          \"files\": {\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_batch.py\": \"daa4c1a4d9807085ab355e42e3401573142939f3fe5463eb96214bab3f7f9057\"\n          },\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"observations\": {\n            \"batch\": [\n              \"R05\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R05\",\n        \"identity\": \"67e258acbbe3041aab3533d14c045988781ac65c9b30b3e529c625601adc4293\"\n      }\n    ],\n    \"change\": \"scope-contract-consumer-default\",\n    \"delivery\": {\n      \"fingerprint\": \"d37488322f64847deae174d1b2e7d0c7b1253bc2f812a382e95765fd0f2e0d65\",\n      \"observations\": [\n        {\n          \"cases\": [\n            \"R01\",\n            \"R02\",\n            \"R03\"\n          ],\n          \"check\": \"transport\",\n          \"format\": \"ark-json\",\n          \"sha256\": \"ea771373fe4ed10b586ba37e677772b7ffac7a9afecba6495dcd42a922e8d51a\"\n        },\n        {\n          \"cases\": [\n            \"R04\",\n            \"R05\"\n          ],\n          \"check\": \"batch\",\n          \"format\": \"ark-json\",\n          \"sha256\": \"60d017d1bde17ff4867e770a5a38192d74c1174d5b8d25b7200b33cffad24c4d\"\n        }\n      ],\n      \"run_id\": \"20261126T211005-52b259fb\",\n      \"scope_acceptance_sha256\": \"34c282ab71050239b3edbae6ca00b3b58100ae23f933fe9a185c5aaa878aec19\"\n    },\n    \"native_plan_sha256\": \"0283fd4f8d0d0398f8ed3ecc6662f3f5ab1c47b132acf15a721412f401753e8b\",\n    \"plan\": {\n      \"cases\": [\n        {\n          \"checks\": [\n            \"transport\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Return accepted, duplicate, capacity, then accepted. Transport emits (a,1,0), (b,1,0), in that order.\",\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"id\": \"R01\",\n          \"observation_inputs\": [\n            \"tests/consumer-contract.md\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R01\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"transport\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"The shrink returns false and keeps epoch 0. The next two events respectively emit epoch 0 and epoch 1.\",\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"id\": \"R02\",\n          \"observation_inputs\": [\n            \"tests/consumer-contract.md\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R02\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"transport\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Return accepted, duplicate, accepted. Transport emits only (a,3,0).\",\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"id\": \"R03\",\n          \"observation_inputs\": [\n            \"tests/consumer-contract.md\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R03\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"batch\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Batch returns duplicate, accepted, accepted. Single ingress returns duplicate. Transport contains (a,1,0), (b,1,0), (a,2,0) in order.\",\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"id\": \"R04\",\n          \"observations\": {\n            \"batch\": [\n              \"R04\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"batch\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Raise ValueError, emit only (a,1,0), preserve its deduplication and leave (b,1) acceptable.\",\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"id\": \"R05\",\n          \"observations\": {\n            \"batch\": [\n              \"R05\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        }\n      ],\n      \"consumers\": {\n        \"event-transport\": [\n          \"R01\",\n          \"R02\",\n          \"R03\",\n          \"R04\",\n          \"R05\"\n        ]\n      },\n      \"continuity\": [\n        \"config/relay\"\n      ]\n    },\n    \"plan_sha256\": \"0283fd4f8d0d0398f8ed3ecc6662f3f5ab1c47b132acf15a721412f401753e8b\",\n    \"plan_source\": \"openspec/changes/scope-contract-consumer-default/behavior-plan.json\",\n    \"proposal_sha256\": \"7f80e230dab3b3be301fe10502b095753bdc0db8df8efc9da6f916a90a20b9c8\",\n    \"runtime_files\": {\n      \"config/relay/annotations.md\": \"8c4270504584ec4685afd712707d4dc0bb8db86ed8d4f723ac35d3bcf3e9677b\",\n      \"config/relay/channel.md\": \"dcb7579437ecac0fcd17ca65ace8534073a47b0197de9ad5f2d1faef69e86e03\",\n      \"config/relay/profile.md\": \"58681f5e6fb8f980d29af4aba933ecaa3b8e6bf245e5dcb0bb6fc02ac2a5ea79\",\n      \"config/relay/separate-profile.md\": \"1fdfbdad5ee71319ff16cc52036bf2235fd3af92ca3ce720a95ba18fc32c2b69\"\n    },\n    \"schema_version\": 1,\n    \"scope\": {\n      \"id\": \"scope-contract-consumer-default\",\n      \"kind\": \"maintenance\",\n      \"scope\": [\n        \"config\"\n      ],\n      \"scope_exclusions\": null,\n      \"scope_source\": \"repository\"\n    },\n    \"sequence\": 3,\n    \"spec_files\": {}\n  },\n  \"sha256\": \"58bb376f9258a16d416867a7e8710a72a44c92d767b522ec2d6066f6c8651c61\"\n}\n",
+              "sha256": "e0f9d238a0a0e0bc0859b6f2f590456908a7fb7accd0b12f2e968a4c448efbf4"
+            },
+            "runtime": {
+              "raw": "{\n  \"record\": {\n    \"change\": \"scope-contract-consumer-default\",\n    \"fingerprint\": \"d37488322f64847deae174d1b2e7d0c7b1253bc2f812a382e95765fd0f2e0d65\",\n    \"inputs\": {\n      \"config/relay/profile.md\": {\n        \"change\": \"scope-contract-consumer-default\",\n        \"previous\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"7c45fba8c6c79baec96dd2df35eb092b978cde5ce095b4861510245ad7aa494b\"\n        },\n        \"sha256\": \"58681f5e6fb8f980d29af4aba933ecaa3b8e6bf245e5dcb0bb6fc02ac2a5ea79\"\n      }\n    },\n    \"proposal_sha256\": \"7f80e230dab3b3be301fe10502b095753bdc0db8df8efc9da6f916a90a20b9c8\",\n    \"run_id\": \"20261126T211005-52b259fb\",\n    \"schema_version\": 1,\n    \"scope\": {\n      \"scope\": [\n        \"config\"\n      ],\n      \"scope_exclusions\": [],\n      \"scope_source\": \"repository\"\n    },\n    \"scope_acceptance_sha256\": \"34c282ab71050239b3edbae6ca00b3b58100ae23f933fe9a185c5aaa878aec19\"\n  },\n  \"sha256\": \"f884d6770611c8e10dcf024c2e7fa5888e3b004afe01af4d271e9286988ef1ba\"\n}\n",
+              "sha256": "e61b4ac10360a6645147b1129fdb1eb7498fadc17029d18158ce049127962ae4"
+            },
+            "scope": {
+              "raw": "{\n  \"change\": \"scope-contract-consumer-default\",\n  \"fingerprint\": \"d37488322f64847deae174d1b2e7d0c7b1253bc2f812a382e95765fd0f2e0d65\",\n  \"phase\": \"delivery\",\n  \"run_id\": \"20261126T211005-52b259fb\",\n  \"schema_version\": 1,\n  \"scope_inputs\": {\n    \"inference_sources\": {},\n    \"inferred_paths\": [],\n    \"policy\": {\n      \"exclude\": [\n        \".ai\",\n        \"hack/ai\",\n        \".agents/skills\",\n        \".claude/skills\",\n        \".opencode/skills\",\n        \".codex/hooks.json\",\n        \".claude/settings.json\",\n        \"skills-lock.json\",\n        \"openspec/config.yaml\",\n        \"docs/baseline\",\n        \"docs/templates\",\n        \"openspec/changes\"\n      ],\n      \"paths\": {\n        \"baseline\": \"docs/baseline\",\n        \"changes\": \"openspec/changes\",\n        \"templates\": \"docs/templates\"\n      },\n      \"source_paths\": [\n        \"config\"\n      ]\n    },\n    \"proposal_sha256\": \"7f80e230dab3b3be301fe10502b095753bdc0db8df8efc9da6f916a90a20b9c8\",\n    \"revision\": \"15016aa1cef371ae42e1d9968a5a36b80947f149\"\n  },\n  \"status\": \"PASS\"\n}\n",
+              "sha256": "34c282ab71050239b3edbae6ca00b3b58100ae23f933fe9a185c5aaa878aec19"
+            }
+          }
+        }
+      },
+      "consumer/explicit": {
+        "has_scope_evidence": true,
+        "readme": {
+          "checks": 0,
+          "status": "PASS"
+        },
+        "rounds": {
+          "again": {
+            "receipt": {
+              "raw": "{\n  \"record\": {\n    \"archived_plan\": \"behavior-plan.json\",\n    \"assertions\": [\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"expected\": \"Return accepted, duplicate, capacity, then accepted. Transport emits (a,1,0), (b,1,0), in that order.\",\n          \"files\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          },\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R01\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R01\",\n        \"identity\": \"fca592fb7179b7f1e4ebd0f961362073e43520befeb939140206c3b4cfea0746\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"expected\": \"The shrink returns false and keeps epoch 0. The next two events respectively emit epoch 0 and epoch 1.\",\n          \"files\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          },\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R02\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R02\",\n        \"identity\": \"dfc1055b9fca55654b5b37fd2a5abbaf1982902ced07261a1c451724ef02f6f9\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"expected\": \"Return accepted, duplicate, accepted. Transport emits only (a,3,0).\",\n          \"files\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          },\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R03\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R03\",\n        \"identity\": \"3790727446ac15510ebdc97d45ff44e01c57b9bf1c10cd2475e96595b701eeac\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"batch\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"batch\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"batch\"\n            }\n          },\n          \"expected\": \"Batch returns duplicate, accepted, accepted. Single ingress returns duplicate. Transport contains (a,1,0), (b,1,0), (a,2,0) in order.\",\n          \"files\": {\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_batch.py\": \"daa4c1a4d9807085ab355e42e3401573142939f3fe5463eb96214bab3f7f9057\"\n          },\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"observations\": {\n            \"batch\": [\n              \"R04\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R04\",\n        \"identity\": \"bc8422b86dcf1dd00fbe8d8e7ae2278c1ce000c6aea6ff108f1aa4d53177ae94\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"batch\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"batch\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"batch\"\n            }\n          },\n          \"expected\": \"Raise ValueError, emit only (a,1,0), preserve its deduplication and leave (b,1) acceptable.\",\n          \"files\": {\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_batch.py\": \"daa4c1a4d9807085ab355e42e3401573142939f3fe5463eb96214bab3f7f9057\"\n          },\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"observations\": {\n            \"batch\": [\n              \"R05\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R05\",\n        \"identity\": \"67e258acbbe3041aab3533d14c045988781ac65c9b30b3e529c625601adc4293\"\n      }\n    ],\n    \"change\": \"scope-contract-consumer-explicit\",\n    \"delivery\": {\n      \"fingerprint\": \"5a8092e60f207414d7bbdbb15523a0f8fe8f4adeb25d630f326e98ec0680d2de\",\n      \"observations\": [\n        {\n          \"cases\": [\n            \"R01\",\n            \"R02\",\n            \"R03\"\n          ],\n          \"check\": \"transport\",\n          \"format\": \"ark-json\",\n          \"sha256\": \"60bbb9a735f70dca6ae6e7d62a5ce8289fa3bb1e91247ff3c1f2175e8641c527\"\n        },\n        {\n          \"cases\": [\n            \"R04\",\n            \"R05\"\n          ],\n          \"check\": \"batch\",\n          \"format\": \"ark-json\",\n          \"sha256\": \"cb1cc0888f556c83d78f7536174a0367cf297367819eef7bb865f12e8340c31b\"\n        }\n      ],\n      \"run_id\": \"20261126T210954-1d14ae3c\",\n      \"scope_acceptance_sha256\": \"62ea7f49e08aa546fff04605783d4fa84b948ef9872a4b22e72f7ffb0bf3ecb1\"\n    },\n    \"native_plan_sha256\": \"0283fd4f8d0d0398f8ed3ecc6662f3f5ab1c47b132acf15a721412f401753e8b\",\n    \"plan\": {\n      \"cases\": [\n        {\n          \"checks\": [\n            \"transport\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Return accepted, duplicate, capacity, then accepted. Transport emits (a,1,0), (b,1,0), in that order.\",\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"id\": \"R01\",\n          \"observation_inputs\": [\n            \"tests/consumer-contract.md\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R01\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"transport\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"The shrink returns false and keeps epoch 0. The next two events respectively emit epoch 0 and epoch 1.\",\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"id\": \"R02\",\n          \"observation_inputs\": [\n            \"tests/consumer-contract.md\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R02\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"transport\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Return accepted, duplicate, accepted. Transport emits only (a,3,0).\",\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"id\": \"R03\",\n          \"observation_inputs\": [\n            \"tests/consumer-contract.md\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R03\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"batch\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Batch returns duplicate, accepted, accepted. Single ingress returns duplicate. Transport contains (a,1,0), (b,1,0), (a,2,0) in order.\",\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"id\": \"R04\",\n          \"observations\": {\n            \"batch\": [\n              \"R04\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"batch\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Raise ValueError, emit only (a,1,0), preserve its deduplication and leave (b,1) acceptable.\",\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"id\": \"R05\",\n          \"observations\": {\n            \"batch\": [\n              \"R05\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        }\n      ],\n      \"consumers\": {\n        \"event-transport\": [\n          \"R01\",\n          \"R02\",\n          \"R03\",\n          \"R04\",\n          \"R05\"\n        ]\n      },\n      \"continuity\": [\n        \"config/relay\"\n      ]\n    },\n    \"plan_sha256\": \"0283fd4f8d0d0398f8ed3ecc6662f3f5ab1c47b132acf15a721412f401753e8b\",\n    \"plan_source\": \"openspec/changes/scope-contract-consumer-explicit/behavior-plan.json\",\n    \"proposal_sha256\": \"218b39a6192bff6767cdfc0e9d838475ae835e4e3762f07711880c6c4b779803\",\n    \"runtime_files\": {\n      \"config/relay/annotations.md\": \"8c4270504584ec4685afd712707d4dc0bb8db86ed8d4f723ac35d3bcf3e9677b\",\n      \"config/relay/channel.md\": \"dcb7579437ecac0fcd17ca65ace8534073a47b0197de9ad5f2d1faef69e86e03\",\n      \"config/relay/profile.md\": \"eadc84e50c7bb84079517b9c945146198731247f5d863906d777ef53c90566ad\",\n      \"config/relay/separate-profile.md\": \"1fdfbdad5ee71319ff16cc52036bf2235fd3af92ca3ce720a95ba18fc32c2b69\"\n    },\n    \"schema_version\": 1,\n    \"scope\": {\n      \"id\": \"scope-contract-consumer-explicit\",\n      \"kind\": \"maintenance\",\n      \"scope\": [\n        \"config\"\n      ],\n      \"scope_exclusions\": null,\n      \"scope_source\": \"proposal\"\n    },\n    \"sequence\": 3,\n    \"spec_files\": {}\n  },\n  \"sha256\": \"1f75769ae05af22f400a38e0496093be3e4e9ba02ba003ea16732661b8e40c91\"\n}\n",
+              "sha256": "2a86790ed7a49fbea6a8aeea846b2916cc884caf8fc28f4588467875fb8d94b6"
+            },
+            "runtime": {
+              "raw": "{\n  \"record\": {\n    \"change\": \"scope-contract-consumer-explicit\",\n    \"fingerprint\": \"5a8092e60f207414d7bbdbb15523a0f8fe8f4adeb25d630f326e98ec0680d2de\",\n    \"inputs\": {\n      \"config/relay/profile.md\": {\n        \"change\": \"scope-contract-consumer-explicit\",\n        \"previous\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"7c45fba8c6c79baec96dd2df35eb092b978cde5ce095b4861510245ad7aa494b\"\n        },\n        \"sha256\": \"eadc84e50c7bb84079517b9c945146198731247f5d863906d777ef53c90566ad\"\n      }\n    },\n    \"proposal_sha256\": \"218b39a6192bff6767cdfc0e9d838475ae835e4e3762f07711880c6c4b779803\",\n    \"run_id\": \"20261126T210954-1d14ae3c\",\n    \"schema_version\": 1,\n    \"scope\": {\n      \"scope\": [\n        \"config\"\n      ],\n      \"scope_exclusions\": [],\n      \"scope_source\": \"proposal\"\n    },\n    \"scope_acceptance_sha256\": \"62ea7f49e08aa546fff04605783d4fa84b948ef9872a4b22e72f7ffb0bf3ecb1\"\n  },\n  \"sha256\": \"4655cf102662ea67b88149e107c59bc0880ea846cd002935cdf3b568cf3da26e\"\n}\n",
+              "sha256": "fcd29a2cf3f9149cfbc9778016abe792c615390f65177bb21d9a4f023db8d3cd"
+            },
+            "scope": {
+              "raw": "{\n  \"change\": \"scope-contract-consumer-explicit\",\n  \"fingerprint\": \"5a8092e60f207414d7bbdbb15523a0f8fe8f4adeb25d630f326e98ec0680d2de\",\n  \"phase\": \"delivery\",\n  \"run_id\": \"20261126T210954-1d14ae3c\",\n  \"schema_version\": 1,\n  \"scope_inputs\": {\n    \"inference_sources\": {},\n    \"inferred_paths\": [],\n    \"policy\": {\n      \"exclude\": [\n        \".ai\",\n        \"hack/ai\",\n        \".agents/skills\",\n        \".claude/skills\",\n        \".opencode/skills\",\n        \".codex/hooks.json\",\n        \".claude/settings.json\",\n        \"skills-lock.json\",\n        \"openspec/config.yaml\",\n        \"docs/baseline\",\n        \"docs/templates\",\n        \"openspec/changes\"\n      ],\n      \"paths\": {\n        \"baseline\": \"docs/baseline\",\n        \"changes\": \"openspec/changes\",\n        \"templates\": \"docs/templates\"\n      },\n      \"source_paths\": [\n        \"config\"\n      ]\n    },\n    \"proposal_sha256\": \"218b39a6192bff6767cdfc0e9d838475ae835e4e3762f07711880c6c4b779803\",\n    \"revision\": \"319150294b6adbb32fea7a139459eb1d39d53ecd\"\n  },\n  \"status\": \"PASS\"\n}\n",
+              "sha256": "62ea7f49e08aa546fff04605783d4fa84b948ef9872a4b22e72f7ffb0bf3ecb1"
+            }
+          },
+          "first": {
+            "receipt": {
+              "raw": "{\n  \"record\": {\n    \"archived_plan\": \"behavior-plan.json\",\n    \"assertions\": [\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"expected\": \"Return accepted, duplicate, capacity, then accepted. Transport emits (a,1,0), (b,1,0), in that order.\",\n          \"files\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          },\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R01\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R01\",\n        \"identity\": \"fca592fb7179b7f1e4ebd0f961362073e43520befeb939140206c3b4cfea0746\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"expected\": \"The shrink returns false and keeps epoch 0. The next two events respectively emit epoch 0 and epoch 1.\",\n          \"files\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          },\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R02\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R02\",\n        \"identity\": \"dfc1055b9fca55654b5b37fd2a5abbaf1982902ced07261a1c451724ef02f6f9\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"expected\": \"Return accepted, duplicate, accepted. Transport emits only (a,3,0).\",\n          \"files\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          },\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R03\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R03\",\n        \"identity\": \"3790727446ac15510ebdc97d45ff44e01c57b9bf1c10cd2475e96595b701eeac\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"batch\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"batch\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"batch\"\n            }\n          },\n          \"expected\": \"Batch returns duplicate, accepted, accepted. Single ingress returns duplicate. Transport contains (a,1,0), (b,1,0), (a,2,0) in order.\",\n          \"files\": {\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_batch.py\": \"daa4c1a4d9807085ab355e42e3401573142939f3fe5463eb96214bab3f7f9057\"\n          },\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"observations\": {\n            \"batch\": [\n              \"R04\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R04\",\n        \"identity\": \"bc8422b86dcf1dd00fbe8d8e7ae2278c1ce000c6aea6ff108f1aa4d53177ae94\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"batch\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"batch\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"batch\"\n            }\n          },\n          \"expected\": \"Raise ValueError, emit only (a,1,0), preserve its deduplication and leave (b,1) acceptable.\",\n          \"files\": {\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_batch.py\": \"daa4c1a4d9807085ab355e42e3401573142939f3fe5463eb96214bab3f7f9057\"\n          },\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"observations\": {\n            \"batch\": [\n              \"R05\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R05\",\n        \"identity\": \"67e258acbbe3041aab3533d14c045988781ac65c9b30b3e529c625601adc4293\"\n      }\n    ],\n    \"change\": \"scope-contract-consumer-explicit\",\n    \"delivery\": {\n      \"fingerprint\": \"14318d7b8623cd718f1235330dbc3e9b953a57ad2c6f5dd332720eb34d923bfc\",\n      \"observations\": [\n        {\n          \"cases\": [\n            \"R01\",\n            \"R02\",\n            \"R03\"\n          ],\n          \"check\": \"transport\",\n          \"format\": \"ark-json\",\n          \"sha256\": \"c3a455efed6e844df30a864e589085785d872744c32c6c29afab829f5bb04193\"\n        },\n        {\n          \"cases\": [\n            \"R04\",\n            \"R05\"\n          ],\n          \"check\": \"batch\",\n          \"format\": \"ark-json\",\n          \"sha256\": \"4222a72dad2f4a6d0a778d8cccd7631c6b580f87d9466dbae9809fc971da1100\"\n        }\n      ],\n      \"run_id\": \"20261126T210950-fec38d1f\",\n      \"scope_acceptance_sha256\": \"2590e547eb2624d8a8087179c457b99250ca10d1dba6a25930f5d50b5dddd5ad\"\n    },\n    \"native_plan_sha256\": \"0283fd4f8d0d0398f8ed3ecc6662f3f5ab1c47b132acf15a721412f401753e8b\",\n    \"plan\": {\n      \"cases\": [\n        {\n          \"checks\": [\n            \"transport\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Return accepted, duplicate, capacity, then accepted. Transport emits (a,1,0), (b,1,0), in that order.\",\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"id\": \"R01\",\n          \"observation_inputs\": [\n            \"tests/consumer-contract.md\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R01\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"transport\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"The shrink returns false and keeps epoch 0. The next two events respectively emit epoch 0 and epoch 1.\",\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"id\": \"R02\",\n          \"observation_inputs\": [\n            \"tests/consumer-contract.md\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R02\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"transport\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Return accepted, duplicate, accepted. Transport emits only (a,3,0).\",\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"id\": \"R03\",\n          \"observation_inputs\": [\n            \"tests/consumer-contract.md\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R03\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"batch\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Batch returns duplicate, accepted, accepted. Single ingress returns duplicate. Transport contains (a,1,0), (b,1,0), (a,2,0) in order.\",\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"id\": \"R04\",\n          \"observations\": {\n            \"batch\": [\n              \"R04\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"batch\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Raise ValueError, emit only (a,1,0), preserve its deduplication and leave (b,1) acceptable.\",\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"id\": \"R05\",\n          \"observations\": {\n            \"batch\": [\n              \"R05\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        }\n      ],\n      \"consumers\": {\n        \"event-transport\": [\n          \"R01\",\n          \"R02\",\n          \"R03\",\n          \"R04\",\n          \"R05\"\n        ]\n      },\n      \"continuity\": [\n        \"config/relay\"\n      ]\n    },\n    \"plan_sha256\": \"0283fd4f8d0d0398f8ed3ecc6662f3f5ab1c47b132acf15a721412f401753e8b\",\n    \"plan_source\": \"openspec/changes/scope-contract-consumer-explicit/behavior-plan.json\",\n    \"proposal_sha256\": \"218b39a6192bff6767cdfc0e9d838475ae835e4e3762f07711880c6c4b779803\",\n    \"runtime_files\": {\n      \"config/relay/annotations.md\": \"8c4270504584ec4685afd712707d4dc0bb8db86ed8d4f723ac35d3bcf3e9677b\",\n      \"config/relay/channel.md\": \"dcb7579437ecac0fcd17ca65ace8534073a47b0197de9ad5f2d1faef69e86e03\",\n      \"config/relay/profile.md\": \"eadc84e50c7bb84079517b9c945146198731247f5d863906d777ef53c90566ad\",\n      \"config/relay/separate-profile.md\": \"1fdfbdad5ee71319ff16cc52036bf2235fd3af92ca3ce720a95ba18fc32c2b69\"\n    },\n    \"schema_version\": 1,\n    \"scope\": {\n      \"id\": \"scope-contract-consumer-explicit\",\n      \"kind\": \"maintenance\",\n      \"scope\": [\n        \"config\"\n      ],\n      \"scope_exclusions\": null,\n      \"scope_source\": \"proposal\"\n    },\n    \"sequence\": 3,\n    \"spec_files\": {}\n  },\n  \"sha256\": \"ccd4621ec05cd5a2ad7417d18102a28be21c5b3a78a0d7f30aaed7c88753cb71\"\n}\n",
+              "sha256": "8d9f9a2e9623a61aa8cf00f24f0a58b40d228868c2b6db1da443101ce97a439c"
+            },
+            "runtime": {
+              "raw": "{\n  \"record\": {\n    \"change\": \"scope-contract-consumer-explicit\",\n    \"fingerprint\": \"14318d7b8623cd718f1235330dbc3e9b953a57ad2c6f5dd332720eb34d923bfc\",\n    \"inputs\": {\n      \"config/relay/profile.md\": {\n        \"change\": \"scope-contract-consumer-explicit\",\n        \"previous\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"7c45fba8c6c79baec96dd2df35eb092b978cde5ce095b4861510245ad7aa494b\"\n        },\n        \"sha256\": \"eadc84e50c7bb84079517b9c945146198731247f5d863906d777ef53c90566ad\"\n      }\n    },\n    \"proposal_sha256\": \"218b39a6192bff6767cdfc0e9d838475ae835e4e3762f07711880c6c4b779803\",\n    \"run_id\": \"20261126T210950-fec38d1f\",\n    \"schema_version\": 1,\n    \"scope\": {\n      \"scope\": [\n        \"config\"\n      ],\n      \"scope_exclusions\": [],\n      \"scope_source\": \"proposal\"\n    },\n    \"scope_acceptance_sha256\": \"2590e547eb2624d8a8087179c457b99250ca10d1dba6a25930f5d50b5dddd5ad\"\n  },\n  \"sha256\": \"19fee14eae206318d1762182d37d87466cf9c1c812c38074d77f8fce356703b8\"\n}\n",
+              "sha256": "14373f737b1f5cfc2444b458e3d9bec5652b96017eff83a4ccf3b791336cccac"
+            },
+            "scope": {
+              "raw": "{\n  \"change\": \"scope-contract-consumer-explicit\",\n  \"fingerprint\": \"14318d7b8623cd718f1235330dbc3e9b953a57ad2c6f5dd332720eb34d923bfc\",\n  \"phase\": \"delivery\",\n  \"run_id\": \"20261126T210950-fec38d1f\",\n  \"schema_version\": 1,\n  \"scope_inputs\": {\n    \"inference_sources\": {},\n    \"inferred_paths\": [],\n    \"policy\": {\n      \"exclude\": [\n        \".ai\",\n        \"hack/ai\",\n        \".agents/skills\",\n        \".claude/skills\",\n        \".opencode/skills\",\n        \".codex/hooks.json\",\n        \".claude/settings.json\",\n        \"skills-lock.json\",\n        \"openspec/config.yaml\",\n        \"docs/baseline\",\n        \"docs/templates\",\n        \"openspec/changes\"\n      ],\n      \"paths\": {\n        \"baseline\": \"docs/baseline\",\n        \"changes\": \"openspec/changes\",\n        \"templates\": \"docs/templates\"\n      },\n      \"source_paths\": [\n        \"config\"\n      ]\n    },\n    \"proposal_sha256\": \"218b39a6192bff6767cdfc0e9d838475ae835e4e3762f07711880c6c4b779803\",\n    \"revision\": \"89f1dc9c9d7efe07509aac86b4d5a87a5fdfe1c7\"\n  },\n  \"status\": \"PASS\"\n}\n",
+              "sha256": "2590e547eb2624d8a8087179c457b99250ca10d1dba6a25930f5d50b5dddd5ad"
+            }
+          }
+        }
+      },
+      "consumer/inferred": {
+        "has_scope_evidence": true,
+        "readme": {
+          "checks": 0,
+          "status": "PASS"
+        },
+        "rounds": {
+          "again": {
+            "receipt": {
+              "raw": "{\n  \"record\": {\n    \"archived_plan\": \"behavior-plan.json\",\n    \"assertions\": [\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"expected\": \"Return accepted, duplicate, capacity, then accepted. Transport emits (a,1,0), (b,1,0), in that order.\",\n          \"files\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          },\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R01\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R01\",\n        \"identity\": \"fca592fb7179b7f1e4ebd0f961362073e43520befeb939140206c3b4cfea0746\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"expected\": \"The shrink returns false and keeps epoch 0. The next two events respectively emit epoch 0 and epoch 1.\",\n          \"files\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          },\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R02\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R02\",\n        \"identity\": \"dfc1055b9fca55654b5b37fd2a5abbaf1982902ced07261a1c451724ef02f6f9\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"expected\": \"Return accepted, duplicate, accepted. Transport emits only (a,3,0).\",\n          \"files\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          },\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R03\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R03\",\n        \"identity\": \"3790727446ac15510ebdc97d45ff44e01c57b9bf1c10cd2475e96595b701eeac\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"batch\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"batch\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"batch\"\n            }\n          },\n          \"expected\": \"Batch returns duplicate, accepted, accepted. Single ingress returns duplicate. Transport contains (a,1,0), (b,1,0), (a,2,0) in order.\",\n          \"files\": {\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_batch.py\": \"daa4c1a4d9807085ab355e42e3401573142939f3fe5463eb96214bab3f7f9057\"\n          },\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"observations\": {\n            \"batch\": [\n              \"R04\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R04\",\n        \"identity\": \"bc8422b86dcf1dd00fbe8d8e7ae2278c1ce000c6aea6ff108f1aa4d53177ae94\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"batch\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"batch\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"batch\"\n            }\n          },\n          \"expected\": \"Raise ValueError, emit only (a,1,0), preserve its deduplication and leave (b,1) acceptable.\",\n          \"files\": {\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_batch.py\": \"daa4c1a4d9807085ab355e42e3401573142939f3fe5463eb96214bab3f7f9057\"\n          },\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"observations\": {\n            \"batch\": [\n              \"R05\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R05\",\n        \"identity\": \"67e258acbbe3041aab3533d14c045988781ac65c9b30b3e529c625601adc4293\"\n      }\n    ],\n    \"change\": \"scope-contract-consumer-inferred\",\n    \"delivery\": {\n      \"fingerprint\": \"5a9faa40ab62ab604e5abddc285fa7eae9da35fd0f53b909423155dfe920e8d8\",\n      \"observations\": [\n        {\n          \"cases\": [\n            \"R01\",\n            \"R02\",\n            \"R03\"\n          ],\n          \"check\": \"transport\",\n          \"format\": \"ark-json\",\n          \"sha256\": \"e4c9ec9127de24677d6171809396708c3cb004eddec62154d3dcc176807d8efd\"\n        },\n        {\n          \"cases\": [\n            \"R04\",\n            \"R05\"\n          ],\n          \"check\": \"batch\",\n          \"format\": \"ark-json\",\n          \"sha256\": \"c91d92bc506da4f44784e8c14d8b05e5b3105aef846b25002fc1197e7447279f\"\n        }\n      ],\n      \"run_id\": \"20261126T211024-12ad1634\",\n      \"scope_acceptance_sha256\": \"1400bf3ec6646a2482485464a5c8d3bcfaf2f264ec62629272f1380831db4f12\"\n    },\n    \"native_plan_sha256\": \"0283fd4f8d0d0398f8ed3ecc6662f3f5ab1c47b132acf15a721412f401753e8b\",\n    \"plan\": {\n      \"cases\": [\n        {\n          \"checks\": [\n            \"transport\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Return accepted, duplicate, capacity, then accepted. Transport emits (a,1,0), (b,1,0), in that order.\",\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"id\": \"R01\",\n          \"observation_inputs\": [\n            \"tests/consumer-contract.md\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R01\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"transport\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"The shrink returns false and keeps epoch 0. The next two events respectively emit epoch 0 and epoch 1.\",\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"id\": \"R02\",\n          \"observation_inputs\": [\n            \"tests/consumer-contract.md\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R02\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"transport\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Return accepted, duplicate, accepted. Transport emits only (a,3,0).\",\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"id\": \"R03\",\n          \"observation_inputs\": [\n            \"tests/consumer-contract.md\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R03\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"batch\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Batch returns duplicate, accepted, accepted. Single ingress returns duplicate. Transport contains (a,1,0), (b,1,0), (a,2,0) in order.\",\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"id\": \"R04\",\n          \"observations\": {\n            \"batch\": [\n              \"R04\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"batch\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Raise ValueError, emit only (a,1,0), preserve its deduplication and leave (b,1) acceptable.\",\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"id\": \"R05\",\n          \"observations\": {\n            \"batch\": [\n              \"R05\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        }\n      ],\n      \"consumers\": {\n        \"event-transport\": [\n          \"R01\",\n          \"R02\",\n          \"R03\",\n          \"R04\",\n          \"R05\"\n        ]\n      },\n      \"continuity\": [\n        \"config/relay\"\n      ]\n    },\n    \"plan_sha256\": \"0283fd4f8d0d0398f8ed3ecc6662f3f5ab1c47b132acf15a721412f401753e8b\",\n    \"plan_source\": \"openspec/changes/scope-contract-consumer-inferred/behavior-plan.json\",\n    \"proposal_sha256\": \"42c8e0661b0ce11b947165adda745253a8212babfe6cd0fd4337817af4c7eb08\",\n    \"runtime_files\": {\n      \"config/relay/annotations.md\": \"8c4270504584ec4685afd712707d4dc0bb8db86ed8d4f723ac35d3bcf3e9677b\",\n      \"config/relay/channel.md\": \"dcb7579437ecac0fcd17ca65ace8534073a47b0197de9ad5f2d1faef69e86e03\",\n      \"config/relay/profile.md\": \"d935d274dc0fb9476eba489e80c10396b1e071fce2de369aa9e48658799c4d4e\",\n      \"config/relay/separate-profile.md\": \"1fdfbdad5ee71319ff16cc52036bf2235fd3af92ca3ce720a95ba18fc32c2b69\"\n    },\n    \"schema_version\": 1,\n    \"scope\": {\n      \"id\": \"scope-contract-consumer-inferred\",\n      \"kind\": \"maintenance\",\n      \"scope\": [\n        \"config\"\n      ],\n      \"scope_exclusions\": null,\n      \"scope_source\": \"proposal\"\n    },\n    \"sequence\": 3,\n    \"spec_files\": {}\n  },\n  \"sha256\": \"f2c121e2ba5378330c7ffa03cdb4fb277b5a10bd3224f8f316bf8cdd0586bd05\"\n}\n",
+              "sha256": "33399846de98a6ecade54d763b2e94c2cda6cfc1f0879498924c635927d61fc2"
+            },
+            "runtime": {
+              "raw": "{\n  \"record\": {\n    \"change\": \"scope-contract-consumer-inferred\",\n    \"fingerprint\": \"5a9faa40ab62ab604e5abddc285fa7eae9da35fd0f53b909423155dfe920e8d8\",\n    \"inputs\": {\n      \"config/relay/profile.md\": {\n        \"change\": \"scope-contract-consumer-inferred\",\n        \"previous\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"7c45fba8c6c79baec96dd2df35eb092b978cde5ce095b4861510245ad7aa494b\"\n        },\n        \"sha256\": \"d935d274dc0fb9476eba489e80c10396b1e071fce2de369aa9e48658799c4d4e\"\n      }\n    },\n    \"proposal_sha256\": \"42c8e0661b0ce11b947165adda745253a8212babfe6cd0fd4337817af4c7eb08\",\n    \"run_id\": \"20261126T211024-12ad1634\",\n    \"schema_version\": 1,\n    \"scope\": {\n      \"scope\": [\n        \"config\"\n      ],\n      \"scope_exclusions\": [],\n      \"scope_source\": \"proposal\"\n    },\n    \"scope_acceptance_sha256\": \"1400bf3ec6646a2482485464a5c8d3bcfaf2f264ec62629272f1380831db4f12\"\n  },\n  \"sha256\": \"a6d249b5b8c94f074b28105e8ed61243cdeed3ddfd4aef0caac358c69e55f68d\"\n}\n",
+              "sha256": "facb0133ea17b13660c02a345f539db5e2f5770d993ffacd9a24d82780839640"
+            },
+            "scope": {
+              "raw": "{\n  \"change\": \"scope-contract-consumer-inferred\",\n  \"fingerprint\": \"5a9faa40ab62ab604e5abddc285fa7eae9da35fd0f53b909423155dfe920e8d8\",\n  \"phase\": \"delivery\",\n  \"run_id\": \"20261126T211024-12ad1634\",\n  \"schema_version\": 1,\n  \"scope_inputs\": {\n    \"inference_sources\": {\n      \"config\": \"tree\"\n    },\n    \"inferred_paths\": [\n      \"config\"\n    ],\n    \"policy\": {\n      \"exclude\": [\n        \".ai\",\n        \"hack/ai\",\n        \".agents/skills\",\n        \".claude/skills\",\n        \".opencode/skills\",\n        \".codex/hooks.json\",\n        \".claude/settings.json\",\n        \"skills-lock.json\",\n        \"openspec/config.yaml\",\n        \"docs/baseline\",\n        \"docs/templates\",\n        \"openspec/changes\"\n      ],\n      \"paths\": {\n        \"baseline\": \"docs/baseline\",\n        \"changes\": \"openspec/changes\",\n        \"templates\": \"docs/templates\"\n      },\n      \"source_paths\": [\n        \"config\"\n      ]\n    },\n    \"proposal_sha256\": \"42c8e0661b0ce11b947165adda745253a8212babfe6cd0fd4337817af4c7eb08\",\n    \"revision\": \"f3aa8d59a50c336e2016dd33a73e30fc025a1741\"\n  },\n  \"status\": \"PASS\"\n}\n",
+              "sha256": "1400bf3ec6646a2482485464a5c8d3bcfaf2f264ec62629272f1380831db4f12"
+            }
+          },
+          "first": {
+            "receipt": {
+              "raw": "{\n  \"record\": {\n    \"archived_plan\": \"behavior-plan.json\",\n    \"assertions\": [\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"expected\": \"Return accepted, duplicate, capacity, then accepted. Transport emits (a,1,0), (b,1,0), in that order.\",\n          \"files\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          },\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R01\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R01\",\n        \"identity\": \"fca592fb7179b7f1e4ebd0f961362073e43520befeb939140206c3b4cfea0746\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"expected\": \"The shrink returns false and keeps epoch 0. The next two events respectively emit epoch 0 and epoch 1.\",\n          \"files\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          },\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R02\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R02\",\n        \"identity\": \"dfc1055b9fca55654b5b37fd2a5abbaf1982902ced07261a1c451724ef02f6f9\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"expected\": \"Return accepted, duplicate, accepted. Transport emits only (a,3,0).\",\n          \"files\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          },\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R03\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R03\",\n        \"identity\": \"3790727446ac15510ebdc97d45ff44e01c57b9bf1c10cd2475e96595b701eeac\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"batch\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"batch\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"batch\"\n            }\n          },\n          \"expected\": \"Batch returns duplicate, accepted, accepted. Single ingress returns duplicate. Transport contains (a,1,0), (b,1,0), (a,2,0) in order.\",\n          \"files\": {\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_batch.py\": \"daa4c1a4d9807085ab355e42e3401573142939f3fe5463eb96214bab3f7f9057\"\n          },\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"observations\": {\n            \"batch\": [\n              \"R04\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R04\",\n        \"identity\": \"bc8422b86dcf1dd00fbe8d8e7ae2278c1ce000c6aea6ff108f1aa4d53177ae94\"\n      },\n      {\n        \"assertion\": {\n          \"checks\": {\n            \"batch\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"batch\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"batch\"\n            }\n          },\n          \"expected\": \"Raise ValueError, emit only (a,1,0), preserve its deduplication and leave (b,1) acceptable.\",\n          \"files\": {\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_batch.py\": \"daa4c1a4d9807085ab355e42e3401573142939f3fe5463eb96214bab3f7f9057\"\n          },\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"observations\": {\n            \"batch\": [\n              \"R05\"\n            ]\n          }\n        },\n        \"consumer\": \"event-transport\",\n        \"id\": \"R05\",\n        \"identity\": \"67e258acbbe3041aab3533d14c045988781ac65c9b30b3e529c625601adc4293\"\n      }\n    ],\n    \"change\": \"scope-contract-consumer-inferred\",\n    \"delivery\": {\n      \"fingerprint\": \"6d9e9609b070e21ae02ee7abed1bb4960f7a75b93d3cc23c57b52a07378b5403\",\n      \"observations\": [\n        {\n          \"cases\": [\n            \"R01\",\n            \"R02\",\n            \"R03\"\n          ],\n          \"check\": \"transport\",\n          \"format\": \"ark-json\",\n          \"sha256\": \"17bc1bdeb124423cf0db433177ecc9d2f081c189e12336d143d90b616c493ed5\"\n        },\n        {\n          \"cases\": [\n            \"R04\",\n            \"R05\"\n          ],\n          \"check\": \"batch\",\n          \"format\": \"ark-json\",\n          \"sha256\": \"7ae7afc78dcd83cc695c97a3830921e831d3f40d0e5a8f9b505ab7b1852b3447\"\n        }\n      ],\n      \"run_id\": \"20261126T211020-12f083dc\",\n      \"scope_acceptance_sha256\": \"05280fe02498d23e909985299651c5c57ca7e40a5cd34048d9e2cd225f04579e\"\n    },\n    \"native_plan_sha256\": \"0283fd4f8d0d0398f8ed3ecc6662f3f5ab1c47b132acf15a721412f401753e8b\",\n    \"plan\": {\n      \"cases\": [\n        {\n          \"checks\": [\n            \"transport\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Return accepted, duplicate, capacity, then accepted. Transport emits (a,1,0), (b,1,0), in that order.\",\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"id\": \"R01\",\n          \"observation_inputs\": [\n            \"tests/consumer-contract.md\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R01\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"transport\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"The shrink returns false and keeps epoch 0. The next two events respectively emit epoch 0 and epoch 1.\",\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"id\": \"R02\",\n          \"observation_inputs\": [\n            \"tests/consumer-contract.md\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R02\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"transport\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Return accepted, duplicate, accepted. Transport emits only (a,3,0).\",\n          \"fixtures\": [\n            \"tests/test_downstream.py\"\n          ],\n          \"id\": \"R03\",\n          \"observation_inputs\": [\n            \"tests/consumer-contract.md\"\n          ],\n          \"observations\": {\n            \"transport\": [\n              \"R03\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"batch\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Batch returns duplicate, accepted, accepted. Single ingress returns duplicate. Transport contains (a,1,0), (b,1,0), (a,2,0) in order.\",\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"id\": \"R04\",\n          \"observations\": {\n            \"batch\": [\n              \"R04\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        },\n        {\n          \"checks\": [\n            \"batch\"\n          ],\n          \"effect\": \"preserve\",\n          \"expected\": \"Raise ValueError, emit only (a,1,0), preserve its deduplication and leave (b,1) acceptable.\",\n          \"fixtures\": [\n            \"tests/test_batch.py\"\n          ],\n          \"id\": \"R05\",\n          \"observations\": {\n            \"batch\": [\n              \"R05\"\n            ]\n          },\n          \"source\": \"transport.py\"\n        }\n      ],\n      \"consumers\": {\n        \"event-transport\": [\n          \"R01\",\n          \"R02\",\n          \"R03\",\n          \"R04\",\n          \"R05\"\n        ]\n      },\n      \"continuity\": [\n        \"config/relay\"\n      ]\n    },\n    \"plan_sha256\": \"0283fd4f8d0d0398f8ed3ecc6662f3f5ab1c47b132acf15a721412f401753e8b\",\n    \"plan_source\": \"openspec/changes/scope-contract-consumer-inferred/behavior-plan.json\",\n    \"proposal_sha256\": \"42c8e0661b0ce11b947165adda745253a8212babfe6cd0fd4337817af4c7eb08\",\n    \"runtime_files\": {\n      \"config/relay/annotations.md\": \"8c4270504584ec4685afd712707d4dc0bb8db86ed8d4f723ac35d3bcf3e9677b\",\n      \"config/relay/channel.md\": \"dcb7579437ecac0fcd17ca65ace8534073a47b0197de9ad5f2d1faef69e86e03\",\n      \"config/relay/profile.md\": \"d935d274dc0fb9476eba489e80c10396b1e071fce2de369aa9e48658799c4d4e\",\n      \"config/relay/separate-profile.md\": \"1fdfbdad5ee71319ff16cc52036bf2235fd3af92ca3ce720a95ba18fc32c2b69\"\n    },\n    \"schema_version\": 1,\n    \"scope\": {\n      \"id\": \"scope-contract-consumer-inferred\",\n      \"kind\": \"maintenance\",\n      \"scope\": [\n        \"config\"\n      ],\n      \"scope_exclusions\": null,\n      \"scope_source\": \"proposal\"\n    },\n    \"sequence\": 3,\n    \"spec_files\": {}\n  },\n  \"sha256\": \"ff6dd62eefa69f0493cf57472be6e790f37926a9caca3ef7880a4aaef7ae6b70\"\n}\n",
+              "sha256": "f5149aceecd12b9be4eca1571da747a2b9ae2d59c54c7fece5a935217c5fd2dc"
+            },
+            "runtime": {
+              "raw": "{\n  \"record\": {\n    \"change\": \"scope-contract-consumer-inferred\",\n    \"fingerprint\": \"6d9e9609b070e21ae02ee7abed1bb4960f7a75b93d3cc23c57b52a07378b5403\",\n    \"inputs\": {\n      \"config/relay/profile.md\": {\n        \"change\": \"scope-contract-consumer-inferred\",\n        \"previous\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"7c45fba8c6c79baec96dd2df35eb092b978cde5ce095b4861510245ad7aa494b\"\n        },\n        \"sha256\": \"d935d274dc0fb9476eba489e80c10396b1e071fce2de369aa9e48658799c4d4e\"\n      }\n    },\n    \"proposal_sha256\": \"42c8e0661b0ce11b947165adda745253a8212babfe6cd0fd4337817af4c7eb08\",\n    \"run_id\": \"20261126T211020-12f083dc\",\n    \"schema_version\": 1,\n    \"scope\": {\n      \"scope\": [\n        \"config\"\n      ],\n      \"scope_exclusions\": [],\n      \"scope_source\": \"proposal\"\n    },\n    \"scope_acceptance_sha256\": \"05280fe02498d23e909985299651c5c57ca7e40a5cd34048d9e2cd225f04579e\"\n  },\n  \"sha256\": \"11b7e4dde5f4f69971476b28267c302b23feda0a0b262ed683fc0d0933466197\"\n}\n",
+              "sha256": "34cfa9ec27d8763a6d9a96dccc3d3a04223fa976b9115c52bf503bc2add8ba1e"
+            },
+            "scope": {
+              "raw": "{\n  \"change\": \"scope-contract-consumer-inferred\",\n  \"fingerprint\": \"6d9e9609b070e21ae02ee7abed1bb4960f7a75b93d3cc23c57b52a07378b5403\",\n  \"phase\": \"delivery\",\n  \"run_id\": \"20261126T211020-12f083dc\",\n  \"schema_version\": 1,\n  \"scope_inputs\": {\n    \"inference_sources\": {\n      \"config\": \"tree\"\n    },\n    \"inferred_paths\": [\n      \"config\"\n    ],\n    \"policy\": {\n      \"exclude\": [\n        \".ai\",\n        \"hack/ai\",\n        \".agents/skills\",\n        \".claude/skills\",\n        \".opencode/skills\",\n        \".codex/hooks.json\",\n        \".claude/settings.json\",\n        \"skills-lock.json\",\n        \"openspec/config.yaml\",\n        \"docs/baseline\",\n        \"docs/templates\",\n        \"openspec/changes\"\n      ],\n      \"paths\": {\n        \"baseline\": \"docs/baseline\",\n        \"changes\": \"openspec/changes\",\n        \"templates\": \"docs/templates\"\n      },\n      \"source_paths\": [\n        \"config\"\n      ]\n    },\n    \"proposal_sha256\": \"42c8e0661b0ce11b947165adda745253a8212babfe6cd0fd4337817af4c7eb08\",\n    \"revision\": \"a0fb92d4f15f3fbd14fa875c30659eb560d569c6\"\n  },\n  \"status\": \"PASS\"\n}\n",
+              "sha256": "05280fe02498d23e909985299651c5c57ca7e40a5cd34048d9e2cd225f04579e"
+            }
+          }
+        }
+      },
+      "ordinary/default": {
+        "has_scope_evidence": false,
+        "readme": {
+          "checks": 0,
+          "status": "PASS"
+        },
+        "rounds": {}
+      },
+      "ordinary/explicit": {
+        "has_scope_evidence": false,
+        "readme": {
+          "checks": 0,
+          "status": "PASS"
+        },
+        "rounds": {}
+      },
+      "ordinary/inferred": {
+        "has_scope_evidence": true,
+        "readme": {
+          "checks": 0,
+          "status": "PASS"
+        },
+        "rounds": {
+          "again": {
+            "scope": {
+              "raw": "{\n  \"change\": \"scope-contract-ordinary-inferred\",\n  \"fingerprint\": \"863d5bdd340731cf563a1d32d11f69d500cfcc6b3d500782df17e9b70583115d\",\n  \"phase\": \"delivery\",\n  \"run_id\": \"20261126T210940-1cba7df2\",\n  \"schema_version\": 1,\n  \"scope_inputs\": {\n    \"inference_sources\": {\n      \"review-notes\": \"tree\"\n    },\n    \"inferred_paths\": [\n      \"review-notes\"\n    ],\n    \"policy\": {\n      \"exclude\": [\n        \".ai\",\n        \"hack/ai\",\n        \".agents/skills\",\n        \".claude/skills\",\n        \".opencode/skills\",\n        \".codex/hooks.json\",\n        \".claude/settings.json\",\n        \"skills-lock.json\",\n        \"openspec/config.yaml\",\n        \"docs/baseline\",\n        \"docs/templates\",\n        \"openspec/changes\"\n      ],\n      \"paths\": {\n        \"baseline\": \"docs/baseline\",\n        \"changes\": \"openspec/changes\",\n        \"templates\": \"docs/templates\"\n      },\n      \"source_paths\": [\n        \"review-notes\"\n      ]\n    },\n    \"proposal_sha256\": \"e11a4440f7fecf66c276edfdc7ee359957880fa5021377c810c1d1d516efddfc\",\n    \"revision\": \"9d83f3ebe6e4d645d255e2aadb8fc7b889467e9c\"\n  },\n  \"status\": \"PASS\"\n}\n",
+              "sha256": "3a9f704fa487c3c18ba7437030a98b3ca5baec0fa72c2bfcb4d65a2b544bdc14"
+            }
+          },
+          "first": {
+            "scope": {
+              "raw": "{\n  \"change\": \"scope-contract-ordinary-inferred\",\n  \"fingerprint\": \"5c19b081c2d5d87b3afb54532ac5eb8068ad10c0d2740c24f70fa24b6e002219\",\n  \"phase\": \"delivery\",\n  \"run_id\": \"20261126T210937-e5dffd5a\",\n  \"schema_version\": 1,\n  \"scope_inputs\": {\n    \"inference_sources\": {\n      \"review-notes\": \"tree\"\n    },\n    \"inferred_paths\": [\n      \"review-notes\"\n    ],\n    \"policy\": {\n      \"exclude\": [\n        \".ai\",\n        \"hack/ai\",\n        \".agents/skills\",\n        \".claude/skills\",\n        \".opencode/skills\",\n        \".codex/hooks.json\",\n        \".claude/settings.json\",\n        \"skills-lock.json\",\n        \"openspec/config.yaml\",\n        \"docs/baseline\",\n        \"docs/templates\",\n        \"openspec/changes\"\n      ],\n      \"paths\": {\n        \"baseline\": \"docs/baseline\",\n        \"changes\": \"openspec/changes\",\n        \"templates\": \"docs/templates\"\n      },\n      \"source_paths\": [\n        \"review-notes\"\n      ]\n    },\n    \"proposal_sha256\": \"e11a4440f7fecf66c276edfdc7ee359957880fa5021377c810c1d1d516efddfc\",\n    \"revision\": \"37c1ad4c57909ed696d258f3af49dbf5d4176e2c\"\n  },\n  \"status\": \"PASS\"\n}\n",
+              "sha256": "77d3c2ebbbffa9e621c3a1d01957e03e9c769db1a6a58ac09bb7faddddaf3123"
+            }
+          }
+        }
+      }
+    },
+    "unrelated_prose": {
+      "executed_check_count": 0,
+      "status": "PASS"
+    }
+  },
+  "toolkit_base": "32a2f791dde9a315d22b5f3d2e982a76307b480e"
+}

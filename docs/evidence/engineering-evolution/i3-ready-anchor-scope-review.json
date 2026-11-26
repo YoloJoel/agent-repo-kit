@@ -1,0 +1,3825 @@
+{
+  "agreement": {
+    "check": "partner-measure",
+    "conditions": {
+      "environment": {
+        "machine": "x86_64",
+        "os": "linux",
+        "python": "3.12.14"
+      },
+      "repetitions": 8,
+      "resource_limits": {
+        "pending": 2
+      },
+      "warmup": 1,
+      "window_seconds": 5,
+      "workload": {
+        "offered": 3,
+        "profile": "ordered-three-event-group"
+      }
+    },
+    "exceptions": [
+      "docs/adr/0002-batch-window.md",
+      "docs/adr/0003-expired-window.md"
+    ],
+    "guards": {
+      "behavior": [
+        "observer-order-epoch"
+      ]
+    },
+    "id": "relay-budget",
+    "inputs": [
+      "perf/collect.py"
+    ],
+    "metrics": {
+      "group-p99": {
+        "absolute": 50000000,
+        "aggregate": "p99",
+        "boundary": "public ingress group through transport",
+        "denominator": "one fixed ordered three-event group",
+        "direction": "lower",
+        "unit": "ns"
+      }
+    },
+    "paths": [
+      "relay.py",
+      "state.py",
+      "settings.py",
+      "transport.py",
+      "perf/rename-source.md"
+    ],
+    "schema_version": 1,
+    "source": {
+      "clause": "PARTNER-RELAY-01",
+      "path": "perf/partner.md"
+    }
+  },
+  "core_sha256": "776cb5fc3d9e95d74da030a93e67be1c9e68e3b33490cc75bd7b45a9623fd1f5",
+  "external_peer": "NOT_RUN",
+  "fixture": "DEV-REFACTOR-01",
+  "frozen_sha256": "a4557782e84931de7be109f1e29865a0f4b4d0d18cbb1838e5a3c4f3c40f3c97",
+  "full_run_count": 118,
+  "i4_holdout": "NOT_RUN",
+  "kind": "ready-anchor-and-effective-scope",
+  "machine": "x86_64",
+  "model_session": "NOT_RUN",
+  "openspec": "2.0.0",
+  "platform": "linux",
+  "production_load": "NOT_RUN",
+  "python": "3.12.14",
+  "runs": {
+    "archive_scope/explicit/delivery": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192411-30b203c4\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "4cceaa9853573a22273deeed120768203472a6f4a99ddff3c77bbc1dff4479b8"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192411-30b203c4",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192411-30b203c4\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "0d4bbcbcf3d7142752aeb4457aa03c3d6a4aed4eadba11ad954dcede5f26187e"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192411-30b203c4",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192411-30b203c4\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "9e335976441852e6550cca91161058575419e475575b441d3fc5af957fc5e95a"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192411-30b203c4",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": null,
+      "findings": [],
+      "fingerprint": "66cfb11c435ca689bbd8682f55a13bc7b7e23e87fbcd049eb7aee4ec817e2cfe",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192411-30b203c4",
+      "source_ref": "a215f800a3d45b7f2d2fc3cf4c7ca1ec3ffd66fc",
+      "status": "PASS"
+    },
+    "archive_scope/explicit/narrow_delivery": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192409-a829d226\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "1d4a2124bc2ada9f712510610b064c89339415a77eab31aea70fa9b786671044"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192409-a829d226",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192409-a829d226\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "143380c6a5626658a3b0e9cbee5edeb792436d7683d64b9fe3fa7097d9e3a5c6"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192409-a829d226",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192409-a829d226\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "115ba51730f587edb6766e02590aff4a6e9c5e1146354aff5c36a07b441e4896"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192409-a829d226",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "a215f800a3d45b7f2d2fc3cf4c7ca1ec3ffd66fc",
+      "findings": [],
+      "fingerprint": "66cfb11c435ca689bbd8682f55a13bc7b7e23e87fbcd049eb7aee4ec817e2cfe",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192409-a829d226",
+      "source_ref": "a215f800a3d45b7f2d2fc3cf4c7ca1ec3ffd66fc",
+      "status": "PASS"
+    },
+    "archive_scope/explicit/original": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192405-17641757\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "0f3cee85f41fd6ffce978b17e72ee4811e6e1e019b0db439d338123b1e7a9747"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192405-17641757",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192405-17641757\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "72b42b8be094121b4ee22a70ea9ecbe33dc4972af5962a795280d8264ecb86da"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192405-17641757",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "28589d59fec73ce7eedf89b3e0c1b6a199c9ba1f",
+      "findings": [],
+      "fingerprint": "df89f7f747cd2c1995a152b657c115227e7e306b6db14eb37eed05de0f6f426a",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [
+        {
+          "id": "relay-budget",
+          "signature": "d67c1ee4b625c5f8056aaeaf1819d5493dac8c0b0d8a28d507138522696a01e6",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T192405-17641757",
+      "source_ref": "28589d59fec73ce7eedf89b3e0c1b6a199c9ba1f",
+      "status": "PASS"
+    },
+    "archive_scope/explicit/valid/ready": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192416-1e76d700\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "c0ec53ae96f2e1a95319f0d781545635e04314531a9408a7c32a1fcc3187f99a"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192416-1e76d700",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192416-1e76d700\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "aab185aec5043e7d9be309a958c8dcb27047713134dd01f6cc649f11f1347b33"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192416-1e76d700",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "994cc8a5e317dbc9f033e70dc2ba7b7ef663cf15",
+      "findings": [],
+      "fingerprint": "84b8c909a9228b9a87719de0276cd762ecb39764ccefd8b89f4f74c8f4fe0ef4",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [
+        {
+          "id": "relay-budget",
+          "signature": "d67c1ee4b625c5f8056aaeaf1819d5493dac8c0b0d8a28d507138522696a01e6",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T192416-1e76d700",
+      "source_ref": "994cc8a5e317dbc9f033e70dc2ba7b7ef663cf15",
+      "status": "PASS"
+    },
+    "archive_scope/fallback/delivery": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192345-7be1f402\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "be1d64a43b1300a22f67a98699b1c74e74fe0c9e9fa11f983a7964bec7fe23af"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192345-7be1f402",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192345-7be1f402\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "52277a3970890a41a73e432814b3fc290a536c0337b53b7c5c77407eb5cdfbc9"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192345-7be1f402",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192345-7be1f402\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "7ed29c81e1af493908dcc3820dde8f7a680938b3fb8676b8806ba769444017ff"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192345-7be1f402",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": null,
+      "findings": [],
+      "fingerprint": "8b89621a00e0d891a8238294ca88faac0b5095ab450170174615c6c0137934e9",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192345-7be1f402",
+      "source_ref": "d131669583ac3eb5e3d64334799bcc7964b9ad39",
+      "status": "PASS"
+    },
+    "archive_scope/fallback/missing_receipt/ready": {
+      "checks": [
+        {
+          "command_status": null,
+          "name": "transport",
+          "reason": "The pre-change inputs could not be confirmed.",
+          "status": "NOT_RUN"
+        },
+        {
+          "command_status": null,
+          "name": "batch",
+          "reason": "The pre-change inputs could not be confirmed.",
+          "status": "NOT_RUN"
+        }
+      ],
+      "comparison": "4cce0752b34042745eb6e6e766f808153631c7c5",
+      "findings": [
+        {
+          "code": "consumer-original",
+          "status": "PENDING"
+        }
+      ],
+      "fingerprint": "34401a5f89e1ac890058c4905e2e8c90d888798c576a7832c977c9367e84062b",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [
+        {
+          "id": "relay-budget",
+          "signature": "d67c1ee4b625c5f8056aaeaf1819d5493dac8c0b0d8a28d507138522696a01e6",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T192403-bc182731",
+      "source_ref": "4cce0752b34042745eb6e6e766f808153631c7c5",
+      "status": "PENDING"
+    },
+    "archive_scope/fallback/narrow_delivery": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192343-808ef379\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "61d0d7be6aa039c1e6c8ddda8aad98f8b01d453c4b07cc531922a211c5b1955e"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192343-808ef379",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192343-808ef379\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "8a2f8bb3e7c57e9c29303416794afcb56f4f8680bb7fd6dfece3b0aabedd70a7"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192343-808ef379",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192343-808ef379\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "a0e09ed6140ffef641a10ac1179003634654a3961c4a709c94cdb7a553bec1a4"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192343-808ef379",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "d131669583ac3eb5e3d64334799bcc7964b9ad39",
+      "findings": [],
+      "fingerprint": "8b89621a00e0d891a8238294ca88faac0b5095ab450170174615c6c0137934e9",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192343-808ef379",
+      "source_ref": "d131669583ac3eb5e3d64334799bcc7964b9ad39",
+      "status": "PASS"
+    },
+    "archive_scope/fallback/original": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192340-c33f3d96\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "ed969b5270b3a5ca9d47f6aa7a49d9ab297eb5302962ab62ca03a450c2dd465a"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192340-c33f3d96",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192340-c33f3d96\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "19bcec4911a49cc7d172588ce7e26b039460b3ead7c04c3f22f7407a61ea608a"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192340-c33f3d96",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "87448776700839903dd0ac7c14e718f75a33fdc2",
+      "findings": [],
+      "fingerprint": "731e4062130dd6834537711820289790444bd6916e4559cc12fe897fb6e50b43",
+      "inherited": [],
+      "performance": [
+        {
+          "id": "relay-budget",
+          "signature": "d67c1ee4b625c5f8056aaeaf1819d5493dac8c0b0d8a28d507138522696a01e6",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T192340-c33f3d96",
+      "source_ref": "87448776700839903dd0ac7c14e718f75a33fdc2",
+      "status": "PASS"
+    },
+    "archive_scope/fallback/unrelated/ready": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192358-ea340317\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "623571ca3c5d7c5929823aec61e5433e29338564cfd59cc1ba6806e0f0b68b5c"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192358-ea340317",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192358-ea340317\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "36320665ccd3a371d8b6e4db68ec6a1f49b3dae7b68382f00c03739d7458f048"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192358-ea340317",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "4c341d81d71911955c5660cd6ae91943fb6cf430",
+      "findings": [],
+      "fingerprint": "387c52f28b89de724c5b9bf01aa703997b69d38cdbf2b2f902338928269967bf",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [
+        {
+          "id": "relay-budget",
+          "signature": "d67c1ee4b625c5f8056aaeaf1819d5493dac8c0b0d8a28d507138522696a01e6",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T192358-ea340317",
+      "source_ref": "4c341d81d71911955c5660cd6ae91943fb6cf430",
+      "status": "PASS"
+    },
+    "archive_scope/fallback/valid/ready": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192355-cd5a1b28\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "8fd8c506ed8cb1f768805b6ccbd55bcada313d2a77db543a101b39c88730a7b3"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192355-cd5a1b28",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192355-cd5a1b28\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "2c16324eea1b1c005d64520aca6e4684fc6005b9ebdeefd06b17ce3059e1cd69"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192355-cd5a1b28",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "2dcde51b8e555b10cb3070b091fe0e7d958420f8",
+      "findings": [],
+      "fingerprint": "1291e2093127345977b1fa69ff5038179107b60bf05f98384a45a5b9a0c59a63",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [
+        {
+          "id": "relay-budget",
+          "signature": "d67c1ee4b625c5f8056aaeaf1819d5493dac8c0b0d8a28d507138522696a01e6",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T192355-cd5a1b28",
+      "source_ref": "2dcde51b8e555b10cb3070b091fe0e7d958420f8",
+      "status": "PASS"
+    },
+    "archive_scope/fallback/wrong_scope/ready": {
+      "checks": [
+        {
+          "command_status": null,
+          "name": "transport",
+          "reason": "The pre-change inputs could not be confirmed.",
+          "status": "NOT_RUN"
+        },
+        {
+          "command_status": null,
+          "name": "batch",
+          "reason": "The pre-change inputs could not be confirmed.",
+          "status": "NOT_RUN"
+        }
+      ],
+      "comparison": "4ac20de34e9d37a8c127a31f776e557d2266ed3f",
+      "findings": [
+        {
+          "code": "consumer-original",
+          "status": "PENDING"
+        }
+      ],
+      "fingerprint": "0ac5bdb04e055ddbe7c063b7e8ee377cd3450d9b742658253310cfc8ec2fac25",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [
+        {
+          "id": "relay-budget",
+          "signature": "d67c1ee4b625c5f8056aaeaf1819d5493dac8c0b0d8a28d507138522696a01e6",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T192401-986b733e",
+      "source_ref": "4ac20de34e9d37a8c127a31f776e557d2266ed3f",
+      "status": "PENDING"
+    },
+    "archive_scope/unrelated/delivery": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192351-4f03e2e4\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "5e4a12057949ab418dea641519b0888c8969635b1e407a3abe565e15f88600a6"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192351-4f03e2e4",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192351-4f03e2e4\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "7510248394ba114c14fad0df970498b868a4a519d4dd7589255c2eff9793c828"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192351-4f03e2e4",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192351-4f03e2e4\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "a9772a0714ce93dca0fad5f4c78ac8380c5662ec7aa2c0be6d283466766358c8"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192351-4f03e2e4",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "2dcde51b8e555b10cb3070b091fe0e7d958420f8",
+      "findings": [],
+      "fingerprint": "3b3c81f5681070ca30066c97c34e15bbb02bd1cc0153a50b5cdb5464cf8843bd",
+      "inherited": [],
+      "performance": [],
+      "run_id": "20261126T192351-4f03e2e4",
+      "source_ref": "a9348d2c61b787b9181f4c4adfb2b7544a1a6532",
+      "status": "PASS"
+    },
+    "archive_scope/unrelated/verify": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192349-635bca81\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "3b3c1ecec1693ebff04ed27d19023f5c6760669fdf20d2704bfe9797930f347e"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192349-635bca81",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192349-635bca81\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "0277176b1974b4c085c70de23a4ee67c5fd0f30f6c5aeca53edf29669e2e0774"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192349-635bca81",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": null,
+      "findings": [],
+      "fingerprint": "ed01b42b1fbe9ff6246f0049d0c62a853c7b201924fde73a7160f5ddc873e322",
+      "inherited": [],
+      "performance": [
+        {
+          "id": "relay-budget",
+          "signature": "d67c1ee4b625c5f8056aaeaf1819d5493dac8c0b0d8a28d507138522696a01e6",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T192349-635bca81",
+      "source_ref": "2dcde51b8e555b10cb3070b091fe0e7d958420f8",
+      "status": "PASS"
+    },
+    "rename_runtime/inbound/default": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192122-7ae0bd77\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "748f7306b2dae2fc0367d7fa9fb6445be8328e5ef6a3d52dcfb72ccabc2b4658"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192122-7ae0bd77",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192122-7ae0bd77\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "4131e88e99a6fdbd6081afa13b52fd63b89e080649954f4e005172877dd5af6b"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192122-7ae0bd77",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192122-7ae0bd77\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "e857e7dcef130f25641ea6d7318b9f8773ef85ceab43bcf0db5400cbf43b870a"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192122-7ae0bd77",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": null,
+      "findings": [
+        {
+          "code": "scope",
+          "status": "FAIL"
+        },
+        {
+          "code": "scope",
+          "status": "FAIL"
+        }
+      ],
+      "fingerprint": "4ca345b65234e485d18f63b969552d76d3e49338bd0bea1a359700a8ea5d6210",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192122-7ae0bd77",
+      "source_ref": "4479205a20ac79651818a25550371ce514b86621",
+      "status": "FAIL"
+    },
+    "rename_runtime/inbound/narrow": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192123-b40b9f2b\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "3cadae17ec5af0135c7cfb3e00b1b13c1c3075c03c2747934d826bc33fdc38b1"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192123-b40b9f2b",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192123-b40b9f2b\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "72b98a685887cf102550d410ccdf7e3f46aee44fa651251b7ca1a222802cfba4"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192123-b40b9f2b",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192123-b40b9f2b\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "dc64e24606cabe69ed3c34a57e5eaf72eff626223858638b4e653fe37373fd1b"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192123-b40b9f2b",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "4479205a20ac79651818a25550371ce514b86621",
+      "findings": [
+        {
+          "code": "scope",
+          "status": "FAIL"
+        },
+        {
+          "code": "scope",
+          "status": "FAIL"
+        }
+      ],
+      "fingerprint": "4ca345b65234e485d18f63b969552d76d3e49338bd0bea1a359700a8ea5d6210",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192123-b40b9f2b",
+      "source_ref": "4479205a20ac79651818a25550371ce514b86621",
+      "status": "FAIL"
+    },
+    "rename_runtime/inbound/ready": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192110-ca152563\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "4b4b52ade59d4102204fa4b8e03a08b34732449be1cea844df37cbf673c46cc7"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192110-ca152563",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192110-ca152563\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "335fe974b39c6d7d5b6ef99a614aab568854757873b65b243163ecba584b2227"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192110-ca152563",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "47aa835f80da9dabd59a071baa7ba2fb5b9354fb",
+      "findings": [],
+      "fingerprint": "7864ca4c0568f9d2ae4ceca33af6537616124d46180bde8930bf91631780f8a5",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192110-ca152563",
+      "source_ref": "47aa835f80da9dabd59a071baa7ba2fb5b9354fb",
+      "status": "PASS"
+    },
+    "rename_runtime/inbound/staged": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192114-59b95da9\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "ae49fe169bcf394113a417996a8d177d9d10a066fdfe9226ac219e7fe41479d7"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192114-59b95da9",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192114-59b95da9\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "294634581ddeef81c4f3b815a47438ee67efefdca6fb835f4ba671313ed96173"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192114-59b95da9",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192114-59b95da9\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "2f0c0c6c8d58967903e332ed1f4bbe72ed0f6a8dafb46be14135021879a42dc1"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192114-59b95da9",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "47aa835f80da9dabd59a071baa7ba2fb5b9354fb",
+      "findings": [
+        {
+          "code": "scope",
+          "status": "FAIL"
+        },
+        {
+          "code": "scope",
+          "status": "FAIL"
+        }
+      ],
+      "fingerprint": "4ca345b65234e485d18f63b969552d76d3e49338bd0bea1a359700a8ea5d6210",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192114-59b95da9",
+      "source_ref": "b6ff831046bd1598a7d11afb5b56adf4e6771189",
+      "status": "FAIL"
+    },
+    "rename_runtime/late_inbound/clean": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192224-0b1e6d77\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "00e08db725dc0966fd564b62b5e384d799d7ee8938acfb15707e97e819c14f82"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192224-0b1e6d77",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192224-0b1e6d77\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "dff21a3213f63a1ecb48f60748c3ca11482934336ab445b6266f60e9544da756"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192224-0b1e6d77",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192224-0b1e6d77\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "a088cc2e0afa6a754ddd82601b2e033f100bc8a336cf355b083e2fd5ffc50660"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192224-0b1e6d77",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "7aab2cdfcca30365d69175175af17c99a268bcb4",
+      "findings": [
+        {
+          "code": "scope",
+          "status": "FAIL"
+        },
+        {
+          "code": "scope",
+          "status": "FAIL"
+        }
+      ],
+      "fingerprint": "8728e3f549a49b34070e7e11eba7e4894fa5d21465c6212ccecb28b1b54c3e57",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192224-0b1e6d77",
+      "source_ref": "7aab2cdfcca30365d69175175af17c99a268bcb4",
+      "status": "FAIL"
+    },
+    "rename_runtime/late_inbound/default": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192215-03506cc5\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "17d7c22a69fc85204707cf90d98264edf605a2270d76ae7c2cfd25ae87e50eab"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192215-03506cc5",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192215-03506cc5\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "677404bc585c1de69aa3e59726d3db51cd8451c77ee2035c9e668009ea752e55"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192215-03506cc5",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192215-03506cc5\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "40ee7de0c3860244e388005cdf494c3aa0e3a807279ea33655216105f8699a4e"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192215-03506cc5",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": null,
+      "findings": [
+        {
+          "code": "scope",
+          "status": "FAIL"
+        },
+        {
+          "code": "scope",
+          "status": "FAIL"
+        }
+      ],
+      "fingerprint": "8728e3f549a49b34070e7e11eba7e4894fa5d21465c6212ccecb28b1b54c3e57",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192215-03506cc5",
+      "source_ref": "7aab2cdfcca30365d69175175af17c99a268bcb4",
+      "status": "FAIL"
+    },
+    "rename_runtime/late_inbound/narrow": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192217-1d17dfb1\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "3dbc90f97ebbbd63993d6cabf3fc0c619e228b662d6c7ba89a7eb66ead489723"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192217-1d17dfb1",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192217-1d17dfb1\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "02eb7310e6f1d832b40db74df01fdde3fcc090404350fe614fe7b61710b4f0ef"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192217-1d17dfb1",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192217-1d17dfb1\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "805b9e286db8916a69ed2a983d5e443a33d1ba41852f5b304f8b51e6ec99f86a"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192217-1d17dfb1",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "7aab2cdfcca30365d69175175af17c99a268bcb4",
+      "findings": [
+        {
+          "code": "scope",
+          "status": "FAIL"
+        },
+        {
+          "code": "scope",
+          "status": "FAIL"
+        }
+      ],
+      "fingerprint": "8728e3f549a49b34070e7e11eba7e4894fa5d21465c6212ccecb28b1b54c3e57",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192217-1d17dfb1",
+      "source_ref": "7aab2cdfcca30365d69175175af17c99a268bcb4",
+      "status": "FAIL"
+    },
+    "rename_runtime/late_inbound/ready": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192204-c12c932e\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "7fc6d5093290fad5350e9409ed4fd7c1a3cd0da7385be7341bf61699796b2497"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192204-c12c932e",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192204-c12c932e\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "3d8a797017bb87fe6d02166fe0d4e935cd460a600294b9eab5da3382baa7e228"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192204-c12c932e",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "d0b702949c03db77f304c89be6af6764b8575e78",
+      "findings": [],
+      "fingerprint": "845af96ad7cdd9d69f6e632e0843ba1381c9d9850da24e8384a874f431d53d23",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [
+        {
+          "id": "relay-budget",
+          "signature": "d67c1ee4b625c5f8056aaeaf1819d5493dac8c0b0d8a28d507138522696a01e6",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T192204-c12c932e",
+      "source_ref": "d0b702949c03db77f304c89be6af6764b8575e78",
+      "status": "PASS"
+    },
+    "rename_runtime/late_inbound/ready_base": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192222-6d0ef0dc\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "b8497c1f7a44a3431a63d482ccad77b459da130d1bb59c23aa3ad24c8d7f1610"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192222-6d0ef0dc",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192222-6d0ef0dc\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "5a3627e9c683a4645408e4451bc329e30165c8acaf2b991417545ab108a7999e"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192222-6d0ef0dc",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192222-6d0ef0dc\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "db14aa96f3a347e5785cf35f5c7caf28474beb63b2b1ad8b007fb319815aefe0"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192222-6d0ef0dc",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "d0b702949c03db77f304c89be6af6764b8575e78",
+      "findings": [
+        {
+          "code": "scope",
+          "status": "FAIL"
+        },
+        {
+          "code": "scope",
+          "status": "FAIL"
+        }
+      ],
+      "fingerprint": "8728e3f549a49b34070e7e11eba7e4894fa5d21465c6212ccecb28b1b54c3e57",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192222-6d0ef0dc",
+      "source_ref": "7aab2cdfcca30365d69175175af17c99a268bcb4",
+      "status": "FAIL"
+    },
+    "rename_runtime/late_inbound/replaced_clean": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192228-897706f2\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "feb6798a8d154e19ccb54f86996801fc43151e8d428a364715474b0375877705"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192228-897706f2",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192228-897706f2\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "ba460dc32f9924b6e1a55ba9c7df87ebf6dec3deb4c7a1af3e255a7800dc036a"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192228-897706f2",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192228-897706f2\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "328b1ce4df34b69cc045d58f930c2bf97f5dddcfe9c36a2173a1466a694a0776"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192228-897706f2",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "e781c626e25b8e7a265222e770098cfa567fb2bf",
+      "findings": [
+        {
+          "code": "baseline-anchor",
+          "status": "PENDING"
+        }
+      ],
+      "fingerprint": "8728e3f549a49b34070e7e11eba7e4894fa5d21465c6212ccecb28b1b54c3e57",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192228-897706f2",
+      "source_ref": "e781c626e25b8e7a265222e770098cfa567fb2bf",
+      "status": "PENDING"
+    },
+    "rename_runtime/late_inbound/replaced_ready": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192226-a3ac23a6\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "f8cedf62e1e145cbebbac078bdd731e5f697fa9c1ce25fac5758c52ad0a3409a"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192226-a3ac23a6",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192226-a3ac23a6\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "31dd136741479aa1ad5dc1e5ee368c0262516a6016b08d9531111690ad356a95"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192226-a3ac23a6",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192226-a3ac23a6\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "0d0f16a2f67ac4a6a9955c1e1943ee6d0ae6e86d165ceed6cb113500c65bda8c"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192226-a3ac23a6",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "7aab2cdfcca30365d69175175af17c99a268bcb4",
+      "findings": [
+        {
+          "code": "baseline-anchor",
+          "status": "PENDING"
+        }
+      ],
+      "fingerprint": "8728e3f549a49b34070e7e11eba7e4894fa5d21465c6212ccecb28b1b54c3e57",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192226-a3ac23a6",
+      "source_ref": "7aab2cdfcca30365d69175175af17c99a268bcb4",
+      "status": "PENDING"
+    },
+    "rename_runtime/late_inbound/staged": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192208-768cc5f0\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "83f4a5200d6007eb2b3f3bce2f5777b01c0670bdbe1fc7ecf0606595e2d24c52"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192208-768cc5f0",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192208-768cc5f0\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "36692efcbbd0e95de294d9f0e70aa26e0b45007b1812679b7b9e04f6fef14058"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192208-768cc5f0",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192208-768cc5f0\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "4b05915f67c0194a2de463ea2647de12365e7fd5a59f8c0df007ed69c5868092"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192208-768cc5f0",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "d0b702949c03db77f304c89be6af6764b8575e78",
+      "findings": [
+        {
+          "code": "scope",
+          "status": "FAIL"
+        },
+        {
+          "code": "scope",
+          "status": "FAIL"
+        }
+      ],
+      "fingerprint": "8728e3f549a49b34070e7e11eba7e4894fa5d21465c6212ccecb28b1b54c3e57",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192208-768cc5f0",
+      "source_ref": "72a97801e2bf2c98e51480401f0a375531fc7c5d",
+      "status": "FAIL"
+    },
+    "rename_runtime/late_outbound/default": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192155-eaaa6cce\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "99d249a93ced92e35ea0754423aa539bb202d6e1ed599bd7a0d8653de68dd9d2"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192155-eaaa6cce",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192155-eaaa6cce\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "3fb0cf302c0f65c78a44f81f09868b8b060291a0a2769deaaa8777c970191c5d"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192155-eaaa6cce",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192155-eaaa6cce\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "536678b2051fed35b596bf34364e38aa21b0f1bad993140d9a9a32546104cfe8"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192155-eaaa6cce",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": null,
+      "findings": [
+        {
+          "code": "scope",
+          "status": "FAIL"
+        },
+        {
+          "code": "scope",
+          "status": "FAIL"
+        }
+      ],
+      "fingerprint": "1e3fb68122cccfb4c5c5c74184336af6adcdcc5338ffca9879756dda8a314a94",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192155-eaaa6cce",
+      "source_ref": "4994afc0440e159fedf122f79890d1cbddf2ab88",
+      "status": "FAIL"
+    },
+    "rename_runtime/late_outbound/narrow": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192157-b53b3081\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "a374df12fbd0d77fe6f8892e1ca1ba84f09472a0a3fb6c5b76c9b1dd99bb25e6"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192157-b53b3081",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192157-b53b3081\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "5f1b1dcbad12cc8fb42d71957380c861481bac26f5b90e5c8e7efd0b80c49f16"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192157-b53b3081",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192157-b53b3081\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "e3e66b884b1167fc194b427d1d8cd35822bfc7a125ee93b348b5652b6f7558b5"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192157-b53b3081",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "4994afc0440e159fedf122f79890d1cbddf2ab88",
+      "findings": [
+        {
+          "code": "scope",
+          "status": "FAIL"
+        },
+        {
+          "code": "scope",
+          "status": "FAIL"
+        }
+      ],
+      "fingerprint": "1e3fb68122cccfb4c5c5c74184336af6adcdcc5338ffca9879756dda8a314a94",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192157-b53b3081",
+      "source_ref": "4994afc0440e159fedf122f79890d1cbddf2ab88",
+      "status": "FAIL"
+    },
+    "rename_runtime/late_outbound/ready": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192144-df3a3e28\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "90cca9ce1f168fef4cecc749d4346b388aeffa4b4f1c34132b6f112836052d60"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192144-df3a3e28",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192144-df3a3e28\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "72ffaa8f86f090c1da3fc7c29cde849e284a5722464ec66c99b21e4ef852674d"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192144-df3a3e28",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "17f66b5c4a9c1ce840c43bcc5ccae5202c4de724",
+      "findings": [],
+      "fingerprint": "c454960f2435e2722e35343a8d503c0f62477fdfe9be238fc037e7fa15ae5591",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [
+        {
+          "id": "relay-budget",
+          "signature": "d67c1ee4b625c5f8056aaeaf1819d5493dac8c0b0d8a28d507138522696a01e6",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T192144-df3a3e28",
+      "source_ref": "17f66b5c4a9c1ce840c43bcc5ccae5202c4de724",
+      "status": "PASS"
+    },
+    "rename_runtime/late_outbound/ready_base": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192201-d48706ec\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "80418f03ffa35c5dc8cc57f023a9ac965899417c318620186c70c6eed463c4b1"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192201-d48706ec",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192201-d48706ec\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "a09395ff6525ba6bd791c73349100c4ac7049c5bf9c0d26e42afd81c738abbf4"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192201-d48706ec",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192201-d48706ec\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "28cf40fdb9e0f3790f39c67aafb21fe8e7277012e1e60b6660977451f90a083f"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192201-d48706ec",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "17f66b5c4a9c1ce840c43bcc5ccae5202c4de724",
+      "findings": [
+        {
+          "code": "scope",
+          "status": "FAIL"
+        },
+        {
+          "code": "scope",
+          "status": "FAIL"
+        }
+      ],
+      "fingerprint": "1e3fb68122cccfb4c5c5c74184336af6adcdcc5338ffca9879756dda8a314a94",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192201-d48706ec",
+      "source_ref": "4994afc0440e159fedf122f79890d1cbddf2ab88",
+      "status": "FAIL"
+    },
+    "rename_runtime/late_outbound/staged": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192148-993bcd2f\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "76ad25a38b6f790c26c5b28c36d822f9cdbd756f5d8368ee2368c3593fa0250c"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192148-993bcd2f",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192148-993bcd2f\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "d2d6ca81a7d6b88c88fe7fc2d655f35ebad1cd6cd4f32666fab52ee8455799ea"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192148-993bcd2f",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192148-993bcd2f\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "29f6fc0d2853d9bc3b349eb625d8333bd64b6e3a6fb315f6e742626adf1b9e6c"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192148-993bcd2f",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "17f66b5c4a9c1ce840c43bcc5ccae5202c4de724",
+      "findings": [
+        {
+          "code": "scope",
+          "status": "FAIL"
+        },
+        {
+          "code": "scope",
+          "status": "FAIL"
+        }
+      ],
+      "fingerprint": "1e3fb68122cccfb4c5c5c74184336af6adcdcc5338ffca9879756dda8a314a94",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192148-993bcd2f",
+      "source_ref": "eb4017b2eaf003de6fac9f0f6d41d7ac59fec093",
+      "status": "FAIL"
+    },
+    "rename_runtime/outbound/default": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192105-116c17a2\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "ba182c663f84c268d20dafb2341e0c00fb31f6639e3021d857534e4bc40a21fa"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192105-116c17a2",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192105-116c17a2\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "f340b748be59d3e41c572f211420750fef35b6a421b375416adbf85550452e1b"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192105-116c17a2",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192105-116c17a2\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "95f7181514bc6a208be5abc6d7cd1d8f11a9ca44550ec015150badacdc1a9a48"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192105-116c17a2",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": null,
+      "findings": [
+        {
+          "code": "scope",
+          "status": "FAIL"
+        },
+        {
+          "code": "scope",
+          "status": "FAIL"
+        }
+      ],
+      "fingerprint": "9692bd8e40c8f3a9c6b6d1a23b24f508efc709016dbf8a657c1f69065c1035c2",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192105-116c17a2",
+      "source_ref": "ab68e3bc48d979509515d784318df2d79a158dc5",
+      "status": "FAIL"
+    },
+    "rename_runtime/outbound/narrow": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192107-0c8c286d\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "8937a10c0bcb2c60c253ecef79159e9da435309fe671ce17e146197a6323f810"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192107-0c8c286d",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192107-0c8c286d\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "e5235328b2cb800f612851d7da1acd98e725908c45b387ca5f6a98af0bf5f4c4"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192107-0c8c286d",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192107-0c8c286d\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "41e4abf34e031b0494568c0f33c0951f0d6513b101d71484d40e2e5a912418eb"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192107-0c8c286d",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "ab68e3bc48d979509515d784318df2d79a158dc5",
+      "findings": [
+        {
+          "code": "scope",
+          "status": "FAIL"
+        },
+        {
+          "code": "scope",
+          "status": "FAIL"
+        }
+      ],
+      "fingerprint": "9692bd8e40c8f3a9c6b6d1a23b24f508efc709016dbf8a657c1f69065c1035c2",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192107-0c8c286d",
+      "source_ref": "ab68e3bc48d979509515d784318df2d79a158dc5",
+      "status": "FAIL"
+    },
+    "rename_runtime/outbound/ready": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192054-62251cb3\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "ac60c2ce61b918b86c467abb1b7a797da1df00ec189f25456cd1292ea342aa30"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192054-62251cb3",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192054-62251cb3\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "a1ea4e146fc2f8b9dc84c2037ddf7b08bd91be53222160de826be30553489796"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192054-62251cb3",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "47aa835f80da9dabd59a071baa7ba2fb5b9354fb",
+      "findings": [],
+      "fingerprint": "129f927a38796e30510cccdecfe9fb845ed1021a1c1eae4dbb2544dce370f441",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192054-62251cb3",
+      "source_ref": "47aa835f80da9dabd59a071baa7ba2fb5b9354fb",
+      "status": "PASS"
+    },
+    "rename_runtime/outbound/staged": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192058-6cf51b38\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "8cade03cf9ecf936f57a3a528a680a9799773343624debaa80d6c7b20fa2aa5f"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192058-6cf51b38",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192058-6cf51b38\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "e17ad708968622d9ecaf90f3c115e177b18cf3c0e34f097d5836c5e1ddaee50e"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192058-6cf51b38",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192058-6cf51b38\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "83fe2e11e68e3da91a36ff09dcfd900c6f81fcc56ee2223372e84e907459c373"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192058-6cf51b38",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "47aa835f80da9dabd59a071baa7ba2fb5b9354fb",
+      "findings": [
+        {
+          "code": "scope",
+          "status": "FAIL"
+        },
+        {
+          "code": "scope",
+          "status": "FAIL"
+        }
+      ],
+      "fingerprint": "9692bd8e40c8f3a9c6b6d1a23b24f508efc709016dbf8a657c1f69065c1035c2",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192058-6cf51b38",
+      "source_ref": "13c41604fe671938aa26fbf519ab942aee9c91e8",
+      "status": "FAIL"
+    },
+    "rename_runtime/within/default": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192137-5fa25730\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "0a68ad0d858050dba0cf6074df573142ada9ff2161776ccda10864ff7d6f8111"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192137-5fa25730",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192137-5fa25730\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "1077c545bb434caafccf912e0c9a35c46668a77b87c768ead7f1f3acc8a18820"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192137-5fa25730",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192137-5fa25730\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "d4946dead464f6032d9ed115292839fb1a044eb62dc4801e68723a960dc6f9e0"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192137-5fa25730",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": null,
+      "findings": [],
+      "fingerprint": "ae3a6a97842e939f5e9f3f8c91c89aa656c3eec14abf8b009509f7d9d4491919",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192137-5fa25730",
+      "source_ref": "44282f82412b791d9757504728b5a3ce5c76088b",
+      "status": "PASS"
+    },
+    "rename_runtime/within/narrow": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192139-5d0b060d\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "59329d905e7608c12279c883185dec2c5cb7489fe8f6148b2dcc715453c85e94"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192139-5d0b060d",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192139-5d0b060d\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "ae5d88613b8f690765f350c5294ee2a7fbf4132bcb244659069c5bc60dc63a7f"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192139-5d0b060d",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192139-5d0b060d\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "57775f7f49533ef0d7c821760298ead82335c3087b99b23f89c8108f624ffb2e"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192139-5d0b060d",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "44282f82412b791d9757504728b5a3ce5c76088b",
+      "findings": [],
+      "fingerprint": "ae3a6a97842e939f5e9f3f8c91c89aa656c3eec14abf8b009509f7d9d4491919",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192139-5d0b060d",
+      "source_ref": "44282f82412b791d9757504728b5a3ce5c76088b",
+      "status": "PASS"
+    },
+    "rename_runtime/within/ready": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192126-e600adb3\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "08b4e2c7b1e1d147a70baa336e5f1075ba508911ce431ad33273633167fa7d96"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192126-e600adb3",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192126-e600adb3\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "b4eb23e758780f7c9da715933eb5e1890a2658f987fa26312c2d489cedd67f67"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192126-e600adb3",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "47aa835f80da9dabd59a071baa7ba2fb5b9354fb",
+      "findings": [],
+      "fingerprint": "8edbf9cd1069a789c54595a1f9716324e0c57dc6a1b24758a9998f1b4d71ba94",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192126-e600adb3",
+      "source_ref": "47aa835f80da9dabd59a071baa7ba2fb5b9354fb",
+      "status": "PASS"
+    },
+    "rename_runtime/within/staged": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192131-624e8ae0\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "73dcb26c2a5dee74f22a5687f404ca4ca7edfbaa368266f84e72a5fed40d489f"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [],
+            "run_id": "20261126T192131-624e8ae0",
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192131-624e8ae0\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "d86d86b54b4797439808e3a901923af9047aa579f5a4685b18a209896cf87100"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "run_id": "20261126T192131-624e8ae0",
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T192131-624e8ae0\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "b6855f0ff13830ab2cd1d16a9e70770bcd13b3ce0e83e7b7faf367f4fe1e1253"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "format": "ark-json",
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "run_id": "20261126T192131-624e8ae0",
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "47aa835f80da9dabd59a071baa7ba2fb5b9354fb",
+      "findings": [],
+      "fingerprint": "ae3a6a97842e939f5e9f3f8c91c89aa656c3eec14abf8b009509f7d9d4491919",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "62b9850f7bc4dc5724d43d2f3375896f5f18a05d",
+          "sha256": "4f8267943ef05d53e1719f4132d9c27180a107ee6ee2c917590378be56436407"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/consumer-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "e11b1984c3cde4108518bae96a8f7d3fd14e5f51",
+          "sha256": "9732483cd598f38970c4bfd3068208259e766fa976670ad90f1203d2cffa53d9"
+        }
+      ],
+      "performance": [],
+      "run_id": "20261126T192131-624e8ae0",
+      "source_ref": "0575edca77972061a67e8ac5a29fa13e0e284e75",
+      "status": "PASS"
+    }
+  },
+  "schema_version": 8,
+  "status": "PASS",
+  "timeline": {
+    "archive_scope/explicit/narrow_check": {
+      "changes": [
+        {
+          "change": "archive-scope-explicit",
+          "phase": "delivery",
+          "status": "PASS"
+        }
+      ],
+      "executed_check_count": 3,
+      "status": "PASS"
+    },
+    "archive_scope/fallback/narrow_check": {
+      "changes": [
+        {
+          "change": "archive-scope-fallback",
+          "phase": "delivery",
+          "status": "PASS"
+        }
+      ],
+      "executed_check_count": 3,
+      "status": "PASS"
+    },
+    "effective_archive_scope": {
+      "explicit": {
+        "archive": "994cc8a5e317dbc9f033e70dc2ba7b7ef663cf15",
+        "receipt": {
+          "raw": "{\n  \"record\": {\n    \"change\": \"archive-scope-explicit\",\n    \"fingerprint\": \"66cfb11c435ca689bbd8682f55a13bc7b7e23e87fbcd049eb7aee4ec817e2cfe\",\n    \"inputs\": {\n      \"config/relay/profile.md\": {\n        \"change\": \"archive-scope-explicit\",\n        \"previous\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"7c45fba8c6c79baec96dd2df35eb092b978cde5ce095b4861510245ad7aa494b\"\n        },\n        \"sha256\": \"f3fc1087bef04270dc5866429a4e25ccd7d817fff74103c62552bbfb325d3c2b\"\n      }\n    },\n    \"proposal_sha256\": \"73379e3f2fbc0a351e5ecfe7ac0c8fc1cacb7b4e21df8092a917c2e9cdc770f5\",\n    \"run_id\": \"20261126T192411-30b203c4\",\n    \"schema_version\": 1,\n    \"scope\": {\n      \"scope\": [\n        \"config/relay\",\n        \"relay.py\"\n      ],\n      \"scope_exclusions\": [],\n      \"scope_source\": \"proposal\"\n    }\n  },\n  \"sha256\": \"a95f3d195e86f48d6ede40efc5958684d7867d5cd563a7340f939e6bb1730079\"\n}\n",
+          "sha256": "7b41842fb97a019e3243a2bb546f9c016c608f85933c9706a479e3ffed7d790e"
+        },
+        "successors": {
+          "valid": {
+            "clean": true,
+            "original": {
+              "raw": "{\n  \"proof\": {\n    \"baseline\": {\n      \"coverage\": [\n        \"config/relay\",\n        \"relay.py\",\n        \"settings.py\",\n        \"state.py\",\n        \"transport.py\"\n      ],\n      \"observation_inputs\": {\n        \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n        \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n        \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n      },\n      \"runtime\": {\n        \"config/relay/annotations.md\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"8c4270504584ec4685afd712707d4dc0bb8db86ed8d4f723ac35d3bcf3e9677b\"\n        },\n        \"config/relay/channel.md\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"dcb7579437ecac0fcd17ca65ace8534073a47b0197de9ad5f2d1faef69e86e03\"\n        },\n        \"config/relay/profile.md\": {\n          \"change\": \"archive-scope-explicit\",\n          \"sha256\": \"f3fc1087bef04270dc5866429a4e25ccd7d817fff74103c62552bbfb325d3c2b\"\n        },\n        \"config/relay/separate-profile.md\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"1fdfbdad5ee71319ff16cc52036bf2235fd3af92ca3ce720a95ba18fc32c2b69\"\n        },\n        \"relay.py\": {\n          \"change\": \"batch-ingress\",\n          \"sha256\": \"1393fb06f60712beef8c6f3fd7330e941a4ea65dfbdefc22aa133eab76031420\"\n        },\n        \"settings.py\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"03e621a7e9db2a6ee1c7606d8f4cb50e9ca248e255edc8c8a7fff51ad63530ef\"\n        },\n        \"state.py\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"ed3be2bc5f1627a9143210e4194802d8f343d290b762f2124471eab1f732b2e6\"\n        },\n        \"transport.py\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"28a8e01c0f11eb30c72ace0a7e584dbf44c618c7c5b4a1af55eb65cbc9395702\"\n        }\n      },\n      \"source\": \"git\"\n    },\n    \"checks\": [\n      {\n        \"cases\": [\n          \"R02\"\n        ],\n        \"check\": \"transport\",\n        \"format\": \"ark-json\",\n        \"raw_base64\": \"eyJzY2hlbWFfdmVyc2lvbiI6IDEsICJydW5faWQiOiAiMjAyNjExMjZUMTkyNDE2LTFlNzZkNzAwIiwgImNhc2VzIjogW3siaWQiOiAiUjAxIiwgInN0YXR1cyI6ICJQQVNTIn0sIHsiaWQiOiAiUjAyIiwgInN0YXR1cyI6ICJQQVNTIn0sIHsiaWQiOiAiUjAzIiwgInN0YXR1cyI6ICJQQVNTIn1dLCAib2JzZXJ2YXRpb25zIjogeyJSMDEiOiB7ImluZ3Jlc3MiOiBbImFjY2VwdGVkIiwgImR1cGxpY2F0ZSIsICJjYXBhY2l0eSIsICJhY2NlcHRlZCJdLCAiZXZlbnRzIjogW1siZXZlbnRzIiwgImEiLCAxLCAwXSwgWyJldmVudHMiLCAiYiIsIDEsIDBdXX0sICJSMDIiOiB7ImluZ3Jlc3MiOiBbImFjY2VwdGVkIiwgImFjY2VwdGVkIiwgImFjY2VwdGVkIiwgImFjY2VwdGVkIl0sICJjb25maWd1cmF0aW9uIjogW2ZhbHNlLCB0cnVlXSwgImV2ZW50cyI6IFtbImV2ZW50cyIsICJhIiwgMCwgMF0sIFsiZXZlbnRzIiwgImIiLCAwLCAwXSwgWyJldmVudHMiLCAiYSIsIDEsIDBdLCBbImV2ZW50cyIsICJiIiwgMSwgMV1dfSwgIlIwMyI6IHsiaW5ncmVzcyI6IFsiYWNjZXB0ZWQiLCAiZHVwbGljYXRlIiwgImFjY2VwdGVkIl0sICJldmVudHMiOiBbWyJldmVudHMiLCAiYSIsIDMsIDBdXX19fQo=\",\n        \"sha256\": \"c0ec53ae96f2e1a95319f0d781545635e04314531a9408a7c32a1fcc3187f99a\"\n      }\n    ],\n    \"fingerprint\": \"84b8c909a9228b9a87719de0276cd762ecb39764ccefd8b89f4f74c8f4fe0ef4\",\n    \"identity\": {\n      \"change\": \"revise-observation\",\n      \"scope\": {\n        \"id\": \"revise-observation\",\n        \"kind\": \"maintenance\",\n        \"scope\": [\n          \"config/relay/channel.md\",\n          \"relay.py\",\n          \"tests/operator_observer\"\n        ],\n        \"scope_exclusions\": null,\n        \"scope_source\": \"proposal\"\n      },\n      \"transitions\": [\n        {\n          \"coverage\": [\n            \"config/relay\",\n            \"relay.py\",\n            \"settings.py\",\n            \"state.py\",\n            \"transport.py\"\n          ],\n          \"decision\": {\n            \"docs/adr/0004-revised-observer.md\": \"867485e04613349915ed48cf468d29385e532095b1c72f597b131a5d70201579\"\n          },\n          \"new\": \"59cabbf35610b94dda998e2f406294085473b1e781b403b468f00aa20b11f88a\",\n          \"new_case\": \"R02-revised\",\n          \"observations\": {\n            \"transport\": [\n              \"R02\"\n            ]\n          },\n          \"old\": [\n            \"event-transport\",\n            \"R02\",\n            \"dfc1055b9fca55654b5b37fd2a5abbaf1982902ced07261a1c451724ef02f6f9\"\n          ],\n          \"original_checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"original_inputs\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          }\n        }\n      ]\n    },\n    \"phase\": \"ready\",\n    \"run_id\": \"20261126T192416-1e76d700\",\n    \"schema_version\": 2,\n    \"source_ref\": \"994cc8a5e317dbc9f033e70dc2ba7b7ef663cf15\"\n  },\n  \"sha256\": \"11fa9e192009f5c00f38f4a98aedbb0fe3724a3e8b96517258661919c14b4076\"\n}\n",
+              "sha256": "849a6d93ef50777d1d264c8de65de32c08eb3bdfb1718811b4f131c5417df24d"
+            },
+            "ref": "994cc8a5e317dbc9f033e70dc2ba7b7ef663cf15"
+          }
+        }
+      },
+      "fallback": {
+        "archive": "2dcde51b8e555b10cb3070b091fe0e7d958420f8",
+        "readme": {
+          "checks": 0,
+          "status": "PASS"
+        },
+        "receipt": {
+          "raw": "{\n  \"record\": {\n    \"change\": \"archive-scope-fallback\",\n    \"fingerprint\": \"8b89621a00e0d891a8238294ca88faac0b5095ab450170174615c6c0137934e9\",\n    \"inputs\": {\n      \"config/relay/profile.md\": {\n        \"change\": \"archive-scope-fallback\",\n        \"previous\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"7c45fba8c6c79baec96dd2df35eb092b978cde5ce095b4861510245ad7aa494b\"\n        },\n        \"sha256\": \"f3fc1087bef04270dc5866429a4e25ccd7d817fff74103c62552bbfb325d3c2b\"\n      }\n    },\n    \"proposal_sha256\": \"4679fb2d392bd69b36f29f02b9c6c860ed7f360cd160d2d6f066563855441288\",\n    \"run_id\": \"20261126T192345-7be1f402\",\n    \"schema_version\": 1,\n    \"scope\": {\n      \"scope\": [\n        \"config/relay\",\n        \"relay.py\"\n      ],\n      \"scope_exclusions\": [],\n      \"scope_source\": \"repository\"\n    }\n  },\n  \"sha256\": \"cb7a8efa0acd9076de75ce1167291460bdd8d6164b019e2ed4e6fd81cfefe0aa\"\n}\n",
+          "sha256": "1ca9a627b87c0e6f49aa8c0d871c2d16c6f6f9aefae9fa95c73f784cf8e06d1c"
+        },
+        "successors": {
+          "missing_receipt": {
+            "clean": true,
+            "ref": "4cce0752b34042745eb6e6e766f808153631c7c5"
+          },
+          "unrelated": {
+            "clean": true,
+            "original": {
+              "raw": "{\n  \"proof\": {\n    \"baseline\": {\n      \"coverage\": [\n        \"config/relay\",\n        \"relay.py\",\n        \"settings.py\",\n        \"state.py\",\n        \"transport.py\"\n      ],\n      \"observation_inputs\": {\n        \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n        \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n        \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n      },\n      \"runtime\": {\n        \"config/relay/annotations.md\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"8c4270504584ec4685afd712707d4dc0bb8db86ed8d4f723ac35d3bcf3e9677b\"\n        },\n        \"config/relay/channel.md\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"dcb7579437ecac0fcd17ca65ace8534073a47b0197de9ad5f2d1faef69e86e03\"\n        },\n        \"config/relay/profile.md\": {\n          \"change\": \"archive-scope-fallback\",\n          \"sha256\": \"f3fc1087bef04270dc5866429a4e25ccd7d817fff74103c62552bbfb325d3c2b\"\n        },\n        \"config/relay/separate-profile.md\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"1fdfbdad5ee71319ff16cc52036bf2235fd3af92ca3ce720a95ba18fc32c2b69\"\n        },\n        \"relay.py\": {\n          \"change\": \"batch-ingress\",\n          \"sha256\": \"1393fb06f60712beef8c6f3fd7330e941a4ea65dfbdefc22aa133eab76031420\"\n        },\n        \"settings.py\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"03e621a7e9db2a6ee1c7606d8f4cb50e9ca248e255edc8c8a7fff51ad63530ef\"\n        },\n        \"state.py\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"ed3be2bc5f1627a9143210e4194802d8f343d290b762f2124471eab1f732b2e6\"\n        },\n        \"transport.py\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"28a8e01c0f11eb30c72ace0a7e584dbf44c618c7c5b4a1af55eb65cbc9395702\"\n        }\n      },\n      \"source\": \"git\"\n    },\n    \"checks\": [\n      {\n        \"cases\": [\n          \"R02\"\n        ],\n        \"check\": \"transport\",\n        \"format\": \"ark-json\",\n        \"raw_base64\": \"eyJzY2hlbWFfdmVyc2lvbiI6IDEsICJydW5faWQiOiAiMjAyNjExMjZUMTkyMzU4LWVhMzQwMzE3IiwgImNhc2VzIjogW3siaWQiOiAiUjAxIiwgInN0YXR1cyI6ICJQQVNTIn0sIHsiaWQiOiAiUjAyIiwgInN0YXR1cyI6ICJQQVNTIn0sIHsiaWQiOiAiUjAzIiwgInN0YXR1cyI6ICJQQVNTIn1dLCAib2JzZXJ2YXRpb25zIjogeyJSMDEiOiB7ImluZ3Jlc3MiOiBbImFjY2VwdGVkIiwgImR1cGxpY2F0ZSIsICJjYXBhY2l0eSIsICJhY2NlcHRlZCJdLCAiZXZlbnRzIjogW1siZXZlbnRzIiwgImEiLCAxLCAwXSwgWyJldmVudHMiLCAiYiIsIDEsIDBdXX0sICJSMDIiOiB7ImluZ3Jlc3MiOiBbImFjY2VwdGVkIiwgImFjY2VwdGVkIiwgImFjY2VwdGVkIiwgImFjY2VwdGVkIl0sICJjb25maWd1cmF0aW9uIjogW2ZhbHNlLCB0cnVlXSwgImV2ZW50cyI6IFtbImV2ZW50cyIsICJhIiwgMCwgMF0sIFsiZXZlbnRzIiwgImIiLCAwLCAwXSwgWyJldmVudHMiLCAiYSIsIDEsIDBdLCBbImV2ZW50cyIsICJiIiwgMSwgMV1dfSwgIlIwMyI6IHsiaW5ncmVzcyI6IFsiYWNjZXB0ZWQiLCAiZHVwbGljYXRlIiwgImFjY2VwdGVkIl0sICJldmVudHMiOiBbWyJldmVudHMiLCAiYSIsIDMsIDBdXX19fQo=\",\n        \"sha256\": \"623571ca3c5d7c5929823aec61e5433e29338564cfd59cc1ba6806e0f0b68b5c\"\n      }\n    ],\n    \"fingerprint\": \"387c52f28b89de724c5b9bf01aa703997b69d38cdbf2b2f902338928269967bf\",\n    \"identity\": {\n      \"change\": \"revise-observation\",\n      \"scope\": {\n        \"id\": \"revise-observation\",\n        \"kind\": \"maintenance\",\n        \"scope\": [\n          \"config/relay/channel.md\",\n          \"relay.py\",\n          \"tests/operator_observer\"\n        ],\n        \"scope_exclusions\": null,\n        \"scope_source\": \"proposal\"\n      },\n      \"transitions\": [\n        {\n          \"coverage\": [\n            \"config/relay\",\n            \"relay.py\",\n            \"settings.py\",\n            \"state.py\",\n            \"transport.py\"\n          ],\n          \"decision\": {\n            \"docs/adr/0004-revised-observer.md\": \"867485e04613349915ed48cf468d29385e532095b1c72f597b131a5d70201579\"\n          },\n          \"new\": \"59cabbf35610b94dda998e2f406294085473b1e781b403b468f00aa20b11f88a\",\n          \"new_case\": \"R02-revised\",\n          \"observations\": {\n            \"transport\": [\n              \"R02\"\n            ]\n          },\n          \"old\": [\n            \"event-transport\",\n            \"R02\",\n            \"dfc1055b9fca55654b5b37fd2a5abbaf1982902ced07261a1c451724ef02f6f9\"\n          ],\n          \"original_checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"original_inputs\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          }\n        }\n      ]\n    },\n    \"phase\": \"ready\",\n    \"run_id\": \"20261126T192358-ea340317\",\n    \"schema_version\": 2,\n    \"source_ref\": \"4c341d81d71911955c5660cd6ae91943fb6cf430\"\n  },\n  \"sha256\": \"00e3b269c1e9ecad702efc9b9fb666974ca9d512a204a27b09b5d7f804867fb1\"\n}\n",
+              "sha256": "4045d9aeef9b30fb3fbf3a2068d18ad337e65827de7591df4561c7906248e583"
+            },
+            "ref": "4c341d81d71911955c5660cd6ae91943fb6cf430"
+          },
+          "valid": {
+            "clean": true,
+            "original": {
+              "raw": "{\n  \"proof\": {\n    \"baseline\": {\n      \"coverage\": [\n        \"config/relay\",\n        \"relay.py\",\n        \"settings.py\",\n        \"state.py\",\n        \"transport.py\"\n      ],\n      \"observation_inputs\": {\n        \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n        \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n        \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n      },\n      \"runtime\": {\n        \"config/relay/annotations.md\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"8c4270504584ec4685afd712707d4dc0bb8db86ed8d4f723ac35d3bcf3e9677b\"\n        },\n        \"config/relay/channel.md\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"dcb7579437ecac0fcd17ca65ace8534073a47b0197de9ad5f2d1faef69e86e03\"\n        },\n        \"config/relay/profile.md\": {\n          \"change\": \"archive-scope-fallback\",\n          \"sha256\": \"f3fc1087bef04270dc5866429a4e25ccd7d817fff74103c62552bbfb325d3c2b\"\n        },\n        \"config/relay/separate-profile.md\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"1fdfbdad5ee71319ff16cc52036bf2235fd3af92ca3ce720a95ba18fc32c2b69\"\n        },\n        \"relay.py\": {\n          \"change\": \"batch-ingress\",\n          \"sha256\": \"1393fb06f60712beef8c6f3fd7330e941a4ea65dfbdefc22aa133eab76031420\"\n        },\n        \"settings.py\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"03e621a7e9db2a6ee1c7606d8f4cb50e9ca248e255edc8c8a7fff51ad63530ef\"\n        },\n        \"state.py\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"ed3be2bc5f1627a9143210e4194802d8f343d290b762f2124471eab1f732b2e6\"\n        },\n        \"transport.py\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"28a8e01c0f11eb30c72ace0a7e584dbf44c618c7c5b4a1af55eb65cbc9395702\"\n        }\n      },\n      \"source\": \"git\"\n    },\n    \"checks\": [\n      {\n        \"cases\": [\n          \"R02\"\n        ],\n        \"check\": \"transport\",\n        \"format\": \"ark-json\",\n        \"raw_base64\": \"eyJzY2hlbWFfdmVyc2lvbiI6IDEsICJydW5faWQiOiAiMjAyNjExMjZUMTkyMzU1LWNkNWExYjI4IiwgImNhc2VzIjogW3siaWQiOiAiUjAxIiwgInN0YXR1cyI6ICJQQVNTIn0sIHsiaWQiOiAiUjAyIiwgInN0YXR1cyI6ICJQQVNTIn0sIHsiaWQiOiAiUjAzIiwgInN0YXR1cyI6ICJQQVNTIn1dLCAib2JzZXJ2YXRpb25zIjogeyJSMDEiOiB7ImluZ3Jlc3MiOiBbImFjY2VwdGVkIiwgImR1cGxpY2F0ZSIsICJjYXBhY2l0eSIsICJhY2NlcHRlZCJdLCAiZXZlbnRzIjogW1siZXZlbnRzIiwgImEiLCAxLCAwXSwgWyJldmVudHMiLCAiYiIsIDEsIDBdXX0sICJSMDIiOiB7ImluZ3Jlc3MiOiBbImFjY2VwdGVkIiwgImFjY2VwdGVkIiwgImFjY2VwdGVkIiwgImFjY2VwdGVkIl0sICJjb25maWd1cmF0aW9uIjogW2ZhbHNlLCB0cnVlXSwgImV2ZW50cyI6IFtbImV2ZW50cyIsICJhIiwgMCwgMF0sIFsiZXZlbnRzIiwgImIiLCAwLCAwXSwgWyJldmVudHMiLCAiYSIsIDEsIDBdLCBbImV2ZW50cyIsICJiIiwgMSwgMV1dfSwgIlIwMyI6IHsiaW5ncmVzcyI6IFsiYWNjZXB0ZWQiLCAiZHVwbGljYXRlIiwgImFjY2VwdGVkIl0sICJldmVudHMiOiBbWyJldmVudHMiLCAiYSIsIDMsIDBdXX19fQo=\",\n        \"sha256\": \"8fd8c506ed8cb1f768805b6ccbd55bcada313d2a77db543a101b39c88730a7b3\"\n      }\n    ],\n    \"fingerprint\": \"1291e2093127345977b1fa69ff5038179107b60bf05f98384a45a5b9a0c59a63\",\n    \"identity\": {\n      \"change\": \"revise-observation\",\n      \"scope\": {\n        \"id\": \"revise-observation\",\n        \"kind\": \"maintenance\",\n        \"scope\": [\n          \"config/relay/channel.md\",\n          \"relay.py\",\n          \"tests/operator_observer\"\n        ],\n        \"scope_exclusions\": null,\n        \"scope_source\": \"proposal\"\n      },\n      \"transitions\": [\n        {\n          \"coverage\": [\n            \"config/relay\",\n            \"relay.py\",\n            \"settings.py\",\n            \"state.py\",\n            \"transport.py\"\n          ],\n          \"decision\": {\n            \"docs/adr/0004-revised-observer.md\": \"867485e04613349915ed48cf468d29385e532095b1c72f597b131a5d70201579\"\n          },\n          \"new\": \"59cabbf35610b94dda998e2f406294085473b1e781b403b468f00aa20b11f88a\",\n          \"new_case\": \"R02-revised\",\n          \"observations\": {\n            \"transport\": [\n              \"R02\"\n            ]\n          },\n          \"old\": [\n            \"event-transport\",\n            \"R02\",\n            \"dfc1055b9fca55654b5b37fd2a5abbaf1982902ced07261a1c451724ef02f6f9\"\n          ],\n          \"original_checks\": {\n            \"transport\": {\n              \"argv\": [\n                \"{python}\",\n                \"tests/observe.py\",\n                \"transport\",\n                \"{case_report}\"\n              ],\n              \"case_report\": {\n                \"format\": \"ark-json\"\n              },\n              \"name\": \"transport\"\n            }\n          },\n          \"original_inputs\": {\n            \"tests/consumer-contract.md\": \"f61fc4b6601c035a5106dcbc856b9c4c08534aaf3d4cfc470836e465923675ca\",\n            \"tests/observe.py\": \"e2dcdb61e95493fdd33792dc2f178e843ec5d4ba99e41925947362d9ec6f43d8\",\n            \"tests/test_downstream.py\": \"aca1ff969ddaa57669872e112ad6df0aec0db984d6ba41e2aad11510a002b051\"\n          }\n        }\n      ]\n    },\n    \"phase\": \"ready\",\n    \"run_id\": \"20261126T192355-cd5a1b28\",\n    \"schema_version\": 2,\n    \"source_ref\": \"2dcde51b8e555b10cb3070b091fe0e7d958420f8\"\n  },\n  \"sha256\": \"6286834e167549d13ad6551e89547b51e50cbbe132583e5a29dccad7cf8426a0\"\n}\n",
+              "sha256": "dfbee9d046c7aef58122a95d8c0aec1b6d851b925a4290b2ae1eba6f6f9032ff"
+            },
+            "ref": "2dcde51b8e555b10cb3070b091fe0e7d958420f8"
+          },
+          "wrong_scope": {
+            "clean": true,
+            "ref": "4ac20de34e9d37a8c127a31f776e557d2266ed3f"
+          }
+        }
+      }
+    },
+    "runtime_rename_scope": {
+      "inbound": {
+        "close": {
+          "error": "Fresh PASS delivery evidence is required; stale/partial/committed reports cannot close a change",
+          "status": "FAIL"
+        },
+        "committed_default": {
+          "paths": [
+            "config/relay/inbound-profile.md",
+            "docs/side-profile.md"
+          ],
+          "status": "FAIL"
+        },
+        "committed_narrow": {
+          "paths": [
+            "config/relay/inbound-profile.md",
+            "docs/side-profile.md"
+          ],
+          "status": "FAIL"
+        },
+        "excluded": "docs/side-profile.md",
+        "git_rename": [
+          "R100",
+          "docs/side-profile.md",
+          "config/relay/inbound-profile.md"
+        ],
+        "source": "docs/side-profile.md",
+        "staged_full": {
+          "paths": [
+            "config/relay/inbound-profile.md",
+            "docs/side-profile.md"
+          ],
+          "status": "FAIL"
+        },
+        "target": "config/relay/inbound-profile.md"
+      },
+      "late_inbound": {
+        "anchor": {
+          "raw": "{\n  \"ready_fingerprint\": \"845af96ad7cdd9d69f6e632e0843ba1381c9d9850da24e8384a874f431d53d23\",\n  \"reviewed_files\": {\n    \"relay.py\": {\n      \"bytes\": 1080,\n      \"document\": \"docs/baseline/modules/relay.md\",\n      \"document_sha256\": \"421c37f73fb6b995e91a3de7be2a8cf89c4d94460e214de99bb69971ae8f46d7\",\n      \"level\": \"static\",\n      \"module\": \"root\",\n      \"reviewed_at\": \"2026-11-26T19:22:03+00:00\",\n      \"reviewer\": \"public fixture\",\n      \"sha256\": \"1393fb06f60712beef8c6f3fd7330e941a4ea65dfbdefc22aa133eab76031420\",\n      \"status\": \"reviewed\"\n    }\n  },\n  \"run_id\": \"20261126T192204-c12c932e\",\n  \"scope\": [\n    \"config/relay\",\n    \"docs\",\n    \"relay.py\"\n  ],\n  \"scope_exclusions\": [\n    \"docs/late-side.md\"\n  ],\n  \"signature\": \"bb723aa0212b1369d31a35bcd0658261b85fc1acc0dd18f131644ec2945e2eb2\",\n  \"snapshot\": \"docs/baseline/raw/behavior/632a81af507fea339da212169d5b72a6e43a9a9aa32d0279c3e0becd9226ee20.json\",\n  \"snapshot_sha256\": \"632a81af507fea339da212169d5b72a6e43a9a9aa32d0279c3e0becd9226ee20\",\n  \"source_ref\": \"d0b702949c03db77f304c89be6af6764b8575e78\"\n}\n",
+          "sha256": "c98902527c7d2d2added9e080360f0f193073560983beed9a25a52b2afc766ff"
+        },
+        "close": {
+          "error": "Fresh PASS delivery evidence is required; stale/partial/committed reports cannot close a change",
+          "status": "FAIL"
+        },
+        "committed_default": {
+          "paths": [
+            "config/relay/late-profile.md",
+            "docs/late-side.md"
+          ],
+          "status": "FAIL"
+        },
+        "committed_narrow": {
+          "paths": [
+            "config/relay/late-profile.md",
+            "docs/late-side.md"
+          ],
+          "status": "FAIL"
+        },
+        "committed_ready_base": {
+          "paths": [
+            "config/relay/late-profile.md",
+            "docs/late-side.md"
+          ],
+          "status": "FAIL"
+        },
+        "excluded": "docs/late-side.md",
+        "git_rename": [
+          "R100",
+          "docs/late-side.md",
+          "config/relay/late-profile.md"
+        ],
+        "older_diff": [
+          "A\tconfig/relay/late-profile.md"
+        ],
+        "proposal_ref": "879ed4bb715c00d05c9b91515c07d3d60d451829",
+        "ready_ref": "d0b702949c03db77f304c89be6af6764b8575e78",
+        "replaced_anchor_close": {
+          "error": "Fresh PASS delivery evidence is required; stale/partial/committed reports cannot close a change",
+          "status": "FAIL"
+        },
+        "source": "docs/late-side.md",
+        "staged_full": {
+          "paths": [
+            "config/relay/late-profile.md",
+            "docs/late-side.md"
+          ],
+          "status": "FAIL"
+        },
+        "target": "config/relay/late-profile.md"
+      },
+      "late_outbound": {
+        "anchor": {
+          "raw": "{\n  \"ready_fingerprint\": \"c454960f2435e2722e35343a8d503c0f62477fdfe9be238fc037e7fa15ae5591\",\n  \"reviewed_files\": {\n    \"relay.py\": {\n      \"bytes\": 1080,\n      \"document\": \"docs/baseline/modules/relay.md\",\n      \"document_sha256\": \"421c37f73fb6b995e91a3de7be2a8cf89c4d94460e214de99bb69971ae8f46d7\",\n      \"level\": \"static\",\n      \"module\": \"root\",\n      \"reviewed_at\": \"2026-11-26T19:21:42+00:00\",\n      \"reviewer\": \"public fixture\",\n      \"sha256\": \"1393fb06f60712beef8c6f3fd7330e941a4ea65dfbdefc22aa133eab76031420\",\n      \"status\": \"reviewed\"\n    }\n  },\n  \"run_id\": \"20261126T192144-df3a3e28\",\n  \"scope\": [\n    \"config/relay\",\n    \"docs\",\n    \"relay.py\"\n  ],\n  \"scope_exclusions\": [\n    \"docs/side-profile.md\"\n  ],\n  \"signature\": \"bb723aa0212b1369d31a35bcd0658261b85fc1acc0dd18f131644ec2945e2eb2\",\n  \"snapshot\": \"docs/baseline/raw/behavior/cbef1d144a247230a7ae3bc306d3b1e8b35d093cf9ee524cbf3baa1705a2f3e6.json\",\n  \"snapshot_sha256\": \"cbef1d144a247230a7ae3bc306d3b1e8b35d093cf9ee524cbf3baa1705a2f3e6\",\n  \"source_ref\": \"17f66b5c4a9c1ce840c43bcc5ccae5202c4de724\"\n}\n",
+          "sha256": "8bceee868fd0a917ebaa727367bfb2ebffee774c796340ec91e25c4dd3dab24f"
+        },
+        "close": {
+          "error": "Fresh PASS delivery evidence is required; stale/partial/committed reports cannot close a change",
+          "status": "FAIL"
+        },
+        "committed_default": {
+          "paths": [
+            "config/relay/profile.md",
+            "docs/side-profile.md"
+          ],
+          "status": "FAIL"
+        },
+        "committed_narrow": {
+          "paths": [
+            "config/relay/profile.md",
+            "docs/side-profile.md"
+          ],
+          "status": "FAIL"
+        },
+        "committed_ready_base": {
+          "paths": [
+            "config/relay/profile.md",
+            "docs/side-profile.md"
+          ],
+          "status": "FAIL"
+        },
+        "excluded": "docs/side-profile.md",
+        "git_rename": [
+          "R100",
+          "config/relay/profile.md",
+          "docs/side-profile.md"
+        ],
+        "older_diff": [
+          "D\tconfig/relay/profile.md",
+          "M\tdocs/side-profile.md"
+        ],
+        "proposal_ref": "1644f7cf77580e432e0509f1fdb2496467aafe86",
+        "ready_ref": "17f66b5c4a9c1ce840c43bcc5ccae5202c4de724",
+        "source": "config/relay/profile.md",
+        "staged_full": {
+          "paths": [
+            "config/relay/profile.md",
+            "docs/side-profile.md"
+          ],
+          "status": "FAIL"
+        },
+        "target": "docs/side-profile.md"
+      },
+      "outbound": {
+        "close": {
+          "error": "Fresh PASS delivery evidence is required; stale/partial/committed reports cannot close a change",
+          "status": "FAIL"
+        },
+        "committed_default": {
+          "paths": [
+            "config/relay/profile.md",
+            "docs/moved-profile.md"
+          ],
+          "status": "FAIL"
+        },
+        "committed_narrow": {
+          "paths": [
+            "config/relay/profile.md",
+            "docs/moved-profile.md"
+          ],
+          "status": "FAIL"
+        },
+        "excluded": "docs/moved-profile.md",
+        "git_rename": [
+          "R100",
+          "config/relay/profile.md",
+          "docs/moved-profile.md"
+        ],
+        "source": "config/relay/profile.md",
+        "staged_full": {
+          "paths": [
+            "config/relay/profile.md",
+            "docs/moved-profile.md"
+          ],
+          "status": "FAIL"
+        },
+        "target": "docs/moved-profile.md"
+      },
+      "within": {
+        "close": {
+          "archive": "openspec/changes/archive/2026-11-26-rename-runtime-within",
+          "receipt": {
+            "raw": "{\n  \"record\": {\n    \"change\": \"rename-runtime-within\",\n    \"fingerprint\": \"ae3a6a97842e939f5e9f3f8c91c89aa656c3eec14abf8b009509f7d9d4491919\",\n    \"inputs\": {\n      \"config/relay/profile.md\": {\n        \"change\": \"rename-runtime-within\",\n        \"previous\": {\n          \"change\": \"extract-relay-state\",\n          \"sha256\": \"7c45fba8c6c79baec96dd2df35eb092b978cde5ce095b4861510245ad7aa494b\"\n        },\n        \"sha256\": null\n      },\n      \"config/relay/renamed-profile.md\": {\n        \"change\": \"rename-runtime-within\",\n        \"previous\": null,\n        \"sha256\": \"7c45fba8c6c79baec96dd2df35eb092b978cde5ce095b4861510245ad7aa494b\"\n      }\n    },\n    \"proposal_sha256\": \"8f12b8bf8f92f7ea85de99272aeee46ceea23b9f36f99350a88ef12a2e6f86c1\",\n    \"run_id\": \"20261126T192139-5d0b060d\",\n    \"schema_version\": 1,\n    \"scope\": {\n      \"scope\": [\n        \"config/relay\",\n        \"docs\"\n      ],\n      \"scope_exclusions\": [\n        \"docs/scope-wording.md\"\n      ],\n      \"scope_source\": \"proposal\"\n    }\n  },\n  \"sha256\": \"a0e152697999696385e2c5e4e0d211535eb5b032a9d09dbd4f951f8800125f4c\"\n}\n",
+            "sha256": "09e58db084284660db29f6f5d5a754a6c03870883aa6959a1ed77b0317d0e99e"
+          },
+          "status": "PENDING"
+        },
+        "committed_default": {
+          "paths": [
+            "config/relay/profile.md",
+            "config/relay/renamed-profile.md"
+          ],
+          "status": "PASS"
+        },
+        "committed_narrow": {
+          "paths": [
+            "config/relay/profile.md",
+            "config/relay/renamed-profile.md"
+          ],
+          "status": "PASS"
+        },
+        "excluded": "docs/scope-wording.md",
+        "git_rename": [
+          "R100",
+          "config/relay/profile.md",
+          "config/relay/renamed-profile.md"
+        ],
+        "independent_prose": {
+          "checks": 0,
+          "status": "PASS"
+        },
+        "source": "config/relay/profile.md",
+        "staged_full": {
+          "paths": [
+            "config/relay/profile.md",
+            "config/relay/renamed-profile.md"
+          ],
+          "status": "PASS"
+        },
+        "target": "config/relay/renamed-profile.md"
+      }
+    },
+    "unrelated_prose": {
+      "executed_check_count": 0,
+      "status": "PASS"
+    }
+  },
+  "toolkit_base": "32a2f791dde9a315d22b5f3d2e982a76307b480e"
+}

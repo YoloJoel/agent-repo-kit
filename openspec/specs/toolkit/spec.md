@@ -279,6 +279,16 @@ as proof of semantic equivalence.
 - THEN it reports PENDING/native-archive-required with exit 2 and preserves the active files
 - AND the selected native workflow remains responsible for synchronization and archive
 
+#### Scenario: Retain the accepted scope of a Git-backed native Change
+
+- GIVEN a Git-backed native Change has passed delivery verification
+- WHEN toolkit close prepares it for native archive
+- THEN it binds the exact final run, fingerprint and revision to the Proposal, scope policy and any path inference inputs
+- AND this evidence is required for explicit scope, policy defaults and inferred scope, with or without persistent consumers
+- AND repeating close for the same delivery preserves the evidence bytes
+- AND archive replay uses the accepted inputs independently of the commits that publish the archive and later policy changes
+- AND a new delivery requires its own final binding before archive replay can accept its scope
+
 ### Requirement: Isolate resumable work and bound hook continuation (REQ-CONTEXT-001)
 
 Verification: automated
@@ -1039,3 +1049,68 @@ ordinary Changes matched by affected paths, including mapped shared configuratio
 - AND the first synchronization of a new approved agreement requires its verified active delivery receipt and the same accepted predecessor
 - AND that first synchronization records the verified agreement and the exact digest of its registered file in one local acceptance update when the file belongs to the project inventory
 - AND other files retain their recorded state, including when the registered agreement remains in the archive
+
+### Requirement: Carry archived downstream consumer observations into affected Changes (REQ-CONTINUITY-001)
+
+Verification: automated
+
+The toolkit SHALL allow a behavior plan to declare the runtime paths on which its downstream consumer assertions remain required. An affected later Change SHALL discover accepted assertions from the verified effective plan and archive identity. It SHALL verify the accepted execution definition, observation inputs and downstream case identities in its own run.
+
+#### Scenario: A later Change inherits downstream cases
+
+- GIVEN a versioned archived Change with continuity paths and named consumer observations
+- WHEN a later Change affects the declared paths
+- THEN verification identifies the archive and requires current execution of the inherited observations
+- AND an opted-in new target observation can become a preserved observation after archive
+- AND the ordinary check recognizes registered inputs before lightweight classification, including Markdown
+- AND a changed accepted command or run input remains an unresolved obligation unless a scoped delivery verifies its exact replacement
+
+#### Scenario: Approve a replacement downstream assertion
+
+- GIVEN a Change that verifies the inherited assertion on the original and a replacement assertion on the candidate
+- WHEN an Accepted decision binds the exact old and new observation identities
+- THEN delivery SHALL require a current-Change ready receipt with the exact original observation and its raw run-bound execution, including for Changes scoped only to tests
+- AND the receipt SHALL bind the trusted accepted baseline and all relevant original inputs, including registered runtime Markdown, observer files and declared inputs
+- AND a different accepted baseline requires another ready run on the proven original while an equivalent baseline can carry the evidence across worktrees
+- AND repeating delivery of identical runtime inputs preserves their accepted records at narrower comparison points, including verified deletions and restorations
+- AND check, delivery and close reconcile changed managed inputs across the Change's explicit scope against the trusted accepted baseline and honor its exclusions
+- AND reconciliation retains both endpoints of a Git-confirmed managed rename, including when the caller compares against its candidate commit
+- AND reconciliation can recover rename endpoints from the applicable, witnessed ready revision independently of the caller's comparison
+- AND a retained successful ready result binds the Change, original source revision and snapshot digest and is evaluated the same way in a fresh checkout
+- AND close binds each changed runtime input's digest, Change identity and immediately preceding acceptance to the verified delivery; a later Change checks this linkage in the native archive before reusing the baseline
+- AND a native Proposal without declared Scope uses the effective source paths from the policy at acceptance, including during archive replay
+- AND native acceptance binds the verified Proposal and scope policy to the revision used to resolve legacy contextual paths
+- AND consumer receipts identify the same final successful delivery as the native scope evidence
+- AND archive replay derives inferred scope from the accepted revision independently of unversioned directories
+- AND the verified native archive carries the replacement forward in acceptance order so that a later approved restoration of an old identity makes it required again
+- AND the replacement retains the accepted coverage of its predecessor, including paths omitted by the replacement plan
+
+#### Scenario: A persistent observation invokes a project Python module
+
+- GIVEN a persistent downstream observation that directly executes a project Python module
+- WHEN verification binds its execution definition
+- THEN it records the resolved module or package entry and implementation files
+- AND verification stays pending when it cannot identify the direct entry while supporting explicitly declared indirect input files
+
+#### Scenario: Archived or execution evidence cannot be substituted
+
+- GIVEN a relevant durable consumer observation
+- WHEN its archive has changed, the inherited case is omitted, or a test result has a different run identity
+- THEN verification fails or remains pending with the corresponding archive, coverage or execution diagnostic
+- AND close reproduces downstream observations from the raw current-run JUnit or JSON report and its recorded digest
+- AND the acceptance preserves the effective plan and actual Proposal and scope identity, including when policy supplied a separate plan file
+- AND the acceptance seals the archived Spec file set and contents, which delivery, ordinary check and close verify independently of the candidate comparison revision
+- AND an unverified external peer is reported separately
+
+### Requirement: Report applicable expiring performance decisions (REQ-CONTINUITY-002)
+
+Verification: automated
+
+An accepted performance agreement MAY reference Accepted ADRs for operational exceptions. Delivery SHALL report applicability to the named metric and Change based on actual affected governed paths and the UTC expiration, while preserving the measured metric and guard verdicts.
+
+#### Scenario: A performance decision has limited scope and duration
+
+- GIVEN a measured inherited agreement and an Accepted exception naming a metric, a Change, allowed paths, an expiration and a recovery action
+- WHEN affected governed paths fall inside or outside the approved scope, or the recorded expiration is reached
+- THEN the verification report records the appropriate applicability and retains the measured gate outcome
+- AND it requires both endpoints of a governed rename to fit the allowed paths

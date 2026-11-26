@@ -44,6 +44,11 @@ def local_performance_governed(root, p):
     return bool(known.get("agreements") or performance_registry(root, p) or active_performance_paths(root, p, ()))
 
 
+def local_governed_verification(root, p):
+    return bool(local_performance_governed(root, p) or stored_consumer_acceptances(root)
+                or next(active_consumer_changes(root, p), None))
+
+
 def local_file_record(value):
     return value if isinstance(value, dict) else {"sha256": value}
 
@@ -68,7 +73,7 @@ def local_verification_delta(root, p, change=None, *, current=None):
 
 def local_verification_paths(root, p, change=None):
     current = {path: item["sha256"] for path, item in inventory_files(root, p).items()}
-    if not local_performance_governed(root, p):
+    if not local_governed_verification(root, p):
         return sorted(current)
     delta = local_verification_delta(root, p, change, current=current)
     if delta is not None:
@@ -261,7 +266,64 @@ def publish_established_behavior(root, p, directory, metadata, original_ref, fil
         files[relative] = {"sha256": current.get(relative), "change": change, "previous": previous}
 
 
-def publish_delivery(root, p, directory, metadata, report, original_ref, local_delta):
+def publish_consumer_inputs(root, p, metadata, ledger, changed, scopes):
+    change = metadata["id"]
+    files = ledger.get("consumer_inputs", {})
+    affected = {path for path in registered_consumer_paths(changed, scopes) if change_includes_path(metadata, path)}
+    reviewed = {path for path, entry in files.items() if entry.get("change") == change}
+    relevant = scoped_runtime_inventory(metadata, scopes) | affected | reviewed
+    if not relevant:
+        return {}
+    accepted = stored_consumer_acceptances(root)
+    _, verified = continuity_global_findings(root, p, (), accepted)
+    historical = {}
+    prior, covered = consumer_runtime_authority(root, p, change, relevant, accepted, verified, published=historical)
+    original = known_consumer_input_hashes(affected, prior, covered)
+    unknown = {path for path, entry in prior.items() if entry is None and change_includes_path(metadata, path)}
+    if missing := (affected - original.keys()) | unknown:
+        raise KitError(f"The accepted runtime input records have unverified provenance: {sorted(missing)}")
+    expected = {}
+    for path in affected:
+        sha = file_identity(root, path)
+        if sha != original[path]:
+            expected[path] = local_accepted_file(sha, change, prior.get(path))
+    in_scope_records = {path for path in registered_consumer_paths(files.keys() | historical.keys(), relevant)
+                        if change_includes_path(metadata, path)}
+    for path in in_scope_records | reviewed | expected.keys():
+        # Restore an immutable accepted record when this draft reverts or withdraws a path.
+        record = expected.get(path, historical.get(path))
+        if record is None:
+            files.pop(path, None)
+        else:
+            files[path] = record
+    if files:
+        ledger["consumer_inputs"] = files
+    else:
+        ledger.pop("consumer_inputs", None)
+    return expected
+
+
+def require_published_consumer_inputs(root, p, metadata, changed, scopes):
+    ledger = read_json(safe(root, ".ai/established.json"), {})
+    previous = ledger.get("consumer_inputs", {}).copy()
+    expected = publish_consumer_inputs(root, p, metadata, ledger, changed, scopes)
+    if previous != ledger.get("consumer_inputs", {}):
+        raise KitError("The verified runtime input records are incomplete or stale; rerun delivery before closing the Change")
+    return expected
+
+
+def consumer_runtime_record(directory, metadata, result, inputs, scope_binding):
+    if inputs:
+        record = {"schema_version": 1, "change": metadata["id"], "inputs": inputs, "run_id": result["run_id"],
+                  "fingerprint": result["fingerprint"], "scope": runtime_scope_identity(metadata),
+                  "proposal_sha256": digest((directory / "proposal.md").read_bytes())}
+        if scope_binding:
+            record["scope_acceptance_sha256"] = scope_binding
+        return dump(sealed_governance(record))
+    return None  # A reversion before archiving withdraws the provisional acceptance.
+
+
+def publish_delivery(root, p, directory, metadata, report, original_ref, local_delta, changed=(), consumer_scopes=()):
     """Publish current acceptance only for active work or proved native synchronization."""
     local = governance_source(root) == "local"
     archived_replay = local and directory.parent.name == "archive"
@@ -276,5 +338,9 @@ def publish_delivery(root, p, directory, metadata, report, original_ref, local_d
             publish_local_files(root, p, directory, metadata, local_delta, known, ledger)
         publish_local_performance(root, p, directory, metadata["id"], report, known, ledger["files"])
         ledger["governance"] = sealed_governance(known)
+    inputs = {}
+    if directory.parent.name != "archive":
+        inputs = publish_consumer_inputs(root, p, metadata, ledger, changed, consumer_scopes)
     if dump(ledger) != original:
         atomic(ledger_path, dump(ledger))
+    return inputs

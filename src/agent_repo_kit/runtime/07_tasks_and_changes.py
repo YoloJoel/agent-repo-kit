@@ -994,14 +994,14 @@ def proposal_field(proposal, name):
 
 def workflow_document(root, directory, name):
     """A native wrapper may cite one existing repository-local design or task document."""
-    wrapper = safe(root, (directory / name).relative_to(root).as_posix())
+    wrapper = fingerprint_file(root, (directory / name).relative_to(root).as_posix())
     if not wrapper.is_file():
         return "", None
     content = wrapper.read_text(encoding="utf-8")
     source = proposal_field(content, "Workflow-Source").strip("`")
     if not source:
         return content, None
-    path = safe(root, source)
+    path = fingerprint_file(root, source)
     if not path.is_file() or path.suffix.lower() != ".md" or path == wrapper:
         raise KitError(f"{name} requires an existing distinct Markdown Workflow-Source: {source}")
     extra = path.read_text(encoding="utf-8")
@@ -1019,8 +1019,7 @@ def proposal_scope_role(label):
     return "context"
 
 
-def proposal_scope(root, p, proposal):
-    """Read positive scope declarations independently of whether paths exist."""
+def proposal_scope_sections(proposal):
     parts = {"declared": [], "excluded": [], "context": []}
     sections = []
     continuation = None
@@ -1058,52 +1057,115 @@ def proposal_scope(root, p, proposal):
         if line.strip():
             continuation = None
         parts["declared" if "declared" in roles else "context"].append(line)
+    return parts, has_declaration
 
-    def paths(lines, declared):
+
+def proposal_scope_paths(root, p, proposal, ref, *, legacy=False):
+    parts, has_declaration = proposal_scope_sections(proposal)
+    historical_modes, stable, contextual, inferred = {}, set(), set(), {}
+    def historical_mode(path):
+        if path not in historical_modes:
+            raw = git(root, "--literal-pathspecs", "ls-tree", "-z", ref, "--", path.as_posix())
+            historical_modes[path] = raw.split(b" ", 1)[0] if raw else None
+        return historical_modes[path]
+
+    def paths(lines, declared, exclusions=()):
         result = set()
         known_sources = None
         for raw in re.findall(r"(?<![\\`])`([^`\n]+)`(?!`)", "\n".join(lines)):
             candidate = raw.strip().rstrip("/")
             try:
-                path = safe(root, candidate)
+                path = repository_path(candidate)
             except KitError:
                 continue
-            relative = path.relative_to(root).as_posix()
-            if excluded(relative, p):
+            relative = path.as_posix()
+            if excluded(relative, p) or not in_scope(relative, (".",), exclusions):
+                continue
+            if legacy and ref and has_historical_symlink(path):
                 continue
             # Legacy proposals may cite known bare paths. Path-shaped references
             # and explicit declarations have stable identity even before creation.
             path_shaped = re.fullmatch(r"[\w./-]+", candidate) and (path.suffix or "/" in candidate)
-            if declared or path_shaped or raw.endswith("/") or path.exists() or not is_behavior(relative):
+            if declared or path_shaped or raw.endswith("/") or not is_behavior(relative):
                 result.add(relative)
+                if not declared:
+                    stable.add(relative)
             else:
-                if known_sources is None:
-                    known_sources = read_json(safe(root, ".ai/established.json"), {"files": {}})["files"]
-                if relative in known_sources:
-                    result.add(relative)
+                contextual.add(relative)
+                if ref and not has_historical_symlink(path):
+                    source = "tree" if historical_mode(path) is not None else None
+                    if not source:
+                        if known_sources is None:
+                            known_sources = committed_source_ledger(root, ref)
+                        if relative in known_sources:
+                            source = "ledger"
+                    if source:
+                        result.add(relative)
+                        inferred[relative] = source
         return result
 
+    def has_historical_symlink(path):
+        return any(historical_mode(part) == b"120000" for part in (path, *path.parents)
+                   if part != PurePosixPath("."))
+
     omitted = paths(parts["excluded"], declared=True)
-    included = paths(parts["declared" if has_declaration else "context"], declared=has_declaration)
+    included = paths(parts["declared" if has_declaration else "context"], declared=has_declaration,
+                     exclusions=() if has_declaration or legacy else omitted)
+    if not legacy:
+        contextual.difference_update(path for path in tuple(contextual) if in_scope(path, stable, omitted))
+    return included, omitted, contextual, inferred
+
+
+def proposal_scope_metadata(p, included, omitted):
     remaining = {path for path in included if in_scope(path, included, omitted)}
-    # An explicit scope fully covered by exclusions must not fall back to the repository.
-    return sorted(remaining or included), sorted(omitted)
+    # The stored prefix list and exclusions together express an empty range.
+    scope = remaining or included or p.get("source_paths", ["."])
+    return {"scope": sorted(set(scope)), "scope_source": "proposal" if included else "repository",
+            **({"scope_exclusions": sorted(omitted)} if omitted else {})}
 
 
-def file_change_metadata(root, p, directory):
+def effective_scope_roots(scope, exclusions):
+    roots = {path for path in scope if in_scope(path, (".",), exclusions)}
+    return {path for path in roots if not any(other != path and under(path, other) for other in roots)}
+
+
+def file_change_scope(root, p, proposal, ref=None, *, details=False):
+    included, omitted, contextual, inferred = proposal_scope_paths(root, p, proposal, ref)
+    metadata = proposal_scope_metadata(p, included, omitted)
+    if not included:
+        roots = effective_scope_roots(metadata["scope"], omitted)
+        if len(roots) == 1:
+            contextual.difference_update(roots)
+    if details:
+        paths = sorted(inferred.keys() & set(metadata["scope"])) if included else []
+        metadata.update(scope_contextual=sorted(contextual), scope_inferences=paths,
+                        scope_inference_sources={path: inferred[path] for path in paths})
+    return metadata
+
+
+def file_change_metadata(root, p, directory, *, recovered_scope=None):
     """Read ordinary change documents; no toolkit-owned lifecycle or sidecar is needed."""
     name = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name) if directory.parent.name == "archive" else directory.name
     proposal = (directory / "proposal.md").read_text(encoding="utf-8")
     deltas = list(directory.glob("specs/**/*.md"))
     kind = proposal_field(proposal, "Kind")
-    scope, scope_exclusions = proposal_scope(root, p, proposal)
-    origin = "proposal" if scope else "repository"
-    scope = scope or p.get("source_paths", ["."])
     records = [item for path in deltas for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)]
     removed = [item["id"] for item in records if item["section"] == "REMOVED"]
+    scope, scope_unverified = recovered_scope, False
+    scope_revision = native_scope_revision(root) if scope is None else None
+    if scope is None and directory.parent.name == "archive":
+        relative = (directory / "proposal.md").relative_to(root).as_posix()
+        ref = recorded_paths(root, relative).get(relative)
+        archived_proposal = git_file(root, ref, relative) if ref else (directory / "proposal.md").read_bytes()
+        scope, _ = archived_native_scope(root, directory, archived_proposal, ref,
+                                        native_scope_legacy_claim(root, directory, name, ref))
+        if ref or (directory / NATIVE_SCOPE_ACCEPTANCE).is_file() or native_delivery_expected(root, directory):
+            scope_revision = None
+            scope_unverified = scope is None
     return {"schema_version": 1, "id": name, "kind": kind or ("feature" if deltas else "unclassified"),
-            "scope": sorted(set(scope)), "scope_source": origin,
-            **({"scope_exclusions": scope_exclusions} if scope_exclusions else {}), "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
+            **(scope or file_change_scope(root, p, proposal, scope_revision, details=True)),
+            "scope_unverified": scope_unverified,
+            "scope_revision": scope_revision, "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
             "removed_requirements": sorted(set(removed)), "state": "complete" if directory.parent.name == "archive" else "draft", "origin": "files"}
 
 

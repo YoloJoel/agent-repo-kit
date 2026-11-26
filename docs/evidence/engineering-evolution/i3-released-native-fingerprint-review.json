@@ -1,0 +1,201 @@
+{
+  "comparison": "43a060556f7d15dd65f1603b4c0ddeff75fb38ee",
+  "engine_sha256": "a9c83d4124fe86bd7bcbde6b46dd036cefda3248dc98dd898d5bc48e282c527d",
+  "fingerprint_replay": {
+    "origin": {
+      "engine_sha256": "fad3206a08e697bc98d64f8c0cac45cbd0d83566b18af03f7372b552f18cacd3",
+      "revision": "32a2f791dde9a315d22b5f3d2e982a76307b480e"
+    },
+    "rows": {
+      "archive-only": {
+        "accepted_report": {
+          "raw": "{\n  \"base\": \"e74918131ca593a9f58e5c4b86ca62ed7dbe47fe\",\n  \"behavior\": [],\n  \"change\": \"released-fingerprint-archive-only\",\n  \"checks\": [\n    {\n      \"argv\": [\n        \"/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python\",\n        \"-c\",\n        \"from pathlib import Path; assert Path('config/settings.md').is_file()\"\n      ],\n      \"command_status\": \"PASS\",\n      \"cwd\": \"/tmp/ark-i3-legacy-scope-l3o9_fgv/consumer-32a2f79\",\n      \"duration_seconds\": 0.254,\n      \"environment\": {\n        \"platform\": \"linux\",\n        \"python\": \"3.12.14\"\n      },\n      \"executed_argv\": [\n        \"/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python\",\n        \"-c\",\n        \"from pathlib import Path; assert Path('config/settings.md').is_file()\"\n      ],\n      \"exit_code\": 0,\n      \"finished_at\": \"2026-11-26T22:20:39+00:00\",\n      \"log\": \".ai/runtime/runs/20261126T222038-5c1bbfca/notes.log\",\n      \"log_sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n      \"name\": \"notes\",\n      \"required\": true,\n      \"started_at\": \"2026-11-26T22:20:38+00:00\",\n      \"status\": \"PASS\",\n      \"type\": \"command\"\n    }\n  ],\n  \"created_at\": \"2026-11-26T22:20:39+00:00\",\n  \"findings\": [],\n  \"fingerprint\": \"adc3fa3ae51b891a00548eed2b095d748d22336a403e9724f1aa5c23d9941bfa\",\n  \"kit_version\": \"0.4.0-rc.13\",\n  \"phase\": \"delivery\",\n  \"platform\": \"linux\",\n  \"python\": \"3.12.14\",\n  \"run_id\": \"20261126T222038-5c1bbfca\",\n  \"schema_version\": 1,\n  \"source_ref\": \"e74918131ca593a9f58e5c4b86ca62ed7dbe47fe\",\n  \"specification_state\": \"proposed; native tool owns synchronization and archive\",\n  \"status\": \"PASS\"\n}\n",
+          "sha256": "086674b37bfd63dc63464cff0239545a1ea6857cf61dd3a9b2fd4b3653e0d956"
+        },
+        "body": "editorial",
+        "candidate": {
+          "findings": [],
+          "scope": {
+            "exclusions": [
+              "editorial"
+            ],
+            "scope": [
+              "editorial"
+            ],
+            "scope_source": "proposal",
+            "scope_unverified": false
+          },
+          "status": "PASS"
+        },
+        "name": "released-fingerprint-archive-only",
+        "old_replay": {
+          "fingerprint": "adc3fa3ae51b891a00548eed2b095d748d22336a403e9724f1aa5c23d9941bfa",
+          "status": "PASS"
+        },
+        "published": "0e26b54327b1ea4dc17d97f51f19aba9a2053431",
+        "source": "e74918131ca593a9f58e5c4b86ca62ed7dbe47fe"
+      },
+      "bare": {
+        "accepted_report": {
+          "raw": "{\n  \"base\": \"1a99c79208315dbe144627380645373bb602d9b3\",\n  \"behavior\": [],\n  \"change\": \"released-fingerprint-bare\",\n  \"checks\": [\n    {\n      \"argv\": [\n        \"/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python\",\n        \"-c\",\n        \"from pathlib import Path; assert Path('config/settings.md').is_file()\"\n      ],\n      \"command_status\": \"PASS\",\n      \"cwd\": \"/tmp/ark-i3-legacy-scope-l3o9_fgv/consumer-32a2f79\",\n      \"duration_seconds\": 0.229,\n      \"environment\": {\n        \"platform\": \"linux\",\n        \"python\": \"3.12.14\"\n      },\n      \"executed_argv\": [\n        \"/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python\",\n        \"-c\",\n        \"from pathlib import Path; assert Path('config/settings.md').is_file()\"\n      ],\n      \"exit_code\": 0,\n      \"finished_at\": \"2026-11-26T22:19:51+00:00\",\n      \"log\": \".ai/runtime/runs/20261126T221951-ced8bd1b/notes.log\",\n      \"log_sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n      \"name\": \"notes\",\n      \"required\": true,\n      \"started_at\": \"2026-11-26T22:19:51+00:00\",\n      \"status\": \"PASS\",\n      \"type\": \"command\"\n    }\n  ],\n  \"created_at\": \"2026-11-26T22:19:51+00:00\",\n  \"findings\": [],\n  \"fingerprint\": \"3e94e9b5cec35de29b309814aadf03ff27cc90c367ec03ead8a6986f11291084\",\n  \"kit_version\": \"0.4.0-rc.13\",\n  \"phase\": \"delivery\",\n  \"platform\": \"linux\",\n  \"python\": \"3.12.14\",\n  \"run_id\": \"20261126T221951-ced8bd1b\",\n  \"schema_version\": 1,\n  \"source_ref\": \"b8140b8b2f304b1fe027564e7ab00ff0e68b0a83\",\n  \"specification_state\": \"proposed; native tool owns synchronization and archive\",\n  \"status\": \"PASS\"\n}\n",
+          "sha256": "70187a455f38030d6c37207a06f7fa52dcfeaf9f93e844cf83514e4f08627d52"
+        },
+        "body": "editorial",
+        "candidate": {
+          "findings": [],
+          "scope": {
+            "exclusions": [
+              "editorial"
+            ],
+            "scope": [
+              "editorial"
+            ],
+            "scope_source": "proposal",
+            "scope_unverified": false
+          },
+          "status": "PASS"
+        },
+        "name": "released-fingerprint-bare",
+        "negative": {
+          "no-report": {
+            "findings": [
+              "native-scope-origin"
+            ],
+            "report_edit": null,
+            "status": "PENDING"
+          },
+          "unavailable-source": {
+            "findings": [
+              "native-scope-origin"
+            ],
+            "report_edit": {
+              "source_ref": "ffffffffffffffffffffffffffffffffffffffff"
+            },
+            "status": "PENDING"
+          },
+          "wrong-fingerprint": {
+            "findings": [
+              "native-scope-origin"
+            ],
+            "report_edit": {
+              "fingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "status": "PENDING"
+          },
+          "wrong-phase": {
+            "findings": [
+              "native-scope-origin"
+            ],
+            "report_edit": {
+              "phase": "ready"
+            },
+            "status": "PENDING"
+          }
+        },
+        "old_replay": {
+          "fingerprint": "3e94e9b5cec35de29b309814aadf03ff27cc90c367ec03ead8a6986f11291084",
+          "status": "PASS"
+        },
+        "published": "002cc5ee217b5a30c8d3ebf406428c81020e584a",
+        "r13": {
+          "findings": [
+            "native-scope-origin"
+          ],
+          "status": "PENDING"
+        },
+        "source": "b8140b8b2f304b1fe027564e7ab00ff0e68b0a83"
+      },
+      "lost-input": {
+        "accepted_report": {
+          "raw": "{\n  \"base\": \"8b11219b034140eebd02b7d34a13eb7a71ec45ce\",\n  \"behavior\": [],\n  \"change\": \"released-fingerprint-lost-input\",\n  \"checks\": [\n    {\n      \"argv\": [\n        \"/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python\",\n        \"-c\",\n        \"from pathlib import Path; assert Path('config/settings.md').is_file()\"\n      ],\n      \"command_status\": \"PASS\",\n      \"cwd\": \"/tmp/ark-i3-legacy-scope-l3o9_fgv/consumer-32a2f79\",\n      \"duration_seconds\": 0.258,\n      \"environment\": {\n        \"platform\": \"linux\",\n        \"python\": \"3.12.14\"\n      },\n      \"executed_argv\": [\n        \"/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python\",\n        \"-c\",\n        \"from pathlib import Path; assert Path('config/settings.md').is_file()\"\n      ],\n      \"exit_code\": 0,\n      \"finished_at\": \"2026-11-26T22:21:01+00:00\",\n      \"log\": \".ai/runtime/runs/20261126T222101-29020bb1/notes.log\",\n      \"log_sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n      \"name\": \"notes\",\n      \"required\": true,\n      \"started_at\": \"2026-11-26T22:21:01+00:00\",\n      \"status\": \"PASS\",\n      \"type\": \"command\"\n    }\n  ],\n  \"created_at\": \"2026-11-26T22:21:01+00:00\",\n  \"findings\": [],\n  \"fingerprint\": \"0ec89a505d23f0c8fae4aeb9d87a4ed4768a4ee4cac984358d2793328f0607a8\",\n  \"kit_version\": \"0.4.0-rc.13\",\n  \"phase\": \"delivery\",\n  \"platform\": \"linux\",\n  \"python\": \"3.12.14\",\n  \"run_id\": \"20261126T222101-29020bb1\",\n  \"schema_version\": 1,\n  \"source_ref\": \"a62f6f6b3eaae8a0f61eb754aced4ded20f20541\",\n  \"specification_state\": \"proposed; native tool owns synchronization and archive\",\n  \"status\": \"PASS\"\n}\n",
+          "sha256": "4eba296da9980fe64315ad93e0dea581c62c4682d62888342675f923494cad1e"
+        },
+        "body": "editorial",
+        "candidate": {
+          "findings": [
+            "native-scope-origin"
+          ],
+          "scope": {
+            "exclusions": [
+              "editorial"
+            ],
+            "scope": [
+              "fallback"
+            ],
+            "scope_source": "repository",
+            "scope_unverified": true
+          },
+          "status": "PENDING"
+        },
+        "name": "released-fingerprint-lost-input",
+        "old_replay": {
+          "fingerprint": "7ab52d6102df3b9ee098f756e3ef7a5747ca6b68bb35e49c1b502da828033d8c",
+          "status": "PASS"
+        },
+        "published": "00b46f20af34c884d0c4dd736e0f0f15e9549e05",
+        "source": "a62f6f6b3eaae8a0f61eb754aced4ded20f20541"
+      },
+      "slash": {
+        "accepted_report": {
+          "raw": "{\n  \"base\": \"002cc5ee217b5a30c8d3ebf406428c81020e584a\",\n  \"behavior\": [],\n  \"change\": \"released-fingerprint-slash\",\n  \"checks\": [\n    {\n      \"argv\": [\n        \"/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python\",\n        \"-c\",\n        \"from pathlib import Path; assert Path('config/settings.md').is_file()\"\n      ],\n      \"command_status\": \"PASS\",\n      \"cwd\": \"/tmp/ark-i3-legacy-scope-l3o9_fgv/consumer-32a2f79\",\n      \"duration_seconds\": 0.196,\n      \"environment\": {\n        \"platform\": \"linux\",\n        \"python\": \"3.12.14\"\n      },\n      \"executed_argv\": [\n        \"/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python\",\n        \"-c\",\n        \"from pathlib import Path; assert Path('config/settings.md').is_file()\"\n      ],\n      \"exit_code\": 0,\n      \"finished_at\": \"2026-11-26T22:20:23+00:00\",\n      \"log\": \".ai/runtime/runs/20261126T222023-1c8d9b4c/notes.log\",\n      \"log_sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n      \"name\": \"notes\",\n      \"required\": true,\n      \"started_at\": \"2026-11-26T22:20:23+00:00\",\n      \"status\": \"PASS\",\n      \"type\": \"command\"\n    }\n  ],\n  \"created_at\": \"2026-11-26T22:20:23+00:00\",\n  \"findings\": [],\n  \"fingerprint\": \"131f91e424d3c1302a6937886c272672fcc25e2c0cd52d860da85b85df9775cf\",\n  \"kit_version\": \"0.4.0-rc.13\",\n  \"phase\": \"delivery\",\n  \"platform\": \"linux\",\n  \"python\": \"3.12.14\",\n  \"run_id\": \"20261126T222023-1c8d9b4c\",\n  \"schema_version\": 1,\n  \"source_ref\": \"b2e26d482c54d83ffee7b8ee2dacc459f9ac9ea2\",\n  \"specification_state\": \"proposed; native tool owns synchronization and archive\",\n  \"status\": \"PASS\"\n}\n",
+          "sha256": "59bea7496465cda79c842b405872505e01e453d4256c3fbd5fa4cb669355145a"
+        },
+        "body": "editorial/",
+        "candidate": {
+          "findings": [],
+          "scope": {
+            "exclusions": [
+              "editorial"
+            ],
+            "scope": [
+              "editorial"
+            ],
+            "scope_source": "proposal",
+            "scope_unverified": false
+          },
+          "status": "PASS"
+        },
+        "name": "released-fingerprint-slash",
+        "old_replay": {
+          "fingerprint": "131f91e424d3c1302a6937886c272672fcc25e2c0cd52d860da85b85df9775cf",
+          "status": "PASS"
+        },
+        "published": "e74918131ca593a9f58e5c4b86ca62ed7dbe47fe",
+        "r13": {
+          "findings": [],
+          "status": "PASS"
+        },
+        "source": "b2e26d482c54d83ffee7b8ee2dacc459f9ac9ea2"
+      },
+      "source-only": {
+        "accepted_report": {
+          "raw": "{\n  \"base\": \"0e26b54327b1ea4dc17d97f51f19aba9a2053431\",\n  \"behavior\": [],\n  \"change\": \"released-fingerprint-source-only\",\n  \"checks\": [\n    {\n      \"argv\": [\n        \"/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python\",\n        \"-c\",\n        \"from pathlib import Path; assert Path('config/settings.md').is_file()\"\n      ],\n      \"command_status\": \"PASS\",\n      \"cwd\": \"/tmp/ark-i3-legacy-scope-l3o9_fgv/consumer-32a2f79\",\n      \"duration_seconds\": 0.291,\n      \"environment\": {\n        \"platform\": \"linux\",\n        \"python\": \"3.12.14\"\n      },\n      \"executed_argv\": [\n        \"/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python\",\n        \"-c\",\n        \"from pathlib import Path; assert Path('config/settings.md').is_file()\"\n      ],\n      \"exit_code\": 0,\n      \"finished_at\": \"2026-11-26T22:20:50+00:00\",\n      \"log\": \".ai/runtime/runs/20261126T222050-4cceb8dd/notes.log\",\n      \"log_sha256\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\n      \"name\": \"notes\",\n      \"required\": true,\n      \"started_at\": \"2026-11-26T22:20:50+00:00\",\n      \"status\": \"PASS\",\n      \"type\": \"command\"\n    }\n  ],\n  \"created_at\": \"2026-11-26T22:20:50+00:00\",\n  \"findings\": [],\n  \"fingerprint\": \"87e717da87b922d4ae0001f9ea98ba59074574165678792857f29ca76e418c04\",\n  \"kit_version\": \"0.4.0-rc.13\",\n  \"phase\": \"delivery\",\n  \"platform\": \"linux\",\n  \"python\": \"3.12.14\",\n  \"run_id\": \"20261126T222050-4cceb8dd\",\n  \"schema_version\": 1,\n  \"source_ref\": \"8914b1aaa6f825a2ca72722fa56a7b2ab63e0883\",\n  \"specification_state\": \"proposed; native tool owns synchronization and archive\",\n  \"status\": \"PASS\"\n}\n",
+          "sha256": "85a3ec52e6a708681291af8341bd6539eb19008b7b77da72e9fac7d5b929fe3f"
+        },
+        "body": "editorial",
+        "candidate": {
+          "findings": [],
+          "scope": {
+            "exclusions": [
+              "editorial"
+            ],
+            "scope": [
+              "editorial"
+            ],
+            "scope_source": "proposal",
+            "scope_unverified": false
+          },
+          "status": "PASS"
+        },
+        "name": "released-fingerprint-source-only",
+        "old_replay": {
+          "fingerprint": "374a476d294d602848325aa1a600626e9e4c4eb1f9b52da02c8359e27cac5e97",
+          "status": "PASS"
+        },
+        "published": "8b11219b034140eebd02b7d34a13eb7a71ec45ce",
+        "source": "8914b1aaa6f825a2ca72722fa56a7b2ab63e0883"
+      }
+    }
+  },
+  "status": "PASS"
+}

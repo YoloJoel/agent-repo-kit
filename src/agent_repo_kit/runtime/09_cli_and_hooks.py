@@ -97,6 +97,10 @@ def ci_verify(root, p, base, local=False):
     without_git = git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None
     if local and without_git:
         changed = local_verification_paths(root, p)
+    accepted = stored_consumer_acceptances(root)
+    active = (read_json(directory / "ark.json") if (directory / "ark.json").is_file()
+              else file_change_metadata(root, p, directory) for directory in change_directories(root, p))
+    changed, renames = delivery_consumer_diff(root, p, active, (changed, renames), accepted)
     immutable = []
     comparison = git(root, "merge-base", base, "HEAD").decode().strip() if base else "HEAD"
     for relative in changed:
@@ -114,7 +118,13 @@ def ci_verify(root, p, base, local=False):
     existing_performance, current_performance, _ = authority
     plans = active_performance_paths(root, p, changed)
     performance_paths_changed = performance_changed_paths(p, authority, changed, renames, plans)
-    behavior = candidate_behavior_paths(root, p, changed, comparison, renames, governed=performance_paths_changed)
+    consumer_history, verified = continuity_global_findings(root, p, changed, accepted)
+    immutable.extend(consumer_history)
+    drift = consumer_runtime_drift(root, p, accepted, verified)
+    changed = sorted(set(changed) | (set().union(*drift.values()) - {POLICY}))
+    consumer_paths = continuity_changed_paths(root, p, changed, renames, accepted)
+    governed = performance_paths_changed | consumer_paths
+    behavior = candidate_behavior_paths(root, p, changed, comparison, renames, governed=governed)
     lightweight = set()
     for path in safe(root, ".ai/notes").glob("*.json"):
         if path.relative_to(root).as_posix() not in changed:
@@ -128,16 +138,21 @@ def ci_verify(root, p, base, local=False):
             if actual == expected:
                 lightweight.add(relative)
     protected = ({path for path in lightweight if matching_artifact_rules(p, [path])}
-                 | managed_rename_paths(behavior, renames) | performance_paths_changed)
+                 | managed_rename_paths(behavior, renames) | governed)
     lightweight -= protected
     behavior = [relative for relative in behavior if relative not in lightweight]
-    selection = work_selection(root, p, changed, behavior)
+    consumer_changes = scoped_consumer_drift_changes(root, p, changed, accepted, verified, drift)
+    selection = work_selection(root, p, changed, behavior, consumer_changes=consumer_changes)
     candidates = [item["id"] for item in selection["candidates"]]
     uncovered = [path for path in behavior if not any(path in item["files"] for item in selection["candidates"])]
     results = list(immutable) + delivery_knowledge_findings(root, p, changed)
     if selection["ambiguous"]:
-        return {"status": "PENDING", "code": "ambiguous-change", "message": "Overlapping work scopes match the same real diff; clarify associations without guessing.", "candidates": candidates, "overlaps": selection["overlaps"], "behavior_files": behavior, "executed_check_count": 0}
+        return {"status": overall(results + [{"status": "PENDING"}], []), "code": "ambiguous-change",
+                "message": "Overlapping work scopes match the same real diff; clarify associations without guessing.",
+                "changes": results, "candidates": candidates, "overlaps": selection["overlaps"],
+                "behavior_files": behavior, "executed_check_count": 0}
     executed_count = 0
+    handled_drift = set()
     if uncovered:
         results.append({"status": "FAIL", "code": "untracked-behavior-change", "message": f"Behavior/configuration changes need a scoped active or newly archived change: {uncovered}"})
     for candidate in selection["candidates"]:
@@ -160,7 +175,15 @@ def ci_verify(root, p, base, local=False):
             row = {"status": report["status"], "change": change, "phase": report["phase"], "run_id": report["run_id"], "checks": report["checks"], "findings": report["findings"]}
             if "performance" in report:
                 row.update(performance=report["performance"], fingerprint=report["fingerprint"])
+            if "inherited_consumers" in report:
+                row["inherited_consumers"] = report["inherited_consumers"]
+            if report["status"] == "PASS" and report.get("consumer_original_sha256") and directory.parent.name != "archive":
+                handled_drift.update(tuple(item["old"]) for item in report["consumer_transitions"])
             results.append(row)
+    for consumer, case, identity in sorted(drift.keys() - handled_drift):
+        results.append({"status": "FAIL", "code": "inherited-consumer", "message":
+                        f"Accepted observation inputs for {consumer} case {case} changed without a verified scoped replacement.",
+                        "paths": sorted(drift[(consumer, case, identity)])})
     if not any(row.get("phase") == "delivery" for row in results):
         relevant = performance_obligations(authority, changed, local_origin=without_git)
         results.extend(unproven_performance(root, *authority, relevant))

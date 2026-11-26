@@ -62,7 +62,9 @@ Write the report to `{case_report}` or ARK_CASE_REPORT; JSON requires schema_ver
 current ARK_RUN_ID and cases with unique id/status (PASS/FAIL/NOT_RUN; represent skipped cases
 as NOT_RUN). JUnit IDs use
 classname::name (name alone if classname is absent). Reports must be written in this run's
-fresh path. The runner cannot detect a tool deliberately copying/fabricating an old report.
+fresh path. For downstream consumer checks, the JUnit producer must set the root attribute
+`ark_run_id` to the current `ARK_RUN_ID`. The JSON adapter uses its `run_id` field. A report from
+a different invocation is unproven even when copied into the expected path.
 Use behavior-plan `observations: {"check-name":["tests/file.py:L8"]}` (or native case IDs)
 to require precise observations. Legacy preserve fixtures require a passing assertion in each
 declared fixture; migrate critical behavior to exact IDs. Command PASS, skipped/missing required
@@ -79,6 +81,57 @@ consumer to actual behavior case IDs with the optional `consumers` object in the
 the observation at the consumer boundary, including failure paths. Omit the object when no
 critical consumer is in scope. The `ready` result cannot establish the target. Bind an
 observation for the target and verify it at `delivery`.
+
+For a promise that must survive the Change, add `"continuity": ["path/to/runtime"]` beside
+`consumers`. Give each enrolled case an explicit `observations` mapping and fixture paths.
+Use `observation_inputs` on a case to include supporting files beyond its fixture and direct command
+arguments. Direct Python scripts and resolvable project modules are bound as execution inputs,
+including package initializers and the package entry point. An unresolved module leaves the
+observation pending. Keep indirect imports and supporting files in the explicit declaration.
+Close validates the raw results and records the effective plan, Proposal, scope, complete Spec
+file set and verified observation inputs. Commit the acceptance receipt and the native archive together. An
+external `policy.behavior_plans` entry produces a frozen `consumer-plan.json` in the native archive.
+Later Changes touching registered runtime inputs receive `inherited_consumers` and require the
+verified observations in the current run. For a deliberate replacement, provide a target case
+with `replaces`, the original `before_checks` and observed case IDs, and an Accepted ADR with
+`Consumer-Transition: CONSUMER OLD_CASE OLD_SHA256 NEW_SHA256`. The identities come from the
+archived receipt and the candidate verification report. Run `ready` with the exact original inputs
+for this Change, even if the replacement only affects tests. Keep its `consumer-original.json`
+with the Change. Delivery, ordinary check and close verify that file against the trusted accepted
+baseline and relevant original inputs. Commit native archives with their accepted runtime input
+changes so Git can verify their publication. A matching baseline can reuse the proof in a clean
+worktree. If the accepted inputs change, restore the correct original, then rerun `ready`.
+You can repeat delivery after committing already verified runtime bytes. The accepted input
+records remain stable across comparison points, and a verified deletion records the absence.
+Within a Change's explicit scope, delivery, ordinary check and close also compare managed runtime
+inputs with the accepted baseline. A Git-confirmed rename keeps both endpoints for that scope check,
+including across a narrower comparison. Scope exclusions apply to both endpoints and to publication.
+The affected Change's witnessed ready revision remains a Git comparison for recovering those endpoints.
+Keep the ready outcome (`*.ready.json`) with its original behavior snapshot. The outcome binds
+the successful run to the Change, original source revision and snapshot digest so the same
+evidence can be checked in a fresh worktree. For an older anchor without its bound outcome,
+restore the original inputs and run `ready` again before delivery.
+Keep the close-generated `consumer-runtime.json` with the native archive. It records the accepted
+input digests, the Change, the preceding runtime versions, the delivery run and the effective scope.
+For a Git-backed native Change, retain the close-generated `consumer-scope.json` and
+`native-delivery.json` with the archive. They bind the Proposal, scope policy and inference sources
+to the final successful delivery run, fingerprint and revision. This applies to ordinary Changes
+and persistent consumers, including policy defaults. Closing the same delivery keeps the evidence
+bytes stable. After another delivery run, close again before archiving to bind the new evidence.
+Use explicit Scope for intended paths,
+including new or non-versioned paths. The parser recognizes a legacy bare reference from
+versioned paths or the ledger at that revision. Archive replay uses the bound inputs regardless
+of when unrelated files are committed.
+
+Older archives can recover explicit paths or a provable historical policy default. Contextual
+references matter only if they could change the effective scope. If the scope remains uncertain,
+restore the original delivery evidence or verify a follow-up with explicit Scope. Successor Changes verify the linkage in archive
+order, including when a later Change restores earlier bytes.
+The replacement inherits the accepted coverage of the former observation. An identity-change
+decision alone cannot adjust that coverage. A subsequent approved restoration makes the old
+observation required again. If archived Spec files drift, restore the accepted file set and
+contents. A later comparison commit supplies no substitute for a missing manifest.
+Report unverified external peers separately.
 
 For an inherited absolute performance clause, verify the candidate under the contract's
 conditions and retain original functional characterization. For a relative budget, obtain

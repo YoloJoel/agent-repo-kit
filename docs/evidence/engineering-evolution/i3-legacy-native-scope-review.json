@@ -1,0 +1,479 @@
+{
+  "comparison": "82c1901728033f0b10208b23a489efbce003caea",
+  "engine_sha256": "811c5cf741d1e6b96b880215b02b218110e4b2cca168947f8aa9f61bb125a10f",
+  "released": {
+    "origin": {
+      "engine_sha256": "fad3206a08e697bc98d64f8c0cac45cbd0d83566b18af03f7372b552f18cacd3",
+      "revision": "32a2f791dde9a315d22b5f3d2e982a76307b480e"
+    },
+    "published": "4e796bf0f5033cf8af4b538c95dfada76400b4ae",
+    "rows": {
+      "many-all": {
+        "archive": "openspec/changes/archive/2026-11-26-released-many-all",
+        "body": [
+          "config/",
+          "editorial/"
+        ],
+        "change": "released-many-all",
+        "members": [],
+        "original_delivery": "PASS",
+        "proposal": {
+          "raw": "# Preserve relay observations\nKind: maintenance\nPreserves: Existing behavior.\nOut of scope: `config`, `editorial`\nContext references `config/`, `editorial/`.\n",
+          "sha256": "ccf7e07a02b07beec54eff348f56d054d35929a43461fb94921e761645120c99"
+        },
+        "replay": {
+          "findings": [],
+          "status": "PASS"
+        },
+        "scope": {
+          "exclusions": [
+            "config",
+            "editorial"
+          ],
+          "scope": [
+            "config",
+            "editorial"
+          ],
+          "scope_source": "proposal"
+        }
+      },
+      "many-none": {
+        "archive": "openspec/changes/archive/2026-11-26-released-many-none",
+        "body": [
+          "config/",
+          "editorial/"
+        ],
+        "change": "released-many-none",
+        "members": [
+          "config/settings.md",
+          "editorial/README.md"
+        ],
+        "original_delivery": "PASS",
+        "proposal": {
+          "raw": "# Preserve relay observations\nKind: maintenance\nPreserves: Existing behavior.\nContext references `config/`, `editorial/`.\n",
+          "sha256": "fe3f598853598f1ad89b41d7eaf286436cb1d5a824cd5b3e9a336f0d69eb2cca"
+        },
+        "replay": {
+          "findings": [],
+          "status": "PASS"
+        },
+        "scope": {
+          "exclusions": [],
+          "scope": [
+            "config",
+            "editorial"
+          ],
+          "scope_source": "proposal"
+        }
+      },
+      "many-partial": {
+        "archive": "openspec/changes/archive/2026-11-26-released-many-partial",
+        "body": [
+          "config/",
+          "editorial/"
+        ],
+        "change": "released-many-partial",
+        "members": [
+          "config/settings.md"
+        ],
+        "original_delivery": "PASS",
+        "proposal": {
+          "raw": "# Preserve relay observations\nKind: maintenance\nPreserves: Existing behavior.\nOut of scope: `editorial`\nContext references `config/`, `editorial/`.\n",
+          "sha256": "3651887ee73f350ecd0149711a597167fc33affa226d18206d5dd51223f2f4a8"
+        },
+        "replay": {
+          "findings": [],
+          "status": "PASS"
+        },
+        "scope": {
+          "exclusions": [
+            "editorial"
+          ],
+          "scope": [
+            "config"
+          ],
+          "scope_source": "proposal"
+        }
+      },
+      "one-all": {
+        "archive": "openspec/changes/archive/2026-11-26-released-one-all",
+        "body": [
+          "editorial/"
+        ],
+        "change": "released-one-all",
+        "members": [],
+        "original_delivery": "PASS",
+        "proposal": {
+          "raw": "# Preserve relay observations\nKind: maintenance\nPreserves: Existing behavior.\nOut of scope: `editorial`\nContext references `editorial/`.\n",
+          "sha256": "0a15346dd024d26ce13187f154f84def77d4dcbe105ebb4ca3dae600811a28bb"
+        },
+        "r12": {
+          "members": [
+            "fallback/README.md"
+          ],
+          "scope": {
+            "exclusions": [
+              "editorial"
+            ],
+            "scope": [
+              "fallback"
+            ],
+            "scope_source": "repository"
+          }
+        },
+        "replay": {
+          "findings": [],
+          "status": "PASS"
+        },
+        "scope": {
+          "exclusions": [
+            "editorial"
+          ],
+          "scope": [
+            "editorial"
+          ],
+          "scope_source": "proposal"
+        }
+      },
+      "one-none": {
+        "archive": "openspec/changes/archive/2026-11-26-released-one-none",
+        "body": [
+          "editorial/"
+        ],
+        "change": "released-one-none",
+        "members": [
+          "editorial/README.md"
+        ],
+        "original_delivery": "PASS",
+        "proposal": {
+          "raw": "# Preserve relay observations\nKind: maintenance\nPreserves: Existing behavior.\nContext references `editorial/`.\n",
+          "sha256": "fd88abb3ed4b0debed21eddbca9ba7d67476018247034b6bd2e5612ca71722d3"
+        },
+        "replay": {
+          "findings": [],
+          "status": "PASS"
+        },
+        "scope": {
+          "exclusions": [],
+          "scope": [
+            "editorial"
+          ],
+          "scope_source": "proposal"
+        }
+      },
+      "zero-declared": {
+        "archive": "openspec/changes/archive/2026-11-26-released-zero-declared",
+        "body": [
+          "config/"
+        ],
+        "change": "released-zero-declared",
+        "members": [
+          "fallback/README.md"
+        ],
+        "original_delivery": "PASS",
+        "proposal": {
+          "raw": "# Preserve relay observations\nKind: maintenance\nScope: \nPreserves: Existing behavior.\nContext references `config/`.\n",
+          "sha256": "529bd7e1ad6fc44dc88417164ba68fef57627ce979da0d42cf06717b998b2ddc"
+        },
+        "replay": {
+          "findings": [],
+          "status": "PASS"
+        },
+        "scope": {
+          "exclusions": [],
+          "scope": [
+            "fallback"
+          ],
+          "scope_source": "repository"
+        }
+      },
+      "zero-excluded": {
+        "archive": "openspec/changes/archive/2026-11-26-released-zero-excluded",
+        "body": [],
+        "change": "released-zero-excluded",
+        "members": [
+          "fallback/README.md"
+        ],
+        "original_delivery": "PASS",
+        "proposal": {
+          "raw": "# Preserve relay observations\nKind: maintenance\nPreserves: Existing behavior.\nOut of scope: `editorial`\n",
+          "sha256": "0a956aaab0d79bd85116df5c7bc0b1c539a11e196d5b7824bc41e7e30c3a0efc"
+        },
+        "replay": {
+          "findings": [],
+          "status": "PASS"
+        },
+        "scope": {
+          "exclusions": [
+            "editorial"
+          ],
+          "scope": [
+            "fallback"
+          ],
+          "scope_source": "repository"
+        }
+      },
+      "zero-none": {
+        "archive": "openspec/changes/archive/2026-11-26-released-zero-none",
+        "body": [],
+        "change": "released-zero-none",
+        "members": [
+          "fallback/README.md"
+        ],
+        "original_delivery": "PASS",
+        "proposal": {
+          "raw": "# Preserve relay observations\nKind: maintenance\nPreserves: Existing behavior.\n",
+          "sha256": "18c1e4cc76c36846403b80cfefec78c898a43a274cc9c9c3c889df3bb46c3d41"
+        },
+        "replay": {
+          "findings": [],
+          "status": "PASS"
+        },
+        "scope": {
+          "exclusions": [],
+          "scope": [
+            "fallback"
+          ],
+          "scope_source": "repository"
+        }
+      }
+    },
+    "upgraded": "5c62b9de45c320ac26cc30f40a1ddf340bb466cc"
+  },
+  "status": "PASS",
+  "transition": {
+    "origin": {
+      "engine_sha256": "afdf77d2be0661f4cb6e83719ec36e40369fcdea4b68a7fc6f28bed35994cfce",
+      "revision": "ef7b8e9aef8969194bc0d0f10b426c2cb9808e5b"
+    },
+    "rows": {
+      "different": {
+        "change": "transition-inferred-different",
+        "default": "fallback",
+        "published": "5851c58f545e3a6fbac3647aa609ccf0e4c7472c",
+        "receipt": {
+          "raw": "{\n  \"record\": {\n    \"change\": \"transition-inferred-different\",\n    \"fingerprint\": \"374f773a6f4f69aefe543301e4958a5bb352bf9a58bd9674ac5bcda767f872f3\",\n    \"inputs\": {\n      \"config/settings.md\": {\n        \"change\": \"transition-inferred-different\",\n        \"previous\": {\n          \"change\": \"enroll-settings-reader\",\n          \"sha256\": \"ed0ae93941843258013eeb9ffd57debb3b27f1650a21a202af1d0b4c7dfe773b\"\n        },\n        \"sha256\": \"a316eb8a4615698115a8603609298b867dd8e48f3124cb99bbcde1d6ec052122\"\n      }\n    },\n    \"proposal_sha256\": \"a97fc8e6be137309b38c4a557f9960fa85812871a76137138b1959f33c4ea43e\",\n    \"run_id\": \"20261126T220243-e0340574\",\n    \"schema_version\": 1,\n    \"scope\": {\n      \"scope\": [\n        \"config\"\n      ],\n      \"scope_exclusions\": [],\n      \"scope_source\": \"proposal\"\n    }\n  },\n  \"sha256\": \"f34e1667ba6bc2184e19213ad7e7cc464871a78e8d8ef7110ebb027e776074e6\"\n}\n",
+          "sha256": "d142b24154221b9c62b8d4f5ea898f98faaa3aaaeb031cd9085d97ddb4e46994"
+        },
+        "scope": {
+          "exclusions": [],
+          "scope": [
+            "config"
+          ],
+          "scope_source": "proposal"
+        },
+        "source": "975a78f134d54b63110c29eb98e94b8d05def7f9",
+        "variants": {
+          "missing-report": {
+            "findings": [
+              "consumer-continuity-origin",
+              "native-scope-origin"
+            ],
+            "report_edit": null,
+            "scope": {
+              "exclusions": [],
+              "scope": [
+                "fallback"
+              ],
+              "scope_source": "repository",
+              "scope_unverified": true
+            },
+            "status": "PENDING"
+          },
+          "valid": {
+            "findings": [],
+            "report_edit": {},
+            "scope": {
+              "exclusions": [],
+              "scope": [
+                "config"
+              ],
+              "scope_source": "proposal",
+              "scope_unverified": false
+            },
+            "status": "PASS"
+          },
+          "wrong-fingerprint": {
+            "findings": [
+              "consumer-continuity-origin",
+              "native-scope-origin"
+            ],
+            "report_edit": {
+              "fingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "scope": {
+              "exclusions": [],
+              "scope": [
+                "fallback"
+              ],
+              "scope_source": "repository",
+              "scope_unverified": true
+            },
+            "status": "PENDING"
+          },
+          "wrong-revision": {
+            "findings": [
+              "consumer-continuity-origin",
+              "native-scope-origin"
+            ],
+            "report_edit": {
+              "source_ref": "af3f71e31259887f1daed21684e48287a48371ef"
+            },
+            "scope": {
+              "exclusions": [],
+              "scope": [
+                "fallback"
+              ],
+              "scope_source": "repository",
+              "scope_unverified": true
+            },
+            "status": "PENDING"
+          },
+          "wrong-run": {
+            "findings": [
+              "consumer-continuity-origin",
+              "native-scope-origin"
+            ],
+            "report_edit": {
+              "run_id": "20261126T000000-00000000"
+            },
+            "scope": {
+              "exclusions": [],
+              "scope": [
+                "fallback"
+              ],
+              "scope_source": "repository",
+              "scope_unverified": true
+            },
+            "status": "PENDING"
+          }
+        },
+        "verification": {
+          "change": "transition-inferred-different",
+          "fingerprint": "374f773a6f4f69aefe543301e4958a5bb352bf9a58bd9674ac5bcda767f872f3",
+          "phase": "delivery",
+          "run_id": "20261126T220243-e0340574",
+          "source_ref": "975a78f134d54b63110c29eb98e94b8d05def7f9",
+          "status": "PASS"
+        }
+      },
+      "equal": {
+        "change": "transition-inferred-equal",
+        "default": "config",
+        "published": "4773551bb5ef2023e1854070feb10233c31fa258",
+        "r12_scope": {
+          "exclusions": [],
+          "scope": [
+            "config"
+          ],
+          "scope_source": "repository"
+        },
+        "receipt": {
+          "raw": "{\n  \"record\": {\n    \"change\": \"transition-inferred-equal\",\n    \"fingerprint\": \"35142429daf7c8698b66cdc63f71db5d3599d936823263134517b247e76d6992\",\n    \"inputs\": {\n      \"config/settings.md\": {\n        \"change\": \"transition-inferred-equal\",\n        \"previous\": {\n          \"change\": \"enroll-settings-reader\",\n          \"sha256\": \"ed0ae93941843258013eeb9ffd57debb3b27f1650a21a202af1d0b4c7dfe773b\"\n        },\n        \"sha256\": \"a316eb8a4615698115a8603609298b867dd8e48f3124cb99bbcde1d6ec052122\"\n      }\n    },\n    \"proposal_sha256\": \"a97fc8e6be137309b38c4a557f9960fa85812871a76137138b1959f33c4ea43e\",\n    \"run_id\": \"20261126T220226-f63fee73\",\n    \"schema_version\": 1,\n    \"scope\": {\n      \"scope\": [\n        \"config\"\n      ],\n      \"scope_exclusions\": [],\n      \"scope_source\": \"proposal\"\n    }\n  },\n  \"sha256\": \"24be5f1e6204461f25961b9b0789a1692497be9a192b7c9b18d7e24e71f61f22\"\n}\n",
+          "sha256": "86ddd5bdeeda01c57dfb9ddb63a413c86e5dc4c54be361264273135569dd5db7"
+        },
+        "scope": {
+          "exclusions": [],
+          "scope": [
+            "config"
+          ],
+          "scope_source": "proposal"
+        },
+        "source": "3ffb6278afb6b0dfb44db3c377d8f9d8ea212c2f",
+        "variants": {
+          "missing-report": {
+            "findings": [
+              "consumer-continuity-origin",
+              "native-scope-origin"
+            ],
+            "report_edit": null,
+            "scope": {
+              "exclusions": [],
+              "scope": [
+                "config"
+              ],
+              "scope_source": "repository",
+              "scope_unverified": true
+            },
+            "status": "PENDING"
+          },
+          "valid": {
+            "findings": [],
+            "report_edit": {},
+            "scope": {
+              "exclusions": [],
+              "scope": [
+                "config"
+              ],
+              "scope_source": "proposal",
+              "scope_unverified": false
+            },
+            "status": "PASS"
+          },
+          "wrong-fingerprint": {
+            "findings": [
+              "consumer-continuity-origin",
+              "native-scope-origin"
+            ],
+            "report_edit": {
+              "fingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "scope": {
+              "exclusions": [],
+              "scope": [
+                "config"
+              ],
+              "scope_source": "repository",
+              "scope_unverified": true
+            },
+            "status": "PENDING"
+          },
+          "wrong-revision": {
+            "findings": [
+              "consumer-continuity-origin",
+              "native-scope-origin"
+            ],
+            "report_edit": {
+              "source_ref": "af3f71e31259887f1daed21684e48287a48371ef"
+            },
+            "scope": {
+              "exclusions": [],
+              "scope": [
+                "config"
+              ],
+              "scope_source": "repository",
+              "scope_unverified": true
+            },
+            "status": "PENDING"
+          },
+          "wrong-run": {
+            "findings": [
+              "consumer-continuity-origin",
+              "native-scope-origin"
+            ],
+            "report_edit": {
+              "run_id": "20261126T000000-00000000"
+            },
+            "scope": {
+              "exclusions": [],
+              "scope": [
+                "config"
+              ],
+              "scope_source": "repository",
+              "scope_unverified": true
+            },
+            "status": "PENDING"
+          }
+        },
+        "verification": {
+          "change": "transition-inferred-equal",
+          "fingerprint": "35142429daf7c8698b66cdc63f71db5d3599d936823263134517b247e76d6992",
+          "phase": "delivery",
+          "run_id": "20261126T220226-f63fee73",
+          "source_ref": "3ffb6278afb6b0dfb44db3c377d8f9d8ea212c2f",
+          "status": "PASS"
+        }
+      }
+    }
+  }
+}

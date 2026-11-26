@@ -8,12 +8,15 @@ from __future__ import annotations
 
 import argparse
 import ast
+import base64
 from bisect import bisect_left, bisect_right
 from collections import Counter
 import contextlib
 import fnmatch
+from functools import lru_cache
 import hashlib
 import html
+from importlib.machinery import BYTECODE_SUFFIXES, EXTENSION_SUFFIXES, FrozenImporter
 import io
 import json
 import math
@@ -90,13 +93,21 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def safe(root, relative):
-    """Reject traversal and symlinked components, including not-yet-existing leaves."""
+def repository_path(relative):
     if not isinstance(relative, str) or not relative or "\\" in relative:
         raise KitError(f"Expected a repository-relative POSIX path: {relative!r}")
     part = PurePosixPath(relative)
     if part.is_absolute() or ".." in part.parts or ":" in relative or part == PurePosixPath("."):
         raise KitError(f"Unsafe repository path: {relative}")
+    return part
+
+
+def safe(root, relative):
+    """Reject traversal and symlinked components, including not-yet-existing leaves."""
+    part = repository_path(relative)
+    if isinstance(root, LegacyFingerprintTree):
+        root.check_path(part)
+        root = root.directory
     result = root
     for name in part.parts:
         result = result / name
@@ -105,6 +116,13 @@ def safe(root, relative):
     if not result.resolve().is_relative_to(root.resolve()):
         raise KitError(f"Path escapes repository: {relative}")
     return result
+
+
+def fingerprint_file(root, relative):
+    path = safe(root, relative)
+    if isinstance(root, LegacyFingerprintTree):
+        root.materialize(path)
+    return path
 
 
 def read_json(path, default=None):
