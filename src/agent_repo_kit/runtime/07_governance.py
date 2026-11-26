@@ -266,22 +266,28 @@ def publish_established_behavior(root, p, directory, metadata, original_ref, fil
         files[relative] = {"sha256": current.get(relative), "change": change, "previous": previous}
 
 
-def publish_consumer_inputs(root, metadata, ledger, changed, scopes):
+def publish_consumer_inputs(root, p, metadata, ledger, changed, scopes):
     change = metadata["id"]
     files = ledger.get("consumer_inputs", {})
     affected = registered_consumer_paths(changed, scopes)
     reviewed = {path for path, entry in files.items() if entry.get("change") == change}
-    for path in sorted(registered_consumer_paths(affected | reviewed, scopes)):
-        if not change_includes_path(metadata, path):
-            continue
+    admitted = {path for path in registered_consumer_paths(affected | reviewed, scopes)
+                if change_includes_path(metadata, path)}
+    updates = {path: file_identity(root, path) for path in admitted}
+    updates = {path: sha for path, sha in updates.items() if path not in files or files[path]["sha256"] != sha}
+    if not updates:
+        return
+    originals = original_consumer_inputs(root, p, change, updates)
+    for path, sha in sorted(updates.items()):
         prior = ledger_before_change(files.get(path, {}), change)
-        sha = file_identity(root, path)
-        if path not in affected or prior and prior["sha256"] == sha:
-            if prior:
-                files[path] = prior
-            else:
-                files.pop(path, None)
-        else:
+        if path in originals and originals[path] == sha:
+            # A verified reversion can discard this Change's provisional edit.
+            if path in reviewed:
+                if prior and prior["sha256"] == sha:
+                    files[path] = prior
+                else:
+                    files.pop(path, None)
+        elif path in affected:
             files[path] = local_accepted_file(sha, change, prior)
     if files:
         ledger["consumer_inputs"] = files
@@ -305,6 +311,6 @@ def publish_delivery(root, p, directory, metadata, report, original_ref, local_d
         publish_local_performance(root, p, directory, metadata["id"], report, known, ledger["files"])
         ledger["governance"] = sealed_governance(known)
     if directory.parent.name != "archive":
-        publish_consumer_inputs(root, metadata, ledger, changed, consumer_scopes)
+        publish_consumer_inputs(root, p, metadata, ledger, changed, consumer_scopes)
     if dump(ledger) != original:
         atomic(ledger_path, dump(ledger))

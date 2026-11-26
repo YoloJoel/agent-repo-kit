@@ -4880,22 +4880,28 @@ def publish_established_behavior(root, p, directory, metadata, original_ref, fil
         files[relative] = {"sha256": current.get(relative), "change": change, "previous": previous}
 
 
-def publish_consumer_inputs(root, metadata, ledger, changed, scopes):
+def publish_consumer_inputs(root, p, metadata, ledger, changed, scopes):
     change = metadata["id"]
     files = ledger.get("consumer_inputs", {})
     affected = registered_consumer_paths(changed, scopes)
     reviewed = {path for path, entry in files.items() if entry.get("change") == change}
-    for path in sorted(registered_consumer_paths(affected | reviewed, scopes)):
-        if not change_includes_path(metadata, path):
-            continue
+    admitted = {path for path in registered_consumer_paths(affected | reviewed, scopes)
+                if change_includes_path(metadata, path)}
+    updates = {path: file_identity(root, path) for path in admitted}
+    updates = {path: sha for path, sha in updates.items() if path not in files or files[path]["sha256"] != sha}
+    if not updates:
+        return
+    originals = original_consumer_inputs(root, p, change, updates)
+    for path, sha in sorted(updates.items()):
         prior = ledger_before_change(files.get(path, {}), change)
-        sha = file_identity(root, path)
-        if path not in affected or prior and prior["sha256"] == sha:
-            if prior:
-                files[path] = prior
-            else:
-                files.pop(path, None)
-        else:
+        if path in originals and originals[path] == sha:
+            # A verified reversion can discard this Change's provisional edit.
+            if path in reviewed:
+                if prior and prior["sha256"] == sha:
+                    files[path] = prior
+                else:
+                    files.pop(path, None)
+        elif path in affected:
             files[path] = local_accepted_file(sha, change, prior)
     if files:
         ledger["consumer_inputs"] = files
@@ -4919,7 +4925,7 @@ def publish_delivery(root, p, directory, metadata, report, original_ref, local_d
         publish_local_performance(root, p, directory, metadata["id"], report, known, ledger["files"])
         ledger["governance"] = sealed_governance(known)
     if directory.parent.name != "archive":
-        publish_consumer_inputs(root, metadata, ledger, changed, consumer_scopes)
+        publish_consumer_inputs(root, p, metadata, ledger, changed, consumer_scopes)
     if dump(ledger) != original:
         atomic(ledger_path, dump(ledger))
 def baseline_work_packet(root, p, capability=None, max_source_bytes=12000, max_excerpts=8, record=False):
@@ -7207,6 +7213,33 @@ def consumer_runtime_authority(root, p, change, scopes, accepted, verified):
     return files, covered
 
 
+def original_consumer_inputs(root, p, change, paths):
+    accepted = stored_consumer_acceptances(root)
+    _, verified = continuity_global_findings(root, p, paths, accepted)
+    files, covered = consumer_runtime_authority(root, p, change, paths, accepted, verified)
+    absent = registered_consumer_paths(set(paths) - files.keys(), covered)
+    return dict.fromkeys(absent) | {path: entry["sha256"] for path, entry in files.items() if entry is not None}
+
+
+def consumer_delivery_paths(root, p, changes):
+    """Keep a verified but unarchived delivery in scope across comparison points."""
+    ledger = read_json(safe(root, ".ai/established.json"), {})
+    files = ledger.get("consumer_inputs", {})
+    paths = set()
+    for change in changes:
+        owned = {path for path, entry in files.items() if entry.get("change") == change}
+        if not owned:
+            continue
+        original = original_consumer_inputs(root, p, change, owned)
+        paths.update(path for path in owned if path not in original or file_identity(root, path) != original[path])
+    return paths
+
+
+def delivery_consumer_diff(root, p, change, diff):
+    paths, renames = diff
+    return sorted(set(paths) | consumer_delivery_paths(root, p, (change,))), renames
+
+
 def consumer_enrollment_files(root, p, metadata, declared, ref, accepted, verified):
     """Seal enrolled inputs without attributing another scope's working edits."""
     authority, covered = consumer_runtime_authority(root, p, metadata["id"], declared, accepted, verified)
@@ -9304,6 +9337,8 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         scope_complete = local_delta is not None and local_governed_verification(root, p)
         actual_diff = ((list(local_delta), []) if scope_complete else verification_diff(root, p, comparison, change)
                        if comparison or candidate_paths is None else ([], []))
+        if phase == "delivery" and directory.parent.name != "archive":
+            actual_diff = delivery_consumer_diff(root, p, change, actual_diff)
         authority, performance_paths, rename_pairs = (performance_context(root, p, directory, metadata, base, actual_diff)
                                                       if phase in {"ready", "delivery"} else (({}, {}, {}), set(), ()))
         governed = performance_paths
@@ -9501,6 +9536,8 @@ def close_change(root, p, change):
         raise KitError("Fresh PASS delivery evidence is required; stale/partial/committed reports cannot close a change")
     refs = change_verification_refs(root, p, directory, metadata, "delivery", result.get("base"), target_original(root, p, directory, metadata))
     actual = verification_diff(root, p, refs[0], change)
+    if directory.parent.name != "archive":
+        actual = delivery_consumer_diff(root, p, change, actual)
     continuity, inherited, enrollment, transitions, baseline = continuity_findings(
         root, p, directory, metadata, actual[0], stored_consumer_acceptances(root), "delivery", refs, bool(result.get("base")))
     findings = [item for item in structure_findings(root, p) + change_findings(root, p, change, "delivery", refs=refs, diff=actual) + continuity
@@ -9743,6 +9780,8 @@ def ci_verify(root, p, base, local=False):
     without_git = git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None
     if local and without_git:
         changed = local_verification_paths(root, p)
+    active = (directory.name for directory in change_directories(root, p))
+    changed = sorted(set(changed) | consumer_delivery_paths(root, p, active))
     immutable = []
     comparison = git(root, "merge-base", base, "HEAD").decode().strip() if base else "HEAD"
     for relative in changed:

@@ -22,6 +22,7 @@ The toolkit SHALL allow a behavior plan to declare the runtime paths on which it
 - THEN delivery SHALL require a current-Change ready receipt with the exact original observation and its raw run-bound execution, including for Changes scoped only to tests
 - AND the receipt SHALL bind the trusted accepted baseline and all relevant original inputs, including registered runtime Markdown, observer files and declared inputs
 - AND a different accepted baseline requires another ready run on the proven original while an equivalent baseline can carry the evidence across worktrees
+- AND repeating delivery of identical runtime inputs preserves their accepted records at narrower comparison points, including verified deletions and restorations
 - AND the verified native archive carries the replacement forward in acceptance order so that a later approved restoration of an old identity makes it required again
 - AND the replacement retains the accepted coverage of its predecessor, including paths omitted by the replacement plan
 

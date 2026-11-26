@@ -97,6 +97,8 @@ def ci_verify(root, p, base, local=False):
     without_git = git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None
     if local and without_git:
         changed = local_verification_paths(root, p)
+    active = (directory.name for directory in change_directories(root, p))
+    changed = sorted(set(changed) | consumer_delivery_paths(root, p, active))
     immutable = []
     comparison = git(root, "merge-base", base, "HEAD").decode().strip() if base else "HEAD"
     for relative in changed:

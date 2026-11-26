@@ -99,7 +99,7 @@ def verify_exceptions(runs):
 def recompute(evidence):
     assert evidence["fixture"] == "DEV-REFACTOR-01" and evidence["external_peer"] == "NOT_RUN"
     version = evidence["schema_version"]
-    assert version in {1, 2, 3, 4}
+    assert version in {1, 2, 3, 4, 5}
     timeline, runs = evidence["timeline"], evidence["runs"]
     assert timeline["second_base"] == timeline["first_commit"] and timeline["fresh_worktree_clean"]
     assert timeline["first_base"] != timeline["second_base"]
@@ -152,8 +152,10 @@ def recompute(evidence):
         verify_review_controls(timeline, runs)
     if version >= 3:
         verify_lifecycle_controls(timeline, runs)
-    if version == 4:
+    if version >= 4:
         verify_baseline_controls(timeline, runs)
+    if version == 5:
+        verify_repeated_deliveries(timeline, runs)
     verify_exceptions(runs)
     return {"status": "PASS", "frozen_cases": 8, "measured_runs": measured, "external_peer": evidence["external_peer"]}
 
@@ -288,6 +290,32 @@ def verify_baseline_controls(timeline, runs):
     assert {"code": "inherited-consumer", "status": "FAIL"} in runs["older_coverage_missing_replacement"]["findings"]
     assert check(runs["older_coverage_executes_replacement"], "revised")["execution"]["required"] == ["transport::revised_epoch"]
     assert timeline["narrow_replacement_prose"]["status"] == "PASS" and timeline["narrow_replacement_prose"]["executed_check_count"] == 0
+
+
+def verify_repeated_deliveries(timeline, runs):
+    annotation = "config/relay/annotations.md"
+    channel = "config/relay/channel.md"
+    rounds = timeline["repeated_runtime_delivery"]
+    for label, row in rounds.items():
+        assert not row["narrow_input_diff"] and row["before"] == row["after"] == row["archived"]
+        assert row["candidate"] != row["archive_commit"]
+        for mode in ("repeat_default", "repeat_narrowed", "repeat_check", "archive_recheck"):
+            assert runs[f"{label}_{mode}"]["status"] == "PASS"
+        assert runs[f"{label}_repeat_narrowed"]["comparison"] == row["candidate"]
+        assert runs[f"{label}_repeat_check"]["comparison"] == row["candidate"]
+        assert runs[f"{label}_archive_recheck"]["comparison"] == row["archive_commit"]
+    first, second = rounds["independent_runtime"], rounds["restore_runtime_input"]
+    rejected = runs["repeat_rejects_hidden_runtime_change"]
+    assert rejected["status"] == "FAIL" and check(rejected, "transport")["status"] == "FAIL"
+    assert first["archived"][channel] == second["archived"][channel]
+    assert first["archived"][channel]["sha256"] == timeline["advanced_baseline"]["input"]["sha256"]
+    assert first["annotations"] is None and first["archived"][annotation]["sha256"] is None
+    restored = second["archived"][annotation]
+    assert restored["change"] == second["change"]
+    assert restored["previous"] == {"sha256": None, "change": first["change"]}
+    assert restored["sha256"] == hashlib.sha256(artifact_bytes(second["annotations"])).hexdigest()
+    baseline = payload(timeline["forward_original"])["proof"]["baseline"]["runtime"]
+    assert baseline[annotation] == {key: restored[key] for key in ("sha256", "change")}
 
 
 if __name__ == "__main__":

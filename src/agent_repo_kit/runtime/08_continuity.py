@@ -683,6 +683,33 @@ def consumer_runtime_authority(root, p, change, scopes, accepted, verified):
     return files, covered
 
 
+def original_consumer_inputs(root, p, change, paths):
+    accepted = stored_consumer_acceptances(root)
+    _, verified = continuity_global_findings(root, p, paths, accepted)
+    files, covered = consumer_runtime_authority(root, p, change, paths, accepted, verified)
+    absent = registered_consumer_paths(set(paths) - files.keys(), covered)
+    return dict.fromkeys(absent) | {path: entry["sha256"] for path, entry in files.items() if entry is not None}
+
+
+def consumer_delivery_paths(root, p, changes):
+    """Keep a verified but unarchived delivery in scope across comparison points."""
+    ledger = read_json(safe(root, ".ai/established.json"), {})
+    files = ledger.get("consumer_inputs", {})
+    paths = set()
+    for change in changes:
+        owned = {path for path, entry in files.items() if entry.get("change") == change}
+        if not owned:
+            continue
+        original = original_consumer_inputs(root, p, change, owned)
+        paths.update(path for path in owned if path not in original or file_identity(root, path) != original[path])
+    return paths
+
+
+def delivery_consumer_diff(root, p, change, diff):
+    paths, renames = diff
+    return sorted(set(paths) | consumer_delivery_paths(root, p, (change,))), renames
+
+
 def consumer_enrollment_files(root, p, metadata, declared, ref, accepted, verified):
     """Seal enrolled inputs without attributing another scope's working edits."""
     authority, covered = consumer_runtime_authority(root, p, metadata["id"], declared, accepted, verified)

@@ -101,6 +101,8 @@ with the Change. Delivery, ordinary check and close verify that file against the
 baseline and relevant original inputs. Commit native archives with their accepted runtime input
 changes so Git can verify their publication. A matching baseline can reuse the proof in a clean
 worktree. If the accepted inputs change, restore the correct original, then rerun `ready`.
+You can repeat delivery after committing already verified runtime bytes. The accepted input
+records remain stable across comparison points, and a verified deletion records the absence.
 The replacement inherits the accepted coverage of the former observation. An identity-change
 decision alone cannot adjust that coverage. A subsequent approved restoration makes the old
 observation required again. If archived Spec files drift, restore the accepted file set and

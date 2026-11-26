@@ -120,3 +120,26 @@ I2 的双轮归档控制使用 `ARK_I2_NATIVE_OPENSPEC` 指向本地 OpenSpec 2.
 最终候选内核 SHA-256 为 `f942df7b53a39934a437db8c7d00a995dcddf329ad1c3ea8afcc3d11dbcbb8cf`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。上一轮已记录全仓 OpenSpec 的九项历史问题及 I2 模拟归档的重复 Purpose。
 
 [本轮原始记录](../evidence/engineering-evolution/i3-accepted-baseline-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-accepted-baseline-review.json` 离线复算。
+
+## PR 65 重复交付与已接受输入
+
+| 场景 | 验收判据 |
+| --- | --- |
+| 已验证字节重复交付 | 默认重试、提交后缩窄比较、普通检查及归档复验保留同一输入记录。 |
+| 将实际不同的字节提交到缩窄比较点 | 仍执行对应下游检查。失败不能替换已验证记录。 |
+| 真实删除与下一项 Change 恢复 | 两次原生归档分别记录缺失、恢复摘要及前驱，重复验证仍保留两者。 |
+| 原版凭证接续 | 默认和显式交付拒绝旧基线凭证。在正确基线重跑后，同基线干净 worktree 可接续。 |
+
+在审查头 `d5797bc` 的安装版 CLI 上复现了同一文件已提交、比较差异为空、重试却丢失输入记录。修复后，第一项普通 Change 更新下游 channel 的登记文件并实际删除同一受管目录的 annotations。第二项普通 Change 恢复原 annotations 字节，并延续第一项的 channel 记录。两轮都核对归档提交中的台账，确认删除与恢复分别保存缺失和 SHA-256，恢复记录指向前一轮的已接受缺失。
+
+额外对照先提交会改变下游 topic 的备选字节。用该提交作比较点时，普通检查仍执行实际观察并失败，原有输入记录保留。两轮归档后，默认及显式交付和普通检查拒绝旧原版凭证。同基线干净 worktree 的交付通过。前轮的继承覆盖、真实下游观察和无关文案零执行继续纳入复算。
+
+| 阶段 | 作者本地检查 |
+| --- | --- |
+| 修改前 | 核对远端 #65、主线及生成物。复算上一轮 I3 和 I2 冻结记录。在旧审查头的安装入口用同字节提交和缩窄比较复现记录丢失。 |
+| 修改中 | 验证 6 项消费者定向单测，核对两轮原生归档台账及失败交付对照。比较已归档基线与旧凭证，并验证干净 worktree 接续。 |
+| 修改后 | 设置 `PYTHONDONTWRITEBYTECODE=1`、`PYTHONPATH=src` 和 `ARK_I2_NATIVE_OPENSPEC`（指向本地 OpenSpec 2.0.0），`python -m unittest discover -s tests -v` 全量 466 项通过，用时 680.579 秒。安装入口留存 69 次运行，独立复算 8 项冻结观察及 21 次 I3 测量。新采的 14 条 I2 记录与冻结判定逐项一致。11 项公开夹具检查、离线 wheel 安装、消费者 `doctor`、vendored 字节比对、工具包 Spec 严格校验及生成物一致性通过。 |
+
+最终候选内核 SHA-256 为 `83352f74f1ec1a6329e9970aeec2c21e0698cfa7fee56c42a7e706149df310fd`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。并行验收序号、九项历史 OpenSpec 问题与 I2 模拟归档重复 Purpose 延续前轮留档。
+
+[本轮原始记录](../evidence/engineering-evolution/i3-repeated-delivery-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-repeated-delivery-review.json` 离线复算。

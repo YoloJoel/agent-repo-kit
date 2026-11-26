@@ -20,6 +20,8 @@ SECOND = "batch-ingress"
 PATHS = ["relay.py", "state.py", "settings.py", "transport.py"]
 CHANNEL_SCOPE = "config/relay"
 CHANNEL = f"{CHANNEL_SCOPE}/channel.md"
+ANNOTATIONS = f"{CHANNEL_SCOPE}/annotations.md"
+ANNOTATIONS_ORIGINAL = "# Transport annotations\nKeep both device streams observable.\n"
 CHANNEL_ORIGINAL = "# Transport channel\nmode: native\ngeneration: 1\n"
 CHANNEL_ADVANCED = "# Transport channel\nmode: native\ngeneration: 2\n"
 EXIT = {"PASS": 0, "FAIL": 1, "PENDING": 2}
@@ -378,22 +380,17 @@ def advance_consumer_baseline(c, replacement, base, proof, workspace):
     newer = workspace / "advance-accepted-baseline"
     c.git("worktree", "add", "--detach", str(newer), base)
     c.root = newer
-    change = "advance-channel-generation"
-    c.native("new", "change", change, "--json")
-    prefix = f"openspec/changes/{change}"
-    c.write(f"{prefix}/proposal.md", f"# Advance the runtime input generation\nKind: maintenance\nScope: `{CHANNEL}`\n")
-    native_config = f"{prefix}/.openspec.yaml"
-    c.write(native_config, (newer / native_config).read_text() + "\nskip_specs: true\n")
-    describe_verification(c, prefix)
     previous = c.read(f".ai/consumer-acceptance/{SECOND}.json")["record"]["plan"]
-    # An ordinary preservation delivery may advance an existing registered input.
-    c.write_json(f"{prefix}/behavior-plan.json", {"consumers": previous["consumers"],
-                 "cases": [{**case, "effect": "preserve"} for case in previous["cases"]]})
-    c.verify("independent_runtime_original", change, "ready", base)
-    c.write(CHANNEL, CHANNEL_ADVANCED)
-    c.verify("independent_runtime_delivery", change, "delivery", base)
-    c.archive(change)
-    accepted = c.commit("Accept the changed registered Markdown channel generation")
+    acceptance = {}
+    for label, change, scope in (
+        ("independent_runtime", "advance-channel-generation", [CHANNEL, ANNOTATIONS]),
+        ("restore_runtime_input", "restore-channel-annotations", [ANNOTATIONS]),
+    ):
+        starting = c.git("rev-parse", "HEAD")
+        archived = qualify_repeated_runtime_delivery(c, label, change, scope, starting, previous)
+        acceptance[label] = archived
+    accepted = acceptance["restore_runtime_input"]["archive_commit"]
+    c.timeline["repeated_runtime_delivery"] = acceptance
     c.timeline["advanced_baseline"] = {"previous": base, "current": accepted, "input": c.artifact(CHANNEL)}
     c.root = draft
     c.git("rebase", "--onto", accepted, base)
@@ -419,6 +416,66 @@ def advance_consumer_baseline(c, replacement, base, proof, workspace):
     assert c.git("status", "--porcelain") == "" and not (handoff / ".ai/runtime/runs").exists()
     c.record("same_baseline_worktree", c.ark("verify", "--change", replacement, "--phase", "delivery", "--base", prepared))
     return accepted
+
+
+def qualify_repeated_runtime_delivery(c, label, change, scope, base, previous):
+    c.native("new", "change", change, "--json")
+    prefix = f"openspec/changes/{change}"
+    paths = ", ".join(f"`{path}`" for path in scope)
+    c.write(f"{prefix}/proposal.md", f"# Verify registered runtime inputs\nKind: maintenance\nScope: {paths}\n")
+    native_config = f"{prefix}/.openspec.yaml"
+    c.write(native_config, (c.root / native_config).read_text() + "\nskip_specs: true\n")
+    describe_verification(c, prefix)
+    # An ordinary preservation delivery may advance an existing registered input.
+    c.write_json(f"{prefix}/behavior-plan.json", {"consumers": previous["consumers"],
+                 "cases": [{**case, "effect": "preserve"} for case in previous["cases"]]})
+    c.verify(f"{label}_original", change, "ready", base)
+    if CHANNEL in scope:
+        c.write(CHANNEL, CHANNEL_ADVANCED)
+        (c.root / ANNOTATIONS).unlink()
+    else:
+        c.write(ANNOTATIONS, ANNOTATIONS_ORIGINAL)
+    c.verify(f"{label}_delivery", change, "delivery", base)
+    def sampled_inputs():
+        files = c.read(".ai/established.json").get("consumer_inputs", {})
+        return {path: files.get(path) for path in (CHANNEL, ANNOTATIONS)}
+
+    first = sampled_inputs()
+    assert all(first[path]["change"] == change for path in scope)
+    assert first[ANNOTATIONS]["sha256"] == (None if CHANNEL in scope else sha(ANNOTATIONS_ORIGINAL.encode()))
+    if CHANNEL in scope:
+        c.write(CHANNEL, CHANNEL_ADVANCED.replace("mode: native", "mode: alternate"))
+        rejected = c.commit("Record an unverified channel mode for the negative control")
+        assert not c.git("diff", "--name-only", rejected, "--", *scope)
+        ordinary = c.ark("check", "--base", rejected, state="FAIL")
+        failed, = [row for row in ordinary["changes"] if row.get("change") == change]
+        assert any(check["name"] == "transport" and check["status"] == "FAIL" for check in failed["checks"])
+        c.record("repeat_rejects_hidden_runtime_change", c.read(f'.ai/runtime/runs/{failed["run_id"]}/result.json'))
+        assert sampled_inputs() == first, "A failing observation replaced accepted inputs"
+        c.write(CHANNEL, CHANNEL_ADVANCED)
+    c.record(f"{label}_repeat_default", c.ark("verify", "--change", change, "--phase", "delivery"))
+    assert sampled_inputs() == first, "A default retry changed the accepted records"
+    candidate = c.commit("Commit the already verified runtime bytes before native archive")
+    narrow = c.git("diff", "--name-only", candidate, "--", *scope).splitlines()
+    assert not narrow
+    c.verify(f"{label}_repeat_narrowed", change, "delivery", candidate)
+    repeated = sampled_inputs()
+    assert repeated == first, "A narrowed comparison changed the accepted records"
+    ordinary = c.ark("check", "--base", candidate)
+    delivered, = [row for row in ordinary["changes"] if row.get("change") == change]
+    assert delivered["phase"] == "delivery" and sampled_inputs() == first
+    c.record(f"{label}_repeat_check", c.read(f'.ai/runtime/runs/{delivered["run_id"]}/result.json'))
+    c.archive(change)
+    archive = c.commit("Publish the verified runtime inputs with the native archive")
+    assert sampled_inputs() == first
+    archived = json.loads(c.git("show", f"{archive}:.ai/established.json"))["consumer_inputs"]
+    verified = {path: archived.get(path) for path in (CHANNEL, ANNOTATIONS)}
+    assert verified == first
+    c.record(f"{label}_archive_recheck", c.ark("verify", "--change", change, "--phase", "delivery", "--base", archive))
+    assert sampled_inputs() == first, "Revalidating the archive changed the accepted records"
+    return {"change": change, "candidate": candidate, "archive_commit": archive, "before": first, "after": repeated,
+            "archived": verified, "narrow_input_diff": narrow,
+            "annotations": c.artifact(ANNOTATIONS) if (c.root / ANNOTATIONS).is_file() else None}
 
 
 def qualify_reverse_replacement(c, forward, policy):
@@ -556,6 +613,7 @@ def qualify(workspace, cli):
         "        mode = next(line.partition(':')[2].strip() for line in modes if line.startswith('mode:'))\n"
         "        self.sent.append((topic if mode == 'native' else f'{mode}:{topic}', dict(payload)))"))
     c.write(CHANNEL, CHANNEL_ORIGINAL)
+    c.write(ANNOTATIONS, ANNOTATIONS_ORIGINAL)
     copied(c, "tests/test_downstream.py")
     c.write("tests/consumer-contract.md", "# Observer input\nPreserve the current epoch at transport.\n")
     c.write("perf/rename-source.md", "# Measurement configuration path\nThe relay active-device profile uses pending=2.\n")
@@ -796,7 +854,7 @@ def qualify(workspace, cli):
     restored_archive = qualify_committed_archive_specs(c, second_archive, workspace)
     qualify_approved_replacement(c, restored_archive, policy, workspace)
     assert not c.git("remote") and not (fresh / ".github").exists()
-    return {"schema_version": 4, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
+    return {"schema_version": 5, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
             "toolkit_base": BASE, "core_sha256": sha((fresh / "hack/ai/ark.py").read_bytes()),
             "python": platform.python_version(), "platform": sys.platform, "machine": platform.machine(),
             "openspec": c.native("--version"), "external_peer": "NOT_RUN", "production_load": "NOT_RUN",
