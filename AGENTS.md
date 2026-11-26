@@ -20,6 +20,9 @@ For work on the toolkit itself, start at [HANDOVER.md](HANDOVER.md). Resume the 
 - Preserve consumer human instructions, native OpenSpec artifacts/IDs, settings and dirty files.
 - Do not report scaffolding as semantic baseline approval, textual REQ matches as assertion
   quality, unavailable checks as PASS, or Hook config as trusted/live runtime integration.
+- Use local validation for toolkit changes. Record the candidate commit, environment,
+  commands, results and skipped checks in the PR or handover. GitHub Actions runs are
+  manual. Use local evidence for routine verification and record unavailable platforms as `NOT_RUN`.
 - Confirm changes with `python -m unittest discover -s tests -v` after installing the package,
   or `PYTHONPATH=src python -m unittest discover -s tests -v` during development.
 - Validate built-wheel assets and the vendored consumer path when packaging or initialization

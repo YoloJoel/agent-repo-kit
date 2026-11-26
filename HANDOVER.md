@@ -26,6 +26,8 @@
 
 ## 验证与适用边界
 
+- 后续迭代统一在本地工作区执行验证。合入依据为本轮实际执行的本地检查，PR 和交接记录注明候选提交、环境、命令、退出码与跳过项。至少按本轮范围执行适用的测试，涉及分发时运行 `python tools/build_native.py --check` 并验证安装路径。需要跨平台或特定宿主证据时，在可用的本地环境补跑，缺失环境记为 `NOT_RUN`。GitHub Actions 已改为手动触发，日常 Work 接力无需触发或等待远端作业。
+
 - 重要代码、Skill、Spec 或实验协议变更沿用修改前、修改中、修改后三阶段校验，每阶段至少三次独立检查。按阶段分别覆盖需求和反例及基线、实现和边界及定向检查、最终差异和独立复验及全量回归。作者负责修复，审查者独立复核；记录角色与隔离范围、被测版本、命令、结果和跳过项。维护 Kit 使用 ChatGPT Work；声称支持某个内网模型或宿主时，需保留该模型或宿主自己的实测。
 - 当前可安装入口为 `initialize-repo` 和 `baseline-repo`。专项 `optimize-performance` 及普通 Change 的性能契约继承属于获批设计，实施与验证安排在 I1–I4。[实现架构](docs/architecture.md)与[兼容范围](docs/compatibility.md)记录已交付部分。
 - 生成资格仍为 `FAIL_DO_NOT_PROMOTE`，Marketplace 固定在 [`0.4.0-rc.13@ed21df0`](.claude-plugin/marketplace.json)。旧 `schedule` 的 134 事实门槛、内部模型和模块 M 的 R1–R8 对照分别验收。外部 [`schedule` 24 题](docs/evidence/quality-repair/schedule-phase1-flash.json)和[已启封的 `circuitbreaker`](docs/evidence/quality-repair/circuitbreaker-holdout-flash.json)有各自的冻结结果。具体门槛和旧任务映射见[迭代设计末表](docs/iterations/engineering-evolution.md)。
