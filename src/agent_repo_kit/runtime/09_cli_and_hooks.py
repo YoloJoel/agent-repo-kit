@@ -138,7 +138,7 @@ def ci_verify(root, p, base, local=False):
                  | managed_rename_paths(behavior, renames) | governed)
     lightweight -= protected
     behavior = [relative for relative in behavior if relative not in lightweight]
-    consumer_changes = scoped_consumer_drift_changes(root, p, changed, accepted, drift)
+    consumer_changes = scoped_consumer_drift_changes(root, p, changed, accepted, verified, drift)
     selection = work_selection(root, p, changed, behavior, consumer_changes=consumer_changes)
     candidates = [item["id"] for item in selection["candidates"]]
     uncovered = [path for path in behavior if not any(path in item["files"] for item in selection["candidates"])]

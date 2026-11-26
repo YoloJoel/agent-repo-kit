@@ -97,8 +97,12 @@ with `replaces`, the original `before_checks` and observed case IDs, and an Acce
 `Consumer-Transition: CONSUMER OLD_CASE OLD_SHA256 NEW_SHA256`. The identities come from the
 archived receipt and the candidate verification report. Run `ready` with the exact original inputs
 for this Change, even if the replacement only affects tests. Keep its `consumer-original.json`
-with the Change. Delivery and close verify that file's current-Change identity and raw run
-evidence before accepting the transition. A subsequent approved restoration makes the old
+with the Change. Delivery, ordinary check and close verify that file against the trusted accepted
+baseline and relevant original inputs. Commit native archives with their accepted runtime input
+changes so Git can verify their publication. A matching baseline can reuse the proof in a clean
+worktree. If the accepted inputs change, restore the correct original, then rerun `ready`.
+The replacement inherits the accepted coverage of the former observation. An identity-change
+decision alone cannot adjust that coverage. A subsequent approved restoration makes the old
 observation required again. If archived Spec files drift, restore the accepted file set and
 contents. A later comparison commit supplies no substitute for a missing manifest.
 Report unverified external peers separately.

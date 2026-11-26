@@ -99,7 +99,7 @@ def verify_exceptions(runs):
 def recompute(evidence):
     assert evidence["fixture"] == "DEV-REFACTOR-01" and evidence["external_peer"] == "NOT_RUN"
     version = evidence["schema_version"]
-    assert version in {1, 2, 3}
+    assert version in {1, 2, 3, 4}
     timeline, runs = evidence["timeline"], evidence["runs"]
     assert timeline["second_base"] == timeline["first_commit"] and timeline["fresh_worktree_clean"]
     assert timeline["first_base"] != timeline["second_base"]
@@ -150,8 +150,10 @@ def recompute(evidence):
                    for row in runs["next_discovery"]["inherited"])
     if version >= 2:
         verify_review_controls(timeline, runs)
-    if version == 3:
+    if version >= 3:
         verify_lifecycle_controls(timeline, runs)
+    if version == 4:
+        verify_baseline_controls(timeline, runs)
     verify_exceptions(runs)
     return {"status": "PASS", "frozen_cases": 8, "measured_runs": measured, "external_peer": evidence["external_peer"]}
 
@@ -251,6 +253,41 @@ def verify_lifecycle_controls(timeline, runs):
     assert timeline["related_verified_drift"]["status"] == "PASS"
     assert runs["replacement_current_default"]["status"] == "PASS"
     assert observations(runs["restored_next_executes"], "transport")["R02"] == TRUTH["R02"]
+
+
+def verify_baseline_controls(timeline, runs):
+    assert timeline["markdown_output"] == {"original": "events", "changed": "alternate:events"}
+    path = "config/relay/channel.md"
+    earlier = payload(timeline["forward_previous_baseline"])["proof"]
+    renewed = payload(timeline["forward_original"])["proof"]
+    change = timeline["advanced_baseline"]
+    assert earlier["schema_version"] == renewed["schema_version"] == 2
+    assert earlier["identity"] == renewed["identity"]
+    assert earlier["source_ref"] == change["previous"] and renewed["source_ref"] == change["current"]
+    assert earlier["run_id"] != renewed["run_id"]
+    assert earlier["baseline"]["observation_inputs"] == renewed["baseline"]["observation_inputs"]
+    assert {"tests/observe.py", "tests/test_downstream.py", "tests/consumer-contract.md"} <= renewed["baseline"]["observation_inputs"].keys()
+    assert earlier["baseline"]["runtime"][path]["sha256"] != renewed["baseline"]["runtime"][path]["sha256"]
+    assert renewed["baseline"]["runtime"][path] == {"sha256": change["input"]["sha256"], "change": "advance-channel-generation"}
+    artifact_bytes(change["input"])
+    old_anchor = payload(timeline["refreshed_anchor"]["original"])
+    new_anchor = payload(timeline["refreshed_anchor"]["renewed"])
+    assert old_anchor["source_ref"] == earlier["source_ref"] and new_anchor["source_ref"] == renewed["source_ref"]
+    for label in ("stale_baseline_default", "stale_baseline_explicit", "stale_baseline_previous_base", "ready_previous_baseline"):
+        assert runs[label]["status"] == "PENDING" and {"code": "consumer-original", "status": "PENDING"} in runs[label]["findings"]
+    for label in ("ready_rejects_markdown_runtime", "ready_rejects_observer", "ready_rejects_declared_input"):
+        assert {"code": "consumer-original", "status": "PENDING"} in runs[label]["findings"]
+        assert not any(check["status"] == "PASS" and "artifact" in check for check in runs[label]["checks"])
+    assert timeline["stale_baseline_check"]["status"] == "PENDING"
+    assert timeline["close_wrong_baseline"]["status"] == "FAIL"
+    for label in ("independent_runtime_delivery", "same_baseline_worktree", "older_coverage_executes_replacement"):
+        assert runs[label]["status"] == "PASS"
+    successor = payload(timeline["approved_replacement"]["receipt"])["record"]
+    assert successor["plan"]["continuity"] == ["relay.py"] and path not in successor["runtime_files"]
+    assert runs["older_coverage_missing_replacement"]["status"] == "FAIL"
+    assert {"code": "inherited-consumer", "status": "FAIL"} in runs["older_coverage_missing_replacement"]["findings"]
+    assert check(runs["older_coverage_executes_replacement"], "revised")["execution"]["required"] == ["transport::revised_epoch"]
+    assert timeline["narrow_replacement_prose"]["status"] == "PASS" and timeline["narrow_replacement_prose"]["executed_check_count"] == 0
 
 
 if __name__ == "__main__":

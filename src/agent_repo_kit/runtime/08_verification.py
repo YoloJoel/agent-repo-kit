@@ -370,7 +370,7 @@ def read_change_baseline_anchor(root, directory):
     return anchor, snapshot, record
 
 
-def behavior_findings(root, p, change, phase, original_ref=None, trusted_origin=True):
+def behavior_findings(root, p, change, phase, original_ref=None, trusted_origin=True, refresh_original=False):
     directory, metadata = change_at(root, p, change)
     if phase not in {"ready", "delivery"}:
         return []
@@ -401,7 +401,7 @@ def behavior_findings(root, p, change, phase, original_ref=None, trusted_origin=
         findings.append({"status": "PENDING", "code": "behavior-plan", "message": "Map retained behavior or deliberate replacements to real pre-change checks and fixture sources before implementation."})
     if phase == "ready":
         previous = read_json(directory / "baseline-anchor.json", {})
-        if previous and previous.get("ready_fingerprint") != fingerprint(root, p, change):
+        if previous and not refresh_original and previous.get("ready_fingerprint") != fingerprint(root, p, change):
             findings.append({"status": "PENDING", "code": "baseline-anchored", "message": "Original executed evidence is already anchored; preserve it and verify delivery instead of replacing it."})
         if prior and not safe(root, p["paths"]["baseline"] + "/coverage.json").is_file():
             findings.append({"status": "PENDING", "code": "baseline-static", "message": "Inventory and explain affected original behavior before recording characterization."})
@@ -592,7 +592,8 @@ def project_obligations(root, p, directory, metadata, phase, paths, deltas):
     return findings
 
 
-def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_paths=None, peer_scopes=None, diff=None, governed=(), scope_complete=False):
+def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_paths=None, peer_scopes=None,
+                    diff=None, governed=(), scope_complete=False, refresh_original=False):
     directory, metadata = change_at(root, p, change)
     if refs is None:
         if phase == "specification" and candidate_paths is None:
@@ -654,7 +655,7 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
         original = established_behavior(root, p, metadata, change, original_ref)
         if original:
             findings += baseline_findings(root, p, list(original))
-    findings += behavior_findings(root, p, change, phase, original_ref, trusted_origin)
+    findings += behavior_findings(root, p, change, phase, original_ref, trusted_origin, refresh_original)
     if phase == "delivery":
         findings += behavior_scope_findings(root, p, metadata["scope"], change, metadata.get("scope_exclusions", ()))
         findings += delivery_knowledge_findings(root, p, metadata["scope"], metadata.get("scope_exclusions", ()))
@@ -1069,6 +1070,8 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
     enrollment = None
     transitions = []
     original_proof = None
+    consumer_baseline = None
+    refresh_original = False
     if change:
         directory, metadata = change_at(root, p, change)
         target_origin = target_original(root, p, directory, metadata)
@@ -1084,18 +1087,21 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         if phase in {"ready", "delivery"}:
             accepted = stored_consumer_acceptances(root)
             governed = governed | continuity_changed_paths(root, p, *actual_diff, accepted)
-        findings += change_findings(root, p, change, phase, refs=refs, candidate_paths=candidate_paths,
-                                    peer_scopes=peer_scopes or (), diff=actual_diff, governed=governed, scope_complete=scope_complete)
         if phase in {"ready", "delivery"}:
             findings += change_adr_findings(root, p, directory, metadata, actual_diff[0] + changed_files(root, base))
-            continuity, inherited, enrollment, transitions = continuity_findings(
-                root, p, directory, metadata, actual_diff[0], accepted, phase, original_ref, refs[2])
+            continuity, inherited, enrollment, transitions, consumer_baseline = continuity_findings(
+                root, p, directory, metadata, actual_diff[0], accepted, phase, refs, bool(base))
             findings += continuity
+            if phase == "ready":
+                refresh_original = consumer_original_refresh(root, directory, metadata, transitions, consumer_baseline)
             if phase == "delivery" and transitions:
-                original_proof = consumer_original_receipt(root, directory, metadata, transitions)
+                original_proof = consumer_original_receipt(root, directory, metadata, transitions, consumer_baseline)
                 if original_proof is None:
                     findings.append({"status": "PENDING", "code": "consumer-original", "message":
                                      "Run ready on the original inputs for this exact consumer transition before delivery."})
+        findings += change_findings(root, p, change, phase, refs=refs, candidate_paths=candidate_paths,
+                                    peer_scopes=peer_scopes or (), diff=actual_diff, governed=governed,
+                                    scope_complete=scope_complete, refresh_original=refresh_original)
     elif phase != "structure":
         raise KitError("A ready/delivery verification needs --change ID")
     start_fingerprint = fingerprint(root, p, change)
@@ -1153,9 +1159,11 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         findings.append({"status": "FAIL", "code": "inputs-changed", "message": "Verification inputs changed while checks were running; inspect generated files and rerun."})
     if change and phase in {"ready", "delivery"} and (inherited or enrollment):
         refreshed = continuity_findings(root, p, directory, metadata, actual_diff[0], stored_consumer_acceptances(root),
-                                        phase, original_ref, refs[2])
-        if (refreshed != (continuity, inherited, enrollment, transitions)
-                or phase == "delivery" and original_proof != consumer_original_receipt(root, directory, metadata, transitions)):
+                                        phase, refs, bool(base))
+        if (refreshed != (continuity, inherited, enrollment, transitions, consumer_baseline)
+                or phase == "ready" and refresh_original != consumer_original_refresh(root, directory, metadata, transitions, consumer_baseline)
+                or phase == "delivery" and original_proof != consumer_original_receipt(
+                    root, directory, metadata, transitions, consumer_baseline)):
             findings.append({"status": "FAIL", "code": "consumer-continuity-history", "message": "Consumer acceptance inputs changed during verification."})
     report = {"schema_version": 1, "run_id": run_id, "phase": phase, "change": change, "created_at": now(), "kit_version": VERSION, "python": sys.version.split()[0], "platform": sys.platform, "source_ref": (git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None, "fingerprint": start_fingerprint, "base": base, "findings": findings, "checks": checks, "status": overall(findings, checks)}
     if performance:
@@ -1199,8 +1207,9 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         directory, change_metadata = change_at(root, p, change)
         scope = change_metadata["scope"]
         scope_exclusions = change_metadata.get("scope_exclusions", [])
+        ready_writes = {}
         if phase == "ready" and report["status"] == "PASS" and transitions:
-            persist_consumer_original(root, directory, change_metadata, original_ref, transitions, report)
+            ready_writes = consumer_original_write(root, directory, change_metadata, original_ref, transitions, consumer_baseline, report)
         if phase == "ready" and report["status"] == "PASS" and baseline_writes:
             persist_performance_baselines(root, directory, baseline_writes)
         if phase == "ready" and report["status"] == "PASS" and change_metadata["kind"] != "docs":
@@ -1209,9 +1218,9 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
             if signature["before_checks"] and source_files:
                 anchor_path = directory / "baseline-anchor.json"
                 previous = read_json(anchor_path, {})
-                if previous and previous.get("ready_fingerprint") != start_fingerprint:
+                if previous and not refresh_original and previous.get("ready_fingerprint") != start_fingerprint:
                     raise KitError("A different pre-change baseline is already anchored; preserve history and characterize the original version.")
-                if not previous:
+                if not previous or refresh_original:
                     coverage = read_json(safe(root, p["paths"]["baseline"] + "/coverage.json"), {"files": {}})
                     record = {"status": report["status"], "source_ref": original_ref or report["source_ref"], "source_files": source_files,
                               "fingerprint": start_fingerprint, "signature": signature, "checks": checks, "python": report["python"], "platform": report["platform"],
@@ -1221,11 +1230,14 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                     if base:
                         record["comparison_ref"] = original_ref
                     snapshot = evidence_root(p) + "/behavior/" + digest(dump(record).encode()) + ".json"
-                    transact(root, {snapshot: dump(record), anchor_path.relative_to(root).as_posix(): dump({"scope": scope, **({"scope_exclusions": scope_exclusions} if scope_exclusions else {}), "source_ref": record["source_ref"],
+                    ready_writes.update({snapshot: dump(record), anchor_path.relative_to(root).as_posix(): dump({"scope": scope, **({"scope_exclusions": scope_exclusions} if scope_exclusions else {}), "source_ref": record["source_ref"],
                         "ready_fingerprint": start_fingerprint, "signature": signature["sha256"], "snapshot": snapshot, "snapshot_sha256": digest(dump(record).encode()),
                         "run_id": run_id, "reviewed_files": {path: item for path, item in coverage["files"].items() if path in record["source_files"]}})})
+        if ready_writes:
+            transact(root, ready_writes)
         if phase == "delivery" and report["status"] == "PASS":
-            publish_delivery(root, p, directory, change_metadata, report, original_ref, local_delta)
+            publish_delivery(root, p, directory, change_metadata, report, original_ref, local_delta,
+                             actual_diff[0], consumer_runtime_scopes(root, p, change, accepted))
         atomic(directory / "verification.json", dump(report))
         lines = [f"# Verification: {change}", "", f"Conclusion: {report['status']}", f"Phase: {phase}", f"Fingerprint: {start_fingerprint}", f"Run: {run_id}", "", "## Findings", ""]
         lines += [f"- {x['status']}: {x['message']}" for x in findings] or ["- No structural findings. This does not establish semantic completeness."]
@@ -1266,15 +1278,15 @@ def close_change(root, p, change):
         raise KitError("Fresh PASS delivery evidence is required; stale/partial/committed reports cannot close a change")
     refs = change_verification_refs(root, p, directory, metadata, "delivery", result.get("base"), target_original(root, p, directory, metadata))
     actual = verification_diff(root, p, refs[0], change)
-    continuity, inherited, enrollment, transitions = continuity_findings(root, p, directory, metadata, actual[0],
-                                                                         stored_consumer_acceptances(root), "delivery")
+    continuity, inherited, enrollment, transitions, baseline = continuity_findings(
+        root, p, directory, metadata, actual[0], stored_consumer_acceptances(root), "delivery", refs, bool(result.get("base")))
     findings = [item for item in structure_findings(root, p) + change_findings(root, p, change, "delivery", refs=refs, diff=actual) + continuity
                 if item["status"] in {"FAIL", "PENDING", "NOT_RUN"}]
     if findings:
         raise KitError("Change completion conditions no longer hold: " + findings[0]["message"])
     if inherited != result.get("inherited_consumers", []) or enrollment != result.get("consumer_acceptance"):
         raise KitError("Inherited consumer obligations differ from the delivery report; rerun delivery")
-    original = consumer_original_receipt(root, directory, metadata, transitions)
+    original = consumer_original_receipt(root, directory, metadata, transitions, baseline)
     if (transitions != result.get("consumer_transitions", []) or original != result.get("consumer_original_sha256")
             or transitions and original is None):
         raise KitError("The original consumer observation proof cannot be verified; rerun ready on the original inputs")

@@ -266,7 +266,30 @@ def publish_established_behavior(root, p, directory, metadata, original_ref, fil
         files[relative] = {"sha256": current.get(relative), "change": change, "previous": previous}
 
 
-def publish_delivery(root, p, directory, metadata, report, original_ref, local_delta):
+def publish_consumer_inputs(root, metadata, ledger, changed, scopes):
+    change = metadata["id"]
+    files = ledger.get("consumer_inputs", {})
+    affected = registered_consumer_paths(changed, scopes)
+    reviewed = {path for path, entry in files.items() if entry.get("change") == change}
+    for path in sorted(registered_consumer_paths(affected | reviewed, scopes)):
+        if not change_includes_path(metadata, path):
+            continue
+        prior = ledger_before_change(files.get(path, {}), change)
+        sha = file_identity(root, path)
+        if path not in affected or prior and prior["sha256"] == sha:
+            if prior:
+                files[path] = prior
+            else:
+                files.pop(path, None)
+        else:
+            files[path] = local_accepted_file(sha, change, prior)
+    if files:
+        ledger["consumer_inputs"] = files
+    else:
+        ledger.pop("consumer_inputs", None)
+
+
+def publish_delivery(root, p, directory, metadata, report, original_ref, local_delta, changed=(), consumer_scopes=()):
     """Publish current acceptance only for active work or proved native synchronization."""
     local = governance_source(root) == "local"
     archived_replay = local and directory.parent.name == "archive"
@@ -281,5 +304,7 @@ def publish_delivery(root, p, directory, metadata, report, original_ref, local_d
             publish_local_files(root, p, directory, metadata, local_delta, known, ledger)
         publish_local_performance(root, p, directory, metadata["id"], report, known, ledger["files"])
         ledger["governance"] = sealed_governance(known)
+    if directory.parent.name != "archive":
+        publish_consumer_inputs(root, metadata, ledger, changed, consumer_scopes)
     if dump(ledger) != original:
         atomic(ledger_path, dump(ledger))

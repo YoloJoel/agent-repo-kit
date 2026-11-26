@@ -38,7 +38,44 @@ class ConsumerContinuityTests(unittest.TestCase):
         key = ("subscriber", "A", "A")
         self.assertEqual(set(core.accepted_consumer_catalog(acceptances, set(acceptances))), {key})
         self.assertEqual(set(core.accepted_consumer_catalog(acceptances, {"first", "later"})), {("subscriber", "B", "B")})
+        self.assertEqual(set(core.accepted_consumer_catalog(acceptances, {"first", "later"}, {"first"})),
+                         {("subscriber", "B", "B")})
         self.assertEqual(set(core.accepted_consumer_catalog(acceptances, set(acceptances), {"first"})), {key})
+
+    def test_offline_consumer_original_requires_the_accepted_full_inventory(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            policy = core.default_policy("existing", [])
+            runtime = "config/channel.md"
+            observer = "tests/observe"
+            core.transact(root, {runtime: "mode: native\n", observer: "public observer\n"})
+            initial, witness = core.file_identity(root, runtime), core.file_identity(root, observer)
+            accepted = {"first": ({"plan": {"continuity": ["config"]}, "runtime_files": {runtime: initial}}, None, True)}
+            transition = {"coverage": ["config"], "original_inputs": {observer: witness}, "original_checks": {}}
+
+            def seal(entry):
+                record = {"schema_version": 1, "adrs": {}, "agreements": {}, "files": {runtime: entry}}
+                core.atomic(root / ".ai/established.json", core.dump({"governance": core.sealed_governance(record)}))
+
+            def baseline():
+                return core.consumer_transition_baseline(root, policy, "replacement", [transition], accepted, {"first"}, None)
+
+            self.assertIsNone(baseline())
+            seal(initial)
+            original = baseline()
+            self.assertTrue(core.consumer_original_worktree_matches(root, policy, original))
+            core.atomic(root / runtime, "mode: alternate\n")
+            self.assertEqual(baseline(), original)
+            self.assertFalse(core.consumer_original_worktree_matches(root, policy, original))
+            advanced = core.file_identity(root, runtime)
+            seal({"sha256": advanced, "change": "update-input", "previous": {"sha256": initial}})
+            self.assertEqual(baseline(), original)
+            core.transact(root, {"openspec/changes/archive/2026-11-26-update-input/proposal.md": "# Update\n"})
+            renewed = baseline()
+            self.assertNotEqual(renewed, original)
+            self.assertTrue(core.consumer_original_worktree_matches(root, policy, renewed))
+            core.atomic(root / observer, "modified evidence input\n")
+            self.assertFalse(core.consumer_original_worktree_matches(root, policy, renewed))
 
     def test_excluded_child_stays_excluded_from_inherited_obligation(self):
         metadata = {"scope": ["config/"], "scope_exclusions": ["config/other.json"]}

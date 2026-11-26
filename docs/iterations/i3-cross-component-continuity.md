@@ -92,3 +92,31 @@ python tools/fixtures/i3-continuity/recompute.py /tmp/i3-refactor.json
 I2 的双轮归档控制使用 `ARK_I2_NATIVE_OPENSPEC` 指向本地 OpenSpec 2.0.0，原生单测通过。未指定该变量时，两个模拟归档生成相同的 Purpose，上一审查头和本轮候选均复现 `spec-repeated-purpose`。本轮保留该夹具和原有校验。
 
 [本轮原始记录](../evidence/engineering-evolution/i3-observation-lifecycle-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-observation-lifecycle-review.json` 离线复算。
+
+## PR 65 原版基线与继承覆盖
+
+| 基线来源与输入 | 验收入口 | 对照 |
+| --- | --- | --- |
+| 同一可信基线，相关运行输入与观察身份相同 | `ready` 后在新 worktree 交付与关闭 | 凭证可移交，普通文案为零执行。 |
+| 已接受的相关状态推进，或显式选择不同的相关文件状态 | 默认与显式 `delivery`、普通 `check` 和 `close` | 旧凭证待证，在正确原版重跑 `ready` 后恢复。 |
+| 运行输入含登记的 Markdown、观察器和显式辅助文件 | `ready` 使用与普通检查相同的受管路径匹配 | 已修改的受管输入不能形成原版凭证。 |
+| 无 Git 的封存库存 | 原版基线定向单测 | 缺封存库存待证，未归档候选不推进基线，归档完成后可恢复。 |
+| 原观察覆盖范围比替代计划声明更宽 | 原生归档后从新 worktree 接续 | 命中任一原范围要执行当前替代观察，观察身份 ADR 不改变既有覆盖。 |
+
+公开夹具的 transport 读取一份已登记的 Markdown 配置。实测改变其 mode 会把下游 topic 从 `events` 改为 `alternate:events`。在测试路径专用的更替草稿中，分别修改该运行配置、观察器和显式辅助文件，`ready` 均拒绝生成原版凭证。
+
+对已确认的旧输入实测后，从独立 worktree 交付并原生归档一个保持既有观察的普通 Change。它推进同一文件的已接受摘要。默认与显式交付及普通检查拒绝沿用旧凭证，`close` 同样拒绝重新放回的旧凭证。恢复到可信新基线重跑 `ready` 更新草稿锚点，原始快照仍可复核。新 worktree 使用相同已接受输入完成交付。
+
+替代计划只列 `relay.py`。原生归档后另开一份干净 worktree，只触及旧覆盖内的 Markdown 文件，仍须执行当前替代观察。省略该观察会失败。独立文案继续零执行。无 Git 单测核对封存库存、未归档候选、已归档状态推进及相关观察器输入。
+
+**并行验收序号。** 不同分支独立封存相同序号时，合流会拒绝不明确的验收顺序，需独立复核后协调。此限制与本轮单线交付验证分开。
+
+| 阶段 | 作者本地检查 |
+| --- | --- |
+| 修改前 | 核对远端 #65 的评审头与主线，验证生成物一致性，复算上一轮 I3 与冻结 I2 记录。 |
+| 修改中 | 在安装入口复跑上一轮观察生命周期对照，检查相关运行文件的可信来源和普通检查匹配，执行包含无 Git 受管库存与更替回放的 6 项定向单测。 |
+| 修改后 | 设置 `PYTHONDONTWRITEBYTECODE=1`、`PYTHONPATH=src` 和 `ARK_I2_NATIVE_OPENSPEC`（指向本地 OpenSpec 2.0.0），`python -m unittest discover -s tests -v` 全量 466 项通过，用时 653.575 秒。安装入口留存 58 次运行，独立复算 8 项冻结观察与 21 次 I3 性能测量。新采的 14 条 I2 记录与冻结判定逐项一致。11 项公开夹具检查、离线 wheel 安装、消费者 `doctor` 及 vendored 字节比对、工具包 Spec 严格校验和生成物一致性通过。 |
+
+最终候选内核 SHA-256 为 `f942df7b53a39934a437db8c7d00a995dcddf329ad1c3ea8afcc3d11dbcbb8cf`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。上一轮已记录全仓 OpenSpec 的九项历史问题及 I2 模拟归档的重复 Purpose。
+
+[本轮原始记录](../evidence/engineering-evolution/i3-accepted-baseline-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-accepted-baseline-review.json` 离线复算。

@@ -1060,7 +1060,10 @@ The toolkit SHALL allow a behavior plan to declare the runtime paths on which it
 - GIVEN a Change that verifies the inherited assertion on the original and a replacement assertion on the candidate
 - WHEN an Accepted decision binds the exact old and new observation identities
 - THEN delivery SHALL require a current-Change ready receipt with the exact original observation and its raw run-bound execution, including for Changes scoped only to tests
+- AND the receipt SHALL bind the trusted accepted baseline and all relevant original inputs, including registered runtime Markdown, observer files and declared inputs
+- AND a different accepted baseline requires another ready run on the proven original while an equivalent baseline can carry the evidence across worktrees
 - AND the verified native archive carries the replacement forward in acceptance order so that a later approved restoration of an old identity makes it required again
+- AND the replacement retains the accepted coverage of its predecessor, including paths omitted by the replacement plan
 
 #### Scenario: A persistent observation invokes a project Python module
 
