@@ -50,7 +50,8 @@ def local_check(root, p, base=None, local=True):
         scoped = behavior_scope_findings(root, p, changed)
         result["findings"].extend(scoped)
         result["status"] = overall([{"status": result["status"]}, *scoped], [])
-    result["stage"] = "candidate-delivery" if result.get("behavior_files") or result.get("lightweight_files") else "structure-or-documents"
+    delivery = any(item.get("phase") == "delivery" for item in result.get("changes", []))
+    result["stage"] = "candidate-delivery" if delivery or result.get("behavior_files") or result.get("lightweight_files") else "structure-or-documents"
     atomic(safe(root, ".ai/runtime/last-check.json"), dump(result))
     return result
 
@@ -116,27 +117,7 @@ def ci_verify(root, p, base, local=False):
                 immutable.append({"status": "FAIL", "code": "accepted-adr-status", "message": f"Accepted decision can only remain Accepted or name a superseding decision: {relative}"})
             if adr_body(old_text) != adr_body(new_text):
                 immutable.append({"status": "FAIL", "code": "accepted-adr", "message": f"Accepted ADR body changed; preserve it and add a superseding decision: {relative}"})
-    manifest = read_json(safe(root, MANIFEST))
-    owned = set(manifest.get("files", {}))
-    behavior = [x for x in changed if is_behavior(x, p) and not excluded(x, p) and x not in owned]
-    ignore = safe(root, ".gitignore")
-    prior_ignore = None if without_git else git(root, "show", f"{comparison}:.gitignore", optional=True)
-    original_ignore = prior_ignore or b""
-    setup_ignore = original_ignore + (b"\n" if original_ignore and not original_ignore.endswith(b"\n") else b"") + LOCAL_IGNORE.encode()
-    if ignore.is_file() and ignore.read_bytes() == setup_ignore:
-        # Only the exact known initializer append is setup. Arbitrary changes to
-        # existing ignore/attributes rules still require scoped impact review.
-        behavior = [x for x in behavior if x != ".gitignore"]
-    marker = p["paths"]["specs"].rstrip("/") + "/.gitkeep"
-    if marker in behavior and not any(fnmatch.fnmatchcase(marker, pattern) or under(marker, pattern.rstrip("/"))
-                                     for pattern in p.get("behavior_paths", [])):
-        target = safe(root, marker)
-        previous = None if without_git else git(root, "show", f"{comparison}:{marker}", optional=True)
-        # Only a newly added empty, non-executable marker at the configured Spec
-        # root is setup. Existing content/mode changes and explicit behavior remain reviewed.
-        if (not target.is_symlink() and target.is_file() and not target.stat().st_mode & 0o111
-                and target.read_bytes() == b"" and previous is None):
-            behavior.remove(marker)
+    behavior = candidate_behavior_paths(root, p, changed, comparison)
     lightweight = set()
     for path in safe(root, ".ai/notes").glob("*.json"):
         if path.relative_to(root).as_posix() not in changed:

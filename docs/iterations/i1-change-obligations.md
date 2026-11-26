@@ -93,3 +93,31 @@ I1 验收范围为公开小仓、普通 Change 指南及本地工具行为。专
 
 专项性能实测、I3 跨组件评估、I4 独立留出、原 134 项 `schedule`、内部模型、模块 M、
 Windows/macOS、原生模型宿主以及 GitHub Actions 为 `NOT_RUN`。本轮未变更发布资格。
+
+## PR 63 独立复审后的修复
+
+设计者在 `f60e4cc8677bf12eb509e1f4f2e5e21f7bd68d24` 上确认首轮六项用例通过，并关闭原第 4、5 项。
+本轮修复随后发现的四条相邻路径，候选提交及 Git 树见 [PR #63](https://github.com/YoloJoel/agent-repo-kit/pull/63)。
+运行内核 SHA-256 为 `e7bafa5d2ba228ca05f4f019c8cc0c1dc359d2954e3d55bfe75c85508ba7a757`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和
+OpenSpec 2.0.0。以下为作者本地验证，设计者对修复候选的复审待进行。
+
+| 路径 | 修复与回归 |
+| --- | --- |
+| 无 Git 的存量仓 | 按已建立的台账和快照核对作用域内完整路径集合和内容。新增输入即使能使旧断言通过，也得到 `baseline-late`，断言为 `NOT_RUN`。缺台账保持 `PENDING`。原输入和台账恢复后正常通过 ready 与 delivery，原快照字节保持一致。 |
+| Proposal 晚于实现入库 | Proposal 历史定位差异。原版来源以显式旧版、与早期 Git 源码相符的内容或已提交的前一 Change 交付记录核对。后补 Proposal 的默认 ready 保持 `PENDING`。以旧格式模拟晚补锚点后，默认 delivery、显式旧基准及 `check --base` 均拒绝该锚点。真正完成前一 Change 后录得的原版通过默认和较早比较点复验。 |
+| 交付范围 | 默认和显式 delivery 共用实际候选路径与范围规则。工作区及提交中的 `pool/config.json` 越界均触发 `scope`。重命名进入范围时仍核对旧路径。无越界差异的候选通过。 |
+| 已提交的活动文档 Change | 已提交的 Proposal 通过显式 `docs/usage/` 范围与消费方声明路由后续文档 diff。工作区、已提交和删除变更均实际执行断言，破坏文档时失败，恢复后通过。未声明义务的普通 README 继续执行零项业务检查。 |
+
+| 本地验证 | 结果 |
+| --- | --- |
+| 在审查头运行四个新回归 | 退出 1，七项及子项失败，分别复现四条路径。 |
+| 安装 `skills/initialize-repo/scripts/initialize.py`，逐仓调用 vendored `verify` / `check` | 退出 0。8 个隔离仓用例全部通过。文档断言失败三次均退出 1 且实际执行一项检查，恢复后执行一项并退出 0。 |
+| `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python -m unittest discover -s tests -v` | 退出 0，435 项通过（212.372 秒）。 |
+| `python tools/build_native.py --check`、`git diff --check` | 均退出 0。组装内核一致。 |
+| 离线 wheel 构建、安装、消费者初始化和 `doctor` | 退出 0。消费者内核和工程指南与源文件逐字节一致。 |
+| `python tools/qualify_openspec.py --output /tmp/i1-r3-candidate-native.json`、现行 Toolkit Spec 严格校验 | 退出 0，现行 Spec 零问题。两项原生 Change 校验、归档及归档后本地复验通过，可控突变仍使原有回归失败。 |
+
+原生夹具的首次交付、归档后复验、后续原版、候选、负控和恢复运行依次为 `20261126T085522-28571222`、`20261126T085524-900ed5e0`、`20261126T085526-f093e6e8`、`20261126T085527-7f1a4eca`、`20261126T085530-f9c64a8a`、`20261126T085531-8bd689fe`。
+
+专项性能实测、I3 跨组件评估、I4 独立留出、原 134 项 `schedule`、内部模型、模块 M、
+Windows/macOS、原生模型宿主及 GitHub Actions 仍为 `NOT_RUN`。

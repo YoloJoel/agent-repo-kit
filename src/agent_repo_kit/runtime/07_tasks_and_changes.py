@@ -1018,12 +1018,14 @@ def file_change_metadata(root, p, directory):
     kind = proposal_field(proposal, "Kind")
     scope = []
     for candidate in re.findall(r"`([^`\n]+)`", proposal):
+        declared_directory = candidate.endswith("/")
         candidate = candidate.rstrip("/")
         try:
             path = safe(root, candidate)
         except KitError:
             continue
-        if path.exists() and not excluded(candidate, p) and (path.is_dir() or is_behavior(candidate, p)):
+        if not excluded(candidate, p) and (path.is_dir() or declared_directory and not path.exists()
+                                           or path.is_file() and is_behavior(candidate, p)):
             scope.append(candidate)
     origin = "proposal" if scope else "repository"
     if not scope:
@@ -1099,12 +1101,12 @@ def changed_files(root, base=None, *, comparison=None):
         comparison = git(root, "merge-base", base, "HEAD").decode().strip()
     values = []
     if comparison:
-        values.append(git(root, "diff", "--name-only", "-z", comparison, "HEAD", optional=not bool(base)))
-    diff = git(root, "diff", "--name-only", "-z", "HEAD", optional=not bool(base))
+        values.append(git(root, "diff", "--no-renames", "--name-only", "-z", comparison, "HEAD", optional=not bool(base)))
+    diff = git(root, "diff", "--no-renames", "--name-only", "-z", "HEAD", optional=not bool(base))
     if diff is None:
         # Before the first commit, staged and unstaged files still form the candidate.
-        values.append(git(root, "diff", "--cached", "--name-only", "-z", optional=True))
-        diff = git(root, "diff", "--name-only", "-z", optional=True)
+        values.append(git(root, "diff", "--cached", "--no-renames", "--name-only", "-z", optional=True))
+        diff = git(root, "diff", "--no-renames", "--name-only", "-z", optional=True)
     values.append(diff)
     untracked = git(root, "ls-files", "--others", "--exclude-standard", "-z", optional=True)
     if untracked:

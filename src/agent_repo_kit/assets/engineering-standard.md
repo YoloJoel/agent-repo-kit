@@ -51,8 +51,10 @@ need a concrete reason, not invented content. A configuration diff can change be
    ready --change ID --base REV` to name the original comparison, especially when the
    proposal and implementation history are interleaved. Run on the original scoped inputs
    and keep the generated evidence. Default delivery uses the recorded original or the
-   commit before the Change proposal entered Git, including committed and worktree edits
-   in its diff. If Git history cannot separate the two, supply `--base REV` for delivery.
+   proposal's Git history to locate committed and worktree changes. If the original cannot
+   be confirmed from earlier Git sources or the committed record of a prior delivery,
+   run `ready` on the original version with `--base REV`. Without Git, keep the
+   original source ledger from setup or the previous delivery.
    Inspect the actual diff and verification report before delivery, including scope changes,
    uncovered consumers, and any obligations that could not be exercised.
 

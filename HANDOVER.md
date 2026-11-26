@@ -7,11 +7,11 @@
 | 项目 | 当前记录 |
 | --- | --- |
 | 最近交付 | [PR #62](https://github.com/YoloJoel/agent-repo-kit/pull/62) 已合入 `4b2a3c9`，完成 [I0 基线与评估输入](docs/iterations/i0-evaluation-baseline.md)。 |
-| 当前迭代 | **I1 设计审查的六项阻断已修复，待设计者复审。** 仍由 [PR #63](https://github.com/YoloJoel/agent-repo-kit/pull/63) 交付。回复审查意见时从原分支接续，验证范围与结果见 [I1 审查修复](docs/iterations/i1-change-obligations.md#pr-63-设计审查修复)。 |
-| 下一步 | 由设计者复审 PR #63。收到合并确认后核对实际合并状态与最新 `main`，再按明确授权从[迭代设计](docs/iterations/engineering-evolution.md)接续 I2。 |
-| I1 本地验证 | Linux x86_64、Python 3.12.14、OpenSpec 2.0.0。审查修复覆盖已提交和工作区变更、默认与显式交付、连续 Change 的真实原版、归档兼容及文案轻量路径。全量回归、离线 wheel、原生流程及跳过项见 [本轮验收证据](docs/iterations/i1-change-obligations.md#pr-63-设计审查修复)。 |
+| 当前迭代 | **I1 四条相邻路径已修复，待设计者复审。** 设计者在 `f60e4cc` 独立复验首轮六项，关闭原第 4、5 项。本轮延续 [PR #63](https://github.com/YoloJoel/agent-repo-kit/pull/63)。 |
+| 下一步 | 由设计者复审本轮候选。收到合并确认后核对实际合并状态与最新 `main`，再按明确授权从[迭代设计](docs/iterations/engineering-evolution.md)接续 I2。 |
+| I1 本地验证 | 覆盖无 Git 的完整原版输入、迟提交 Proposal、默认与显式交付范围、活动文档 Change 的消费方检查。保留原第 4、5 项和连续 Change、归档及文案轻量回归。命令、结果与跳过项见[本轮验收证据](docs/iterations/i1-change-obligations.md#pr-63-独立复审后的修复)。 |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1；按负责人本次要求，由不同 Work 对话依次执行。I4 汇合两条能力线；I5 单独处理分发与发布资格。 |
-| 待接手分支 / PR | [PR #63](https://github.com/YoloJoel/agent-repo-kit/pull/63)，分支 [`work/i1-goal-to-behavior`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i1-goal-to-behavior)。设计审查基于 `05a6c12d13df2b69dc7c21ea191ce0cb428305ad`。本表的 I1 候选进度随 PR 合入生效。 |
+| 待接手分支 / PR | [PR #63](https://github.com/YoloJoel/agent-repo-kit/pull/63)，分支 [`work/i1-goal-to-behavior`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i1-goal-to-behavior)。本轮独立复审基于 `f60e4cc8677bf12eb509e1f4f2e5e21f7bd68d24`。本表的 I1 候选进度随 PR 合入生效。 |
 | 阻碍与授权 | 原 `schedule` 134 项缺原题包及对应评估环境，保留 `NOT_RUN`。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |
 
 ## 在新对话中开始
