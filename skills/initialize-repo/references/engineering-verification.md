@@ -74,6 +74,19 @@ Report knowledge review, behavior evidence, build, selected tests, full-suite re
 debt independently. For later development, execute original affected behavior before risky changes,
 then preserved regression and intended acceptance using the existing behavior-plan workflow.
 
+For the goal-to-Change workflow, see `hack/ai/assets/engineering-standard.md`. Map each critical
+consumer to actual behavior case IDs with the optional `consumers` object in the plan. Check
+the observation at the consumer boundary, including failure paths. Omit the object when no
+critical consumer is in scope. The `ready` result cannot establish the target. Bind an
+observation for the target and verify it at `delivery`.
+
+For an inherited absolute performance clause, verify the candidate under the contract's
+conditions and retain original functional characterization. For a relative budget, obtain
+original and candidate samples under comparable conditions. Reuse scoped project-native
+checks. Once a check is configured globally for delivery it runs as global project policy,
+so keep a single Change's exploratory measurement scoped to that Change. Record missing
+conditions and keep the clause pending until the required evidence exists.
+
 Use the same AGENTS/standard/policy/checker through Claude, Codex, OpenCode or direct conversation.
 Initialization and later upgrades preserve mappings/history and merge manual conflicts explicitly.
 Hook trust/loading is host-owned; no native OpenCode lifecycle plugin is asserted. A manual Agent

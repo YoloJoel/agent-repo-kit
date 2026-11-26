@@ -29,6 +29,44 @@ models, external dependencies/interfaces and significant cross-module work. ADR 
 long-lived choices; local implementation detail stays in Design. Not-applicable dimensions
 need a concrete reason, not invented content. A configuration diff can change behavior.
 
+## From an engineering goal to a Change
+
+1. Put the goal, observable success conditions and allowed changes in the Proposal. Use the
+   L1 capability navigation to find the affected entry points, state owners and consumers.
+   Inspect only the affected L2 behavior in source, configuration, current contracts and
+   tests. Follow the effective path through consumers to the observable outcome.
+2. Record established behavior with its evidence, accepted obligations to preserve and
+   proposed outcomes separately. Keep a proposed outcome in the Change delta until native
+   synchronization. In Design compare material options, identify affected consumers and
+   source references, and assign unknowns to an owner or verification step. Ask for a
+   decision when a material choice remains unresolved. Record a long-lived boundary or
+   external contract decision in an ADR, using Design for local implementation choices.
+3. Use the existing behavior plan for the applicable `preserve` and `target` cases. For
+   critical consumers, its optional `consumers` object maps consumer names to the IDs of
+   cases that observe their outcomes. An empty or unresolved mapping leaves verification
+   pending. Review the referenced assertions for actual consumer coverage. A consumer with
+   an unavailable runtime still needs an explicit verification obligation and status.
+4. Run `ready` on the original version and `delivery` on the candidate. In a new project
+   record the first target as an expectation until it runs. With Git, use `verify --phase
+   ready --change ID --base REV` when you have an explicit original comparison point. If
+   implementation has already started, return to the original inputs to obtain evidence.
+   Inspect the actual diff and verification report before delivery, including scope changes,
+   uncovered consumers, and any obligations that could not be exercised.
+
+### Performance obligations in an ordinary Change
+
+Screen the proposed scope for changes to an interface, processing path, shared dependency,
+workload, resource ownership or deployment assumptions. Trace applicable clauses to the
+current Spec, a versioned service contract or an accepted project budget. In Design or the
+existing mapping record the clause, affected consumers, load/environment, metric, unit,
+statistic and threshold or comparison basis. Write a concrete rationale when none applies.
+Recheck those obligations against the actual diff, including configuration and indirect
+consumers. Use the project's existing checks, keep their original outputs and record missing
+or incomparable evidence. Keep an absolute candidate limit separate from old-version
+functional characterization. For a relative budget, obtain comparable original and candidate
+evidence. Record proposed changes to an accepted budget in the delta and seek the applicable
+decision. Content-only changes with no affected obligation use the lightweight path.
+
 ## Specifications and traceability
 
 Describe observable behavior in Spec; keep class names/algorithms/thread choices in Design.

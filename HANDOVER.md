@@ -6,13 +6,13 @@
 
 | 项目 | 当前记录 |
 | --- | --- |
-| 最近交付 | [PR #62](https://github.com/YoloJoel/agent-repo-kit/pull/62) 完成 I0 的两类公开开发任务、计分规则、资格索引和独立评估协议。产品实现基线为 `ef7cce2`。 |
-| 当前迭代 | **I1，待开工。** I0 已按公开开发任务和评估协议的范围完成。见 [I0 基线与评估输入](docs/iterations/i0-evaluation-baseline.md)。 |
-| 下一步 | 下一次 Work 对话按[迭代设计](docs/iterations/engineering-evolution.md)实施 I1，从自然语言目标导出行为、设计与验证义务。 |
-| I0 本地验证 | Linux x86_64 / Python 3.12.14。工具包 413 项全绿，原生构建一致，固定提交初始化及主线显式升级的内核指纹一致。公开夹具和资格负例结果见 [I0 本地验证](docs/iterations/i0-evaluation-baseline.md#i0-本地验证)，适用范围和候选提交见 I0 PR。 |
+| 最近交付 | [PR #62](https://github.com/YoloJoel/agent-repo-kit/pull/62) 已合入 `4b2a3c9`，完成 [I0 基线与评估输入](docs/iterations/i0-evaluation-baseline.md)。 |
+| 当前迭代 | **I1 候选完成，待合入。** 支持从工程目标导出范围、保留行为、目标、关键消费方和验证义务。普通 Change 的性能条款筛选和实际 diff 复核已纳入安装指南。证据见 [I1 实施与验收](docs/iterations/i1-change-obligations.md)。 |
+| 下一步 | I1 合入并核对 `main` 后，下一次 Work 对话按[迭代设计](docs/iterations/engineering-evolution.md)实施 I2。I2 从普通 Change 已识别的性能条款接续，验证量化对照、资源与隔离，并增加 `optimize-performance` 入口。 |
+| I1 本地验证 | Linux x86_64、Python 3.12.14、OpenSpec 2.0.0。新仓与存量仓通过 vendored `ready`/`delivery`、原生归档及归档后复验。覆盖晚补基线、遗漏关键消费方、提前提升现行 Spec 和轻量文案等对照。全量、原生构建、wheel 及跳过项见 [I1 验收记录](docs/iterations/i1-change-obligations.md#本地验证)。 |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1；按负责人本次要求，由不同 Work 对话依次执行。I4 汇合两条能力线；I5 单独处理分发与发布资格。 |
-| 待接手分支 / PR | 暂无 I1 实施 PR。I0 验证记录见 [PR #62](https://github.com/YoloJoel/agent-repo-kit/pull/62)。 |
-| 阻碍与授权 | I1 可开工。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |
+| 待接手分支 / PR | [`work/i1-goal-to-behavior`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i1-goal-to-behavior)。本表的 I1 候选进度随其 PR 合入生效。 |
+| 阻碍与授权 | 原 `schedule` 134 项缺原题包及对应评估环境，保留 `NOT_RUN`。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |
 
 ## 在新对话中开始
 

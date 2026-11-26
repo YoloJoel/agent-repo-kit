@@ -15,5 +15,8 @@
       "expected": "Replace with precise intended outcome",
       "checks": ["acceptance"]
     }
-  ]
+  ],
+  "consumers": {
+    "Replace with a critical consumer name when applicable": ["DT-PRESERVE-001", "DT-TARGET-001"]
+  }
 }

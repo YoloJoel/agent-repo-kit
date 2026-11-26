@@ -56,6 +56,120 @@ class BehaviorVerificationTests(RepositoryCase):
         self.assertIn("baseline-late", {x["code"] for x in report["findings"]})
         self.assertFalse((self.root / "openspec/changes/refactor/baseline-anchor.json").exists())
 
+    def test_committed_candidate_cannot_anchor_original_comparison_base(self):
+        # REQ-CHANGE-OBLIGATIONS-001
+        self.git_start()
+        p = self.prepare("new")
+        original = self.commit()
+        self.write("app.py", "def double(x):\n    if x is None: raise ValueError('missing')\n    return x + x\n")
+        kit.baseline_inventory(self.root, p)
+        self.review_app(p, "Return x + x.")
+        self.commit()
+        report = kit.verify(self.root, p, "ready", "refactor", original)
+        self.assertEqual(report["status"], "PENDING", report)
+        self.assertIn("baseline-late", {item["code"] for item in report["findings"]})
+        self.assertFalse((self.root / "openspec/changes/refactor/baseline-anchor.json").exists())
+        recorded_candidate = kit.digest((self.root / "app.py").read_bytes())
+        self.write(".ai/established.json", kit.dump({"files": {"app.py": {"sha256": recorded_candidate}}}))
+        report = kit.verify(self.root, p, "ready", "refactor", original)
+        self.assertIn("baseline-late", {item["code"] for item in report["findings"]})
+        self.assertFalse((self.root / "openspec/changes/refactor/baseline-anchor.json").exists())
+
+    def test_original_checkout_bytes_remain_valid_after_candidate_commit(self):
+        self.git_start()
+        self.run_git("config", "core.autocrlf", "true")
+        p = self.prepare("new")
+        source = self.root / "app.py"
+        earlier = self.commit()
+        source.write_bytes(b"# Earlier accepted change\r\n" + source.read_bytes().replace(b"\n", b"\r\n"))
+        kit.baseline_inventory(self.root, p)
+        self.review_app(p)
+        original = self.commit()
+        self.assertEqual(kit.verify(self.root, p, "ready", "refactor", original)["status"], "PASS")
+        source.write_bytes(source.read_bytes().replace(b"x * 2", b"x + x"))
+        kit.baseline_inventory(self.root, p)
+        self.review_app(p, "Return x + x.")
+        self.commit()
+        for base in (None, original, earlier):
+            with self.subTest(base=base):
+                report = kit.verify(self.root, p, "delivery", "refactor", base)
+                self.assertEqual(report["status"], "PASS", report)
+
+    def test_git_index_flags_cannot_hide_source_from_ready_baseline(self):
+        self.git_start()
+        p = self.prepare("new")
+        original = self.commit()
+        self.write("app.py", "def double(x):\n    if x is None: raise ValueError('missing')\n    return x + x\n")
+        kit.baseline_inventory(self.root, p)
+        self.review_app(p, "Return x + x.")
+        for flag in ("assume-unchanged", "skip-worktree"):
+            with self.subTest(flag=flag):
+                self.run_git("update-index", f"--{flag}", "app.py")
+                self.assertEqual(self.run_git("diff", "--name-only", original, "--", "app.py"), "")
+                report = kit.verify(self.root, p, "ready", "refactor", original)
+                self.assertIn("baseline-late", {item["code"] for item in report["findings"]})
+                self.assertFalse((self.root / "openspec/changes/refactor/baseline-anchor.json").exists())
+                self.run_git("update-index", f"--no-{flag}", "app.py")
+
+    def test_original_git_clean_lf_retains_its_anchor_with_autocrlf(self):
+        self.git_start()
+        self.run_git("config", "core.autocrlf", "true")
+        p = self.prepare("new")
+        source = self.root / "app.py"
+        source.write_bytes(source.read_bytes().replace(b"\r\n", b"\n"))
+        kit.baseline_inventory(self.root, p)
+        self.review_app(p)
+        original = self.commit()
+        self.assertEqual(kit.verify(self.root, p, "ready", "refactor", original)["status"], "PASS")
+        source.write_bytes(source.read_bytes().replace(b"x * 2", b"x + x"))
+        kit.baseline_inventory(self.root, p)
+        self.review_app(p, "Return x + x.")
+        self.commit()
+        for _ in range(2):
+            report = kit.verify(self.root, p, "delivery", "refactor", original)
+            self.assertEqual(report["status"], "PASS", report)
+
+    def test_anchor_must_match_known_original_source_bytes(self):
+        p = self.prepare()
+        self.assertEqual(kit.verify(self.root, p, "ready", "refactor")["status"], "PASS")
+        original = kit.digest(b"different previously retained implementation")
+        self.write(".ai/established.json", kit.dump({"files": {"app.py": {"sha256": original}}}))
+        report = kit.verify(self.root, p, "delivery", "refactor")
+        self.assertEqual(report["status"], "PENDING", report)
+        self.assertIn("baseline-anchor", {item["code"] for item in report["findings"]})
+
+    def test_target_is_not_verified_by_shared_ready_check(self):
+        p = self.prepare()
+        path = "openspec/changes/refactor/behavior-plan.json"
+        plan = kit.read_json(self.root / path)
+        plan["cases"][1]["checks"] = ["regression"]
+        self.write(path, kit.dump(plan))
+        ready = kit.verify(self.root, p, "ready", "refactor")
+        self.assertEqual(ready["status"], "PASS", ready)
+        self.assertEqual(ready["behavior"][0]["current"], {"regression": "PASS"})
+        self.assertEqual(ready["behavior"][1]["current"], {"regression": "NOT_RUN"})
+
+    def test_declared_critical_consumer_requires_a_real_case_mapping(self):
+        p = self.prepare()
+        path = "openspec/changes/refactor/behavior-plan.json"
+        plan = kit.read_json(self.root / path)
+        plan["consumers"] = {"primary client": ["DT-01"], "downstream subscriber": [], "observer": ["missing-case"]}
+        self.write(path, kit.dump(plan))
+        ready = kit.verify(self.root, p, "ready", "refactor")
+        self.assertEqual(ready["status"], "PENDING", ready)
+        findings = [item["message"] for item in ready["findings"] if item["code"] == "consumer-verification"]
+        self.assertEqual(len(findings), 2, findings)
+        self.assertTrue(any("downstream subscriber" in message for message in findings))
+        self.assertTrue(any("observer" in message and "missing-case" in message for message in findings))
+        plan["consumers"] = {"primary client": ["DT-01"], "downstream subscriber": ["DT-02"]}
+        self.write(path, kit.dump(plan))
+        self.assertEqual(kit.verify(self.root, p, "ready", "refactor")["status"], "PASS")
+        delivery = kit.verify(self.root, p, "delivery", "refactor", selected=["regression"])
+        self.assertEqual(delivery["status"], "PENDING", delivery)
+        self.assertEqual(delivery["consumers"], plan["consumers"])
+        self.assertEqual(delivery["behavior"][1]["current"], {"target": "NOT_RUN"})
+        self.assertEqual(kit.verify(self.root, p, "delivery", "refactor")["status"], "PASS")
+
     def test_changed_regression_fixture_does_not_reuse_original_pass(self):
         p = self.prepare()
         self.assertEqual(kit.verify(self.root, p, "ready", "refactor")["status"], "PASS")
