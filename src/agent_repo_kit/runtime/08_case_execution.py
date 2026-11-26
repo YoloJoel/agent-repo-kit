@@ -7,7 +7,12 @@ def empty_native_test_output(text):
 def execution_cases(path, kind, run_id, *, bound=False, expected_sha=None):
     if not path.is_file() or path.stat().st_size > 16 * 1024 * 1024:
         raise KitError("This run did not produce a bounded test report")
-    raw = path.read_bytes()
+    return parse_execution_cases(path.read_bytes(), kind, run_id, bound=bound, expected_sha=expected_sha)
+
+
+def parse_execution_cases(raw, kind, run_id, *, bound=False, expected_sha=None):
+    if len(raw) > 16 * 1024 * 1024:
+        raise KitError("This run did not produce a bounded test report")
     if expected_sha is not None and digest(raw) != expected_sha:
         raise KitError("Current observation report digest differs from delivery")
     if kind == "junit":
@@ -43,8 +48,12 @@ def execution_cases(path, kind, run_id, *, bound=False, expected_sha=None):
 
 
 def python_probe_supported(argv):
-    return (bool(re.fullmatch(r"python(?:\d+(?:\.\d+)?)?(?:\.exe)?", Path(sys.executable if argv[0] == "{python}" else argv[0]).name.lower()))
+    return (python_command(argv[0])
                         and len(argv) > 1 and (argv[1] in {"-c", "-m"} and len(argv) > 2 or not argv[1].startswith("-")))
+
+
+def python_command(executable):
+    return executable == "{python}" or bool(re.fullmatch(r"python(?:\d+(?:\.\d+)?)?(?:\.exe)?", Path(executable).name.lower()))
 
 
 def run_check(root, check, run_dir, observations=None, test_paths=None, *, execution_env=None):
@@ -131,6 +140,10 @@ def close_consumer_observations(root, plan, result):
     for case in downstream_cases(plan):
         for check in case["checks"]:
             expected.setdefault(check, set()).update(case.get("observations", {}).get(check, []))
+    return consumer_observation_proofs(root, expected, result)
+
+
+def consumer_observation_proofs(root, expected, result, *, include_raw=False):
     observed = {row["name"]: row for row in result["checks"]}
     run_id = result["run_id"]
     proofs = []
@@ -145,11 +158,25 @@ def close_consumer_observations(root, plan, result):
                     or execution["run_id"] != run_id or execution["report"] != path
                     or not isinstance(report_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", report_sha)):
                 raise KitError("The observation does not belong to the current successful delivery")
-            rows = execution_cases(safe(root, path), kind, run_id, bound=True, expected_sha=report_sha)
-            passed = {row["id"] for row in rows if row["status"] == "PASS"}
-            if not passed or not identities <= passed or rows != execution["cases"] or any(row["status"] == "FAIL" for row in rows):
+            file = safe(root, path)
+            if not file.is_file() or file.stat().st_size > 16 * 1024 * 1024:
+                raise KitError("This run did not produce a bounded test report")
+            raw = file.read_bytes()
+            rows = verified_observation_cases(raw, kind, run_id, report_sha, identities)
+            if rows != execution["cases"]:
                 raise KitError("The raw report does not reproduce the current consumer observations")
-            proofs.append({"check": name, "format": kind, "sha256": execution["sha256"], "cases": sorted(identities)})
+            proof = {"check": name, "format": kind, "sha256": report_sha, "cases": sorted(identities)}
+            if include_raw:
+                proof["raw_base64"] = base64.b64encode(raw).decode("ascii")
+            proofs.append(proof)
         except (KeyError, TypeError, ValueError, OSError, ET.ParseError, KitError) as exc:
             raise KitError(f"Current consumer observations for {name} cannot be verified; rerun delivery: {exc}") from exc
     return proofs
+
+
+def verified_observation_cases(raw, kind, run_id, report_sha, identities):
+    rows = parse_execution_cases(raw, kind, run_id, bound=True, expected_sha=report_sha)
+    passed = {row["id"] for row in rows if row["status"] == "PASS"}
+    if not passed or not identities <= passed or any(row["status"] == "FAIL" for row in rows):
+        raise KitError("The raw report does not reproduce the current consumer observations")
+    return rows

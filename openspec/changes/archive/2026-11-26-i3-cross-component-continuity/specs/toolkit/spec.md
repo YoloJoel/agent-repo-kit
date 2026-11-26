@@ -13,12 +13,21 @@ The toolkit SHALL allow a behavior plan to declare the runtime paths on which it
 - THEN verification identifies the archive and requires current execution of the inherited observations
 - AND an opted-in new target observation can become a preserved observation after archive
 - AND the ordinary check recognizes registered inputs before lightweight classification, including Markdown
+- AND a changed accepted command or run input remains an unresolved obligation unless a scoped delivery verifies its exact replacement
 
 #### Scenario: Approve a replacement downstream assertion
 
 - GIVEN a Change that verifies the inherited assertion on the original and a replacement assertion on the candidate
 - WHEN an Accepted decision binds the exact old and new observation identities
-- THEN the verified native archive can carry the replacement forward
+- THEN delivery SHALL require a current-Change ready receipt with the exact original observation and its raw run-bound execution, including for Changes scoped only to tests
+- AND the verified native archive carries the replacement forward in acceptance order so that a later approved restoration of an old identity makes it required again
+
+#### Scenario: A persistent observation invokes a project Python module
+
+- GIVEN a persistent downstream observation that directly executes a project Python module
+- WHEN verification binds its execution definition
+- THEN it records the resolved module or package entry and implementation files
+- AND verification stays pending when it cannot identify the direct entry while supporting explicitly declared indirect input files
 
 #### Scenario: Archived or execution evidence cannot be substituted
 
@@ -27,6 +36,7 @@ The toolkit SHALL allow a behavior plan to declare the runtime paths on which it
 - THEN verification fails or remains pending with the corresponding archive, coverage or execution diagnostic
 - AND close reproduces downstream observations from the raw current-run JUnit or JSON report and its recorded digest
 - AND the acceptance preserves the effective plan and actual Proposal and scope identity, including when policy supplied a separate plan file
+- AND the acceptance seals the archived Spec file set and contents, which delivery, ordinary check and close verify independently of the candidate comparison revision
 - AND an unverified external peer is reported separately
 
 ### Requirement: Report applicable expiring performance decisions (REQ-CONTINUITY-002)

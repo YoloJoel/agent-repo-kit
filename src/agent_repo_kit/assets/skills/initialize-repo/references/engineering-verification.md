@@ -85,15 +85,23 @@ observation for the target and verify it at `delivery`.
 For a promise that must survive the Change, add `"continuity": ["path/to/runtime"]` beside
 `consumers`. Give each enrolled case an explicit `observations` mapping and fixture paths.
 Use `observation_inputs` on a case to include supporting files beyond its fixture and direct command
-arguments. Close validates the raw results and records the effective plan, Proposal, scope and
-verified observation inputs. Commit the acceptance receipt and the native archive together. An
+arguments. Direct Python scripts and resolvable project modules are bound as execution inputs,
+including package initializers and the package entry point. An unresolved module leaves the
+observation pending. Keep indirect imports and supporting files in the explicit declaration.
+Close validates the raw results and records the effective plan, Proposal, scope, complete Spec
+file set and verified observation inputs. Commit the acceptance receipt and the native archive together. An
 external `policy.behavior_plans` entry produces a frozen `consumer-plan.json` in the native archive.
 Later Changes touching registered runtime inputs receive `inherited_consumers` and require the
 verified observations in the current run. For a deliberate replacement, provide a target case
 with `replaces`, the original `before_checks` and observed case IDs, and an Accepted ADR with
 `Consumer-Transition: CONSUMER OLD_CASE OLD_SHA256 NEW_SHA256`. The identities come from the
-archived receipt and the candidate verification report. Retain the original observation during
-the replacement review. Report unverified external peers separately.
+archived receipt and the candidate verification report. Run `ready` with the exact original inputs
+for this Change, even if the replacement only affects tests. Keep its `consumer-original.json`
+with the Change. Delivery and close verify that file's current-Change identity and raw run
+evidence before accepting the transition. A subsequent approved restoration makes the old
+observation required again. If archived Spec files drift, restore the accepted file set and
+contents. A later comparison commit supplies no substitute for a missing manifest.
+Report unverified external peers separately.
 
 For an inherited absolute performance clause, verify the candidate under the contract's
 conditions and retain original functional characterization. For a relative budget, obtain

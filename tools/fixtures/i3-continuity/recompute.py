@@ -1,4 +1,5 @@
 """Recompute DEV-REFACTOR-01 decisions from recorded observations, without importing ARK."""
+import base64
 import hashlib
 import json
 import math
@@ -98,7 +99,7 @@ def verify_exceptions(runs):
 def recompute(evidence):
     assert evidence["fixture"] == "DEV-REFACTOR-01" and evidence["external_peer"] == "NOT_RUN"
     version = evidence["schema_version"]
-    assert version in {1, 2}
+    assert version in {1, 2, 3}
     timeline, runs = evidence["timeline"], evidence["runs"]
     assert timeline["second_base"] == timeline["first_commit"] and timeline["fresh_worktree_clean"]
     assert timeline["first_base"] != timeline["second_base"]
@@ -139,7 +140,7 @@ def recompute(evidence):
     for label, code in (("omitted_consumer", "inherited-consumer"), ("changed_archive", "consumer-continuity-history")):
         assert runs[label]["status"] == "FAIL" and {"code": code, "status": "FAIL"} in runs[label]["findings"]
     assert timeline["close_with_changed_archive"]["status"] == "FAIL"
-    close_error = "archived Proposal and scope" if version == 2 else "archived consumer declaration"
+    close_error = "archived Proposal and scope" if version >= 2 else "archived consumer declaration"
     assert close_error in timeline["close_with_changed_archive"]["error"]
     assert {name for item in runs["next_discovery"]["inherited"] for name in item["consumers"]["event-transport"]} == set(TRUTH)
     for num in ("first", "second"):
@@ -147,8 +148,10 @@ def recompute(evidence):
         assert "event-transport" in payload(accepted)["consumers"]
         assert any(row["sha256"] == accepted["sha256"] and row["revision"] == timeline[f"{num}_commit"]
                    for row in runs["next_discovery"]["inherited"])
-    if version == 2:
+    if version >= 2:
         verify_review_controls(timeline, runs)
+    if version == 3:
+        verify_lifecycle_controls(timeline, runs)
     verify_exceptions(runs)
     return {"status": "PASS", "frozen_cases": 8, "measured_runs": measured, "external_peer": evidence["external_peer"]}
 
@@ -159,8 +162,9 @@ def verify_review_controls(timeline, runs):
     accepted = payload(timeline["second_acceptance"])["record"]
     assert accepted["plan_source"] == timeline["effective_second_plan"] and accepted["archived_plan"] == "consumer-plan.json"
     assert accepted["plan_sha256"] == timeline["second_plan"]["sha256"]
-    assert accepted["delivery"]["run_id"] == runs["second_candidate"]["run_id"]
-    assert all(proof["sha256"] == check(runs["second_candidate"], proof["check"])["artifact"]["sha256"]
+    accepted_run = runs.get("archived_spec_restored_delivery", runs["second_candidate"])
+    assert accepted["delivery"]["run_id"] == accepted_run["run_id"]
+    assert all(proof["sha256"] == check(accepted_run, proof["check"])["artifact"]["sha256"]
                for proof in accepted["delivery"]["observations"])
     assert runs["override_archive_inconsistent"]["status"] == "PENDING"
     assert timeline["override_fresh_worktree_clean"]
@@ -178,6 +182,75 @@ def verify_review_controls(timeline, runs):
     assert old_junit["status"] == "PENDING" and "exact ARK_RUN_ID" in check(old_junit, "revised")["execution"]["reason"]
     assert timeline["approved_replacement"]["old"] != timeline["approved_replacement"]["new"]
     assert runs["replacement_current"]["status"] == runs["replacement_survives_archive"]["status"] == "PASS"
+
+
+def normalized_digest(data):
+    return hashlib.sha256((json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode()).hexdigest()
+
+
+def verify_original(timeline, runs, direction, accepted, old, new, observer, identity):
+    artifact = timeline[f"{direction}_original"]
+    wrapper = payload(artifact)
+    proof = wrapper["proof"]
+    ready = runs["replacement_original" if direction == "forward" else "reverse_original"]
+    assert wrapper["sha256"] == normalized_digest(proof) and proof["phase"] == "ready"
+    assert proof["run_id"] == ready["run_id"] and proof["fingerprint"] == ready["fingerprint"]
+    transition, = proof["identity"]["transitions"]
+    assert transition["old"][2] == old and transition["new"] == new
+    report, = proof["checks"]
+    raw = base64.b64decode(report["raw_base64"], validate=True)
+    assert report["check"] == observer and report["cases"] == [identity]
+    assert hashlib.sha256(raw).hexdigest() == report["sha256"] == check(ready, observer)["artifact"]["sha256"]
+    assert accepted["delivery"]["original_observations_sha256"] == artifact["sha256"]
+    return proof["identity"]["change"]
+
+
+def verify_lifecycle_controls(timeline, runs):
+    forward = payload(timeline["approved_replacement"]["receipt"])
+    reverse = payload(timeline["restored_replacement"]["receipt"])
+    for wrapper in (forward, reverse):
+        assert normalized_digest(wrapper["record"]) == wrapper["sha256"]
+    forward, reverse = forward["record"], reverse["record"]
+    original = timeline["approved_replacement"]["old"]
+    amended = timeline["approved_replacement"]["new"]
+    assert forward["sequence"] < reverse["sequence"]
+    assert verify_original(timeline, runs, "forward", forward, original, amended, "transport", "R02") == forward["change"]
+    assert verify_original(timeline, runs, "reverse", reverse, amended, original, "revised", "transport::revised_epoch") == reverse["change"]
+    restored = next(row for row in reverse["assertions"] if row["id"] == "R02")
+    assert restored["identity"] == original and restored["previous"] == ["event-transport", "R02-revised", amended]
+    revised = next(row for row in forward["assertions"] if row["id"] == "R02-revised")["assertion"]
+    for path in revised["module_entries"]["revised"]:
+        artifact_bytes(timeline["module_binding"][path])
+        assert timeline["module_binding"][path]["sha256"] == revised["files"][path]
+    assert timeline["close_missing_original"]["status"] == "FAIL"
+    assert timeline["close_missing_archived_spec"]["status"] == "FAIL"
+    second = payload(timeline["second_acceptance"])["record"]
+    assert second["spec_files"] == {"specs/relay-batch/spec.md": timeline["sealed_batch_spec"]["sha256"]}
+    artifact_bytes(timeline["sealed_batch_spec"])
+    expected = {
+        "module_entry_missing": ("PENDING", "consumer-continuity"),
+        "module_implementation_drift": ("FAIL", "inherited-consumer"),
+        "replacement_no_ready_default": ("PENDING", "consumer-original"),
+        "replacement_no_ready_explicit": ("PENDING", "consumer-original"),
+        "replacement_ready_on_modified_runtime": ("FAIL", "consumer-original"),
+        "reverse_wrong_original": ("PENDING", "consumer-original"),
+        "restored_next_omission": ("FAIL", "inherited-consumer"),
+        "archived_spec_removed_default": ("FAIL", "consumer-continuity-history"),
+        "archived_spec_added_explicit": ("FAIL", "consumer-continuity-history"),
+        "late_base_spec_delivery": ("FAIL", "consumer-continuity-history"),
+    }
+    for label, (status, code) in expected.items():
+        assert runs[label]["status"] == status and any(row["code"] == code for row in runs[label]["findings"])
+    assert timeline["replacement_no_ready_check"]["status"] == "PENDING"
+    assert timeline["late_base_spec_check"]["status"] == "FAIL" and timeline["late_base_spec_check"]["executed_check_count"] == 0
+    assert timeline["restored_archive_prose_control"] == {"status": "PASS", "executed_check_count": 0, "changes": []}
+    unrelated = timeline["unrelated_active_drift"]
+    assert unrelated["status"] == "FAIL" and any(row.get("phase") == "delivery" and row["status"] == "PASS" for row in unrelated["changes"])
+    assert any(row.get("paths") == ["tests/operator_observer/__init__.py"]
+               for row in timeline["unrelated_active_input_drift"]["changes"])
+    assert timeline["related_verified_drift"]["status"] == "PASS"
+    assert runs["replacement_current_default"]["status"] == "PASS"
+    assert observations(runs["restored_next_executes"], "transport")["R02"] == TRUTH["R02"]
 
 
 if __name__ == "__main__":

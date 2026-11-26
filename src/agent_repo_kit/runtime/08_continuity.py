@@ -1,6 +1,7 @@
 # Verified downstream contracts carried forward by native Change archives.
 
 CONSUMER_RECEIPTS = ".ai/consumer-acceptance"
+CONSUMER_ORIGINAL = "consumer-original.json"
 
 
 def continuity_paths(root, plan):
@@ -33,12 +34,110 @@ def file_identity(root, relative):
     return digest(path.read_bytes()) if path.is_file() else None
 
 
-def consumer_input_paths(root, case, definitions):
+def python_entry(argv):
+    """Recognize Python's direct script or module operand without parsing its code."""
+    if not python_command(argv[0]):
+        return None, None, ""
+    options = ""
+    args = iter(argv[1:])
+    for arg in args:
+        if arg == "-m" or arg.startswith("-m") and len(arg) > 2:
+            return "module", arg[2:] or next(args, None), options
+        if arg == "-c" or arg.startswith("-c"):
+            break
+        if arg == "-":
+            break
+        if arg == "--":
+            return "script", next(args, None), options
+        if not arg.startswith("-"):
+            return "script", arg, options
+        if arg.startswith(("-W", "-X")):
+            if len(arg) == 2:
+                next(args, None)
+        elif re.fullmatch(r"-[bBdEhiIOPqRsSuvx]+", arg):
+            options += arg[1:]
+        else:
+            return "unknown", None, options
+    return None, None, options
+
+
+def module_implementation(root, cwd, module, options, *, stdlib_runner=False, probe=False):
+    """Resolve ordinary project modules/packages without importing project code."""
+    if not module or not all(part.isidentifier() for part in module.split(".")):
+        return None
+    env = "" if set(options) & {"E", "I"} else os.environ.get("PYTHONPATH", "")
+    cwd_enabled = probe or not (set(options) & {"I", "P"} or ("E" not in options and os.environ.get("PYTHONSAFEPATH")))
+    parents = ([cwd] if cwd_enabled else []) + ([cwd / path for path in env.split(os.pathsep)] if env else [])
+    parts = module.split(".")
+    if parts[0] in sys.builtin_module_names or FrozenImporter.find_spec(parts[0]):
+        return None
+    files = []
+    for index, name in enumerate(parts):
+        leaf = index + 1 == len(parts)
+        for parent in dict.fromkeys(path.resolve() for path in parents):
+            if parent.is_file():
+                return None  # Import archives can precede the project directory.
+            package = parent / name
+            if any((package / ("__init__" + suffix)).is_file() or (parent / (name + suffix)).is_file()
+                   for suffix in (*EXTENSION_SUFFIXES, *BYTECODE_SUFFIXES)):
+                return None
+            init = package / "__init__.py"
+            source = parent / (name + ".py")
+            if init.is_file():
+                files.append(init)
+                parents = [package]
+                if leaf:
+                    if any((package / ("__main__" + suffix)).is_file() for suffix in (*EXTENSION_SUFFIXES, *BYTECODE_SUFFIXES)):
+                        return None
+                    files.append(package / "__main__.py")
+                break
+            if source.is_file():
+                if not leaf:
+                    return None
+                files.append(source)
+                break
+        else:
+            # This installed runner is an execution adapter. Its selected project
+            # tests and supporting modules still need explicit observation inputs.
+            return [] if index == 0 and module == "unittest" and stdlib_runner else None
+    if not all(path.is_relative_to(root) and path.is_file() for path in files):
+        return None
+    relative = sorted(path.relative_to(root).as_posix() for path in files)
+    try:
+        for path in relative:
+            safe(root, path)
+    except KitError:
+        return None
+    return relative
+
+
+def consumer_command_inputs(root, check):
+    paths = direct_command_inputs(root, check, missing_scripts=False)
+    entry, target, options = python_entry(check["argv"])
+    cwd = root / check.get("cwd", ".")
+    if entry == "module":
+        # The installed execution probe explicitly prepends the command's cwd.
+        probe = not check.get("case_report") and python_probe_supported(check["argv"])
+        modules = module_implementation(root, cwd, target, options, stdlib_runner=check["argv"][0] == "{python}", probe=probe)
+        return paths | set(modules or []), modules, modules is not None
+    if entry == "script" and target:
+        path = Path(os.path.abspath(cwd / target))
+        if path.is_relative_to(root):
+            return paths | {path.relative_to(root).as_posix()}, None, True
+        return paths, None, False
+    return paths, None, entry not in {"unknown", "script"}
+
+
+def consumer_declared_inputs(case):
     fixtures, supporting = case.get("fixtures", []), case.get("observation_inputs", [])
     if any(not isinstance(paths, list) or any(not isinstance(path, str) for path in paths)
            for paths in (fixtures, supporting)):
         raise KitError("Consumer observation inputs must be repository-relative files")
-    return set(fixtures + supporting).union(*(direct_command_inputs(root, check) for check in definitions))
+    return set(fixtures + supporting)
+
+
+def consumer_input_paths(root, case, definitions):
+    return consumer_declared_inputs(case).union(*(consumer_command_inputs(root, check)[0] for check in definitions))
 
 
 def consumer_assertion(root, p, case, *, recorded=False):
@@ -53,17 +152,25 @@ def consumer_assertion(root, p, case, *, recorded=False):
                    and not performance_collector(item)}
     if definitions.keys() != set(case["checks"]):
         return None
-    inputs = consumer_input_paths(root, case, definitions.values())
+    commands = {name: consumer_command_inputs(root, check) for name, check in definitions.items()}
+    if not all(confirmed for _, _, confirmed in commands.values()):
+        return None
+    inputs = consumer_declared_inputs(case).union(*(paths for paths, _, _ in commands.values()))
     files = {path: file_identity(root, path) for path in sorted(inputs)}
     if None in files.values():
         return None
+    modules = {name: paths for name, (_, paths, _) in commands.items() if paths is not None}
     return {"expected": case["expected"], "fixtures": sorted(fixtures), "files": files, "checks": definitions,
-            "observations": {check: sorted(observed[check]) for check in case["checks"]}}
+            "observations": {check: sorted(observed[check]) for check in case["checks"]},
+            **({"module_entries": modules} if modules else {})}
 
 
 def consumer_semantics_current(root, p, assertion):
     definitions = {row["name"]: row for row in p["checks"] if row["name"] in assertion["checks"]}
-    return (definitions == assertion["checks"]
+    commands = {name: consumer_command_inputs(root, check) for name, check in definitions.items()}
+    modules = {name: paths for name, (_, paths, _) in commands.items() if paths is not None}
+    return (definitions == assertion["checks"] and modules == assertion.get("module_entries", {})
+            and all(confirmed for _, _, confirmed in commands.values())
             and all(file_identity(root, path) == sha for path, sha in assertion["files"].items()))
 
 
@@ -112,7 +219,10 @@ def stored_consumer_acceptances(root):
         except (KitError, KeyError, TypeError, ValueError):
             raise KitError(f"Restore the verified consumer acceptance record: {path}") from None
         accepted[record["change"]] = (record, revision, raw == actual and source != "shallow")
-    return accepted
+    sequences = [row["sequence"] for row, _, _ in accepted.values() if "sequence" in row]
+    if any(type(number) is not int or number < 1 for number in sequences) or len(set(sequences)) != len(sequences):
+        raise KitError("Consumer acceptance order is invalid; restore the original receipts")
+    return dict(sorted(accepted.items(), key=lambda item: item[1][0].get("sequence", 0)))
 
 
 def archived_consumer_receipt(root, directory, change):
@@ -136,6 +246,19 @@ def continuity_scope_identity(metadata):
     return {key: metadata.get(key) for key in ("id", "kind", "scope", "scope_source", "scope_exclusions")}
 
 
+def consumer_spec_files(root, directory):
+    specs = directory / "specs"
+    if specs.is_symlink() or specs.exists() and not specs.is_dir():
+        raise KitError("A consumer archive needs a regular Spec directory")
+    files = {}
+    for path in sorted(specs.rglob("*")):
+        relative = path.relative_to(directory).as_posix()
+        bound = safe(root, path.relative_to(root).as_posix())
+        if bound.is_file():
+            files[relative] = digest(bound.read_bytes())
+    return files
+
+
 def consumer_archive_findings(root, p, record, intact):
     change = record["change"]
     dirs = continuity_archive_dirs(root, p, change)
@@ -153,6 +276,21 @@ def consumer_archive_findings(root, p, record, intact):
             or continuity_scope_identity(metadata) != record["scope"]):
         return plan, {"status": "FAIL", "code": "consumer-continuity-history", "message":
                       f"Restore the original archived Proposal and scope for {change}."}
+    if "spec_files" not in record:
+        return plan, {"status": "PENDING", "code": "consumer-continuity-origin", "message":
+                      f"Recover the accepted Spec manifest for {change}; current archive files are not original evidence."}
+    try:
+        spec_intact = consumer_spec_files(root, directory) == record["spec_files"]
+    except (KitError, OSError):
+        spec_intact = False
+    if not spec_intact:
+        return plan, {"status": "FAIL", "code": "consumer-continuity-history", "message":
+                      f"Restore the original archived Spec files and file set for {change}."}
+    prior = record["delivery"].get("original_observations_sha256")
+    if any(row.get("previous") for row in record["assertions"]) and (
+            not prior or file_identity(root, f"{relative}/{CONSUMER_ORIGINAL}") != prior):
+        return plan, {"status": "PENDING", "code": "consumer-original", "message":
+                      f"Restore the original observation proof for {change}."}
     actual = file_identity(root, plan)
     shadow_ok = (record["archived_plan"] == "behavior-plan.json"
                  or file_identity(root, f"{relative}/behavior-plan.json") == record.get("native_plan_sha256"))
@@ -233,18 +371,47 @@ def active_consumer_changes(root, p):
             yield change
 
 
+def consumer_row_key(row):
+    return row["consumer"], row["id"], row["identity"]
+
+
+def scoped_observation_replacements(root, p, metadata, changed, consumers):
+    claims = set()
+    for name, cases in consumers.items():
+        for case in cases.values():
+            if not case or case["effect"] != "target" or not case.get("replaces"):
+                continue
+            definitions = [check for check in p["checks"] if check["name"] in case["checks"]]
+            inputs = consumer_input_paths(root, case, definitions)
+            if continuity_scope(metadata, changed, inputs):
+                claims.add((name, case["replaces"]))
+    return claims
+
+
+def consumer_record_applies(metadata, changed, record, claims):
+    return (continuity_scope(metadata, changed, accepted_consumer_paths(record))
+            or any(consumer_row_key(row)[:2] in claims for row in record["assertions"]))
+
+
 def accepted_consumer_catalog(accepted, verified_archives, relevant=None):
-    retired = {tuple(row["previous"]) for change in verified_archives for row in accepted[change][0]["assertions"]
-               if row.get("previous")}
     catalog = {}
+    retired = set()
+    applicable = set()
     for record, _, _ in accepted.values():
-        if relevant is not None and record["change"] not in relevant:
-            continue
         for row in record["assertions"]:
-            key = row["consumer"], row["id"], row["identity"]
-            if key not in retired and (not row.get("previous") or record["change"] in verified_archives):
+            key = consumer_row_key(row)
+            if row.get("previous"):
+                previous = tuple(row["previous"])
+                if record["change"] not in verified_archives or previous not in catalog:
+                    continue
+                catalog.pop(previous)
+                retired.add(previous)
+                retired.discard(key)
+            if key not in retired:
                 catalog[key] = row
-    return catalog
+                if relevant is None or record["change"] in relevant:
+                    applicable.add(key)
+    return {key: row for key, row in catalog.items() if key in applicable}
 
 
 def accepted_replacement(root, p, name, old, cases, current):
@@ -253,7 +420,7 @@ def accepted_replacement(root, p, name, old, cases, current):
     if not replacement:
         return None
     new = current.get((name, replacement["id"]))
-    if not new or not consumer_semantics_current(root, p, old["assertion"]):
+    if not new:
         return None
     before = old["assertion"]["observations"]
     if (replacement.get("before_expected") != old["assertion"]["expected"]
@@ -265,18 +432,22 @@ def accepted_replacement(root, p, name, old, cases, current):
         return None
     text = safe(root, relative).read_text(encoding="utf-8")
     marker = f"{name} {old['id']} {old['identity']} {new['identity']}"
-    return new if (adr_status(text) or (None,))[0] == "Accepted" and proposal_field(text, "Consumer-Transition") == marker else None
+    if (adr_status(text) or (None,))[0] == "Accepted" and proposal_field(text, "Consumer-Transition") == marker:
+        return new, {relative: file_identity(root, relative)}
+    return None
 
 
-def continuity_findings(root, p, directory, metadata, changed, accepted):
+def continuity_findings(root, p, directory, metadata, changed, accepted, phase, original=None, trusted_origin=True):
     change = metadata["id"]
+    findings, verified_archives = continuity_global_findings(root, p, changed, accepted, metadata)
     if directory.parent.name == "archive" and change in accepted:
         preceding = list(accepted).index(change)
         accepted = dict(list(accepted.items())[:preceding + 1])
     plan = behavior_plan(root, p, change)
     declared = continuity_paths(root, plan)
     consumers = consumer_cases(plan)
-    findings, inherited = [], []
+    inherited = []
+    transitions = []
     current = {}
     for name, cases in consumers.items():
         for identity, case in cases.items():
@@ -288,17 +459,12 @@ def continuity_findings(root, p, directory, metadata, changed, accepted):
                      or len(current) != sum(len(cases) for cases in consumers.values())):
         findings.append({"status": "PENDING", "code": "consumer-continuity", "message":
                          "Declare downstream cases, fixture paths and observed commands for each durable consumer."})
-    relevant = {}
-    verified_archives = set()
-    for old_change, (record, revision, intact) in accepted.items():
+    relevant = set()
+    claims = scoped_observation_replacements(root, p, metadata, changed, consumers) if declared else set()
+    for old_change, (record, revision, _) in accepted.items():
         same_archive = old_change == change and directory.parent.name == "archive"
-        if not same_archive and (old_change == change or not continuity_scope(metadata, changed, accepted_consumer_paths(record))):
+        if not same_archive and (old_change == change or not consumer_record_applies(metadata, changed, record, claims)):
             continue
-        archive, issue = consumer_archive_findings(root, p, record, intact)
-        if issue:
-            findings.append(issue)
-        else:
-            verified_archives.add(old_change)
         if same_archive:
             for row in record["assertions"]:
                 candidate = current.get((row["consumer"], row["id"]))
@@ -306,26 +472,48 @@ def continuity_findings(root, p, directory, metadata, changed, accepted):
                     findings.append({"status": "PENDING", "code": "consumer-continuity-origin", "message":
                                      f"The archived observation no longer has its verified inputs: {row['id']}"})
         else:
-            relevant[old_change] = (archive, revision, record)
+            dirs = continuity_archive_dirs(root, p, old_change)
+            if not dirs and safe(root, f"{p['paths']['changes']}/{old_change}").is_dir():
+                continue  # Handoff to native archive has not completed.
+            relevant.add(old_change)
+            archive = (dirs[0] / record["archived_plan"]).relative_to(root).as_posix() if len(dirs) == 1 else None
             inherited.append({"archive": archive, "revision": revision, "sha256": record["plan_sha256"],
                               "consumers": record["plan"]["consumers"]})
-    for old_change, relative, paths in legacy_continuity_inputs(root, p, accepted):
-        if old_change != change and continuity_scope(metadata, changed, paths):
-            findings.append({"status": "PENDING", "code": "consumer-continuity-origin", "message":
-                             f"Recover the verified acceptance for visible archived consumer plan: {relative}"})
     for key, old in accepted_consumer_catalog(accepted, verified_archives, relevant).items():
         name, identity, sha = key
         candidate = current.get((name, identity))
         if (candidate and candidate["identity"] == sha and consumers[name][identity]["effect"] == "preserve"):
             continue
+        if declared and any(case and (case["id"] == identity or case.get("replaces") == identity)
+                            and (name, case["id"]) not in current for case in consumers.get(name, {}).values()):
+            continue  # The unresolved declaration is already pending.
         replacement = accepted_replacement(root, p, name, old, consumers.get(name, {}), current) if declared else None
         if replacement:
-            replacement["previous"] = list(key)
+            new, decision = replacement
+            if new.get("previous"):
+                findings.append({"status": "FAIL", "code": "inherited-consumer", "message":
+                                 f"Each replacement must identify one original observation for {name} case {identity}."})
+                continue
+            new["previous"] = list(key)
+            transitions.append({"old": list(key), "new": new["identity"], "new_case": new["id"], "decision": decision,
+                                "observations": old["assertion"]["observations"]})
+            scopes = {path for change in relevant for record in (accepted[change][0],)
+                      if any(consumer_row_key(row) == key for row in record["assertions"])
+                      for path in record["plan"]["continuity"]}
+            if phase == "ready" and (not trusted_origin or not consumer_semantics_current(root, p, old["assertion"])
+                                     or not original_consumer_sources(root, p, metadata, original, scopes)):
+                findings.append({"status": "PENDING", "code": "consumer-original", "message":
+                                 f"Restore the verified original inputs for {name} case {identity} before running ready."})
         else:
             findings.append({"status": "FAIL", "code": "inherited-consumer", "message":
                              f"Preserve the verified observation of {name} case {identity}, or approve an exact replacement."})
     if not declared or directory.parent.name == "archive":
-        return findings, inherited, None
+        return findings, inherited, None, []
+    for (name, identity), row in current.items():
+        case = consumers[name][identity]
+        if case["effect"] == "target" and case.get("replaces") and not row.get("previous"):
+            findings.append({"status": "PENDING", "code": "consumer-original", "message":
+                             f"Identify the accepted scoped original observation for {name} case {identity}."})
     source = behavior_plan_file(root, p, change)
     relative = (directory / "proposal.md").relative_to(root).as_posix()
     native = source == directory / "behavior-plan.json"
@@ -333,13 +521,14 @@ def continuity_findings(root, p, directory, metadata, changed, accepted):
                   "proposal_sha256": file_identity(root, relative), "plan_sha256": digest(source.read_bytes()),
                   "plan_source": source.relative_to(root).as_posix(),
                   "native_plan_sha256": file_identity(root, (directory / "behavior-plan.json").relative_to(root).as_posix()),
+                  "spec_files": consumer_spec_files(root, directory),
                   "plan": {"consumers": {}, **plan},
                   "archived_plan": "behavior-plan.json" if native else "consumer-plan.json",
                   "assertions": list(current.values())}
-    return findings, inherited, enrollment
+    return findings, inherited, enrollment, sorted(transitions, key=lambda row: row["old"])
 
 
-def continuity_global_findings(root, p, changed, accepted):
+def continuity_global_findings(root, p, changed, accepted, metadata=None):
     findings = []
     verified = set()
     for change, (record, _, intact) in accepted.items():
@@ -351,22 +540,100 @@ def continuity_global_findings(root, p, changed, accepted):
             findings.append(issue)
         else:
             verified.add(change)
-    for _, relative, paths in legacy_continuity_inputs(root, p, accepted):
-        if any(path == relative or any(under(path, scope) for scope in paths) for path in changed):
+    for change, relative, paths in legacy_continuity_inputs(root, p, accepted):
+        if (metadata is None and any(path == relative or any(under(path, scope) for scope in paths) for path in changed)
+                or metadata is not None and change != metadata["id"] and continuity_scope(metadata, changed, paths)):
             findings.append({"status": "PENDING", "code": "consumer-continuity-origin", "message":
                              f"Recover the verified acceptance for visible archived consumer plan: {relative}"})
     return findings, verified
 
 
 def consumer_runtime_drift(root, p, accepted, verified):
-    checks = {item["name"]: item for item in p["checks"]}
-    drift = set()
-    for row in accepted_consumer_catalog(accepted, verified, verified).values():
+    drift = {}
+    for key, row in accepted_consumer_catalog(accepted, verified, verified).items():
         assertion = row["assertion"]
-        drift.update(path for path, sha in assertion["files"].items() if file_identity(root, path) != sha)
-        if any(checks.get(name) != definition for name, definition in assertion["checks"].items()):
-            drift.add(POLICY)
+        if not consumer_semantics_current(root, p, assertion):
+            files = {path for path, sha in assertion["files"].items() if file_identity(root, path) != sha}
+            drift[key] = files or {POLICY}
     return drift
+
+
+def scoped_consumer_drift_changes(root, p, changed, accepted, drift):
+    """Route comparison-independent drift only to Changes claiming the affected obligation."""
+    if not drift:
+        return set()
+    relevant = [(record, {consumer_row_key(row) for row in record["assertions"]} & drift.keys())
+                for record, _, _ in accepted.values()]
+    selected = set()
+    for change in active_consumer_changes(root, p):
+        _, metadata = change_at(root, p, change)
+        cases = consumer_cases(behavior_plan(root, p, change))
+        claims = scoped_observation_replacements(root, p, metadata, changed, cases)
+        paths = {key for record, keys in relevant if keys and consumer_record_applies(metadata, changed, record, claims)
+                 for key in keys}
+        if any(case and case["effect"] == "target" and case.get("replaces") == identity
+               for name, identity, _ in paths for case in cases.get(name, {}).values()):
+            selected.add(change)
+    return selected
+
+
+def original_consumer_sources(root, p, metadata, original, paths):
+    before = {**metadata, "scope": sorted(paths), "scope_exclusions": []}
+    if original and original_conflicts(root, p, before, original, latest_accepted_sources(root, p, before)):
+        return False
+    return established_behavior(root, p, before, metadata["id"], original) == scoped_sources(root, p, before["scope"])
+
+
+def consumer_original_checks(transitions):
+    checks = {}
+    for row in transitions:
+        for check, cases in row["observations"].items():
+            checks.setdefault(check, set()).update(cases)
+    return checks
+
+
+def original_observation_identity(metadata, transitions):
+    return {"change": metadata["id"], "scope": continuity_scope_identity(metadata), "transitions": transitions}
+
+
+def consumer_original_receipt(root, directory, metadata, transitions):
+    if not transitions:
+        return None
+    try:
+        path = safe(root, (directory / CONSUMER_ORIGINAL).relative_to(root).as_posix())
+        raw = path.read_bytes()
+        wrapper = json.loads(raw)
+        proof = wrapper["proof"]
+        run_id = proof["run_id"]
+        if (wrapper["sha256"] != digest(dump(proof).encode())
+                or proof["schema_version"] != 1 or proof["phase"] != "ready"
+                or proof["identity"] != original_observation_identity(metadata, transitions)
+                or not re.fullmatch(r"[0-9]{8}T[0-9]{6}-[a-f0-9]{8}", run_id)
+                or not re.fullmatch(r"[a-f0-9]{64}", proof["fingerprint"])):
+            return None
+        proofs = {row["check"]: row for row in proof["checks"]}
+        expected = consumer_original_checks(transitions)
+        if len(proofs) != len(proof["checks"]) or proofs.keys() != expected.keys():
+            return None
+        for name, cases in expected.items():
+            row = proofs[name]
+            if row["cases"] != sorted(cases) or not re.fullmatch(r"[0-9a-f]{64}", row["sha256"]):
+                return None
+            verified_observation_cases(base64.b64decode(row["raw_base64"], validate=True),
+                                       row["format"], run_id, row["sha256"], cases)
+        return digest(raw)
+    except (OSError, KitError, ET.ParseError, ValueError, TypeError, KeyError):
+        return None
+
+
+def persist_consumer_original(root, directory, metadata, original, transitions, result):
+    expected = consumer_original_checks(transitions)
+    checks = consumer_observation_proofs(root, expected, result, include_raw=True)
+    if not consumer_original_receipt(root, directory, metadata, transitions):
+        proof = {"schema_version": 1, "phase": "ready", "identity": original_observation_identity(metadata, transitions),
+                 "source_ref": original or result["source_ref"], "run_id": result["run_id"],
+                 "fingerprint": result["fingerprint"], "checks": checks}
+        atomic(directory / CONSUMER_ORIGINAL, dump({"proof": proof, "sha256": digest(dump(proof).encode())}))
 
 
 def persist_consumer_acceptance(root, p, directory, enrollment, result, observations):
@@ -377,12 +644,16 @@ def persist_consumer_acceptance(root, p, directory, enrollment, result, observat
     path = safe(root, relative)
     if path.is_file():
         accepted = read_consumer_receipt(path.read_bytes())
-        if {key: value for key, value in accepted.items() if key != "delivery"} != enrollment:
+        if ({key: value for key, value in accepted.items() if key not in {"delivery", "sequence"}} != enrollment
+                or accepted["delivery"].get("original_observations_sha256") != result.get("consumer_original_sha256")):
             raise KitError("This Change already has a different verified consumer acceptance; use a follow-up Change")
         record = accepted
     else:
-        record = {**enrollment, "delivery": {"run_id": result["run_id"], "fingerprint": result["fingerprint"],
-                                             "observations": observations}}
+        sequence = max((old.get("sequence", 0) for old, _, _ in stored_consumer_acceptances(root).values()), default=0) + 1
+        delivery = {"run_id": result["run_id"], "fingerprint": result["fingerprint"], "observations": observations}
+        if result.get("consumer_original_sha256"):
+            delivery["original_observations_sha256"] = result["consumer_original_sha256"]
+        record = {**enrollment, "sequence": sequence, "delivery": delivery}
     writes = {relative: dump({"record": record, "sha256": digest(dump(record).encode())})}
     if enrollment["archived_plan"] == "consumer-plan.json":
         snapshot = directory / "consumer-plan.json"

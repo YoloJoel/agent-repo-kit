@@ -1,5 +1,6 @@
 """Path selection for durable consumer observations."""
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -7,6 +8,38 @@ from agent_repo_kit import core
 
 
 class ConsumerContinuityTests(unittest.TestCase):
+    def test_direct_python_entries_bind_project_files_without_importing_them(self):
+        with TemporaryDirectory() as temporary, patch.dict("os.environ", {"PYTHONPATH": "", "PYTHONSAFEPATH": ""}):
+            root = Path(temporary)
+            (root / "observer").mkdir()
+            for path in ("observer/__init__.py", "observer/__main__.py", "stream", "plain.py"):
+                (root / path).write_text("raise AssertionError('must never import to determine identity')\n")
+            def entry(*args):
+                return core.consumer_command_inputs(root, {"argv": ["{python}", *args], "case_report": {"format": "ark-json"}})
+
+            self.assertEqual(entry("-m", "observer"),
+                             ({"observer/__init__.py", "observer/__main__.py"}, ["observer/__init__.py", "observer/__main__.py"], True))
+            self.assertEqual(entry("-B", "-mplain"), ({"plain.py"}, ["plain.py"], True))
+            self.assertEqual(entry("-B", "stream"), ({"stream"}, None, True))
+            self.assertEqual(entry("-m", "unresolved"), (set(), None, False))
+            self.assertEqual(entry("-I", "-m", "observer"), (set(), None, False))
+            self.assertEqual(entry("-c", "import external"), (set(), None, True))
+            (root / "observer" / "__main__.py").unlink()
+            self.assertEqual(entry("-m", "observer"), (set(), None, False))
+
+    def test_catalog_replays_forward_and_reverse_in_acceptance_order(self):
+        def row(identity, previous=None):
+            return {"id": identity, "identity": identity, "consumer": "subscriber",
+                    **({"previous": ["subscriber", previous, previous]} if previous else {})}
+
+        acceptances = {change: ({"change": change, "assertions": [record]}, None, True)
+                       for change, record in (("first", row("A")), ("later", row("B", "A")),
+                                              ("earlier-name", row("A", "B")))}
+        key = ("subscriber", "A", "A")
+        self.assertEqual(set(core.accepted_consumer_catalog(acceptances, set(acceptances))), {key})
+        self.assertEqual(set(core.accepted_consumer_catalog(acceptances, {"first", "later"})), {("subscriber", "B", "B")})
+        self.assertEqual(set(core.accepted_consumer_catalog(acceptances, set(acceptances), {"first"})), {key})
+
     def test_excluded_child_stays_excluded_from_inherited_obligation(self):
         metadata = {"scope": ["config/"], "scope_exclusions": ["config/other.json"]}
         self.assertFalse(core.continuity_scope(metadata, ["config/current.json"], ["config/other.json"]))

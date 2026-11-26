@@ -216,17 +216,27 @@ def exception_states(report):
 
 
 
+def ordinary_evidence(c, label, base=(), state="PASS"):
+    report = c.ark("check", *base, state=state)
+    c.timeline[label] = {"status": report["status"], "executed_check_count": report["executed_check_count"],
+                         "changes": [{key: row[key] for key in ("status", "code", "change", "phase", "paths") if key in row}
+                                     for row in report["changes"]]}
+    return report
+
+
 def qualify_approved_replacement(c, base, policy):
     replacement = "revise-observation"
     c.native("new", "change", replacement, "--json")
     directory = f"openspec/changes/{replacement}"
-    c.write(f"{directory}/proposal.md", "# Revise the accepted observation\nKind: maintenance\n"
-            "Scope: `relay.py` and `tests/`\n")
+    c.write(f"{directory}/proposal.md", "# Revise the accepted observation\nKind: maintenance\nScope: `tests/operator_observer/`\n")
     describe_verification(c, directory)
-    observer = "tests/revised_observe.py"
+    observer = "tests/operator_observer/__main__.py"
+    implementation = "tests/operator_observer/__init__.py"
+    c.write(implementation, '"""Reviewed local transport observer."""\n')
     c.write(observer, (ROOT / "tools/fixtures/i3-continuity/revised_observe.py").read_text())
-    policy["checks"].append({"name": "revised", "argv": ["{python}", observer, "{case_report}"],
-                             "case_report": {"format": "junit"}})
+    revised_check = {"name": "revised", "cwd": "tests", "argv": ["{python}", "-m", "operator_observer", "{case_report}"],
+                     "case_report": {"format": "junit"}}
+    policy["checks"].append(revised_check)
     c.write_json(".ai/policy.json", policy)
     receipt = c.read(f".ai/consumer-acceptance/{SECOND}.json")["record"]
     old = next(row for row in receipt["assertions"] if row["id"] == "R02")
@@ -235,23 +245,45 @@ def qualify_approved_replacement(c, base, policy):
     revised = {"id": "R02-revised", "effect": "target", "source": "transport.py",
                "expected": "A rejected shrink preserves state, a valid change emits epoch 1, and a retry emits nothing.",
                "replaces": "R02", "decision": decision, "before_checks": ["transport"],
-               "before_expected": old["assertion"]["expected"], "checks": ["revised"], "fixtures": [observer],
-               "observation_inputs": ["tests/observe.py", "tests/test_downstream.py"],
+               "before_expected": old["assertion"]["expected"], "checks": ["revised"], "fixtures": ["tests/test_downstream.py"],
+               "observation_inputs": ["tests/observe.py"],
                "observations": {"transport": ["R02"], "revised": ["transport::revised_epoch"]}}
     new = {"continuity": PATHS, "consumers": {"event-transport": [case["id"] for case in [*kept, revised]]},
            "cases": [*kept, revised]}
     c.write_json(f"{directory}/behavior-plan.json", new)
     c.write(decision, adr("Review revised observation", "A review of both observations is required."))
     c.review_original(PATHS)
+    observer_text = (c.root / observer).read_text()
+    (c.root / observer).unlink()
+    unresolved = c.verify("module_entry_missing", replacement, "ready", base, "PENDING")
+    assert "consumer-continuity" in code_set(unresolved) and "revised" not in {row["name"] for row in unresolved["checks"]}
+    c.write(observer, observer_text)
     blocked = c.verify("replacement_unapproved", replacement, "ready", base, "FAIL")
     assert "inherited-consumer" in code_set(blocked)
     target = next(row for row in blocked["consumer_acceptance"]["assertions"] if row["id"] == revised["id"])
+    for relative in (implementation, observer):
+        assert target["assertion"]["files"][relative] == c.artifact(relative)["sha256"]
+    assert target["assertion"]["module_entries"] == {"revised": [implementation, observer]}
+    c.timeline["module_binding"] = {path: c.artifact(path) for path in (implementation, observer)}
     c.write(decision, adr("Review revised observation", "Agree to retain the stronger transport assertion.\n\n"
             f"Consumer-Transition: event-transport R02 {old['identity']} {target['identity']}"))
+    for mode, args in (("default", ()), ("explicit", ("--base", base))):
+        missing = c.ark("verify", "--change", replacement, "--phase", "delivery", *args, state="PENDING")
+        assert "consumer-original" in code_set(missing)
+        c.record(f"replacement_no_ready_{mode}", missing)
+    missing_check = ordinary_evidence(c, "replacement_no_ready_check", ("--base", base), "PENDING")
+    assert any(row.get("change") == replacement and "consumer-original" in code_set(row) for row in missing_check["changes"])
+    original_runtime = (c.root / "relay.py").read_text()
+    c.write("relay.py", original_runtime + "\n# The affected runtime already changed before test-only characterization.\n")
+    late = c.verify("replacement_ready_on_modified_runtime", replacement, "ready", base, "FAIL")
+    assert "consumer-original" in code_set(late)
+    c.write("relay.py", original_runtime)
     c.verify("replacement_original", replacement, "ready", base)
+    proof = f"{directory}/consumer-original.json"
+    c.timeline["forward_original"] = c.artifact(proof)
     first = c.verify("replacement_delivery", replacement, "delivery", base)
     raw = next(row["case_execution"]["report"] for row in first["checks"] if row["name"] == "revised")
-    c.environment["ARK_I3_FIXTURE_JUNIT_SAMPLE"] = raw
+    c.environment["ARK_I3_FIXTURE_JUNIT_SAMPLE"] = str(c.root / raw)
     try:
         stale = c.verify("stale_junit", replacement, "delivery", base, "PENDING")
     finally:
@@ -260,10 +292,17 @@ def qualify_approved_replacement(c, base, policy):
     assert "exact ARK_RUN_ID" in stale_row["case_execution"]["reason"]
     c.runs["stale_junit"]["submitted_case_report"] = c.artifact(raw)
     c.verify("replacement_current", replacement, "delivery", base)
+    c.record("replacement_current_default", c.ark("verify", "--change", replacement, "--phase", "delivery"))
+    (c.root / proof).unlink()
+    blocked_close = c.ark("change", "close", replacement, state="FAIL")
+    assert "original consumer observation proof" in blocked_close["error"]
+    c.timeline["close_missing_original"] = blocked_close
+    c.write(proof, c.timeline["forward_original"]["raw"])
     assert c.ark("change", "close", replacement, state="PENDING")["state"] == "native-archive-required"
     c.native("archive", replacement, "--yes", "--json")
     outcome = c.commit("Accept the explicitly reviewed downstream observation")
-    c.timeline["approved_replacement"] = {"old": old["identity"], "new": target["identity"], "commit": outcome}
+    c.timeline["approved_replacement"] = {"old": old["identity"], "new": target["identity"], "commit": outcome,
+                                          "receipt": c.artifact(f".ai/consumer-acceptance/{replacement}.json")}
     next_id = "verify-revised-future"
     c.native("new", "change", next_id, "--json")
     prefix = f"openspec/changes/{next_id}"
@@ -271,6 +310,127 @@ def qualify_approved_replacement(c, base, policy):
     describe_verification(c, prefix)
     c.write_json(f"{prefix}/behavior-plan.json", {**new, "cases": [{**case, "effect": "preserve"} for case in new["cases"]]})
     c.verify("replacement_survives_archive", next_id, "ready", outcome)
+    c.write(implementation, (c.root / implementation).read_text() + "# Modified the executed package initialization.\n")
+    assert "inherited-consumer" in code_set(c.verify("module_implementation_drift", next_id, "delivery", outcome, "FAIL"))
+    c.write(implementation, c.timeline["module_binding"][implementation]["raw"])
+    shutil.rmtree(c.root / prefix)
+    qualify_reverse_replacement(c, outcome, policy)
+
+
+def qualify_reverse_replacement(c, forward, policy):
+    accepted = c.read(".ai/consumer-acceptance/revise-observation.json")["record"]
+    original = c.read(f".ai/consumer-acceptance/{SECOND}.json")["record"]
+    new = accepted["plan"]
+    revised = next(case for case in new["cases"] if case.get("replaces"))
+    target = next(row for row in accepted["assertions"] if row["id"] == revised["id"])
+    old = next(row for row in original["assertions"] if row["id"] == revised["replaces"])
+    kept = [case for case in new["cases"] if case["id"] != revised["id"]]
+    check = next(row for row in policy["checks"] if row["name"] == "revised")
+    accepted_argv = check["argv"]
+    changed_argv = [accepted_argv[0], "-B", *accepted_argv[1:]]
+    policy_path = ".ai/policy.json"
+
+    check["argv"] = changed_argv
+    c.write_json(policy_path, policy)
+    unrelated, unrelated_file = "document-ingress-example", "docs/independent-ingress.md"
+    c.native("new", "change", unrelated, "--json")
+    prefix = f"openspec/changes/{unrelated}"
+    c.write(f"{prefix}/proposal.md", f"# Independent sample\nKind: docs\nScope: `{unrelated_file}`\n")
+    c.write(unrelated_file, "# Independently documented input example\n")
+    describe_verification(c, prefix)
+    doc_case = {"id": "DOC1", "effect": "preserve", "source": unrelated_file, "expected": "The ingress example is accepted.",
+                "checks": ["ingress"], "fixtures": ["tests/test_relay.py"], "observations": {"ingress": ["effective_limit"]}}
+    c.write_json(f"{prefix}/behavior-plan.json", {"consumers": {"docs": ["DOC1"]}, "cases": [doc_case]})
+    unrelated_report = ordinary_evidence(c, "unrelated_active_drift", ("--base", forward), "FAIL")
+    assert any(row.get("change") == unrelated and row["phase"] == "delivery" and row["status"] == "PASS"
+               for row in unrelated_report["changes"])
+    assert any(row.get("code") == "inherited-consumer" and row["paths"] == [policy_path] for row in unrelated_report["changes"])
+    check["argv"] = accepted_argv
+    c.write_json(policy_path, policy)
+    module_file = "tests/operator_observer/__init__.py"
+    text = (c.root / module_file).read_text()
+    c.write(module_file, text + "# Changed indirect behavior of the direct observer package.\n")
+    input_drift = ordinary_evidence(c, "unrelated_active_input_drift", state="FAIL")
+    assert any(row.get("code") == "inherited-consumer" and row["paths"] == [module_file] for row in input_drift["changes"])
+    c.write(module_file, text)
+    shutil.rmtree(c.root / prefix)
+    (c.root / unrelated_file).unlink()
+
+    reverse = "restore-original-observer"
+    c.native("new", "change", reverse, "--json")
+    prefix = f"openspec/changes/{reverse}"
+    c.write(f"{prefix}/proposal.md", "# Restore the original observation\nKind: maintenance\nScope: `tests/`\n")
+    native_config = f"{prefix}/.openspec.yaml"
+    c.write(native_config, (c.root / native_config).read_text() + "\nskip_specs: true\n")
+    describe_verification(c, prefix)
+    reverse_adr = "docs/adr/0005-restore-observer.md"
+    original_case = next(case for case in original["plan"]["cases"] if case["id"] == old["id"])
+    restored = {**original_case, "effect": "target", "replaces": revised["id"], "decision": reverse_adr,
+                "before_checks": ["revised"], "before_expected": revised["expected"],
+                "observations": {**original_case["observations"], "revised": revised["observations"]["revised"]}}
+    reverted = {**new, "consumers": {"event-transport": [case["id"] for case in [*kept, restored]]},
+                "cases": [*kept, restored]}
+    c.write_json(f"{prefix}/behavior-plan.json", reverted)
+    c.write(reverse_adr, adr("Restore the original observation", "Review the exact same original transport assertion.\n\n"
+            f"Consumer-Transition: event-transport {revised['id']} {target['identity']} {old['identity']}"))
+    reverse_proof = f"{prefix}/consumer-original.json"
+    c.write(reverse_proof, c.timeline["forward_original"]["raw"])
+    wrong = c.verify("reverse_wrong_original", reverse, "delivery", forward, "PENDING")
+    assert "consumer-original" in code_set(wrong)
+    (c.root / reverse_proof).unlink()
+    c.verify("reverse_original", reverse, "ready", forward)
+    c.timeline["reverse_original"] = c.artifact(reverse_proof)
+    pending = c.commit("Prepare exact reverse observation and its ready evidence")
+    check["argv"] = changed_argv
+    c.write_json(policy_path, policy)
+    related = ordinary_evidence(c, "related_verified_drift")
+    row, = [row for row in related["changes"] if row.get("change") == reverse]
+    assert row["status"] == "PASS" and row["phase"] == "delivery"
+    c.record("reverse_related_check", c.read(f'.ai/runtime/runs/{row["run_id"]}/result.json'))
+    c.verify("reverse_current", reverse, "delivery", pending)
+    reverse_archive = c.archive(reverse)
+    reversed_commit = c.commit("Accept the exact restoration of the original consumer observation")
+    c.timeline["restored_replacement"] = {"commit": reversed_commit, "archive": reverse_archive,
+                                          "receipt": c.artifact(f".ai/consumer-acceptance/{reverse}.json")}
+
+    next_id = "verify-restored-future"
+    c.native("new", "change", next_id, "--json")
+    prefix = f"openspec/changes/{next_id}"
+    c.write(f"{prefix}/proposal.md", "# Observe the restored consumer\nKind: maintenance\nScope: `tests/`\n")
+    describe_verification(c, prefix)
+    final_plan = {**reverted, "cases": [*kept, original_case]}
+    c.write_json(f"{prefix}/behavior-plan.json", {**final_plan, "cases": kept})
+    omitted = c.verify("restored_next_omission", next_id, "ready", reversed_commit, "FAIL")
+    assert any(row["code"] == "inherited-consumer" and "case R02" in row["message"] for row in omitted["findings"])
+    c.write_json(f"{prefix}/behavior-plan.json", final_plan)
+    c.verify("restored_next_executes", next_id, "ready", reversed_commit)
+
+
+def qualify_committed_archive_specs(c, second_archive, workspace):
+    canonical = second_archive + "/specs/relay-batch/spec.md"
+    original = (c.root / canonical).read_text()
+    c.timeline["sealed_batch_spec"] = c.artifact(canonical)
+    c.write(canonical, original + "\n<!-- A later commit altered the accepted archived specification. -->\n")
+    later = c.commit("Change archived Spec content for the independent negative control")
+    review = workspace / "recheck-retrospective"
+    c.git("worktree", "add", "--detach", str(review), later)
+    before = c.root
+    c.root = review
+    assert c.git("status", "--porcelain") == ""
+    blocked = ordinary_evidence(c, "late_base_spec_check", ("--base", later), "FAIL")
+    assert any(row.get("code") == "consumer-continuity-history" and "archived Spec" in row["message"]
+               for row in blocked["changes"])
+    verified = c.verify("late_base_spec_delivery", SECOND, "delivery", later, "FAIL")
+    assert any(row["code"] == "consumer-continuity-history" and "archived Spec" in row["message"]
+               for row in verified["findings"])
+    c.root = before
+    c.write(canonical, original)
+    restored = c.commit("Restore the accepted archived Spec bytes")
+    c.write("spec-editorial-notes.md", "# Independent wording after recovery\n")
+    report = ordinary_evidence(c, "restored_archive_prose_control", ("--base", restored))
+    assert report["executed_check_count"] == 0
+    (c.root / "spec-editorial-notes.md").unlink()
+    return restored
 
 def qualify(workspace, cli):
     first_root = workspace / "first"
@@ -466,6 +626,23 @@ def qualify(workspace, cli):
     assert "archived Proposal and scope" in blocked["error"]
     c.timeline["close_with_changed_archive"] = {"status": blocked["status"], "error": blocked["error"]}
     c.write(archive_proposal, original_proposal)
+
+    first_spec = first_archive + "/specs/relay-contract/spec.md"
+    first_spec_text = (fresh / first_spec).read_text()
+    (fresh / first_spec).unlink()
+    missing_spec_close = c.ark("change", "close", SECOND, state="FAIL")
+    assert "archived Spec files" in missing_spec_close["error"]
+    c.timeline["close_missing_archived_spec"] = missing_spec_close
+    missing_spec = c.ark("verify", "--change", SECOND, "--phase", "delivery", state="FAIL")
+    assert "consumer-continuity-history" in code_set(missing_spec)
+    c.record("archived_spec_removed_default", missing_spec)
+    c.write(first_spec, first_spec_text)
+    extra_spec = first_archive + "/specs/relay-contract/unaccepted.md"
+    c.write(extra_spec, "# Unaccepted additional file\n")
+    extra = c.verify("archived_spec_added_explicit", SECOND, "delivery", accepted, "FAIL")
+    assert "consumer-continuity-history" in code_set(extra)
+    (fresh / extra_spec).unlink()
+    c.verify("archived_spec_restored_delivery", SECOND, "delivery", accepted)
     second_archive = c.archive(SECOND)
     snapshot = second_archive + "/consumer-plan.json"
     original_snapshot = (fresh / snapshot).read_text()
@@ -505,9 +682,10 @@ def qualify(workspace, cli):
     assert {identity for item in lost["inherited_consumers"] for identity in item["consumers"]["event-transport"]} == archives
     c.write(snapshot, original_snapshot)
     shutil.rmtree(fresh / "openspec/changes/next-relay-change")
-    qualify_approved_replacement(c, second_commit, policy)
+    restored_archive = qualify_committed_archive_specs(c, second_archive, workspace)
+    qualify_approved_replacement(c, restored_archive, policy)
     assert not c.git("remote") and not (fresh / ".github").exists()
-    return {"schema_version": 2, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
+    return {"schema_version": 3, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
             "toolkit_base": BASE, "core_sha256": sha((fresh / "hack/ai/ark.py").read_bytes()),
             "python": platform.python_version(), "platform": sys.platform, "machine": platform.machine(),
             "openspec": c.native("--version"), "external_peer": "NOT_RUN", "production_load": "NOT_RUN",

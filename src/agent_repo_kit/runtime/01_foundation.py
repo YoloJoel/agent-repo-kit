@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import argparse
 import ast
+import base64
 from bisect import bisect_left, bisect_right
 from collections import Counter
 import contextlib
 import fnmatch
 import hashlib
 import html
+from importlib.machinery import BYTECODE_SUFFIXES, EXTENSION_SUFFIXES, FrozenImporter
 import io
 import json
 import math

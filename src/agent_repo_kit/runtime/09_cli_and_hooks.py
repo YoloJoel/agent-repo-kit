@@ -118,7 +118,7 @@ def ci_verify(root, p, base, local=False):
     consumer_history, verified = continuity_global_findings(root, p, changed, accepted)
     immutable.extend(consumer_history)
     drift = consumer_runtime_drift(root, p, accepted, verified)
-    changed = sorted(set(changed) | (drift - {POLICY}))
+    changed = sorted(set(changed) | (set().union(*drift.values()) - {POLICY}))
     consumer_paths = continuity_changed_paths(root, p, changed, renames, accepted)
     governed = performance_paths_changed | consumer_paths
     behavior = candidate_behavior_paths(root, p, changed, comparison, renames, governed=governed)
@@ -138,13 +138,15 @@ def ci_verify(root, p, base, local=False):
                  | managed_rename_paths(behavior, renames) | governed)
     lightweight -= protected
     behavior = [relative for relative in behavior if relative not in lightweight]
-    selection = work_selection(root, p, changed, behavior)
+    consumer_changes = scoped_consumer_drift_changes(root, p, changed, accepted, drift)
+    selection = work_selection(root, p, changed, behavior, consumer_changes=consumer_changes)
     candidates = [item["id"] for item in selection["candidates"]]
     uncovered = [path for path in behavior if not any(path in item["files"] for item in selection["candidates"])]
     results = list(immutable) + delivery_knowledge_findings(root, p, changed)
     if selection["ambiguous"]:
         return {"status": "PENDING", "code": "ambiguous-change", "message": "Overlapping work scopes match the same real diff; clarify associations without guessing.", "candidates": candidates, "overlaps": selection["overlaps"], "behavior_files": behavior, "executed_check_count": 0}
     executed_count = 0
+    handled_drift = set()
     if uncovered:
         results.append({"status": "FAIL", "code": "untracked-behavior-change", "message": f"Behavior/configuration changes need a scoped active or newly archived change: {uncovered}"})
     for candidate in selection["candidates"]:
@@ -169,11 +171,14 @@ def ci_verify(root, p, base, local=False):
                 row.update(performance=report["performance"], fingerprint=report["fingerprint"])
             if "inherited_consumers" in report:
                 row["inherited_consumers"] = report["inherited_consumers"]
+            if report["status"] == "PASS" and report.get("consumer_original_sha256") and directory.parent.name != "archive":
+                handled_drift.update(tuple(item["old"]) for item in report["consumer_transitions"])
             results.append(row)
+    for consumer, case, identity in sorted(drift.keys() - handled_drift):
+        results.append({"status": "FAIL", "code": "inherited-consumer", "message":
+                        f"Accepted observation inputs for {consumer} case {case} changed without a verified scoped replacement.",
+                        "paths": sorted(drift[(consumer, case, identity)])})
     if not any(row.get("phase") == "delivery" for row in results):
-        if POLICY in drift:
-            results.append({"status": "FAIL", "code": "inherited-consumer", "message":
-                            "An accepted consumer command changed without a verified scoped replacement."})
         relevant = performance_obligations(authority, changed, local_origin=without_git)
         results.extend(unproven_performance(root, *authority, relevant))
         if any(current_performance.get(identity) != old for identity, old in existing_performance.items()):

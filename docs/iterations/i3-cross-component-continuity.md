@@ -66,3 +66,29 @@ python tools/fixtures/i3-continuity/recompute.py /tmp/i3-refactor.json
 [本轮原始记录](../evidence/engineering-evolution/i3-continuity-review.json)与[上轮原始记录](../evidence/engineering-evolution/i3-refactor-continuity.json)均可由同一个 `tools/fixtures/i3-continuity/recompute.py` 离线复算。
 
 候选内核 SHA-256 为 `96323614aff31aaada72ec81fb8b1448338805dd7e4aec59b8042c9f0eafc178`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出为 `NOT_RUN`。作者本地验证完成，等待原设计者独立复审。
+
+## PR 65 观察身份与归档完整性
+
+| 生命周期 | 核对入口与可信状态 | 控制 |
+| --- | --- | --- |
+| 声明和首次验收 | `ready` 与 `delivery` 使用同一命令输入身份 | 直接 Python 模块和包入口绑定实现，不能确认时待证。间接依赖仍以显式文件声明为准。 |
+| 递交观察更替 | `ready` 以原观察身份运行，默认及显式 `delivery`、`check` 和 `close` 复核凭证 | 测试路径专用的 Change 也须留存本轮凭证。更替尚未实测或凭证损坏保持待证。 |
+| 原生归档与后继 | 依验收顺序重放更替 | A → B → A，恢复的 A 必须在后继观察中执行。 |
+| 已验收输入漂移 | 普通 `check` 将义务配给真正覆盖它的交付 | 无关活动 Change 无权代收漂移。独立文案保持零执行。 |
+| 已验收归档内容 | 默认及显式 `delivery`、`check` 和 `close` 共用计划、Proposal 与 Spec 文件集合指纹 | 新 worktree 及晚于归档的比较点仍校验已验收文件。增加、删除、改写和恢复分别核对。 |
+
+正反两次更替均在测试路径内。首次 Proposal 只列出新增 Python 包，CLI 仍选择相关旧义务。默认和显式交付在缺凭证时待证，错误方向的凭证同样待证；关闭会拒绝缺原版凭证的交付。经原生归档后，下一 Change 省略恢复的 R02 失败，补上后实际观测正确。持久命令和模块输入漂移分别与无关活动 Change 同时核验。逆向更替持有效凭证覆盖同一义务时，普通检查通过。
+
+归档后修改已接受 Spec，并把该修改提交到干净 worktree 的比较点。单独的普通检查与直接交付都检测到该改写。打开第二项 Change 时测试了归档文件缺失、增加和恢复，关闭亦拒绝缺件。恢复后独立文案执行零项。缺少旧版封存清单时保持待证，须恢复独立验收证据。
+
+| 阶段 | 作者本地检查 |
+| --- | --- |
+| 修改前 | 核对远端 #65、主线、仓规和生成物。复算上一轮 I3 记录的 8 项冻结观察和 17 次采样。独立核对生命周期及五个出口。 |
+| 修改中 | 执行五项针对性单测，使用前轮安装入口验证已有控制。检查测试专用 Change 的真实原版运行、批准后的 A → B → A 与无关 Change 中的漂移。 |
+| 修改后 | 设置 `PYTHONDONTWRITEBYTECODE=1`、`PYTHONPATH=src` 和下述原生 OpenSpec 变量后，`python -m unittest discover -s tests -v` 全量 465 项通过，用时 701.440 秒。最终候选安装入口留存 45 次运行，独立复算 8 项冻结观察与 21 次性能测量。公开夹具 11 项通过。新采的 14 条 I2 记录复算判定与冻结结果逐项一致。离线 wheel 安装、消费者 `doctor`、vendored 字节比对、生成物及现行工具包 Spec 的严格校验通过。全仓 OpenSpec 批量校验的九项历史 Change 失败与 `93d486a` 的诊断逐字一致。 |
+
+最终候选内核 SHA-256 为 `791692c73ecee38d323d97f1334acff30269f5dbb47145b050df90a2969faa58`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。
+
+I2 的双轮归档控制使用 `ARK_I2_NATIVE_OPENSPEC` 指向本地 OpenSpec 2.0.0，原生单测通过。未指定该变量时，两个模拟归档生成相同的 Purpose，上一审查头和本轮候选均复现 `spec-repeated-purpose`。本轮保留该夹具和原有校验。
+
+[本轮原始记录](../evidence/engineering-evolution/i3-observation-lifecycle-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-observation-lifecycle-review.json` 离线复算。
