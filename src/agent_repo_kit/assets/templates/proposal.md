@@ -11,6 +11,7 @@ Describe the user's goal and the observable success conditions.
 State the allowed changes and scoped entry points and consumers. Put repository-relative
 file or directory paths in backticks under this heading or in a `Scope:` line. Include
 planned paths before creating them. Put exclusions under an `Out of scope` heading.
+An excluded file or directory stays outside the Change when its parent is in scope.
 
 ## Preserved behavior
 

@@ -415,11 +415,12 @@ def behavior_candidate_record(root, p, change, report, reviewer):
     rows = review.get("units", [])
     record, inventory = behavior_data(root, p)
     if not record or not isinstance(rows, list) or not rows: raise KitError("Review affected and newly discovered units explicitly")
-    affected = set(behavior_impact(root, p, metadata["scope"])["units"])
+    affected = set(behavior_impact(root, p, metadata["scope"],
+                                   scope_exclusions=metadata.get("scope_exclusions", ()))["units"])
     if any(not isinstance(row, dict) or not isinstance(row.get("id"), str) for row in rows): raise KitError("Candidate units need IDs")
     if len({row["id"] for row in rows}) != len(rows) or not affected.issubset({row["id"] for row in rows}):
         raise KitError("Candidate review must retain every affected/transitive behavior unit")
-    source_scope = {name for name in capability_sources(root, p) if any(under(name, path) for path in metadata["scope"])}
+    source_scope = {name for name in capability_sources(root, p) if change_includes_path(metadata, name)}
     source_scope.update(e["path"] for u in inventory.get("units", []) if u["id"] in affected for e in u.get("evidence", []) if safe(root, e["path"]).is_file())
     source_scope.update(t["path"] for u in inventory.get("units", []) if u["id"] in affected for t in u.get("tests", []) if safe(root,t["path"]).is_file())
     if not source_scope.issubset(set(audits["reports"][0]["files"])): raise KitError("Candidate audit omits affected/new production sources")
@@ -476,12 +477,12 @@ def behavior_candidate_record(root, p, change, report, reviewer):
     return {"status":"PENDING" if pending else "PASS",**result}
 
 
-def behavior_scope_findings(root, p, scope, change=None):
+def behavior_scope_findings(root, p, scope, change=None, scope_exclusions=()):
     record, data = behavior_data(root,p)
     if not record: return []  # Explicit upgrade/onboarding introduces this protocol; no implicit asset rewrite.
     status = behavior_status(root,p)
-    affected = set(behavior_impact(root,p,scope)["units"])
-    def matches(path): return any(under(path,s) for s in scope)
+    affected = set(behavior_impact(root, p, scope, scope_exclusions=scope_exclusions)["units"])
+    def matches(path): return in_scope(path, scope, scope_exclusions)
     production = capability_sources(root,p)
     changed_sources = {name for name in set(production)|set(record["production_sources"]) if production.get(name)!=record["production_sources"].get(name) and matches(name)}
     if change:

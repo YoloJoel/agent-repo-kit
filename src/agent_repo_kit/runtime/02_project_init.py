@@ -233,7 +233,10 @@ def fingerprint(root, p, change=None):
         files["@behavior-plan"] = plan
         files["@behavior-fixtures"] = behavior_signature(root, p, change)["fixtures"]
         files["@change"] = {k: metadata.get(k) for k in ("id", "kind", "scope", "requirements", "removed_requirements")}
-    files["@knowledge"] = knowledge_status(root, p, metadata["scope"] if change else None)["documents"]
+        if metadata.get("scope_exclusions") and metadata.get("origin") != "files":
+            files["@change"]["scope_exclusions"] = metadata["scope_exclusions"]
+    files["@knowledge"] = knowledge_status(root, p, metadata["scope"] if change else None,
+                                           metadata.get("scope_exclusions", ()) if change else ())["documents"]
     for relative in required:
         path = safe(root, relative)
         if path.is_file():

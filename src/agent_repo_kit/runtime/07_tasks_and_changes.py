@@ -875,12 +875,12 @@ def baseline_spec_status(root, p, scope=None):
             "meaning": "Declared contract/spec links and verification mappings only; not semantic completeness, owner approval or executed business tests."}
 
 
-def delivery_knowledge_findings(root, p, scope):
+def delivery_knowledge_findings(root, p, scope, scope_exclusions=()):
     if not scope:
         return []
     return [{"status": "PENDING", "code": "knowledge-stale", "path": item["document"],
              "message": f"Recheck affected knowledge {item['document']} against {item['changed']}; refresh its declaration or explicitly retire it with a decision. Original snapshots stay immutable."}
-            for item in knowledge_status(root, p, scope)["documents"] if item["freshness"] == "stale"]
+            for item in knowledge_status(root, p, scope, scope_exclusions)["documents"] if item["freshness"] == "stale"]
 
 
 def knowledge_transition(root, p, document, reviewer, decision, requirements=None, obsolete=False):
@@ -1085,7 +1085,9 @@ def proposal_scope(root, p, proposal):
 
     omitted = paths(parts["excluded"], declared=True)
     included = paths(parts["declared" if has_declaration else "context"], declared=has_declaration)
-    return sorted(path for path in included if not any(under(path, prefix) for prefix in omitted))
+    remaining = {path for path in included if in_scope(path, included, omitted)}
+    # An explicit scope fully covered by exclusions must not fall back to the repository.
+    return sorted(remaining or included), sorted(omitted)
 
 
 def file_change_metadata(root, p, directory):
@@ -1094,13 +1096,14 @@ def file_change_metadata(root, p, directory):
     proposal = (directory / "proposal.md").read_text(encoding="utf-8")
     deltas = list(directory.glob("specs/**/*.md"))
     kind = proposal_field(proposal, "Kind")
-    scope = proposal_scope(root, p, proposal)
+    scope, scope_exclusions = proposal_scope(root, p, proposal)
     origin = "proposal" if scope else "repository"
     scope = scope or p.get("source_paths", ["."])
     records = [item for path in deltas for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)]
     removed = [item["id"] for item in records if item["section"] == "REMOVED"]
     return {"schema_version": 1, "id": name, "kind": kind or ("feature" if deltas else "unclassified"),
-            "scope": sorted(set(scope)), "scope_source": origin, "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
+            "scope": sorted(set(scope)), "scope_source": origin,
+            **({"scope_exclusions": scope_exclusions} if scope_exclusions else {}), "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
             "removed_requirements": sorted(set(removed)), "state": "complete" if directory.parent.name == "archive" else "draft", "origin": "files"}
 
 
@@ -1124,7 +1127,10 @@ def change_at(root, p, change):
         raise KitError(f"Invalid change metadata: {change}")
     if not isinstance(metadata.get("scope"), list) or not metadata["scope"]:
         raise KitError(f"Change scope is missing: {change}")
-    for relative in metadata["scope"]:
+    scope_exclusions = metadata.get("scope_exclusions", [])
+    if not isinstance(scope_exclusions, list):
+        raise KitError(f"Change scope exclusions must be a list: {change}")
+    for relative in [*metadata["scope"], *scope_exclusions]:
         if relative != ".":
             safe(root, relative)
     if not isinstance(metadata.get("requirements", []), list) or any(not isinstance(x, str) or not x.strip() for x in metadata.get("requirements", [])):

@@ -1290,12 +1290,12 @@ def readback_status(root, p, identity=None):
             "meaning": "Recorded order, input currency and reviewer adjudication; mode is attested, semantic truth and context isolation are not mechanically certified."}
 
 
-def behavior_impact(root, p, changed, scan_sources=True):
+def behavior_impact(root, p, changed, scan_sources=True, scope_exclusions=()):
     """Declared dependency closure, not a language-specific inferred call graph."""
     _, data = behavior_data(root, p)
     units = data.get("units", [])
     def matches(path):
-        return bool(path) and any(under(path, name) for name in changed)
+        return bool(path) and in_scope(path, changed, scope_exclusions)
     affected = {u["id"] for u in units if any(matches(e.get("path")) for e in u.get("evidence", []))
                 or any(matches(t.get("path")) for t in u.get("tests", []))
                 or matches(u.get("spec_path"))}

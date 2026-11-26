@@ -417,6 +417,40 @@ class BehaviorVerificationTests(RepositoryCase):
                 self.assertEqual(report["status"], "PASS", report)
         self.assertEqual((self.root / archived["path"] / "baseline-anchor.json").read_bytes(), anchor_bytes)
 
+    def test_legacy_anchor_remains_usable_with_a_narrower_effective_scope(self):
+        self.git_start()
+        p = self.prepare("new")
+        directory = self.root / "openspec/changes/refactor"
+        (directory / "ark.json").unlink()
+        proposal = "# Refactor\nKind: maintenance\nPreserves: doubling\nScope: `app.py`, `settings/`, `tests/`.\n"
+        self.write("openspec/changes/refactor/proposal.md", proposal)
+        self.write("settings/retained.json", '{"flag": true}\n')
+        kit.baseline_inventory(self.root, p)
+        self.write("docs/baseline/modules/settings.md",
+                   "# Settings\n## Purpose\nRecord the flag.\n## Flow\nRead the object.\n"
+                   "## State and failure\nStatic.\n## Evidence\nsettings/retained.json:L1\n## Gaps\nNone.\n")
+        kit.baseline_review(self.root, p, "docs/baseline/modules/settings.md", ["settings/retained.json"], "fixture")
+        original = self.commit()
+        self.assertEqual(kit.verify(self.root, p, "ready", "refactor", original)["status"], "PASS")
+        anchor_path = directory / "baseline-anchor.json"
+        anchor_bytes = anchor_path.read_bytes()
+        anchor = kit.read_json(anchor_path)
+        self.assertNotIn("scope_exclusions", anchor)
+        snapshot = self.root / anchor["snapshot"]
+        old_snapshot = snapshot.read_bytes()
+        self.assertIn("settings/retained.json", kit.read_json(snapshot)["source_files"])
+        self.write("openspec/changes/refactor/proposal.md", proposal + "## Out of scope\n- `settings/retained.json`\n")
+        app = self.root / "app.py"
+        self.write("app.py", app.read_text().replace("x * 2", "x + x"))
+        kit.baseline_inventory(self.root, p)
+        self.review_app(p, "Return x + x.")
+        for base in (None, original):
+            with self.subTest(base=base):
+                result = kit.verify(self.root, p, "delivery", "refactor", base)
+                self.assertEqual(result["status"], "PASS", result)
+        self.assertEqual(anchor_path.read_bytes(), anchor_bytes)
+        self.assertEqual(snapshot.read_bytes(), old_snapshot)
+
     def test_committed_prior_delivery_corroborates_next_implicit_origin(self):
         self.git_start()
         p = self.prepare("new")

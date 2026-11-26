@@ -311,6 +311,14 @@ def under(relative, prefix):
     return prefix == "." or relative == prefix or relative.startswith(prefix.rstrip("/") + "/")
 
 
+def in_scope(path, scope, scope_exclusions=()):
+    return any(under(path, prefix) for prefix in scope) and not any(under(path, prefix) for prefix in scope_exclusions)
+
+
+def change_includes_path(metadata, path):
+    return in_scope(path, metadata["scope"], metadata.get("scope_exclusions", ()))
+
+
 def excluded(relative, p):
     parts = PurePosixPath(relative).parts
     if any(part in IGNORED_DIRS for part in parts):

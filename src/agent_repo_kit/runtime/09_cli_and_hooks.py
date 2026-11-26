@@ -147,7 +147,7 @@ def ci_verify(root, p, base, local=False):
         if affects_behavior and change_at(root, p, change)[1]["kind"] == "docs":
             results.append({"status": "FAIL", "code": "classification", "message": f"{change} is marked docs but intersects behavior/configuration changes."})
         else:
-            peers = [scope for item in selection["candidates"] if item["id"] != change for scope in item["scope"]]
+            peers = [item for item in selection["candidates"] if item["id"] != change]
             has_consumers = bool(behavior_plan(root, p, change).get("consumers"))
             report = verify(root, p, "delivery" if affects_behavior or has_consumers else "specification", change, base, peer_scopes=peers,
                             candidate_paths=next(item["files"] for item in selection["candidates"] if item["id"] == change))

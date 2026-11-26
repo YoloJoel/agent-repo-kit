@@ -176,3 +176,29 @@ Windows/macOS、原生模型宿主和 GitHub Actions 仍为 `NOT_RUN`。
 
 专项性能、I3 跨组件评估、I4 独立留出、原 `schedule` 134 项、内部模型、模块 M、
 Windows/macOS、原生模型宿主和 GitHub Actions 仍为 `NOT_RUN`。
+
+## PR 63 父目录与显式排除复验
+
+设计者在 `7e610847afeebc89bf11bb1bb6ae58777110e047` 关闭前轮三项。本轮候选及 Git 树见
+[PR #63](https://github.com/YoloJoel/agent-repo-kit/pull/63)。内核 SHA-256 为
+`d79abbf070ab609f761c2a811390ee4233340dbdaf35903f577f468a7217881c`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。
+本节记录作者本地验证，修复候选待设计者复审。
+
+| 边界 | 结果 |
+| --- | --- |
+| 父目录内的排除项 | 提案同时纳入父目录并排除单文件、子目录与文案。交付校验和 Change 路由使用同一匹配规则，已提交和工作区内的排除行为改动均报错。允许的兄弟源码通过检查，排除项保留原台账状态。 |
+| 重命名和文案 | 移出排除区时检查旧路径，移入排除区时检查新路径。默认和显式交付使用实际差异。普通 `check` 核对工作区，`check --base` 另含已提交差异。单改排除文案在提交前后均执行零项检查，包括该文件出现在工作流引用中的情况。 |
+| 兼容 | 旧锚点在保留其字节的情况下按当前有效范围核对原版。保留原范围、无 Git 删除、文档精确路径、连续 Change 和台账回归。 |
+
+| 本地验证 | 结果 |
+| --- | --- |
+| 审查头定向复现 | 排除文件在准备阶段被当成父目录内的旧行为，`ready` 错误要求补录。用审查头 wheel 安装的 CLI 另复现排除区新增行为后，默认和显式交付及普通 `check --base` 均错误退出 0。 |
+| 原生安装入口与 vendored CLI | 退出 0。15 个隔离用例通过，覆盖文件、目录、重命名、兄弟路径、文案轻量检查及历史回归。 |
+| `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python -m unittest discover -s tests -v` | 退出 0，440 项通过（307.523 秒）。 |
+| `python tools/build_native.py --check`、`git diff --check`、离线 wheel 和消费者 `doctor` | 均退出 0。安装后的内核和 Proposal 模板与候选源文件逐字节一致。 |
+| 两次原生 OpenSpec Change、归档后复验和当前 Spec 严格校验 | 退出 0。两轮原生流程通过，突变负例仍使既有回归失败，恢复后通过。现行 Spec 严格校验零问题。 |
+
+原生夹具首次交付为 `20261126T103611-76a0592e`，后续 Change 的原版与候选分别为 `20261126T103617-89556704`、`20261126T103618-d589f4d2`。
+
+专项性能、I3 跨组件评估、I4 独立留出、原 `schedule` 134 项、内部模型、模块 M、
+Windows/macOS、原生模型宿主和 GitHub Actions 仍为 `NOT_RUN`。

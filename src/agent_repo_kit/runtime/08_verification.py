@@ -61,8 +61,8 @@ def structure_findings(root, p):
     return apply_format_exceptions(root, p, findings + specification_findings(root, p) + engineering_relations(root, p)) + current_test_findings(root, p) + knowledge_link_findings(root, p)
 
 
-def scoped_behavior_input(path, p, scope):
-    return (is_behavior(path, p) and any(under(path, prefix) for prefix in scope)
+def scoped_behavior_input(path, p, scope, scope_exclusions=()):
+    return (is_behavior(path, p) and in_scope(path, scope, scope_exclusions)
             and not any(under(path, prefix) for prefix in p["test_paths"]))
 
 
@@ -73,43 +73,44 @@ def initializer_only_input(path, sha):
     }
 
 
-def scoped_sources(root, p, scope):
+def scoped_sources(root, p, scope, scope_exclusions=()):
     return {path: item["sha256"] for path, item in inventory_files(root, p).items()
-            if scoped_behavior_input(path, p, scope) and not initializer_only_input(path, item["sha256"])}
+            if scoped_behavior_input(path, p, scope, scope_exclusions) and not initializer_only_input(path, item["sha256"])}
 
 
-def scoped_ledger_entries(p, scope, records):
+def scoped_ledger_entries(p, scope, records, scope_exclusions=()):
     return {path: item for path, item in records.items() if not excluded(path, p)
-            and scoped_behavior_input(path, p, scope) and not initializer_only_input(path, item.get("sha256"))}
+            and scoped_behavior_input(path, p, scope, scope_exclusions) and not initializer_only_input(path, item.get("sha256"))}
 
 
 def ledger_before_change(item, change):
     return item.get("previous") if item.get("change") == change else item
 
 
-def established_ledger_sources(p, scope, change, records):
+def established_ledger_sources(p, scope, change, records, scope_exclusions=()):
     originals = ((path, ledger_before_change(item, change))
-                 for path, item in scoped_ledger_entries(p, scope, records).items())
+                 for path, item in scoped_ledger_entries(p, scope, records, scope_exclusions).items())
     return {path: item["sha256"] for path, item in originals if item and item.get("sha256")}
 
 
 def accepted_ledger_sources(p, metadata, records):
     """Keep explicit absences as accepted state; setup alone records no delivery."""
     originals = ((path, ledger_before_change(item, metadata["id"]))
-                 for path, item in scoped_ledger_entries(p, metadata["scope"], records).items())
+                 for path, item in scoped_ledger_entries(p, metadata["scope"], records, metadata.get("scope_exclusions", ())).items())
     return {path: item["sha256"] for path, item in originals if item and item.get("change") and "sha256" in item}
 
 
 def established_behavior(root, p, metadata, change, original_ref=None, anchored_sources=None):
     """Use a resolved Git original in preference to the last observed delivery or setup."""
     scope = metadata["scope"]
+    scope_exclusions = metadata.get("scope_exclusions", ())
     records = read_json(safe(root, ".ai/established.json"), {"files": {}})["files"] if original_ref is None else {}
-    result = established_ledger_sources(p, scope, change, records)
+    result = established_ledger_sources(p, scope, change, records, scope_exclusions)
     ref = original_ref or "HEAD"
     listed = git(root, "ls-tree", "-r", "--name-only", "-z", ref, optional=original_ref is None)
     for raw in (listed or b"").split(b"\0"):
         path = raw.decode("utf-8")
-        if not path or excluded(path, p) or not scoped_behavior_input(path, p, scope):
+        if not path or excluded(path, p) or not scoped_behavior_input(path, p, scope, scope_exclusions):
             continue
         if path in records:
             continue
@@ -165,7 +166,7 @@ def committed_accepted_sources(root, p, metadata, ref):
     # Old ledger entries name the current Change but kept only the previous hash.
     # Recover the last independently attributed delivery from committed records.
     change = metadata["id"]
-    unresolved = {path for path, item in scoped_ledger_entries(p, metadata["scope"], records).items()
+    unresolved = {path for path, item in scoped_ledger_entries(p, metadata["scope"], records, metadata.get("scope_exclusions", ())).items()
                   if path not in accepted and item.get("change") == change}
     if unresolved:
         history = git(root, "log", "--first-parent", "--format=%H", ref, "--", ".ai/established.json", optional=True)
@@ -350,13 +351,14 @@ def target_original(root, p, directory, metadata):
     ready_scope = origin.get("scope")
     if (not isinstance(ref, str) or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", ref)
             or not isinstance(ready_scope, list) or any(not isinstance(path, str) for path in ready_scope)
-            or any(not any(under(path, prefix) for prefix in ready_scope) for path in metadata["scope"])
+            or any(not in_scope(path, ready_scope) for path in metadata["scope"])
+            or "scope_exclusions" in origin and origin["scope_exclusions"] != metadata.get("scope_exclusions", [])
             or origin.get("signature") != behavior_signature(root, p, metadata["id"])["sha256"]):
         return None
     if ref != empty_git_tree(root) and git(root, "merge-base", "--is-ancestor", ref, "HEAD", optional=True) is None:
         return None
     records = read_json(safe(root, ".ai/established.json"), {"files": {}})["files"]
-    if (established_ledger_sources(p, metadata["scope"], metadata["id"], records)
+    if (established_ledger_sources(p, metadata["scope"], metadata["id"], records, metadata.get("scope_exclusions", ()))
             or established_behavior(root, p, metadata, metadata["id"], ref)):
         return None
     return origin
@@ -387,7 +389,10 @@ def behavior_findings(root, p, change, phase, original_ref=None, trusted_origin=
     anchor, raw, record = read_change_baseline_anchor(root, directory) if phase == "delivery" else ({}, None, {})
     original_files = record.get("source_files")
     if isinstance(original_files, dict):
-        original_files = {path: sha for path, sha in original_files.items() if not initializer_only_input(path, sha)}
+        # Legacy anchors can include paths now recognized as excluded. Keep the
+        # immutable snapshot and compare the admitted paths to the true original.
+        original_files = {path: sha for path, sha in original_files.items()
+                          if change_includes_path(metadata, path) and not initializer_only_input(path, sha)}
     prior = established_behavior(root, p, metadata, change, original_ref,
                                  anchored_sources=original_files if isinstance(original_files, dict) else None)
     signature = behavior_signature(root, p, change)
@@ -401,7 +406,7 @@ def behavior_findings(root, p, change, phase, original_ref=None, trusted_origin=
             findings.append({"status": "PENDING", "code": "baseline-anchored", "message": "Original executed evidence is already anchored; preserve it and verify delivery instead of replacing it."})
         if prior and not safe(root, p["paths"]["baseline"] + "/coverage.json").is_file():
             findings.append({"status": "PENDING", "code": "baseline-static", "message": "Inventory and explain affected original behavior before recording characterization."})
-        current = scoped_sources(root, p, metadata["scope"])
+        current = scoped_sources(root, p, metadata["scope"], metadata.get("scope_exclusions", ()))
         late = sorted(path for path in prior.keys() | current.keys() if current.get(path) != prior.get(path))
         if late:
             findings.append({"status": "PENDING", "code": "baseline-late", "message": f"Affected original inputs already differ: {late}. Run pre-change characterization on the original version; do not relabel modified code as a baseline."})
@@ -409,6 +414,8 @@ def behavior_findings(root, p, change, phase, original_ref=None, trusted_origin=
             findings.append({"status": "PENDING", "code": "baseline-origin", "message": "The original scope cannot be confirmed against accepted sources. Restore the accepted inputs and run ready with --base REV at the confirmed original."})
     elif prior or anchor:
         valid = (trusted_origin and anchor.get("scope") == metadata["scope"] and anchor.get("signature") == signature["sha256"]
+                 and ("scope_exclusions" not in anchor or anchor["scope_exclusions"] == metadata.get("scope_exclusions", []))
+                 and ("scope_exclusions" not in record or record["scope_exclusions"] == metadata.get("scope_exclusions", []))
                  and raw and raw.is_file() and digest(raw.read_bytes()) == anchor.get("snapshot_sha256")
                  and record.get("status") == "PASS" and record.get("source_ref") == anchor.get("source_ref")
                  and original_files and original_files == prior
@@ -514,7 +521,7 @@ def explain(root, p, identity):
     change = None
     try:
         directory, metadata = change_at(root, p, identity)
-        impact = behavior_impact(root, p, metadata["scope"])
+        impact = behavior_impact(root, p, metadata["scope"], scope_exclusions=metadata.get("scope_exclusions", ()))
         units = [unit for unit in inventory.get("units", []) if unit["id"] in impact["units"] or unit.get("requirement") in metadata.get("requirements", [])]
         verification = read_json(directory / "verification.json", {})
         proposal = (directory / "proposal.md").read_text(encoding="utf-8") if (directory / "proposal.md").is_file() else ""
@@ -597,7 +604,7 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
     findings = []
     if comparison and peer_scopes is not None:
         outside = [path for path in candidate_behavior_paths(root, p, actual_paths, comparison)
-                   if not any(under(path, scope) for scope in [*metadata["scope"], *peer_scopes])]
+                   if not any(change_includes_path(item, path) for item in (metadata, *peer_scopes))]
         if outside:
             findings.append({"status": "FAIL", "code": "scope", "message": f"Behavior/config changes outside declared scope: {outside}"})
     report_path = directory / "verify-report.md"
@@ -619,11 +626,12 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
     deltas = list(directory.glob("specs/**/*.md"))
     if phase != "structure":
         production = [path for path in changed if path == "." or (
-            any(under(path, scope) for scope in metadata["scope"])
+            change_includes_path(metadata, path)
             and is_behavior(path, p) and not excluded(path, p)
             and not any(under(path, test) for test in p["test_paths"]))]
         # Concrete paths stated in an active proposal also matter before the first edit.
-        declared = [path for path in metadata["scope"] if path != "." and is_behavior(path, p) and not excluded(path, p)
+        declared = [path for path in metadata["scope"] if path != "." and change_includes_path(metadata, path)
+                    and is_behavior(path, p) and not excluded(path, p)
                     and not any(under(path, test) for test in p["test_paths"])]
         findings += project_obligations(root, p, directory, metadata, phase, production + declared, deltas)
         findings += apply_format_exceptions(root, p, specification_findings(root, p, deltas))
@@ -634,7 +642,9 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
             needs_scenarios = any(item["section"] not in {"REMOVED", "RENAMED"} for item in spec_records(text, path.parent.name))
             if FILL in text or needs_scenarios and "#### Scenario:" not in text:
                 findings.append({"status": "PENDING", "code": "delta-scenarios", "message": f"Fill observable scenarios in {path.relative_to(root)}"})
-        if metadata["kind"] == "docs" and any(is_behavior(x, p) and not x.startswith("docs/") for x in metadata["scope"] if x != "."):
+        if metadata["kind"] == "docs" and any(is_behavior(path, p) and not path.startswith("docs/")
+                                              for path in metadata["scope"]
+                                              if path != "." and change_includes_path(metadata, path)):
             findings.append({"status": "FAIL", "code": "task-classification", "message": "A docs change cannot declare source/configuration file scope."})
     if phase == "ready" and metadata["kind"] != "docs":
         original = established_behavior(root, p, metadata, change, original_ref)
@@ -642,8 +652,8 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
             findings += baseline_findings(root, p, list(original))
     findings += behavior_findings(root, p, change, phase, original_ref, trusted_origin)
     if phase == "delivery":
-        findings += behavior_scope_findings(root, p, metadata["scope"], change)
-        findings += delivery_knowledge_findings(root, p, metadata["scope"])
+        findings += behavior_scope_findings(root, p, metadata["scope"], change, metadata.get("scope_exclusions", ()))
+        findings += delivery_knowledge_findings(root, p, metadata["scope"], metadata.get("scope_exclusions", ()))
         tasks, _ = workflow_document(root, directory, "tasks.md")
         if re.search(r"^\s*[-*] \[ \]", markdown_structure(tasks), re.MULTILINE):
             findings.append({"status": "PENDING", "code": "unfinished-tasks", "message": "Change tasks still contain unchecked items."})
@@ -1215,18 +1225,21 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
             report["consumers"] = consumers
         if (phase == "ready" and p["mode"] == "new" and report["status"] == "PASS"
                 and planned_cases and all(case["effect"] == "target" for case in planned_cases)
-                and not before_names and not scoped_sources(root, p, metadata["scope"])):
+                and not before_names and not scoped_sources(root, p, metadata["scope"], metadata.get("scope_exclusions", ()))):
             # An empty original has no executed snapshot. Keep the observed comparison with
             # the existing report so delivery can distinguish its first implementation.
             ref = original_ref or report["source_ref"] or empty_git_tree(root)
             if ref:
                 target_origin = {"ref": ref, "scope": metadata["scope"],
+                                 **({"scope_exclusions": metadata["scope_exclusions"]} if metadata.get("scope_exclusions") else {}),
                                  "signature": behavior_signature(root, p, change)["sha256"]}
         if target_origin:
             report["target_origin"] = target_origin
     atomic(run_dir / "result.json", dump(report))
     if change:
         directory, change_metadata = change_at(root, p, change)
+        scope = change_metadata["scope"]
+        scope_exclusions = change_metadata.get("scope_exclusions", [])
         if phase == "ready" and report["status"] == "PASS" and change_metadata["kind"] != "docs":
             signature = behavior_signature(root, p, change)
             if signature["before_checks"]:
@@ -1236,13 +1249,15 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                     raise KitError("A different pre-change baseline is already anchored; preserve history and characterize the original version.")
                 if not previous:
                     coverage = read_json(safe(root, p["paths"]["baseline"] + "/coverage.json"), {"files": {}})
-                    record = {"status": report["status"], "source_ref": original_ref or report["source_ref"], "source_files": scoped_sources(root, p, change_metadata["scope"]),
+                    record = {"status": report["status"], "source_ref": original_ref or report["source_ref"], "source_files": scoped_sources(root, p, scope, scope_exclusions),
                               "fingerprint": start_fingerprint, "signature": signature, "checks": checks, "python": report["python"], "platform": report["platform"],
                               "logs": {item["name"]: safe(root, item["log"]).read_text(encoding="utf-8", errors="replace") for item in checks if item.get("log")}}
+                    if scope_exclusions:
+                        record["scope_exclusions"] = scope_exclusions
                     if base:
                         record["comparison_ref"] = original_ref
                     snapshot = evidence_root(p) + "/behavior/" + digest(dump(record).encode()) + ".json"
-                    transact(root, {snapshot: dump(record), anchor_path.relative_to(root).as_posix(): dump({"scope": change_metadata["scope"], "source_ref": record["source_ref"],
+                    transact(root, {snapshot: dump(record), anchor_path.relative_to(root).as_posix(): dump({"scope": scope, **({"scope_exclusions": scope_exclusions} if scope_exclusions else {}), "source_ref": record["source_ref"],
                         "ready_fingerprint": start_fingerprint, "signature": signature["sha256"], "snapshot": snapshot, "snapshot_sha256": digest(dump(record).encode()),
                         "run_id": run_id, "reviewed_files": {path: item for path, item in coverage["files"].items() if path in record["source_files"]}})})
         if phase == "delivery" and report["status"] == "PASS" and change_metadata["kind"] != "docs":
@@ -1252,8 +1267,8 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
             original = established_behavior(root, p, change_metadata, change, original_ref,
                                             anchored_sources=anchored.get("source_files"))
             files = established["files"]
-            current = scoped_sources(root, p, change_metadata["scope"])
-            active = {name for name, item in scoped_ledger_entries(p, change_metadata["scope"], files).items()
+            current = scoped_sources(root, p, scope, scope_exclusions)
+            active = {name for name, item in scoped_ledger_entries(p, scope, files, scope_exclusions).items()
                       if item.get("sha256")}
             for relative in original.keys() | current.keys() | active:
                 prior = ledger_before_change(files.get(relative, {}), change)
@@ -1386,22 +1401,27 @@ def work_selection(root, p, changed=None, behavior=None):
             catalog.append(metadata["id"])
         elif not any(under(path, relative) for path in changed):
             continue
-        matched = [path for path in behavior if any(under(path, scope) for scope in metadata["scope"]) and owner(path) in {None, metadata["id"]}]
+        matched = [path for path in behavior if change_includes_path(metadata, path) and owner(path) in {None, metadata["id"]}]
         consumer_files = []
         linked = set()
         if active:
             if metadata.get("scope_source") != "repository":
-                scoped_docs = [path for path in documents if any(scope != "." and under(path, scope) for scope in metadata["scope"])
+                scope = [prefix for prefix in metadata["scope"] if prefix != "."]
+                scoped_docs = [path for path in documents if in_scope(path, scope, metadata.get("scope_exclusions", ()))
                                and owner(path) in {None, metadata["id"]}]
                 if scoped_docs and behavior_plan(root, p, metadata["id"]).get("consumers"):
                     consumer_files = scoped_docs
             for name in ("design.md", "tasks.md"):
                 wrapper = directory / name
                 if wrapper.is_file():
-                    linked.add(proposal_field(wrapper.read_text(encoding="utf-8"), "Workflow-Source").strip("`"))
+                    source = proposal_field(wrapper.read_text(encoding="utf-8"), "Workflow-Source").strip("`")
+                    if source and in_scope(source, (".",), metadata.get("scope_exclusions", ())):
+                        linked.add(source)
         if matched or consumer_files or linked.intersection(changed) or any(under(path, relative) for path in changed):
             row = {"id": metadata["id"], "path": relative, "files": matched, "scope": metadata["scope"],
                    "scope_source": metadata.get("scope_source", "declared")}
+            if metadata.get("scope_exclusions"):
+                row["scope_exclusions"] = metadata["scope_exclusions"]
             if consumer_files:
                 row["consumer_files"] = consumer_files
             candidates.append(row)

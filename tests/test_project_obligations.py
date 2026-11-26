@@ -225,6 +225,87 @@ class ProjectObligationsTests(RepositoryCase):
         self.assertEqual(report["status"], "FAIL", report)
         self.assertEqual(report["executed_check_count"], 1)
 
+    def test_directory_scope_honors_path_exclusions_across_delivery_entries(self):
+        self.run_git("reset", "--hard", self.base)
+        self.run_git("clean", "-fd")
+        self.p.pop("artifact_rules")
+        self.configure(self.p, [{"name": "service", "argv": ["{python}", "-c", "from pkg.service import value; assert value == 2"]}])
+        self.write("pkg/README.md", "# Guide\n")
+        self.write("pkg/sibling.md", "# Existing sibling\n")
+        self.write("pkg/blocked.json", '{"mode": "stable"}\n')
+        self.write("pkg/private/config.json", '{"mode": "stable"}\n')
+        change = "scoped-service"
+        directory = f"openspec/changes/{change}/"
+        self.write(directory + "proposal.md",
+                   "# Service\nKind: maintenance\nPreserves: default setup\n"
+                   "Scope: `pkg/`\n## Out of scope\n"
+                   "- `pkg/blocked.json`, `pkg/private/` and `pkg/README.md`\n")
+        self.write(directory + "design.md", "# Design\nWorkflow-Source: pkg/README.md\n")
+        self.write(directory + "tasks.md", "- [x] Verify the service.\n")
+        self.write(directory + "behavior-plan.json", kit.dump({"cases": [
+            {"id": "SERVICE", "effect": "target", "source": "proposal", "expected": "Value is two", "checks": ["service"]}
+        ], "consumers": {"service reader": ["SERVICE"]}}))
+        declared = self.commit()
+        ready = kit.verify(self.root, self.p, "ready", change, declared)
+        self.assertEqual(ready["status"], "PASS", ready)
+        control = self.commit()
+
+        self.write("pkg/README.md", "# Typo only\n")
+        for committed in (False, True):
+            if committed:
+                self.commit()
+            with self.subTest(case="excluded prose", committed=committed):
+                for base in ((control,) if committed else (None, control)):
+                    report = kit.local_check(self.root, self.p, base)
+                    self.assertEqual(report["status"], "PASS", report)
+                    self.assertEqual(report["executed_check_count"], 0)
+                    self.assertEqual(report["changes"], [])
+        self.run_git("reset", "--hard", control)
+        self.write("pkg/service.py", "value = 2\n")
+        for base in (None, control):
+            allowed = kit.verify(self.root, self.p, "delivery", change, base)
+            self.assertEqual(allowed["status"], "PASS", allowed)
+        report = kit.local_check(self.root, self.p, control)
+        self.assertEqual(report["status"], "PASS", report)
+        self.assertEqual(report["executed_check_count"], 1)
+        files = kit.read_json(self.root / ".ai/established.json")["files"]
+        self.assertIn("pkg/service.py", files)
+        self.assertNotIn("pkg/blocked.json", files)
+        self.assertNotIn("pkg/private/config.json", files)
+        self.run_git("reset", "--hard", control)
+        self.run_git("clean", "-fd")
+
+        scenarios = [
+            ("pkg/blocked.json", None),
+            ("pkg/private/config.json", None),
+            ("pkg/blocked.json", "pkg/allowed.json"),
+            ("pkg/sibling.md", "pkg/private/moved.json"),
+        ]
+        for source, destination in scenarios:
+            self.write("pkg/service.py", "value = 2\n")
+            if destination:
+                self.run_git("add", source)
+                self.run_git("mv", source, destination)
+            else:
+                self.write(source, '{"mode": "changed"}\n')
+            blocked_path = destination if destination and "/private/" in destination else source
+            for committed in (False, True):
+                if committed:
+                    self.commit()
+                with self.subTest(source=source, destination=destination, committed=committed):
+                    for base in (None, control):
+                        failed = kit.verify(self.root, self.p, "delivery", change, base)
+                        self.assertEqual(failed["status"], "FAIL", failed)
+                        self.assertTrue(any(f["code"] == "scope" and blocked_path in f["message"]
+                                            for f in failed["findings"]), failed)
+                    for base in ((control,) if committed else (None, control)):
+                        check = kit.local_check(self.root, self.p, base)
+                        self.assertEqual(check["status"], "FAIL", check)
+                        self.assertTrue(any(blocked_path in f.get("message", "")
+                                            for row in check["changes"] for f in [row, *row.get("findings", [])]), check)
+            self.run_git("reset", "--hard", control)
+            self.run_git("clean", "-fd")
+
     def test_broken_or_recursive_workflow_document_cannot_be_delivered(self):
         self.write(self.change + "tasks.md", "Workflow-Source: docs/superpowers/plans/store.md\n")
         with self.assertRaisesRegex(kit.KitError, "Workflow-Source"):
