@@ -321,14 +321,14 @@ def performance_context(root, p, directory, metadata, base, actual_diff):
     authority = performance_authority(root, p, boundary, metadata["id"])
     plans = planned_performance(root, p, directory, metadata["id"])
     if not (any(authority) or plans):
-        return authority, set()
+        return authority, set(), actual_diff[1]
     paths, renames = actual_diff
     if boundary:
         governed_paths, governed_renames = verification_diff(root, p, boundary)
         paths = set(paths) | set(governed_paths)
         renames = set(renames) | set(governed_renames)
     planned = {key: row for key, (_, row) in plans.items()}
-    return authority, performance_changed_paths(p, authority, paths, renames, [planned])
+    return authority, performance_changed_paths(p, authority, paths, renames, [planned]), renames
 
 
 def performance_plan(plan):
@@ -481,10 +481,10 @@ def performance_findings(root, p, directory, metadata, phase, changed, previous,
     return applicable, findings
 
 
-def direct_collector_inputs(root, check):
+def direct_command_inputs(root, check, start=0):
     """Identify literal file arguments in the repository, including the executable itself."""
     cwd = root / check.get("cwd", ".")
-    tokens = check["argv"][2:]
+    tokens = check["argv"][start:]
     paths = set()
     for index, token in enumerate(tokens):
         if index and tokens[index - 1] in {"-c", "-e", "--eval", "-m"}:
@@ -503,7 +503,7 @@ def performance_input_signature(root, p, directory, change, contract, check, pla
     references = [relative, agreement["source"]["path"], *agreement["inputs"]]
     references += [item["decision"] for item in plan if item["agreement"] == relative and item.get("decision")]
     declared = {performance_reference(root, p, directory, change, path) for path in agreement["inputs"]}
-    missing = direct_collector_inputs(root, check) - declared
+    missing = direct_command_inputs(root, check, 2) - declared
     if missing:
         raise KitError(f"Declare directly invoked collector files in performance inputs: {sorted(missing)}")
     inputs = {}
@@ -747,10 +747,14 @@ def performance_run(root, p, directory, metadata, contract, phase, refs, fingerp
     return result, None
 
 
-def performance_exceptions(root, p, metadata, contract, changed):
+def performance_exceptions(root, p, metadata, contract, changed, renames=()):
     """Report time-limited operational decisions without changing the measured gate."""
     agreement = contract[1]
-    affected = sorted(path for path in changed if performance_matches(contract, [path]))
+    matched = {path for path in changed if performance_matches(contract, [path])}
+    admitted = set(changed)
+    matched.update(path for pair in renames if admitted.intersection(pair) and performance_matches(contract, pair)
+                   for path in pair)
+    affected = sorted(matched | managed_rename_paths(matched, renames))
     checked = datetime.now(timezone.utc)
     decisions = []
     for relative in agreement.get("exceptions", []):
@@ -785,7 +789,7 @@ def performance_exceptions(root, p, metadata, contract, changed):
 
 
 def verify_performance(root, p, directory, metadata, phase, refs, changed, catalogs, fingerprint_before,
-                       run_dir, selected, findings):
+                       run_dir, selected, findings, renames=()):
     contracts, issues = performance_findings(root, p, directory, metadata, phase, changed, *catalogs)
     findings.extend(issues)
     performance, snapshots = [], []
@@ -793,7 +797,7 @@ def verify_performance(root, p, directory, metadata, phase, refs, changed, catal
         row, snapshot = performance_run(root, p, directory, metadata, contract, phase, refs,
                                         fingerprint_before, run_dir, selected, findings)
         if phase == "delivery" and contract[1].get("exceptions"):
-            row["operational_exceptions"] = performance_exceptions(root, p, metadata, contract, changed)
+            row["operational_exceptions"] = performance_exceptions(root, p, metadata, contract, changed, renames)
         performance.append(row)
         if snapshot:
             snapshots.append((row["id"], snapshot))
@@ -802,7 +806,7 @@ def verify_performance(root, p, directory, metadata, phase, refs, changed, catal
 
 def performance_close(root, p, directory, metadata, result, refs, actual):
     base = result.get("base")
-    authority, governed = performance_context(root, p, directory, metadata, base, actual)
+    authority, governed, _ = performance_context(root, p, directory, metadata, base, actual)
     changed = scoped_performance_diff(metadata, actual[0], governed)
     contracts, findings = performance_findings(root, p, directory, metadata, "delivery", changed, *authority)
     if findings:

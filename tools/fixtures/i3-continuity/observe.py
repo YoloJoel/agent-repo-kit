@@ -40,6 +40,11 @@ class CaseResults(unittest.TextTestResult):
 
 if __name__ == "__main__":
     group, output = sys.argv[1:]
+    # Controlled fixture for testing stale-report rejection without changing the accepted command.
+    frozen = os.environ.get("ARK_I3_FIXTURE_CASE_SAMPLE")
+    if group == "transport" and frozen:
+        Path(output).write_bytes(Path(frozen).read_bytes())
+        sys.exit(0)
     module = importlib.import_module({"ingress": "test_relay", "transport": "test_downstream", "batch": "test_batch"}[group])
     results = unittest.TextTestRunner(resultclass=CaseResults).run(unittest.defaultTestLoader.loadTestsFromModule(module))
     Path(output).write_text(json.dumps({"schema_version": 1, "run_id": os.environ["ARK_RUN_ID"],

@@ -35,10 +35,11 @@ class Consumer:
         self.openspec = openspec
         self.runs = {}
         self.timeline = {}
+        self.environment = {}
 
     def run(self, *args, code=0, json_out=False):
         env = {**os.environ, "OPENSPEC_TELEMETRY": "0", "DO_NOT_TRACK": "1", "CI": "1",
-               "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": str(self.root)}
+               "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": str(self.root), **self.environment}
         process = subprocess.run(args, cwd=self.root, env=env, text=True, capture_output=True, timeout=120, check=False)
         if process.returncode != code:
             raise RuntimeError(f"{args} expected {code}, got {process.returncode}\n{process.stdout}\n{process.stderr}")
@@ -86,7 +87,7 @@ class Consumer:
         row = {key: check.get(key) for key in ("name", "status", "command_status", "reason")}
         execution = check.get("case_execution", {})
         if execution:
-            row["execution"] = {key: execution[key] for key in ("status", "required", "reason") if key in execution}
+            row["execution"] = {key: execution[key] for key in ("status", "required", "reason", "format", "run_id") if key in execution}
         if execution.get("report"):
             row["artifact"] = self.artifact(execution["report"])
             assert row["artifact"]["sha256"] == execution["sha256"]
@@ -152,11 +153,11 @@ def agreement(now):
                   enumerate(("batch-window", "expired-window"), 2)]
     documents = {relative: adr("Temporary batch operation",
                               f"Performance-Exception: relay-budget group-p99 {SECOND}\n"
-                              f"Expires: {deadline}\nException-Scope: relay.py\n"
+                              f"Expires: {deadline}\nException-Scope: relay.py, perf/rename-source.md\n"
                               "Recovery: Restore scalar ingress for the operational trial and remeasure the standard gate.")
                  for relative, deadline in zip(exceptions, (expiry, expired))}
     return documents, {"schema_version": 1, "id": "relay-budget", "source": {"path": "perf/partner.md", "clause": "PARTNER-RELAY-01"},
-                       "paths": PATHS, "inputs": ["perf/collect.py"], "check": "partner-measure", "exceptions": exceptions,
+                       "paths": [*PATHS, "perf/rename-source.md"], "inputs": ["perf/collect.py"], "check": "partner-measure", "exceptions": exceptions,
                        "conditions": {"workload": {"profile": "ordered-three-event-group", "offered": 3},
                                       "environment": {"python": platform.python_version(), "os": sys.platform, "machine": platform.machine()},
                                       "resource_limits": {"pending": 2}, "warmup": 1, "window_seconds": 5, "repetitions": 8},
@@ -196,6 +197,7 @@ def plan(expectations, include_batch=False):
         output.append({"id": identity, "effect": "preserve" if group == "transport" else "target",
                        "source": "transport.py", "expected": expectations[identity],
                        "checks": [group], "fixtures": ["tests/test_downstream.py" if group == "transport" else "tests/test_batch.py"],
+                       **({"observation_inputs": ["tests/consumer-contract.md"]} if group == "transport" else {}),
                        "observations": {group: [identity]}})
     return {"continuity": PATHS, "consumers": {"event-transport": ids}, "cases": output}
 
@@ -213,6 +215,63 @@ def exception_states(report):
     return [row["status"] for row in contract["operational_exceptions"]]
 
 
+
+def qualify_approved_replacement(c, base, policy):
+    replacement = "revise-observation"
+    c.native("new", "change", replacement, "--json")
+    directory = f"openspec/changes/{replacement}"
+    c.write(f"{directory}/proposal.md", "# Revise the accepted observation\nKind: maintenance\n"
+            "Scope: `relay.py` and `tests/`\n")
+    describe_verification(c, directory)
+    observer = "tests/revised_observe.py"
+    c.write(observer, (ROOT / "tools/fixtures/i3-continuity/revised_observe.py").read_text())
+    policy["checks"].append({"name": "revised", "argv": ["{python}", observer, "{case_report}"],
+                             "case_report": {"format": "junit"}})
+    c.write_json(".ai/policy.json", policy)
+    receipt = c.read(f".ai/consumer-acceptance/{SECOND}.json")["record"]
+    old = next(row for row in receipt["assertions"] if row["id"] == "R02")
+    kept = [{**case, "effect": "preserve"} for case in receipt["plan"]["cases"] if case["id"] != "R02"]
+    decision = "docs/adr/0004-revised-observer.md"
+    revised = {"id": "R02-revised", "effect": "target", "source": "transport.py",
+               "expected": "A rejected shrink preserves state, a valid change emits epoch 1, and a retry emits nothing.",
+               "replaces": "R02", "decision": decision, "before_checks": ["transport"],
+               "before_expected": old["assertion"]["expected"], "checks": ["revised"], "fixtures": [observer],
+               "observation_inputs": ["tests/observe.py", "tests/test_downstream.py"],
+               "observations": {"transport": ["R02"], "revised": ["transport::revised_epoch"]}}
+    new = {"continuity": PATHS, "consumers": {"event-transport": [case["id"] for case in [*kept, revised]]},
+           "cases": [*kept, revised]}
+    c.write_json(f"{directory}/behavior-plan.json", new)
+    c.write(decision, adr("Review revised observation", "A review of both observations is required."))
+    c.review_original(PATHS)
+    blocked = c.verify("replacement_unapproved", replacement, "ready", base, "FAIL")
+    assert "inherited-consumer" in code_set(blocked)
+    target = next(row for row in blocked["consumer_acceptance"]["assertions"] if row["id"] == revised["id"])
+    c.write(decision, adr("Review revised observation", "Agree to retain the stronger transport assertion.\n\n"
+            f"Consumer-Transition: event-transport R02 {old['identity']} {target['identity']}"))
+    c.verify("replacement_original", replacement, "ready", base)
+    first = c.verify("replacement_delivery", replacement, "delivery", base)
+    raw = next(row["case_execution"]["report"] for row in first["checks"] if row["name"] == "revised")
+    c.environment["ARK_I3_FIXTURE_JUNIT_SAMPLE"] = raw
+    try:
+        stale = c.verify("stale_junit", replacement, "delivery", base, "PENDING")
+    finally:
+        del c.environment["ARK_I3_FIXTURE_JUNIT_SAMPLE"]
+    stale_row = next(row for row in stale["checks"] if row["name"] == "revised")
+    assert "exact ARK_RUN_ID" in stale_row["case_execution"]["reason"]
+    c.runs["stale_junit"]["submitted_case_report"] = c.artifact(raw)
+    c.verify("replacement_current", replacement, "delivery", base)
+    assert c.ark("change", "close", replacement, state="PENDING")["state"] == "native-archive-required"
+    c.native("archive", replacement, "--yes", "--json")
+    outcome = c.commit("Accept the explicitly reviewed downstream observation")
+    c.timeline["approved_replacement"] = {"old": old["identity"], "new": target["identity"], "commit": outcome}
+    next_id = "verify-revised-future"
+    c.native("new", "change", next_id, "--json")
+    prefix = f"openspec/changes/{next_id}"
+    c.write(f"{prefix}/proposal.md", "# Later continuation\nKind: maintenance\nScope: `relay.py`\n")
+    describe_verification(c, prefix)
+    c.write_json(f"{prefix}/behavior-plan.json", {**new, "cases": [{**case, "effect": "preserve"} for case in new["cases"]]})
+    c.verify("replacement_survives_archive", next_id, "ready", outcome)
+
 def qualify(workspace, cli):
     first_root = workspace / "first"
     first_root.mkdir()
@@ -227,6 +286,8 @@ def qualify(workspace, cli):
         content = subprocess.check_output(["git", "show", f"{BASE}:examples/config-relay/{name}"], cwd=ROOT)
         c.write(name, content.decode())
     copied(c, "tests/test_downstream.py")
+    c.write("tests/consumer-contract.md", "# Observer input\nPreserve the current epoch at transport.\n")
+    c.write("perf/rename-source.md", "# Measurement configuration path\nThe relay active-device profile uses pending=2.\n")
     copied(c, "perf/collect.py")
     c.write("tests/observe.py", (ROOT / "tools/fixtures/i3-continuity/observe.py").read_text())
     c.run(sys.executable, "-I", "-S", str(ROOT / "skills/initialize-repo/scripts/initialize.py"),
@@ -284,8 +345,17 @@ def qualify(workspace, cli):
     c.git("worktree", "add", "--detach", str(fresh), accepted)
     c.root = fresh
     assert c.git("status", "--porcelain") == "" and not (fresh / ".ai/runtime/runs").exists()
+    markdown = "tests/consumer-contract.md"
+    original_markdown = (fresh / markdown).read_text()
+    c.write(markdown, original_markdown + "Changed input.\n")
+    untracked = c.ark("check", state="FAIL")
+    assert markdown in untracked["behavior_files"] and any(
+        row.get("code") == "untracked-behavior-change" for row in untracked["changes"])
+    c.timeline["untracked_markdown"] = {"status": untracked["status"], "behavior_files": untracked["behavior_files"]}
+    c.write(markdown, original_markdown)
     prefix = work(c, SECOND, "feature", "Add an ordered batch entry sharing per-event state and exception behavior.",
-                  ["relay.py", "settings.py", "tests/"], "relay-batch", "Batch ingress (REQ-RELAY-002)",
+                  ["relay.py", "settings.py", "tests/", "perf/rename-source.md", "perf/rename-destination.md"],
+                  "relay-batch", "Batch ingress (REQ-RELAY-002)",
                   ("A batch SHALL share device state with scalar ingress and stop at the first invalid event.",
                    "An invalid event follows an accepted event", "batch ingress receives accepted, invalid and later input",
                    "the prior event remains accepted, the error propagates and later inputs remain unprocessed"), feature_only=True)
@@ -300,38 +370,71 @@ def qualify(workspace, cli):
     copied(c, "tests/test_batch.py")
     second = plan(expectations, include_batch=True)
     second["cases"] = accepted_plan["cases"] + [row for row in second["cases"] if row["effect"] == "target"]
-    c.write_json(f"{prefix}/behavior-plan.json", second)
-    policy["checks"].append(check("batch", "delivery"))
+    effective = ".ai/plans/batch-reviewed.json"
+    c.write_json(effective, second)
+    c.write_json(f"{prefix}/behavior-plan.json", {"cases": []})
+    policy["behavior_plans"] = {SECOND: effective}
+    policy["checks"].append(check("batch"))
     policy["requirements"]["REQ-RELAY-002"] = {"type": "automated", "checks": ["batch"]}
     c.write_json(".ai/policy.json", policy)
     c.review_original(PATHS)
+    fixture = "tests/test_downstream.py"
+    original_fixture = (fresh / fixture).read_text()
+    c.write(fixture, original_fixture + "\n# Changed accepted assertion input.\n")
+    assert "inherited-consumer" in code_set(c.verify("changed_observation_input", SECOND, "ready", accepted, "FAIL"))
+    c.write(fixture, original_fixture)
     c.verify("second_original", SECOND, "ready", accepted)
     copied(c, "relay.py")
     ordinary = c.ark("check", "--base", accepted)
     ordinary_row, = [row for row in ordinary["changes"] if row.get("change") == SECOND]
     c.record("feature_ordinary_check", c.read(f'.ai/runtime/runs/{ordinary_row["run_id"]}/result.json'))
     assert ordinary_row["inherited_consumers"] and exception_states(ordinary_row) == ["APPLICABLE", "EXPIRED"]
+    c.write(markdown, original_markdown + "Changed input.\n")
+    affected = c.ark("check", "--base", accepted, state="FAIL")
+    assert markdown in affected["behavior_files"]
+    row, = [row for row in affected["changes"] if row.get("change") == SECOND]
+    assert "inherited-consumer" in code_set(row)
+    c.record("active_markdown", c.read(f'.ai/runtime/runs/{row["run_id"]}/result.json'))
+    c.write(markdown, original_markdown)
     c.verify("only_ingress", SECOND, "delivery", accepted, "PENDING", checks=("ingress", "partner-measure"))
     raw = next(row["artifact"]["raw"] for row in c.runs["first_candidate"]["checks"] if row["name"] == "transport")
     c.write(".ai/runtime/old-cases.json", raw)
-    runner = (fresh / "tests/observe.py").read_text()
-    c.write("tests/observe.py", "import pathlib, sys\nif sys.argv[1] == 'transport':\n"
-            "    pathlib.Path(sys.argv[2]).write_bytes(pathlib.Path('.ai/runtime/old-cases.json').read_bytes())\n"
-            "    sys.exit(0)\n" + runner)
-    stale = c.verify("stale_observation", SECOND, "delivery", accepted, "PENDING")
+    c.environment["ARK_I3_FIXTURE_CASE_SAMPLE"] = ".ai/runtime/old-cases.json"
+    try:
+        stale = c.verify("stale_observation", SECOND, "delivery", accepted, "PENDING")
+    finally:
+        del c.environment["ARK_I3_FIXTURE_CASE_SAMPLE"]
     assert "exact ARK_RUN_ID" in next(row["case_execution"]["reason"] for row in stale["checks"] if row["name"] == "transport")
     c.runs["stale_observation"]["submitted_case_report"] = c.artifact(".ai/runtime/old-cases.json")
-    c.write("tests/observe.py", runner)
 
     missing = {**second, "cases": [row for row in second["cases"] if row["id"] != "R02"]}
-    c.write_json(f"{prefix}/behavior-plan.json", missing)
+    c.write_json(effective, missing)
     assert "inherited-consumer" in code_set(c.verify("omitted_consumer", SECOND, "delivery", accepted, "FAIL"))
-    c.write_json(f"{prefix}/behavior-plan.json", second)
+    c.write_json(effective, second)
     archive_plan = first_archive + "/behavior-plan.json"
     fixed_archive = (fresh / archive_plan).read_text()
     c.write(archive_plan, fixed_archive + "\n")
     assert "consumer-continuity-history" in code_set(c.verify("changed_archive", SECOND, "delivery", accepted, "FAIL"))
     c.write(archive_plan, fixed_archive)
+    archive_proposal = first_archive + "/proposal.md"
+    original_proposal = (fresh / archive_proposal).read_text()
+    c.write(archive_proposal, original_proposal.replace("\u0060relay.py\u0060", "\u0060elsewhere.py\u0060"))
+    for label, base in (("default", ()), ("explicit", ("--base", accepted))):
+        checked = c.ark("verify", "--change", SECOND, "--phase", "delivery", *base, state="FAIL")
+        assert "consumer-continuity-history" in code_set(checked)
+        c.record(f"archive_proposal_{label}", checked)
+        ordinary = c.ark("check", *base, state="FAIL")
+        assert any("consumer-continuity-history" in code_set(item) or item.get("code") == "consumer-continuity-history"
+                   for item in ordinary["changes"])
+    c.write(archive_proposal, original_proposal)
+
+    renamed = "perf/rename-destination.md"
+    c.git("mv", "perf/rename-source.md", renamed)
+    rename = c.verify("exception_rename", SECOND, "delivery", accepted)
+    assert exception_states(rename) == ["OUTSIDE_SCOPE"] * 2
+    assert all({"perf/rename-source.md", renamed} <= set(row["matched_paths"])
+               for row in rename["performance"]["contracts"][0]["operational_exceptions"])
+    c.git("mv", renamed, "perf/rename-source.md")
 
     original_settings = (fresh / "settings.py").read_text()
     c.write("settings.py", original_settings + "\n# Outside the temporary operation's only path.\n")
@@ -347,19 +450,42 @@ def qualify(workspace, cli):
     assert all(row["status"] == "PASS" for row in slow["checks"])
     assert slow["performance"]["contracts"][0]["metrics"][0]["absolute"]["status"] == "FAIL"
     c.write("relay.py", batch_source)
-    c.verify("second_candidate", SECOND, "delivery", accepted)
-    c.write(archive_plan, fixed_archive + "\n")
+    current = c.verify("second_candidate", SECOND, "delivery", accepted)
+    observation = next(row["case_execution"]["report"] for row in current["checks"] if row["name"] == "transport")
+    original_raw = (fresh / observation).read_text()
+    (fresh / observation).unlink()
+    missing_report = c.ark("change", "close", SECOND, state="FAIL")
+    assert "Current consumer observations" in missing_report["error"]
+    c.write(observation, original_raw + "\n")
+    wrong_report = c.ark("change", "close", SECOND, state="FAIL")
+    assert "report digest differs" in wrong_report["error"]
+    c.timeline["close_observations"] = {"missing": missing_report, "wrong_digest": wrong_report}
+    c.write(observation, original_raw)
+    c.write(archive_proposal, original_proposal + "\n")
     blocked = c.ark("change", "close", SECOND, state="FAIL")
-    assert "archived consumer declaration" in blocked["error"]
+    assert "archived Proposal and scope" in blocked["error"]
     c.timeline["close_with_changed_archive"] = {"status": blocked["status"], "error": blocked["error"]}
-    c.write(archive_plan, fixed_archive)
+    c.write(archive_proposal, original_proposal)
     second_archive = c.archive(SECOND)
+    snapshot = second_archive + "/consumer-plan.json"
+    original_snapshot = (fresh / snapshot).read_text()
+    c.write(snapshot, text_json({"cases": []}))
+    assert "consumer-continuity-origin" in code_set(c.verify("override_archive_inconsistent", SECOND, "delivery", accepted, "PENDING"))
+    c.write(snapshot, original_snapshot)
+    policy.pop("behavior_plans")
+    c.write_json(".ai/policy.json", policy)
     c.verify("second_archived", SECOND, "delivery", accepted)
     second_commit = c.commit("Archive batch ingress with inherited and new downstream observations")
     c.timeline.update(second_base=accepted, second_archive=second_archive, second_commit=second_commit,
-                      second_plan=c.artifact(second_archive + "/behavior-plan.json"),
+                      second_plan=c.artifact(snapshot), effective_second_plan=effective,
+                      second_acceptance=c.artifact(f".ai/consumer-acceptance/{SECOND}.json"),
                       initial_feature_brief_sha256=sha(brief), initial_feature_design="absent",
                       inherited_plan_source=inherited["archive"], fresh_worktree_clean=True)
+    future = workspace / "future"
+    c.git("worktree", "add", "--detach", str(future), second_commit)
+    c.root = fresh = future
+    assert c.git("status", "--porcelain") == "" and not (fresh / ".ai/runtime/runs").exists()
+    c.timeline["override_fresh_worktree_clean"] = True
 
     c.write("release-notes.md", "# Editorial wording only\n")
     light = c.ark("check", "--base", second_commit)
@@ -373,8 +499,15 @@ def qualify(workspace, cli):
     later = c.verify("next_discovery", "next-relay-change", "ready", second_commit, "FAIL")
     archives = {name for item in later["inherited_consumers"] for name in item["consumers"]["event-transport"]}
     assert archives == {"R01", "R02", "R03", "R04", "R05"} and len(later["inherited_consumers"]) == 2
+    (fresh / snapshot).unlink()
+    lost = c.verify("override_snapshot_missing", "next-relay-change", "ready", second_commit, "FAIL")
+    assert "consumer-continuity-origin" in code_set(lost)
+    assert {identity for item in lost["inherited_consumers"] for identity in item["consumers"]["event-transport"]} == archives
+    c.write(snapshot, original_snapshot)
+    shutil.rmtree(fresh / "openspec/changes/next-relay-change")
+    qualify_approved_replacement(c, second_commit, policy)
     assert not c.git("remote") and not (fresh / ".github").exists()
-    return {"schema_version": 1, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
+    return {"schema_version": 2, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
             "toolkit_base": BASE, "core_sha256": sha((fresh / "hack/ai/ark.py").read_bytes()),
             "python": platform.python_version(), "platform": sys.platform, "machine": platform.machine(),
             "openspec": c.native("--version"), "external_peer": "NOT_RUN", "production_load": "NOT_RUN",

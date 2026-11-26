@@ -40,3 +40,29 @@ python tools/fixtures/i3-continuity/recompute.py /tmp/i3-refactor.json
 | 修改后 | 最终内核通过 `unittest discover` 发现的全量 462 项。四组独立运行分别通过 146、103、194 和 19 项，最后一组单独运行 I2 性能检查。公开夹具 11 项、两次原生 Change 和关闭时改写归档对照通过。独立脚本复算 DEV-REFACTOR-01 八项及 12 次性能测量，新采样的 I2 14 项与保留记录判定一致。离线 wheel 安装、消费者 `doctor`、vendored 字节比对、生成物校验及现行 OpenSpec 严格校验通过。 |
 
 本地环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。候选内核 SHA-256 为 `380388a6f7565edf90380b1579b6ca55712aee23a6f5fb41705af836931243dc`。真实远端对端、生产负载、Windows/macOS、真实模型会话、三宿主的 I4 独立重跑与未见任务均为 `NOT_RUN`。原小型原生探针的 C、C++、Python 实测通过，Java 因缺少编译器为 `NOT_RUN`。本轮公开夹具由作者完成，仍待原设计者复审。
+
+## PR 65 消费者延续与当前证据
+
+复审基线为 `469e819438364ca1a69f8d47ca0d1b296b270600`。本轮以同一选择、校验和关闭规则覆盖下列状态。
+
+| 维度 | 进入条件与验收行为 |
+| --- | --- |
+| 有效计划 | 默认文件或 `policy.behavior_plans` 都按交付实际解析内容建立收据。相同用例还需匹配测试输入和命令身份。替换需带前置观测和绑定旧、新摘要的 Accepted ADR。 |
+| 原生归档前 / 后 / 新 checkout | 关闭只接受本次可复算原始观测。归档对照有效计划、Proposal 与范围。归档缺失或不一致时保留已接受义务，待证或失败。版本化记录在新 checkout 可发现。 |
+| 入口 | 默认或显式 `delivery`、普通 `check` 与 `close` 使用相同归档身份和范围规则。普通检查先识别登记输入，适用路径含 Markdown。有活动 Change 时路由到原验证，无活动 Change 时报告未跟踪。 |
+| 报告格式 | 受管下游的 JSON 与 JUnit 都绑定本次运行。报告不存在、摘要不同、观察不全或运行身份过期均阻止交付或关闭。 |
+| 性能适用路径 | 使用同一真实 diff 的改名关系。受管端命中后，例外必须同时覆盖源和目的。无关独立文案仍执行零项压测。 |
+
+实际覆盖由同一个安装消费者完成。第二项的有效计划位于 `.ai/plans/batch-reviewed.json`，原生目录同时存在空的默认计划。验收收据记录有效源，并在归档保存已验的 `consumer-plan.json`。移除覆盖映射后从新 worktree 仍能读取 R04–R05。改写归档快照的核验待证，删除快照时后续仍报告两份已接受用例。更改第一项归档 Proposal 由默认及显式交付、普通检查和关闭识别。
+
+第三项作为替换正控，在原版执行 R02，Accepted ADR 绑定旧、新观察摘要。新观察用本次 JUnit 通过交付并归档，后续保持阶段可执行。旧 JUnit 和旧 JSON 均因运行身份被拒绝。删除关闭原始报告，或只改变报告字节，均导致关闭失败。已登记 Markdown 改动在无活动 Change 时报告未跟踪，在有活动 Change 时触发继承观察核验。归档恢复后独立文案仍执行零项检查。暂存的受管改名保留两端，只有源端获例外授权时报告超范围。
+
+| 阶段 | 作者本地检查 |
+| --- | --- |
+| 修改前 | 核对原 PR、主线、生成物和环境。独立复算上轮 I3 八个冻结观察、12 次采样及既有 I2 的 14 条记录。按受影响状态整理复审矩阵。 |
+| 修改中 | 执行安装入口两轮原生 Change、有效计划覆盖和新 worktree。执行旧 JUnit 与 JSON、关闭时缺报告与摘要不同、有效归档及合法替换正负控。独立运行三个针对用例及公开夹具 11 项，严格校验现行 OpenSpec。 |
+| 修改后 | `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python -m unittest discover -s tests -v` 全量 463 项通过，用时 705.573 秒。安装定向流程记录 29 次验证，独立复算覆盖公开冻结八项及 17 次测量。新采的 I2 14 条记录与冻结结果一致。离线 wheel、消费者 `doctor`、vendored 字节比对、生成一致性及 OpenSpec 严格校验通过。 |
+
+[本轮原始记录](../evidence/engineering-evolution/i3-continuity-review.json)与[上轮原始记录](../evidence/engineering-evolution/i3-refactor-continuity.json)均可由同一个 `tools/fixtures/i3-continuity/recompute.py` 离线复算。
+
+候选内核 SHA-256 为 `96323614aff31aaada72ec81fb8b1448338805dd7e4aec59b8042c9f0eafc178`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出为 `NOT_RUN`。作者本地验证完成，等待原设计者独立复审。

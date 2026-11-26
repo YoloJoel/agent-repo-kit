@@ -5,12 +5,17 @@ import math
 from pathlib import Path
 import sys
 from datetime import datetime
+from xml.etree import ElementTree as ET
+
+
+def artifact_bytes(artifact):
+    raw = artifact["raw"].encode()
+    assert hashlib.sha256(raw).hexdigest() == artifact["sha256"]
+    return raw
 
 
 def payload(artifact):
-    raw = artifact["raw"].encode()
-    assert hashlib.sha256(raw).hexdigest() == artifact["sha256"]
-    return json.loads(raw)
+    return json.loads(artifact_bytes(artifact))
 
 
 def events(*rows):
@@ -69,6 +74,8 @@ def verify_exceptions(runs):
                 "second_candidate": ["APPLICABLE", "EXPIRED"],
                 "exception_outside_scope": ["OUTSIDE_SCOPE"] * 2,
                 "applicable_exception_breach": ["APPLICABLE", "EXPIRED"]}
+    if "exception_rename" in runs:
+        expected["exception_rename"] = ["OUTSIDE_SCOPE"] * 2
     for name, statuses in expected.items():
         exceptions = runs[name]["performance"][0]["operational_exceptions"]
         assert [row["status"] for row in exceptions] == statuses
@@ -78,15 +85,20 @@ def verify_exceptions(runs):
             assert row["expired"] == (checked >= deadline)
             if row["status"] in {"APPLICABLE", "EXPIRED"}:
                 assert row["expired"] == (row["status"] == "EXPIRED")
-                assert row["matched_paths"] == row["scope"] == ["relay.py"]
-            if row["status"] == "OUTSIDE_SCOPE":
+                assert row["matched_paths"] == ["relay.py"] and "relay.py" in row["scope"]
+            if row["status"] == "OUTSIDE_SCOPE" and name != "exception_rename":
                 assert "settings.py" in row["matched_paths"]
+            if name == "exception_rename":
+                assert {"perf/rename-source.md", "perf/rename-destination.md"} <= set(row["matched_paths"])
+                assert "perf/rename-destination.md" not in row["scope"]
     breached = runs["applicable_exception_breach"]
     assert all(case["status"] == "PASS" for case in breached["checks"]) and breached["performance"][0]["status"] == "FAIL"
 
 
 def recompute(evidence):
     assert evidence["fixture"] == "DEV-REFACTOR-01" and evidence["external_peer"] == "NOT_RUN"
+    version = evidence["schema_version"]
+    assert version in {1, 2}
     timeline, runs = evidence["timeline"], evidence["runs"]
     assert timeline["second_base"] == timeline["first_commit"] and timeline["fresh_worktree_clean"]
     assert timeline["first_base"] != timeline["second_base"]
@@ -98,7 +110,12 @@ def recompute(evidence):
     for report in runs.values():
         for row in report["checks"]:
             if "artifact" in row:
-                verify_observer(report, payload(row["artifact"]))
+                if row["execution"].get("format") == "junit":
+                    tree = ET.fromstring(artifact_bytes(row["artifact"]))
+                    assert tree.get("ark_run_id") == report["run_id"]
+                    assert {(node.get("classname"), node.get("name")) for node in tree.iter("testcase")} == {("transport", "revised_epoch")}
+                else:
+                    verify_observer(report, payload(row["artifact"]))
         for row in report["performance"]:
             if "artifact" in row:
                 verify_performance(report, evidence["agreement"], row)
@@ -122,15 +139,45 @@ def recompute(evidence):
     for label, code in (("omitted_consumer", "inherited-consumer"), ("changed_archive", "consumer-continuity-history")):
         assert runs[label]["status"] == "FAIL" and {"code": code, "status": "FAIL"} in runs[label]["findings"]
     assert timeline["close_with_changed_archive"]["status"] == "FAIL"
-    assert "archived consumer declaration" in timeline["close_with_changed_archive"]["error"]
+    close_error = "archived Proposal and scope" if version == 2 else "archived consumer declaration"
+    assert close_error in timeline["close_with_changed_archive"]["error"]
     assert {name for item in runs["next_discovery"]["inherited"] for name in item["consumers"]["event-transport"]} == set(TRUTH)
     for num in ("first", "second"):
         accepted = timeline[f"{num}_plan"]
         assert "event-transport" in payload(accepted)["consumers"]
         assert any(row["sha256"] == accepted["sha256"] and row["revision"] == timeline[f"{num}_commit"]
                    for row in runs["next_discovery"]["inherited"])
+    if version == 2:
+        verify_review_controls(timeline, runs)
     verify_exceptions(runs)
     return {"status": "PASS", "frozen_cases": 8, "measured_runs": measured, "external_peer": evidence["external_peer"]}
+
+
+def verify_review_controls(timeline, runs):
+    for mode in ("missing", "wrong_digest"):
+        assert timeline["close_observations"][mode]["status"] == "FAIL"
+    accepted = payload(timeline["second_acceptance"])["record"]
+    assert accepted["plan_source"] == timeline["effective_second_plan"] and accepted["archived_plan"] == "consumer-plan.json"
+    assert accepted["plan_sha256"] == timeline["second_plan"]["sha256"]
+    assert accepted["delivery"]["run_id"] == runs["second_candidate"]["run_id"]
+    assert all(proof["sha256"] == check(runs["second_candidate"], proof["check"])["artifact"]["sha256"]
+               for proof in accepted["delivery"]["observations"])
+    assert runs["override_archive_inconsistent"]["status"] == "PENDING"
+    assert timeline["override_fresh_worktree_clean"]
+    missing = runs["override_snapshot_missing"]
+    assert {"code": "consumer-continuity-origin", "status": "PENDING"} in missing["findings"]
+    assert {identity for item in missing["inherited"] for identity in item["consumers"]["event-transport"]} == set(TRUTH)
+    assert timeline["untracked_markdown"] == {"status": "FAIL", "behavior_files": ["tests/consumer-contract.md"]}
+    for label in ("changed_observation_input", "active_markdown", "replacement_unapproved"):
+        assert runs[label]["status"] == "FAIL" and {"code": "inherited-consumer", "status": "FAIL"} in runs[label]["findings"]
+    for label in ("archive_proposal_default", "archive_proposal_explicit"):
+        assert runs[label]["status"] == "FAIL" and {"code": "consumer-continuity-history", "status": "FAIL"} in runs[label]["findings"]
+    old_junit = runs["stale_junit"]
+    before = ET.fromstring(artifact_bytes(old_junit["submitted_case_report"]))
+    assert before.get("ark_run_id") == runs["replacement_delivery"]["run_id"] != old_junit["run_id"]
+    assert old_junit["status"] == "PENDING" and "exact ARK_RUN_ID" in check(old_junit, "revised")["execution"]["reason"]
+    assert timeline["approved_replacement"]["old"] != timeline["approved_replacement"]["new"]
+    assert runs["replacement_current"]["status"] == runs["replacement_survives_archive"]["status"] == "PASS"
 
 
 if __name__ == "__main__":

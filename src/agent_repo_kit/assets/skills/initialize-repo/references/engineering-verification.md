@@ -62,7 +62,9 @@ Write the report to `{case_report}` or ARK_CASE_REPORT; JSON requires schema_ver
 current ARK_RUN_ID and cases with unique id/status (PASS/FAIL/NOT_RUN; represent skipped cases
 as NOT_RUN). JUnit IDs use
 classname::name (name alone if classname is absent). Reports must be written in this run's
-fresh path. The runner cannot detect a tool deliberately copying/fabricating an old report.
+fresh path. For downstream consumer checks, the JUnit producer must set the root attribute
+`ark_run_id` to the current `ARK_RUN_ID`. The JSON adapter uses its `run_id` field. A report from
+a different invocation is unproven even when copied into the expected path.
 Use behavior-plan `observations: {"check-name":["tests/file.py:L8"]}` (or native case IDs)
 to require precise observations. Legacy preserve fixtures require a passing assertion in each
 declared fixture; migrate critical behavior to exact IDs. Command PASS, skipped/missing required
@@ -82,10 +84,16 @@ observation for the target and verify it at `delivery`.
 
 For a promise that must survive the Change, add `"continuity": ["path/to/runtime"]` beside
 `consumers`. Give each enrolled case an explicit `observations` mapping and fixture paths.
-After preserving the native archive in Git, later Changes touching those runtime paths receive
-`inherited_consumers` with archive revisions and case IDs. Map those cases as `preserve` and run
-them in the current checkout. Separate externally unverified peers from the observed local
-consumer. A new target can be enrolled for subsequent Changes after it has passed delivery.
+Use `observation_inputs` on a case to include supporting files beyond its fixture and direct command
+arguments. Close validates the raw results and records the effective plan, Proposal, scope and
+verified observation inputs. Commit the acceptance receipt and the native archive together. An
+external `policy.behavior_plans` entry produces a frozen `consumer-plan.json` in the native archive.
+Later Changes touching registered runtime inputs receive `inherited_consumers` and require the
+verified observations in the current run. For a deliberate replacement, provide a target case
+with `replaces`, the original `before_checks` and observed case IDs, and an Accepted ADR with
+`Consumer-Transition: CONSUMER OLD_CASE OLD_SHA256 NEW_SHA256`. The identities come from the
+archived receipt and the candidate verification report. Retain the original observation during
+the replacement review. Report unverified external peers separately.
 
 For an inherited absolute performance clause, verify the candidate under the contract's
 conditions and retain original functional characterization. For a relative budget, obtain

@@ -55,3 +55,4 @@ For a time-limited operational decision, an agreement may list Accepted decision
 `Exception-Scope: path/one, path/two`, `Expires: YYYY-MM-DDTHH:MM:SSZ` and a `Recovery:` action.
 Delivery reports whether the operation applies to the current Change and its actual governed
 paths at the recorded UTC time. The metric and guard verdicts still determine the gate outcome.
+Both the source and destination of an affected rename must be inside the exception scope.

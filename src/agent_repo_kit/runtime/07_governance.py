@@ -44,6 +44,11 @@ def local_performance_governed(root, p):
     return bool(known.get("agreements") or performance_registry(root, p) or active_performance_paths(root, p, ()))
 
 
+def local_governed_verification(root, p):
+    return bool(local_performance_governed(root, p) or stored_consumer_acceptances(root)
+                or next(active_consumer_changes(root, p), None))
+
+
 def local_file_record(value):
     return value if isinstance(value, dict) else {"sha256": value}
 
@@ -68,7 +73,7 @@ def local_verification_delta(root, p, change=None, *, current=None):
 
 def local_verification_paths(root, p, change=None):
     current = {path: item["sha256"] for path, item in inventory_files(root, p).items()}
-    if not local_performance_governed(root, p):
+    if not local_governed_verification(root, p):
         return sorted(current)
     delta = local_verification_delta(root, p, change, current=current)
     if delta is not None:

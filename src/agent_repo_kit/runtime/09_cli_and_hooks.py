@@ -114,7 +114,14 @@ def ci_verify(root, p, base, local=False):
     existing_performance, current_performance, _ = authority
     plans = active_performance_paths(root, p, changed)
     performance_paths_changed = performance_changed_paths(p, authority, changed, renames, plans)
-    behavior = candidate_behavior_paths(root, p, changed, comparison, renames, governed=performance_paths_changed)
+    accepted = stored_consumer_acceptances(root)
+    consumer_history, verified = continuity_global_findings(root, p, changed, accepted)
+    immutable.extend(consumer_history)
+    drift = consumer_runtime_drift(root, p, accepted, verified)
+    changed = sorted(set(changed) | (drift - {POLICY}))
+    consumer_paths = continuity_changed_paths(root, p, changed, renames, accepted)
+    governed = performance_paths_changed | consumer_paths
+    behavior = candidate_behavior_paths(root, p, changed, comparison, renames, governed=governed)
     lightweight = set()
     for path in safe(root, ".ai/notes").glob("*.json"):
         if path.relative_to(root).as_posix() not in changed:
@@ -128,7 +135,7 @@ def ci_verify(root, p, base, local=False):
             if actual == expected:
                 lightweight.add(relative)
     protected = ({path for path in lightweight if matching_artifact_rules(p, [path])}
-                 | managed_rename_paths(behavior, renames) | performance_paths_changed)
+                 | managed_rename_paths(behavior, renames) | governed)
     lightweight -= protected
     behavior = [relative for relative in behavior if relative not in lightweight]
     selection = work_selection(root, p, changed, behavior)
@@ -164,6 +171,9 @@ def ci_verify(root, p, base, local=False):
                 row["inherited_consumers"] = report["inherited_consumers"]
             results.append(row)
     if not any(row.get("phase") == "delivery" for row in results):
+        if POLICY in drift:
+            results.append({"status": "FAIL", "code": "inherited-consumer", "message":
+                            "An accepted consumer command changed without a verified scoped replacement."})
         relevant = performance_obligations(authority, changed, local_origin=without_git)
         results.extend(unproven_performance(root, *authority, relevant))
         if any(current_performance.get(identity) != old for identity, old in existing_performance.items()):

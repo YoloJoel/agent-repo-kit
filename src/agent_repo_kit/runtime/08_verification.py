@@ -286,9 +286,8 @@ def change_verification_refs(root, p, directory, metadata, phase, base, target_o
 
 def behavior_plan(root, p, change):
     directory, _ = change_at(root, p, change)
-    relative = p.get("behavior_plans", {}).get(change, (directory / "behavior-plan.json").relative_to(root).as_posix())
-    path = safe(root, relative)
-    plan = read_json(path, {"cases": []})
+    receipt = archived_consumer_receipt(root, directory, change)
+    plan = receipt["plan"] if receipt else read_json(behavior_plan_file(root, p, change, directory), {"cases": []})
     if not isinstance(plan, dict) or not isinstance(plan.get("cases"), list):
         raise KitError("Behavior plan must contain a cases array")
     consumers = plan.get("consumers", {})
@@ -824,122 +823,6 @@ def record_sync(root, p, change, artifact, reviewer, method="reviewed"):
     return {"status": "PASS", "change": change, "record": str((directory / "spec-sync.json").relative_to(root))}
 
 
-def empty_native_test_output(text):
-    """Recognize explicit zero-selection output; never infer successful coverage from a count."""
-    return bool(re.search(r"(?m)^\s*\[=+\]\s+Running\s+0\s+tests?\s+from\s+0\s+test\s+(?:suites?|cases?)\b", text)
-                or re.search(r"(?mi)^\s*(?:Ran 0 tests? in [0-9.]+s|NO TESTS RAN|No tests were found!!!)\s*$", text))
-
-
-def execution_cases(path, kind, run_id):
-    if not path.is_file() or path.stat().st_size > 16 * 1024 * 1024:
-        raise KitError("This run did not produce a bounded test report")
-    if kind == "junit":
-        tree = ET.fromstring(path.read_bytes())
-        cases = []
-        for node in tree.iter("testcase"):
-            skipped = (node.find("skipped") is not None or node.get("status", "").lower() in {"notrun", "disabled", "skipped"}
-                       or node.get("result", "").lower() in {"suppressed", "skipped"}
-                       or node.get("disabled", "").lower() == "true")
-            output = "\n".join(child.text or "" for child in node if child.tag in {"system-out", "system-err"})
-            empty = empty_native_test_output(output)
-            cases.append({"id": (node.get("classname", "") + "::" + node.get("name", "")).strip(":"),
-                          "status": "FAIL" if node.find("failure") is not None or node.find("error") is not None
-                          else "NOT_RUN" if skipped or empty else "PASS"})
-    elif kind == "ark-json":
-        data = read_json(path)
-        if data.get("schema_version") != 1 or data.get("run_id") != run_id:
-            raise KitError("Test report must identify this exact ARK_RUN_ID")
-        cases = data.get("cases")
-    else:
-        raise KitError("Test report format must be junit or ark-json")
-    if not isinstance(cases, list):
-        raise KitError("Test report needs a cases array")
-    identities = set()
-    for case in cases:
-        if (not isinstance(case, dict) or not isinstance(case.get("id"), str) or not case["id"]
-                or case["id"] in identities or case.get("status") not in {"PASS", "FAIL", "NOT_RUN"}):
-            raise KitError("Test report case identities must be unique with PASS/FAIL/NOT_RUN states")
-        identities.add(case["id"])
-    return cases
-
-
-def python_probe_supported(argv):
-    return (bool(re.fullmatch(r"python(?:\d+(?:\.\d+)?)?(?:\.exe)?", Path(sys.executable if argv[0] == "{python}" else argv[0]).name.lower()))
-                        and len(argv) > 1 and (argv[1] in {"-c", "-m"} and len(argv) > 2 or not argv[1].startswith("-")))
-
-
-def run_check(root, check, run_dir, observations=None, test_paths=None, *, execution_env=None):
-    result = {"name": check["name"], "type": check.get("type", "command"), "required": check.get("required", True), "started_at": now()}
-    argv = [sys.executable if part == "{python}" else part for part in check["argv"]]
-    cwd = root if check.get("cwd", ".") == "." else safe(root, check["cwd"])
-    result.update(argv=argv, cwd=str(cwd))
-    log = run_dir / (check["name"] + ".log")
-    started = time.monotonic()
-    report_config = check.get("case_report")
-    report_path = run_dir / (check["name"] + ".cases." + ("xml" if report_config and report_config.get("format") == "junit" else "json"))
-    preexisting_report = report_path.exists()
-    run_id = run_dir.name
-    executed_argv = [part.replace("{case_report}", str(report_path)).replace("{run_dir}", str(run_dir)) for part in argv]
-    if performance_collector(check):
-        executed_argv[1] = str(safe(root, "hack/ai/assets/performance_gate.py"))
-    report_kind = report_config.get("format") if report_config else None
-    if observations is not None and not report_config and python_probe_supported(argv):
-        executed_argv = [argv[0], str(ASSETS / "execution_probe.py"), str(report_path), str(root), dump(argv[1:]), dump(test_paths or ["tests", "src/test"])]
-        report_kind = "ark-json"
-    result["executed_argv"] = executed_argv
-    try:
-        with log.open("wb") as stream:
-            completed = subprocess.run(executed_argv, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT, timeout=check.get("timeout", 300), check=False, env={**os.environ, "ARK_VERIFY_ACTIVE": "1", "ARK_RUN_ID": run_id, "ARK_CASE_REPORT": str(report_path), "PYTHONPYCACHEPREFIX": str(run_dir / "bytecode"), **(execution_env or {})})
-        result.update(status="PASS" if completed.returncode == 0 else "FAIL", exit_code=completed.returncode)
-        if completed.returncode < 0:
-            try: result["termination"] = signal.Signals(-completed.returncode).name
-            except ValueError: result["termination"] = "unknown-signal"
-    except FileNotFoundError as exc:
-        result.update(status="NOT_RUN", reason=str(exc))
-    except subprocess.TimeoutExpired:
-        result.update(status="FAIL", reason="timeout")
-    except OSError as exc:
-        result.update(status="NOT_RUN", reason=str(exc))
-    result["command_status"] = result["status"]
-    # CTest can report a passing target even when its GoogleTest filter selected no
-    # cases. Exit zero remains a command result, not behavior execution evidence.
-    empty_selection = False
-    if log.is_file():
-        with log.open("rb") as stream:
-            stream.seek(max(0, log.stat().st_size - 1024 * 1024))
-            empty_selection = empty_native_test_output(stream.read().decode("utf-8", errors="replace"))
-    if empty_selection:
-        result["empty_test_selection"] = True
-        if result["status"] == "PASS":
-            result.update(status="PENDING", reason="Native test output reports a zero-case selection; reconcile the actual filter and case report.")
-    if observations is not None or report_config:
-        try:
-            if preexisting_report:
-                raise KitError("Refusing a test report path that existed before this invocation")
-            cases = execution_cases(report_path, report_kind, run_id)
-            by_id = {case["id"]: case["status"] for case in cases}
-            required = set((report_config or {}).get("required_cases", [])) | set((observations or {}).get("cases", []))
-            missing = sorted(identity for identity in required if by_id.get(identity) != "PASS")
-            fixtures = (observations or {}).get("fixtures", [])
-            unobserved = [path for path in fixtures if not any(case["id"].startswith(path + ":L") and case["status"] == "PASS" for case in cases)] if not report_config else []
-            failed = any(case["status"] == "FAIL" for case in cases)
-            passed = sum(case["status"] == "PASS" for case in cases)
-            state = "FAIL" if failed else "PENDING" if missing or unobserved or not passed else "PASS"
-            result["case_execution"] = {"status": state, "cases": cases, "required": sorted(required), "missing": missing,
-                                        "unobserved_fixtures": unobserved, "executed": sum(case["status"] != "NOT_RUN" for case in cases),
-                                        "report": report_path.relative_to(root).as_posix(), "sha256": digest(report_path.read_bytes()),
-                                        "meaning": "Observed case/assertion execution; semantic adequacy is reviewed separately."}
-            result["status"] = overall([{ "status": result["status"]}, {"status": state}], [])
-        except (KitError, ET.ParseError, ValueError, TypeError) as exc:
-            result["case_execution"] = {"status": "PENDING", "executed": 0, "reason": str(exc)}
-            if result["status"] == "PASS":
-                result.update(status="PENDING", reason="Command passed, but required behavior case execution is unproven: " + str(exc))
-    result.update(duration_seconds=round(time.monotonic() - started, 3), finished_at=now(), log=log.relative_to(root).as_posix(),
-                  log_sha256=digest(log.read_bytes()) if log.is_file() else None,
-                  environment={"platform": sys.platform, "python": sys.version.split()[0]})
-    return result
-
-
 def overall(findings, checks):
     statuses = [x["status"] for x in findings] + [x["status"] for x in checks if x.get("required", True)]
     if "FAIL" in statuses:
@@ -1181,22 +1064,27 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
     metadata = None
     target_origin = None
     inherited = []
+    enrollment = None
     if change:
         directory, metadata = change_at(root, p, change)
         target_origin = target_original(root, p, directory, metadata)
         refs = change_verification_refs(root, p, directory, metadata, phase, base, target_origin)
         comparison, original_ref, _ = refs
         local_delta = local_verification_delta(root, p, change) if governance_source(root) == "local" else None
-        scope_complete = local_delta is not None and local_performance_governed(root, p)
+        scope_complete = local_delta is not None and local_governed_verification(root, p)
         actual_diff = ((list(local_delta), []) if scope_complete else verification_diff(root, p, comparison, change)
                        if comparison or candidate_paths is None else ([], []))
-        authority, governed = (performance_context(root, p, directory, metadata, base, actual_diff)
-                               if phase in {"ready", "delivery"} else (({}, {}, {}), set()))
+        authority, performance_paths, rename_pairs = (performance_context(root, p, directory, metadata, base, actual_diff)
+                                                      if phase in {"ready", "delivery"} else (({}, {}, {}), set(), ()))
+        governed = performance_paths
+        if phase in {"ready", "delivery"}:
+            accepted = stored_consumer_acceptances(root)
+            governed = governed | continuity_changed_paths(root, p, *actual_diff, accepted)
         findings += change_findings(root, p, change, phase, refs=refs, candidate_paths=candidate_paths,
                                     peer_scopes=peer_scopes or (), diff=actual_diff, governed=governed, scope_complete=scope_complete)
         if phase in {"ready", "delivery"}:
             findings += change_adr_findings(root, p, directory, metadata, actual_diff[0] + changed_files(root, base))
-            continuity, inherited = continuity_findings(root, p, directory, metadata, actual_diff[0])
+            continuity, inherited, enrollment = continuity_findings(root, p, directory, metadata, actual_diff[0], accepted)
             findings += continuity
     elif phase != "structure":
         raise KitError("A ready/delivery verification needs --change ID")
@@ -1213,7 +1101,9 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
             raise KitError("Unknown --check selection")
         external = read_json(change_at(root, p, change)[0] / "evidence.json", {"checks": {}})
         before_names = set(behavior_signature(root, p, change)["before_checks"]) if phase == "ready" else None
-        planned_cases = behavior_plan(root, p, change)["cases"]
+        plan = behavior_plan(root, p, change)
+        planned_cases = plan["cases"]
+        downstream = downstream_cases(plan)
         unknown_baseline = phase == "ready" and any(item["code"] in {"baseline-late", "baseline-origin"} for item in findings)
         for check in p["checks"]:
             if performance_collector(check):
@@ -1231,7 +1121,8 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                 relevant = [case for case in planned_cases if check["name"] in
                             (case["checks"] if phase == "delivery" or case["effect"] == "preserve" else case.get("before_checks", []))]
                 observations = {"cases": sorted({identity for case in relevant for identity in case.get("observations", {}).get(check["name"], [])}),
-                                "fixtures": sorted({path for case in relevant if phase == "ready" or case["effect"] == "preserve" for path in case.get("fixtures", [])})} if relevant else None
+                                "fixtures": sorted({path for case in relevant if phase == "ready" or case["effect"] == "preserve" for path in case.get("fixtures", [])}),
+                                "bound": any(case in downstream for case in relevant)} if relevant else None
                 checks.append(run_check(root, check, run_dir, observations, p["test_paths"]))
             else:
                 evidence = external.get("checks", {}).get(check["name"], {})
@@ -1245,20 +1136,23 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         for name in sorted(required_names - {item["name"] for item in checks}):
             checks.append({"name": name, "required": True, "status": "NOT_RUN", "reason": "The behavior plan requires this check at this phase; check.phases excluded it."})
         selected_paths = candidate_paths if not comparison and not scope_complete and candidate_paths is not None else actual_diff[0]
-        affected = scoped_performance_diff(metadata, selected_paths, governed, candidate_paths)
+        affected = scoped_performance_diff(metadata, selected_paths, performance_paths, candidate_paths)
         performance, baseline_writes = verify_performance(root, p, directory, metadata, phase, refs, affected,
-                                                          authority, start_fingerprint, run_dir, selected, findings)
+                                                          authority, start_fingerprint, run_dir, selected, findings, rename_pairs)
     if fingerprint(root, p, change) != start_fingerprint:
         findings.append({"status": "FAIL", "code": "inputs-changed", "message": "Verification inputs changed while checks were running; inspect generated files and rerun."})
-    if inherited and not any(item["code"] == "consumer-continuity-history" for item in findings):
-        if any(item["revision"] and not current_consumer_archive(root, item["archive"], item["sha256"]) for item in inherited):
-            findings.append({"status": "FAIL", "code": "consumer-continuity-history", "message": "An inherited consumer archive changed during verification."})
+    if change and phase in {"ready", "delivery"} and (inherited or enrollment):
+        refreshed = continuity_findings(root, p, directory, metadata, actual_diff[0], stored_consumer_acceptances(root))
+        if refreshed != (continuity, inherited, enrollment):
+            findings.append({"status": "FAIL", "code": "consumer-continuity-history", "message": "Consumer acceptance inputs changed during verification."})
     report = {"schema_version": 1, "run_id": run_id, "phase": phase, "change": change, "created_at": now(), "kit_version": VERSION, "python": sys.version.split()[0], "platform": sys.platform, "source_ref": (git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None, "fingerprint": start_fingerprint, "base": base, "findings": findings, "checks": checks, "status": overall(findings, checks)}
     if performance:
         report["performance"] = {"schema_version": 1, "contracts": performance, "status": overall(performance, [])}
         report["status"] = overall([{"status": report["status"]}, report["performance"]], [])
     if inherited:
         report["inherited_consumers"] = inherited
+    if enrollment:
+        report["consumer_acceptance"] = enrollment
     if phase == "structure":
         report["scope"] = "Asset integrity and declared specification structure/mapping only; empty specifications do not establish onboarding completion."
         report["onboarding_complete"] = False
@@ -1353,14 +1247,16 @@ def close_change(root, p, change):
         raise KitError("Fresh PASS delivery evidence is required; stale/partial/committed reports cannot close a change")
     refs = change_verification_refs(root, p, directory, metadata, "delivery", result.get("base"), target_original(root, p, directory, metadata))
     actual = verification_diff(root, p, refs[0], change)
-    continuity, inherited = continuity_findings(root, p, directory, metadata, actual[0])
+    continuity, inherited, enrollment = continuity_findings(root, p, directory, metadata, actual[0], stored_consumer_acceptances(root))
     findings = [item for item in structure_findings(root, p) + change_findings(root, p, change, "delivery", refs=refs, diff=actual) + continuity
                 if item["status"] in {"FAIL", "PENDING", "NOT_RUN"}]
     if findings:
         raise KitError("Change completion conditions no longer hold: " + findings[0]["message"])
-    if inherited != result.get("inherited_consumers", []):
+    if inherited != result.get("inherited_consumers", []) or enrollment != result.get("consumer_acceptance"):
         raise KitError("Inherited consumer obligations differ from the delivery report; rerun delivery")
+    observations = close_consumer_observations(root, behavior_plan(root, p, change), result)
     performance_close(root, p, directory, metadata, result, refs, actual)
+    persist_consumer_acceptance(root, p, directory, enrollment, result, observations)
     if metadata.get("origin") == "files":
         return {"status": "PENDING", "change": change, "state": "native-archive-required",
                 "message": "Delivery verification passed. Synchronize and archive using the repository's native workflow, then run the local check; the toolkit does not create ark.json or archive native changes."}

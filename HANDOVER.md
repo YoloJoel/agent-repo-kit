@@ -7,8 +7,8 @@
 | 项目 | 当前记录 |
 | --- | --- |
 | 最近交付 | [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的独立设计复审批准 `1332a8d6590eb5ed8b8bda5d321c50bc03d241e9`。负责人合入 `32a2f791dde9a315d22b5f3d2e982a76307b480e`，本轮已向 GitHub 核验批准头、合并提交及主线。[I2 验收](docs/iterations/i2-performance-evidence.md#pr-64-首次同步的文件基线)在主线保留。 |
-| 当前迭代 | **I3 跨组件重构和连续 Change 待原设计者复审。** 从已核验的最新主线开工，使用 [`work/i3-cross-component-continuity`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i3-cross-component-continuity)。 |
-| I3 验收 | 公开 DEV-REFACTOR-01 已从下游冻结原观察，验证状态抽取、干净 worktree 上批量入口共享状态、继承的性能门槛和例外时效，以及归档后的接续。全量 462 项和 11 项公开夹具检查通过。[I3 范围与复算](docs/iterations/i3-cross-component-continuity.md)记录实际结果及 `NOT_RUN`。 |
+| 当前迭代 | **I3 消费者延续与当前证据修复待原设计者复审。** [PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 的 `469e819438364ca1a69f8d47ca0d1b296b270600` 有七类阻断，本轮继续使用 [`work/i3-cross-component-continuity`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i3-cross-component-continuity)。 |
+| I3 验收 | 保留公开 DEV-REFACTOR-01 两次 Change。继承义务绑定获验语义、有效计划、真实归档和当前执行。普通检查先识别登记输入，支持 Markdown。关闭核验原始观察。性能例外覆盖真实改名的两端。全量 463 项、公开夹具 11 项及新旧证据独立复算通过。[本轮 I3 验收](docs/iterations/i3-cross-component-continuity.md#pr-65-消费者延续与当前证据)记录入口矩阵。 |
 | 下一步 | 在同一 I3 PR 复核两次原生 Change、复算记录及继承诊断。候选状态随负责人合入生效。I4 需单独授权及独立保管的未见题。 |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1，按负责人要求由不同 Work 对话依次执行。I4 汇合两条能力线，I5 单独处理分发与发布资格。 |
 | 阻碍与授权 | 原 `schedule` 134 项缺原题包及对应评估环境，保留 `NOT_RUN`。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |
