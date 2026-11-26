@@ -495,6 +495,22 @@ class PerformanceVerificationTests(unittest.TestCase):
         self.command([sys.executable, "-I", "-S", str(installer), str(self.repo), "--mode", "existing",
                       "--agents", "codex", "--no-hooks", "--ci", "none"])
 
+    def archive_offline_change(self, change, capability=None):
+        archives = self.repo / "openspec/changes/archive"
+        if cli := os.environ.get("ARK_I2_NATIVE_OPENSPEC"):
+            result = subprocess.run([cli, "archive", change, "--yes", "--json"], cwd=self.repo,
+                                    capture_output=True, text=True, timeout=45)
+            self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
+            archive, = archives.glob(f"*-{change}")
+            return archive
+        archive = archives / f"2026-11-26-{change}"
+        archives.mkdir(exist_ok=True)
+        (archives.parent / change).rename(archive)
+        if capability:
+            delta = (archive / f"specs/{capability}/spec.md").read_text().split("\n", 1)[1]
+            self.write(f"openspec/specs/{capability}/spec.md", "# Batch\n\n## Purpose\nBounded work.\n\n## Requirements\n" + delta)
+        return archive
+
     @staticmethod
     def adr_text(decision):
         return ("# Ownership\n\nStatus: Accepted\n\n## Context\nOne service.\n\n## Decision\n" + decision
@@ -588,29 +604,133 @@ class PerformanceVerificationTests(unittest.TestCase):
         self.mode("slow")
         self.verify("delivery", explicit=False)
         verified_delivery = receipt_path.read_bytes()
-        original = self.read(".ai/established.json")["governance"]["record"]
+        original_ledger = self.read(".ai/established.json")
+        original = original_ledger["governance"]["record"]
         self.assertEqual(original["agreements"]["batch-budget"]["sha256"], old_sha)
-        archive = self.repo / "openspec/changes/archive/2026-11-26-tune-service"
-        archive.parent.mkdir(exist_ok=True)
-        (self.repo / self.prefix).rename(archive)
+        archive = self.archive_offline_change("tune-service", "batch")
         policy = self.read(".ai/policy.json")
         policy["performance_contracts"]["batch-budget"] = (archive / "successor.json").relative_to(self.repo).as_posix()
         self.json(".ai/policy.json", policy)
-        delta = (archive / "specs/batch/spec.md").read_text().split("\n", 1)[1]
-        self.write("openspec/specs/batch/spec.md", "# Batch\n\n## Purpose\nBounded work.\n\n## Requirements\n" + delta)
         receipt_path.write_bytes(before_delivery)
         self.assertIn("performance-origin", self.findings(self.verify("delivery", "PENDING", explicit=False)))
         self.assertEqual(receipt_path.read_bytes(), before_delivery)
         receipt_path.write_bytes(verified_delivery)
         self.verify("delivery", explicit=False)
-        accepted = self.read(".ai/established.json")["governance"]["record"]
+        accepted_ledger = self.read(".ai/established.json")
+        accepted = accepted_ledger["governance"]["record"]
         self.assertEqual(accepted["agreements"]["batch-budget"]["sha256"], target_sha)
         self.assertEqual(accepted["adrs"], original["adrs"])
+        self.assertEqual(accepted["files"], original["files"])
+        self.assertEqual(accepted_ledger["files"], original_ledger["files"])
         accepted_receipt = receipt_path.read_bytes()
+        self.write("README.md", "# Independent copy edit after in-archive registration\n")
+        self.assertEqual(self.ark("check")["executed_check_count"], 0)
         self.json("config/shared.json", {"capacity": 1, "mode": "slow", "revision": "unverified"})
         self.verify("delivery", explicit=False)
         self.assertEqual(receipt_path.read_bytes(), accepted_receipt)
         self.assertIn("untracked-behavior-change", self.findings(self.ark("check", expected="FAIL")))
+
+    def test_offline_archive_publication_accepts_only_the_registered_project_file(self):
+        original_path = "contracts/batch.json"
+        extra_path = "contracts/unverified.json"
+        self.offline_existing(extra_files={"config/shared.json": '{"capacity": 1, "mode": "candidate"}\n',
+                                           "tests/check.py": "assert 2 + 2 == 4  # REQ-BATCH-002 REQ-BATCH-003\n"})
+        review = "docs/baseline/modules/service.md"
+        document = (self.repo / review).read_text().replace("## Gaps", f"{original_path}:L1\n## Gaps")
+        self.write(review, document)
+        self.ark("baseline", "review", "--document", review, "--files", "service/worker.py", "service/collect.py",
+                 "config/shared.json", original_path, "--reviewer", "fixture")
+        self.ark("baseline", "retire", "--document", review, "--reviewer", "fixture", "--decision", "docs/adr/0001-existing.md")
+
+        established = ".ai/established.json"
+        receipt_path = self.repo / established
+        first_archive = None
+        for rev, (change, published_path) in enumerate((("tune-service", original_path),
+                                                        ("follow-up", "contracts/next-batch.json")), 2):
+            with self.subTest(change=change, published_path=published_path):
+                args = ("verify", "--phase", "delivery", "--change", change)
+                prefix = f"openspec/changes/{change}/"
+                if first_archive:
+                    for name in ("design.md", "tasks.md"):
+                        self.write(prefix + name, (first_archive / name).read_text())
+                self.write(prefix + "proposal.md", f"# Adopt batch agreement\nKind: maintenance\n"
+                           f"Scope: `config/shared.json`, `{published_path}` and `{extra_path}`\n"
+                           "Preserves: complete batch outputs\n")
+                target = copy.deepcopy(self.agreement)
+                target["metrics"]["batch-p99"]["absolute"] *= rev
+                staged = prefix + "successor.json"
+                self.json(staged, target)
+                raw = (self.repo / staged).read_text()
+                target_sha = hashlib.sha256(raw.encode()).hexdigest()
+                before = self.read(established)["governance"]["record"]
+                old = before["agreements"]["batch-budget"]
+                decision = f"docs/adr/000{rev}-budget.md"
+                self.write(decision, self.adr_text(f"Accept the verified batch agreement.\n\n"
+                           f"Performance-Transition: batch-budget {old['sha256']} {target_sha}"))
+                source = first_archive.relative_to(self.repo).as_posix() + "/" if first_archive else prefix
+                plan = self.read(source + "behavior-plan.json")
+                plan["performance"] = [{"agreement": staged, "replaces": "batch-budget", "decision": decision}]
+                self.json(prefix + "behavior-plan.json", plan)
+                capability = f"batch-revision-{rev}"
+                self.write(prefix + f"specs/{capability}/spec.md",
+                           f"## ADDED Requirements\n\n### Requirement: Bounded batch (REQ-BATCH-00{rev})\n\n"
+                           "Verification: automated\n\nThe service SHALL complete a batch under its approved limit.\n\n"
+                           "#### Scenario: Batch completes\n- GIVEN a supported workload\n- WHEN the batch runs\n"
+                           "- THEN the result respects the limit\n")
+                self.ark("verify", "--phase", "ready", "--change", change)
+                receipt_before_delivery = receipt_path.read_bytes()
+                self.ark(*args)
+                ledger_before_sync = self.read(established)
+                receipt_before_sync = receipt_path.read_bytes()
+                self.assertEqual(self.ark("change", "close", change, expected="PENDING")["state"], "native-archive-required")
+                archive = self.archive_offline_change(change, capability)
+                first_archive = first_archive or archive
+
+                policy = self.read(".ai/policy.json")
+                policy["performance_contracts"]["batch-budget"] = published_path
+                self.json(".ai/policy.json", policy)
+                self.write(published_path, raw + "\n")
+                self.assertIn("performance-current-policy", self.findings(self.ark(*args, expected="FAIL")))
+                self.assertEqual(receipt_path.read_bytes(), receipt_before_sync)
+                self.write(published_path, raw)
+                if published_path == original_path:
+                    receipt_path.write_bytes(receipt_before_delivery)
+                    self.assertIn("performance-origin", self.findings(self.ark(*args, expected="PENDING")))
+                    self.assertEqual(receipt_path.read_bytes(), receipt_before_delivery)
+                    receipt_path.write_bytes(receipt_before_sync)
+                self.json(extra_path, {"state": "unverified"})
+                self.ark(*args)
+                synced = receipt_path.read_bytes()
+                self.ark(*args)
+                self.assertEqual(receipt_path.read_bytes(), synced)
+                self.write("README.md", f"# Independent copy edit {rev}\n")
+                unverified = self.ark("check", expected="FAIL")
+                self.assertIn("untracked-behavior-change", self.findings(unverified))
+                (self.repo / extra_path).unlink()
+                light = self.ark("check")
+                self.assertEqual(light["executed_check_count"], 0)
+                self.assertFalse(any("performance" in row for row in light["changes"]))
+                self.assertEqual(unverified["behavior_files"], [extra_path])
+                accepted = self.read(established)
+                governance = accepted["governance"]["record"]
+                self.assertEqual(governance["agreements"]["batch-budget"]["sha256"], target_sha)
+                self.assertEqual(governance["agreements"]["batch-budget"]["path"], published_path)
+                for previous, accepted_files in ((ledger_before_sync["files"], accepted["files"]),
+                        (ledger_before_sync["governance"]["record"]["files"], governance["files"])):
+                    self.assertEqual({k: v for k, v in accepted_files.items() if k != published_path},
+                                     {k: v for k, v in previous.items() if k != published_path})
+                    published = accepted_files[published_path]
+                    self.assertEqual(published["sha256"], target_sha)
+                    self.assertEqual(published["change"], change)
+                    if published_path == original_path:
+                        self.assertEqual(published["previous"]["sha256"], old["sha256"])
+                    else:
+                        self.assertIsNone(published["previous"])
+                self.assertEqual(governance["adrs"], ledger_before_sync["governance"]["record"]["adrs"])
+                if change == "follow-up":
+                    early = self.verify("delivery", "PENDING", explicit=False)
+                    self.assertIn("performance-decision", self.findings(early))
+                self.assertEqual(receipt_path.read_bytes(), synced)
 
     def test_shallow_visible_registry_remains_pending_until_history_is_restored(self):
         self.verify("ready")
@@ -734,19 +854,6 @@ class PerformanceVerificationTests(unittest.TestCase):
         def sha(text):
             return hashlib.sha256(text.encode()).hexdigest()
 
-        def native_archive(change):
-            archives = self.repo / "openspec/changes/archive"
-            if cli := os.environ.get("ARK_I2_NATIVE_OPENSPEC"):
-                result = subprocess.run([cli, "archive", change, "--yes", "--json"], cwd=self.repo,
-                                        capture_output=True, text=True, timeout=45)
-                self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
-                archive, = archives.glob(f"*-{change}")
-                return archive
-            archive = archives / f"2026-11-26-{change}"
-            archives.mkdir(exist_ok=True)
-            (archives.parent / change).rename(archive)
-            return archive
-
         write_proposal(self.prefix, first_adr)
         self.verify("ready", explicit=False)
         initial = governance()
@@ -772,7 +879,7 @@ class PerformanceVerificationTests(unittest.TestCase):
         self.assertEqual(governance()["files"]["README.md"], initial["files"]["README.md"])
         self.assertEqual(governance()["files"][excluded], initial["files"][excluded])
         self.assertEqual(self.ark("change", "close", "tune-service", expected="PENDING")["state"], "native-archive-required")
-        archive = native_archive("tune-service")
+        archive = self.archive_offline_change("tune-service")
         first_receipt = receipt()
         self.assertEqual(self.verify("delivery", explicit=False)["performance"]["status"], "PASS")
         self.assertEqual(receipt(), first_receipt)
@@ -810,7 +917,7 @@ class PerformanceVerificationTests(unittest.TestCase):
         self.assertEqual(final["files"]["README.md"], initial["files"]["README.md"])
         self.assertEqual(final["files"][excluded], initial["files"][excluded])
         self.assertEqual(self.ark("change", "close", "follow-up", expected="PENDING")["state"], "native-archive-required")
-        native_archive("follow-up")
+        self.archive_offline_change("follow-up")
         latest_receipt = receipt()
         latest = ("verify", "--phase", "delivery", "--change", "follow-up")
         self.assertEqual(self.ark(*latest)["performance"]["status"], "PASS")

@@ -143,3 +143,27 @@ ARK_I2_EVIDENCE_DIR=/tmp/ark-i2-review PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:
 并行探索运行的一次慢样本测得 2.001 秒，超过夹具既有 2 秒门槛。全量中的性能用例及最终复采按顺序运行并通过，沿用相同门槛。
 
 环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。候选内核 SHA-256 为 `934d650a52a8608694ed2aa69993811e54e2180c37eefedca6bd7ef5ddf325a4`。生产负载、Windows/macOS、真实模型宿主、旧资格和 I4 留出仍为 `NOT_RUN`。验收由作者本地执行，独立设计者复审待进行。
+
+## PR 64 首次同步的文件基线
+
+复现起点为 `86c82baf9bf67eda896f87b431ac7d8be03db269`。独立设计复审关闭了浅历史义务和归档复验两项。剩余阻断是无 Git 仓首次同步后，普通检查仍把已接受的协议文件识别为未跟踪改动。
+
+| 首次同步位置或状态 | 同一接受状态的预期 |
+| --- | --- |
+| 原项目路径替换 | 契约和项目文件同时接受已核验摘要，并保留原路径的前一摘要。随后独立 README 通过且零压测。 |
+| 登记到新的项目文件 | 只接纳新注册文件及其摘要。原路径和额外未验路径按各自已有状态比较。 |
+| 归档目录就地登记 | 接纳契约与摘要。归档文件仍由归档管理，项目文件基线没有新增记录。 |
+| 活动交付凭证缺失或发布摘要不一致 | 核验报告待证或失败。两份文件基线、契约和 ADR 收据保留原值。 |
+| 重复复验或复验较早归档 | 可重新生成报告。当前接受状态保持只读，包括之后尚未验收的文件。 |
+
+首次同步复用活动交付凭证、已接受前序和 Accepted ADR 的核验结果。登记指向项目清单时，只把登记目的文件和刚验证的摘要同时写进接受收据。普通行为文件也推进原行为台账对应的单条记录。两份文件记录和契约一起通过一次原子写入生效。登记仍在归档目录时，归档路径由契约收据记录，项目文件清单保持原值。
+
+| 阶段 | 作者本地验收 |
+| --- | --- |
+| 修改前 | 核对开放 PR、审查头与主线。审查头生成物一致，冻结记录复算通过。安装审查头后重现协议成功同步但 README 单改报 `untracked-behavior-change`，报告只列出 `contracts/batch.json`。 |
+| 修改中 | 安装后的公开 CLI 配合 OpenSpec 2.0.0，3 项定向回归通过，用时 76.979 秒。覆盖原路径及新路径发布、归档就地登记、缺凭证、不同字节、重复和较早归档复验。核对两份文件基线及前一摘要，确认额外未验路径仍报错，恢复后独立 README 零压测。11 个运行模块的 313 个顶层定义唯一，生成物及工作区差异校验通过。 |
+| 修改后 | `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python -m unittest discover -s tests -v` 全量 460 项通过，用时 692.203 秒。包含归档复验、浅历史及关闭前重算的既有控制。候选新采样与仓内 14 条冻结记录独立复算得到相同结论，含批准和阈值时效性对照。离线 wheel 安装、消费者 `doctor`、内核字节比对、现行 Spec 严格校验与 `tools/qualify_openspec.py` 原生生命周期通过。 |
+
+定向用例为 `test_offline_archive_publication_accepts_only_the_registered_project_file`、`test_offline_approved_archive_advances_only_its_accepted_agreement` 和 `test_offline_consumer_carries_only_accepted_files_and_adrs_through_two_changes`。定向与全量均通过 `ARK_I2_NATIVE_OPENSPEC` 指向本地 OpenSpec 2.0.0。全量设置 `ARK_I2_EVIDENCE_DIR` 导出采样，使用本页的 `recompute.py` 命令独立复算。
+
+环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。候选内核 SHA-256 为 `fad3206a08e697bc98d64f8c0cac45cbd0d83566b18af03f7372b552f18cacd3`。生产负载、Windows/macOS、真实模型宿主、旧资格与 I4 留出仍为 `NOT_RUN`。本轮验收为作者本地验证，等待原设计者独立复审。

@@ -1037,3 +1037,5 @@ ordinary Changes matched by affected paths, including mapped shared configuratio
 - WHEN delivery rechecks the archive immediately or after later Changes
 - THEN it can re-evaluate evidence while retaining the current accepted files, ADR identities and agreements
 - AND the first synchronization of a new approved agreement requires its verified active delivery receipt and the same accepted predecessor
+- AND that first synchronization records the verified agreement and the exact digest of its registered file in one local acceptance update when the file belongs to the project inventory
+- AND other files retain their recorded state, including when the registered agreement remains in the archive

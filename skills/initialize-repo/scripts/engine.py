@@ -4788,7 +4788,26 @@ def local_archive_proof(known, change, identity, candidate):
     return None
 
 
-def publish_local_performance(root, p, directory, change, report, known):
+def local_accepted_file(sha, change, original):
+    previous = {key: original[key] for key in ("sha256", "change") if key in original} if original else None
+    return {"sha256": sha, "change": change, "previous": previous}
+
+
+def publish_local_contract_file(root, p, known, established, change, record):
+    relative = safe(root, record["path"]).relative_to(root).as_posix()
+    if excluded(relative, p):
+        return
+    files = known["files"]
+    former = local_file_record(files[relative]) if relative in files else {}
+    if not former.get("change"):
+        former = established.get(relative, former)
+    accepted = local_accepted_file(record["sha256"], change, ledger_before_change(former, change))
+    files[relative] = accepted
+    if scoped_behavior_input(relative, p, (relative,)):
+        established[relative] = accepted
+
+
+def publish_local_performance(root, p, directory, change, report, known, established):
     rows = report.get("performance", {}).get("contracts", [])
     if not rows:
         return
@@ -4811,6 +4830,7 @@ def publish_local_performance(root, p, directory, change, report, known):
             if previous is None or any(previous[key] != record[key] for key in ("path", "sha256")):
                 prior = {key: previous[key] for key in record} if previous else None
                 known["agreements"][identity] = {**record, "change": change, "previous": prior}
+                publish_local_contract_file(root, p, known, established, change, record)
             del known["pending_archives"][change][identity]
             if not known["pending_archives"][change]:
                 del known["pending_archives"][change]
@@ -4829,8 +4849,7 @@ def publish_local_files(root, p, directory, metadata, verified_delta, known, led
         original = (legacy.get("previous") if not former.get("change") and legacy.get("change") == change
                     else ledger_before_change(former, change))
         sha = verified_delta.get(relative, original.get("sha256") if original else None)
-        previous = {key: original[key] for key in ("sha256", "change") if key in original} if original else None
-        files[relative] = {"sha256": sha, "change": change, "previous": previous}
+        files[relative] = local_accepted_file(sha, change, original)
     paths = delivery_adr_paths(root, p, directory, metadata, admitted)
     for relative in paths - known["adrs"].keys():
         if under(relative, p["paths"]["adr"]) and relative.endswith(".md"):
@@ -4867,7 +4886,7 @@ def publish_delivery(root, p, directory, metadata, report, original_ref, local_d
     if known is not None:
         if not archived_replay:
             publish_local_files(root, p, directory, metadata, local_delta, known, ledger)
-        publish_local_performance(root, p, directory, metadata["id"], report, known)
+        publish_local_performance(root, p, directory, metadata["id"], report, known, ledger["files"])
         ledger["governance"] = sealed_governance(known)
     if dump(ledger) != original:
         atomic(ledger_path, dump(ledger))
