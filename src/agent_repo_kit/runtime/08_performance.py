@@ -18,7 +18,7 @@ def performance_collector(check):
 
 
 def performance_read(root, relative, data=None):
-    path = safe(root, relative)
+    path = fingerprint_file(root, relative) if data is None else safe(root, relative)
     try:
         value = json.loads(data if data is not None else path.read_bytes())
     except (OSError, ValueError) as exc:
@@ -36,7 +36,7 @@ def performance_number(value):
     return type(value) in (int, float) and abs(value) <= 1e100 and math.isfinite(value)
 
 
-def performance_agreement(root, relative, data=None):
+def performance_agreement(root, relative, data=None, *, legacy=False):
     agreement = performance_read(root, relative, data)
     metrics = agreement.get("metrics")
     if (not performance_text(agreement.get("id")) or not ID.fullmatch(agreement["id"])
@@ -53,7 +53,7 @@ def performance_agreement(root, relative, data=None):
     if not isinstance(source, dict) or not performance_text(source.get("clause")):
         raise KitError(f"Performance agreement {relative} needs source.path and source.clause")
     safe(root, source.get("path"))
-    exceptions = agreement.get("exceptions", [])
+    exceptions = [] if legacy else agreement.get("exceptions", [])
     if not isinstance(exceptions, list) or any(not isinstance(path, str) for path in exceptions) or len(set(exceptions)) != len(exceptions):
         raise KitError(f"Performance agreement {relative} needs distinct exception ADR paths")
     for path in exceptions:
@@ -519,14 +519,14 @@ def performance_input_signature(root, p, directory, change, contract, check, pla
 def performance_binding_files(root, p, change, directory, plan, *, legacy=False):
     paths = set()
     for relative in performance_registry(root, p).values():
-        agreement = performance_agreement(root, relative)
+        agreement = performance_agreement(root, relative, legacy=legacy)
         paths.update([relative, *agreement["inputs"], agreement["source"]["path"]])
         if not legacy:
             paths.update(agreement.get("exceptions", []))
     if change:
         for item in performance_plan(plan):
             relative = performance_reference(root, p, directory, change, item["agreement"])
-            agreement = performance_agreement(root, relative)
+            agreement = performance_agreement(root, relative, legacy=legacy)
             paths.add(relative)
             paths.update(performance_reference(root, p, directory, change, value)
                          for value in [*agreement["inputs"], agreement["source"]["path"]])

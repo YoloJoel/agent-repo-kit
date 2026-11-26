@@ -994,14 +994,14 @@ def proposal_field(proposal, name):
 
 def workflow_document(root, directory, name):
     """A native wrapper may cite one existing repository-local design or task document."""
-    wrapper = safe(root, (directory / name).relative_to(root).as_posix())
+    wrapper = fingerprint_file(root, (directory / name).relative_to(root).as_posix())
     if not wrapper.is_file():
         return "", None
     content = wrapper.read_text(encoding="utf-8")
     source = proposal_field(content, "Workflow-Source").strip("`")
     if not source:
         return content, None
-    path = safe(root, source)
+    path = fingerprint_file(root, source)
     if not path.is_file() or path.suffix.lower() != ".md" or path == wrapper:
         raise KitError(f"{name} requires an existing distinct Markdown Workflow-Source: {source}")
     extra = path.read_text(encoding="utf-8")

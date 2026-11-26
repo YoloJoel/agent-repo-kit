@@ -122,7 +122,7 @@ def knowledge_record(root, p, kind, document, files, reviewer):
 
 
 def knowledge_status(root, p, scope=None, scope_exclusions=()):
-    index = read_json(safe(root, p["paths"]["baseline"] + "/knowledge.json"), {"documents": {}})
+    index = read_json(fingerprint_file(root, p["paths"]["baseline"] + "/knowledge.json"), {"documents": {}})
     documents = []
     for name, item in index["documents"].items():
         if scope and not any(path and in_scope(path, scope, scope_exclusions)
@@ -134,7 +134,7 @@ def knowledge_status(root, p, scope=None, scope_exclusions=()):
             if item.get("decision"):
                 evidence[item["decision"]] = item["decision_sha256"]
             for relative, expected in evidence.items():
-                path = safe(root, relative)
+                path = fingerprint_file(root, relative)
                 if not path.is_file() or digest(path.read_bytes()) != expected:
                     stale.append(relative)
             if not stale and item["kind"] in {"contract", "cases"} and behavior_view_findings(root, p, {name}):

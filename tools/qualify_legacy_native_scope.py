@@ -13,6 +13,7 @@ SCRIPTS = "skills/initialize-repo/scripts"
 TRANSITION = "ef7b8e9aef8969194bc0d0f10b426c2cb9808e5b"
 PREVIOUS = "82c1901728033f0b10208b23a489efbce003caea"
 R13 = "43a060556f7d15dd65f1603b4c0ddeff75fb38ee"
+R14 = "db695ac4032fadec7c7cf9a2dd551b2609d15cd6"
 BODY = "config/settings.md"
 OBSERVER = """import json, os, sys
 from pathlib import Path
@@ -302,18 +303,131 @@ def fingerprint_negative_controls(c, workspace, archive, name, published):
     return rows
 
 
+def configure_checkout_case(c, label):
+    policy = c.read(".ai/policy.json")
+    attributes, converted = "", None
+    if label == "crlf":
+        attributes = "editorial/README.md text eol=crlf\n"
+        converted = "editorial/README.md"
+    if label == "nested-attributes":
+        attributes = "*.txt text eol=lf\neditorial/*.txt filter=historical-probe\n"
+        c.write("editorial/.gitattributes", "*.txt text eol=crlf -filter\n")
+        converted = "editorial/ordinary note.txt"
+        c.write(converted, "Versioned nested rule\n")
+    if label == "excluded-colon":
+        c.write("editorial/excluded:notes.md", "# Outside the Proposal scope\n")
+        policy["exclude"].append("unrelated")
+        c.write("unrelated/excluded:notes.md", "# Outside the project inventory\n")
+    if label in {"required-excluded", "filter-required", "filter-excluded"}:
+        policy["exclude"].append("unrelated")
+        c.write("unrelated/spare.md", "# Independent notes\n")
+        if label == "required-excluded":
+            converted = policy["paths"]["baseline"] + "/README.md"
+            attributes = f"{converted} text eol=crlf\n"
+        elif label == "filter-required":
+            c.write(policy["paths"]["baseline"] + "/.gitattributes", "README.md filter=historical-probe\n")
+        else:
+            c.write("unrelated/.gitattributes", "spare.md filter=historical-probe\n")
+    c.write_json(".ai/policy.json", policy)
+    if attributes:
+        c.write(".gitattributes", attributes)
+    base = c.commit("Record path rules and the versioned Git inputs")
+    if not converted:
+        return base, None
+    (c.root / converted).unlink()
+    c.git("restore", "--", converted)
+    blob = subprocess.check_output(["git", "show", f"{base}:{converted}"], cwd=c.root)
+    checkout = (c.root / converted).read_bytes()
+    assert blob.count(b"\r\n") == 0 and checkout == blob.replace(b"\n", b"\r\n") and checkout != blob
+    return base, {"path": converted, "blob_sha256": sha(blob), "checkout_sha256": sha(checkout)}
+
+
+def checkout_missing_object_controls(old, workspace, archive, name, published):
+    rows = {}
+    required = old.read(".ai/policy.json")["paths"]["baseline"] + "/README.md"
+    for role, path, state in (("required", required, "PENDING"),
+                              ("excluded", "unrelated/spare.md", "PASS")):
+        target = workspace / f"checkout-missing-{role}"
+        old.git("clone", "--quiet", "--no-hardlinks", str(old.root), str(target))
+        c = Consumer(target, old.openspec)
+        c.git("checkout", "--quiet", "--detach", published)
+        install(c, ROOT / SCRIPTS)
+        object_id = c.git("rev-parse", f"{published}:{path}")
+        loose = target / ".git" / "objects" / object_id[:2] / object_id[2:]
+        assert loose.is_file() and (target / path).is_file()
+        loose.unlink()
+        replay = archived_replay(c, archive, name, published, state)
+        assert ("native-scope-origin" in replay["findings"]) == (state == "PENDING")
+        rows[role] = {**replay, "path": path, "object": object_id}
+    return rows
+
+
+def checkout_fingerprint_matrix(workspace, openspec):
+    original, origin, _, base = initialize(workspace, openspec, BASE, False)
+    previous = saved_installer(workspace, R14)
+    cases = ("crlf", "nested-attributes", "excluded-colon", "required-excluded", "filter-required", "filter-excluded")
+    rows = {}
+    for label in cases:
+        root = workspace / f"checkout-{label}"
+        original.git("worktree", "add", "--detach", str(root), base)
+        old = Consumer(root, openspec)
+        baseline, conversion = configure_checkout_case(old, label)
+        name = f"checkout-proof-{label}"
+        draft(old, name, ["editorial"], ["editorial"])
+        source = old.commit("Preserve the original scope inputs")
+        accepted = old.verify(name, name, "delivery", baseline)
+        assert accepted["source_ref"] == source and scope_members(old, name) == []
+        archive = old.archive(name)
+        published = old.commit("Publish the old archive and original delivery report")
+        clean = clean_archive_clone(old, workspace / f"old-clean-{label}", published)
+        old_replay = clean.verify(name, name, "delivery", published)
+        assert old_replay["fingerprint"] == accepted["fingerprint"] and scope_members(clean, name) == []
+        candidate = clean_archive_clone(old, workspace / f"checkout-candidate-{label}", published)
+        install(candidate, ROOT / SCRIPTS)
+        marker = candidate.root / "filter-ran"
+        if label.startswith("filter-"):
+            # The controlled marker must stay absent. The original installed CLI runs without this driver.
+            candidate.git("config", "filter.historical-probe.smudge", "touch filter-ran && cat")
+        expected = "PENDING" if label == "filter-required" else "PASS"
+        record = archived_replay(candidate, archive, name, published, expected)
+        assert not marker.exists()
+        if expected == "PASS":
+            assert scope_members(candidate, name) == [] and scope(candidate, name) == scope(clean, name)
+        else:
+            assert "native-scope-origin" in record["findings"]
+        row = {"conversion": conversion, "source": source, "published": published,
+               "accepted_report": old.artifact(f"{archive}/verification.json"),
+               "old_replay": {"status": old_replay["status"], "fingerprint": old_replay["fingerprint"]},
+               "candidate": {**record, "scope": resolved_native_scope(candidate, name)}, "filter_ran": marker.exists()}
+        if label in {"crlf", "excluded-colon"}:
+            prior = clean_archive_clone(old, workspace / f"checkout-r14-{label}", published)
+            install(prior, previous)
+            row["r14"] = archived_replay(prior, archive, name, published, "PENDING")
+            assert "native-scope-origin" in row["r14"]["findings"]
+        if label == "crlf":
+            row["report_controls"] = fingerprint_negative_controls(old, workspace, archive, name, published)
+        if label == "required-excluded":
+            row["object_controls"] = checkout_missing_object_controls(old, workspace, archive, name, published)
+        rows[label] = row
+    return {"origin": origin, "rows": rows}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--openspec", default="openspec")
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--fingerprint", action="store_true", help="Rebuild the released-main fingerprint comparisons.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--fingerprint", action="store_true", help="Rebuild the released-main fingerprint comparisons.")
+    mode.add_argument("--checkout-inputs", action="store_true", help="Replay versioned attributes and selective input reads.")
     args = parser.parse_args()
     openspec = shutil.which(args.openspec)
     if not openspec:
         parser.error("Supply a local OpenSpec executable")
     with tempfile.TemporaryDirectory(prefix="ark-i3-legacy-scope-") as directory:
         workspace = Path(directory)
-        if args.fingerprint:
+        if args.checkout_inputs:
+            artifact = {"comparison": R14, "checkout_replay": checkout_fingerprint_matrix(workspace, openspec)}
+        elif args.fingerprint:
             artifact = {"comparison": R13, "fingerprint_replay": released_fingerprint_matrix(workspace, openspec)}
         else:
             previous = saved_installer(workspace, PREVIOUS)

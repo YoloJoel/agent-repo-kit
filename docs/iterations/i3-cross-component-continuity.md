@@ -348,3 +348,28 @@ Git 原生 Change 的 `close` 同时保留 `consumer-scope.json` 和 `native-del
 候选内核 SHA-256 为 `a9c83d4124fe86bd7bcbde6b46dd036cefda3248dc98dd898d5bc48e282c527d`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。
 
 用 `python tools/qualify_legacy_native_scope.py --fingerprint --openspec <本地 OpenSpec 2.0.0> --output /tmp/i3-legacy-fingerprints.json` 重建发布版对照。[原交付指纹证据](../evidence/engineering-evolution/i3-released-native-fingerprint-review.json)
+
+## PR 65 旧档检出字节与指纹输入
+
+发布版旧档继续用原成功报告的完整指纹决定能否恢复历史范围。复算先应用旧清单的排除和路径安全判定，再读取实际参与指纹的文件。旧指纹另行引用的文件按需读取，即使常规清单排除了它们。解析范围仍使用对应历史 Git 树。复算在独立 Git 配置中应用已版本化的属性，只读取所需路径上的属性文件。已声明而无法独立支持的外部过滤器使相关输入待证。
+
+| 发布版 main 安装入口对照 | 候选验证 |
+| --- | --- |
+| 根 `.gitattributes` 指定 CRLF，blob 保持 LF | 原交付与原版干净克隆的指纹一致。R14 待证，候选复算通过并恢复空范围。 |
+| 嵌套属性覆盖根规则并明确停用过滤器 | 带空格的路径按嵌套规则转换，候选复算通过。 |
+| 排除目录的 POSIX 文件名包含冒号 | 原版清单跳过该路径。R14 待证，候选安全跳过并恢复空范围。 |
+| 常规清单排除的基线 README 是明确指纹输入 | 仍按版本化规则转换后参与完整指纹。缺该 blob 待证，无关排除 blob 缺失仍通过。 |
+| 外部过滤器标记 | 需读取的路径声明过滤器时待证，未使用的路径声明过滤器时通过。候选仓的测试过滤器标记始终未生成。 |
+| 缺报告、错误指纹、错误阶段或不可用 revision | 保持 `PENDING (native-scope-origin)`。 |
+
+版本化 Git 数据不足以重建的工作区输入、本机过滤器或未版本化的转换设置仍待证。未发布过渡版的两项异常诊断继续留作局限，已通过的合法接续继续覆盖。外部对端、生产负载、Windows/macOS、模型会话及 I4 留出均为 `NOT_RUN`。
+
+| 阶段 | 作者本地检查 |
+| --- | --- |
+| 修改前 | 核对 #65 和 main 精确提交，核对原版指纹实际输入与排除逻辑，用真实发布版和干净历史克隆复现 R14 两项待证。 |
+| 修改中 | 核对隔离 Git 的属性来源、旧规则的按需文件读取和完整指纹门槛。6 个范围恢复正例与 6 个保持待证的负例均符合预期，原报告、原版运行和检出字节的摘要已核对。相同的 5 个现行 I3 指纹与 R14 一致。 |
+| 修改后 | 本地 469 项通过，分为工作流 187 项、性能 19 项和其他 263 项。I3 实际安装入口运行 169 次，复算 8 项冻结观察、21 次性能测量和 R12 六格的 36 次矩阵运行。前轮 27 次历史回放符合预期。I2 重采的 14 项判定、批准预算和门槛时效与冻结证据一致。公开夹具 11 项、离线 wheel 安装、vendored `doctor` 和字节比对、Spec 严格校验及生成物校验均通过。 |
+
+候选内核 SHA-256 为 `a42a171254cd00c3e7249b0e85b14682658e57ad6954e14e93c11801be856079`。环境为 Linux x86_64、Git 2.56.1、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。
+
+用 `python tools/qualify_legacy_native_scope.py --checkout-inputs --openspec <本地 OpenSpec 2.0.0> --output /tmp/i3-checkout-inputs.json` 重建对照。[旧档检出原始记录](../evidence/engineering-evolution/i3-legacy-checkout-inputs-review.json)

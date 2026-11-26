@@ -266,7 +266,10 @@ def change_verification_refs(root, p, directory, metadata, phase, base, target_o
 def behavior_plan(root, p, change, *, directory=None, legacy=False):
     directory = directory or change_at(root, p, change)[0]
     receipt = None if legacy else archived_consumer_receipt(root, directory, change)
-    plan = receipt["plan"] if receipt else read_json(behavior_plan_file(root, p, change, directory), {"cases": []})
+    path = behavior_plan_file(root, p, change, directory) if not receipt else None
+    if legacy:
+        root.materialize(path)
+    plan = receipt["plan"] if receipt else read_json(path, {"cases": []})
     if not isinstance(plan, dict) or not isinstance(plan.get("cases"), list):
         raise KitError("Behavior plan must contain a cases array")
     consumers = plan.get("consumers", {})
@@ -298,10 +301,10 @@ def behavior_plan(root, p, change, *, directory=None, legacy=False):
             if not isinstance(case.get("fixtures"), list) or not case["fixtures"]:
                 raise KitError("Preserved behavior needs actual fixture/test source paths")
             for relative in case["fixtures"]:
-                if not safe(root, relative).is_file():
+                if not fingerprint_file(root, relative).is_file():
                     raise KitError("Missing preserved behavior fixture: " + relative)
         if case.get("replaces"):
-            if not case.get("before_checks") or not case.get("before_expected") or not safe(root, case.get("decision")).is_file():
+            if not case.get("before_checks") or not case.get("before_expected") or not fingerprint_file(root, case.get("decision")).is_file():
                 raise KitError("Intentional replacement needs before checks/outcome and an actual compatibility decision")
     return plan
 
@@ -463,10 +466,10 @@ def external_record(root, p, document, reviewer):
 
 
 def external_status(root, p):
-    record = read_json(safe(root, ".ai/external-review.json"), {})
+    record = read_json(fingerprint_file(root, ".ai/external-review.json"), {})
     findings, files = [], {}
     if record:
-        document = safe(root, record["document"])
+        document = fingerprint_file(root, record["document"])
         if not document.is_file() or digest(dump(read_json(document)).encode()) != record["document_sha256"]:
             findings.append({"status": "PENDING", "code": "external-map-stale", "message": "External dependency mapping changed; reconcile scopes explicitly."})
     for dependency in record.get("dependencies", []):

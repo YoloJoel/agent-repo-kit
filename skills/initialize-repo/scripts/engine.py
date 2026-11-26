@@ -105,6 +105,9 @@ def repository_path(relative):
 def safe(root, relative):
     """Reject traversal and symlinked components, including not-yet-existing leaves."""
     part = repository_path(relative)
+    if isinstance(root, LegacyFingerprintTree):
+        root.check_path(part)
+        root = root.directory
     result = root
     for name in part.parts:
         result = result / name
@@ -113,6 +116,13 @@ def safe(root, relative):
     if not result.resolve().is_relative_to(root.resolve()):
         raise KitError(f"Path escapes repository: {relative}")
     return result
+
+
+def fingerprint_file(root, relative):
+    path = safe(root, relative)
+    if isinstance(root, LegacyFingerprintTree):
+        root.materialize(path)
+    return path
 
 
 def read_json(path, default=None):
@@ -343,10 +353,12 @@ def excluded(relative, p):
     return any(fnmatch.fnmatchcase(relative, pattern) or under(relative, pattern.rstrip("/")) for pattern in p.get("exclude", []))
 
 
-def inventory_files(root, p, *, snapshot=False):
+def inventory_files(root, p):
     """Prefer Git's ignore-aware inventory; never traverse symlinks."""
-    listed = None if snapshot else git(root, "ls-files", "-co", "--exclude-standard", "-z", optional=True)
-    if listed is None:
+    listed = None if isinstance(root, LegacyFingerprintTree) else git(root, "ls-files", "-co", "--exclude-standard", "-z", optional=True)
+    if isinstance(root, LegacyFingerprintTree):
+        candidates = root.entries
+    elif listed is None:
         candidates = []
         for parent, directories, files in os.walk(root, followlinks=False):
             directories[:] = sorted(d for d in directories if d not in IGNORED_DIRS and not (Path(parent) / d).is_symlink())
@@ -361,6 +373,8 @@ def inventory_files(root, p, *, snapshot=False):
             path = safe(root, relative)
         except KitError:
             continue
+        if isinstance(root, LegacyFingerprintTree):
+            root.materialize(path)
         if not path.is_file():
             continue
         content = path.read_bytes()
@@ -551,7 +565,7 @@ def entry_status(root, p):
 
 
 def fingerprint(root, p, change=None, *, legacy_context=None):
-    files = inventory_files(root, p, snapshot=legacy_context is not None)
+    files = inventory_files(root, p)
     directory, metadata = (legacy_context or change_at(root, p, change)) if change else (None, None)
     plan = behavior_plan(root, p, change, directory=directory, legacy=legacy_context is not None) if change else None
     # Configuration/contract inputs are always bound, even if excluded from inventory.
@@ -559,7 +573,7 @@ def fingerprint(root, p, change=None, *, legacy_context=None):
     files["@external"] = external_status(root, p)
     required.extend(rule["source"] for rule in p.get("artifact_rules", {}).values())
     required.extend(performance_binding_files(root, p, change, directory, plan, legacy=legacy_context is not None))
-    behavior_review = read_json(safe(root, ".ai/behavior-review.json"), {})
+    behavior_review = read_json(fingerprint_file(root, ".ai/behavior-review.json"), {})
     required += [".ai/behavior-review.json", *behavior_review.get("inputs", {})]
     spec_root = safe(root, p["paths"]["specs"])
     if spec_root.exists():
@@ -584,7 +598,7 @@ def fingerprint(root, p, change=None, *, legacy_context=None):
     files["@knowledge"] = knowledge_status(root, p, metadata["scope"] if change else None,
                                            metadata.get("scope_exclusions", ()) if change else ())["documents"]
     for relative in required:
-        path = safe(root, relative)
+        path = fingerprint_file(root, relative)
         if path.is_file():
             files[relative] = {"sha256": digest(path.read_bytes()), "bytes": path.stat().st_size}
     return digest(dump(files).encode())
@@ -949,7 +963,7 @@ def knowledge_record(root, p, kind, document, files, reviewer):
 
 
 def knowledge_status(root, p, scope=None, scope_exclusions=()):
-    index = read_json(safe(root, p["paths"]["baseline"] + "/knowledge.json"), {"documents": {}})
+    index = read_json(fingerprint_file(root, p["paths"]["baseline"] + "/knowledge.json"), {"documents": {}})
     documents = []
     for name, item in index["documents"].items():
         if scope and not any(path and in_scope(path, scope, scope_exclusions)
@@ -961,7 +975,7 @@ def knowledge_status(root, p, scope=None, scope_exclusions=()):
             if item.get("decision"):
                 evidence[item["decision"]] = item["decision_sha256"]
             for relative, expected in evidence.items():
-                path = safe(root, relative)
+                path = fingerprint_file(root, relative)
                 if not path.is_file() or digest(path.read_bytes()) != expected:
                     stale.append(relative)
             if not stale and item["kind"] in {"contract", "cases"} and behavior_view_findings(root, p, {name}):
@@ -1942,10 +1956,10 @@ def linked_source_cases(root, p, data):
     units = [u for u in data["units"] if "source_case_refs" in u]
     if not units:
         return {}
-    record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
+    record = read_json(fingerprint_file(root, ".ai/capability-coverage-review.json"), {})
     cases = {}
     if record:
-        path = safe(root, record["document"])
+        path = fingerprint_file(root, record["document"])
         current = (path.is_file() and digest(path.read_bytes()) == record["sha256"]
                    and capability_sources(root, p) == record["sources"])
         if current:
@@ -2131,7 +2145,7 @@ def refresh_behavior_views(root, p, document, contract, cases, identities):
 def behavior_view_findings(root, p, documents):
     findings = []
     for name in sorted(documents):
-        path = safe(root, name)
+        path = fingerprint_file(root, name)
         if not path.is_file(): continue
         text = markdown_structure(path.read_text(encoding="utf-8"))
         if BEHAVIOR_VIEW_START not in text and BEHAVIOR_VIEW_END not in text: continue
@@ -2141,7 +2155,7 @@ def behavior_view_findings(root, p, documents):
                 raise KitError("Keep one complete derived-view block")
             match = matches[0]
             metadata = json.loads(match.group(1))
-            data = behavior_expand(read_json(safe(root, metadata["document"])))
+            data = behavior_expand(read_json(fingerprint_file(root, metadata["document"])))
             expected = behavior_view_block(p, data, metadata["document"], metadata["kind"], metadata["units"], linked_source_cases(root, p, data))
             if match.group(0) != expected: raise KitError("Derived content differs from its inventory; review changed evidence then refresh the view")
         except (KitError, KeyError, TypeError, ValueError) as exc:
@@ -5079,33 +5093,98 @@ def native_scope_legacy_claim(root, directory, change, ref):
     return {**consumer["delivery"], "scope": consumer["scope"], "change": change} if consumer else {}
 
 
-def materialize_legacy_tree(root, revision, snapshot):
-    entries = git(root, "ls-tree", "-r", "-z", revision)
-    # Stream regular Git blobs without checkout filters or archived executables.
-    with subprocess.Popen(["git", "-C", str(root), "cat-file", "--batch"], stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as reader:
-        try:
-            for entry in entries.split(b"\0"):
-                if not entry:
-                    continue
+class LegacyFingerprintUnavailable(Exception):
+    """A tracked input cannot be read as independent historical evidence."""
+
+
+class LegacyFingerprintTree:
+    regular = {b"100644", b"100755"}
+
+    def __init__(self, root, revision, temporary):
+        self.directory = temporary / "inputs"
+        self.git_root = temporary / "conversion"
+        self.directory.mkdir()
+        self.git_root.mkdir()
+        self.env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        self.env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_ATTR_NOSYSTEM="1")
+        objects = root / os.fsdecode(git(root, "rev-parse", "--git-path", "objects").rstrip(b"\n"))
+        object_format = git(root, "rev-parse", "--show-object-format").decode().strip()
+        git(self.git_root, "init", "--quiet", "--template=", f"--object-format={object_format}", env=self.env)
+        self.env["GIT_OBJECT_DIRECTORY"] = str(objects.resolve())
+        self.entries = {}
+        for entry in git(self.git_root, "ls-tree", "-r", "-z", revision, env=self.env).split(b"\0"):
+            if entry:
                 header, name = entry.split(b"\t", 1)
-                mode, _, opaque = header.split()
-                if mode not in {b"100644", b"100755"}:
-                    continue
-                target = snapshot / repository_path(name.decode())
-                reader.stdin.write(opaque + b"\n")
-                reader.stdin.flush()
-                object_id, kind, size = reader.stdout.readline().split()
-                if object_id != opaque or kind != b"blob":
-                    raise KitError("Historical fingerprint input is unavailable")
-                size = int(size)
-                content = reader.stdout.read(size)
-                if len(content) != size or reader.stdout.read(1) != b"\n":
-                    raise KitError("Incomplete historical fingerprint input")
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(content)
-        finally:
-            reader.stdin.close()
+                mode, _, object_id = header.split()
+                self.entries[name.decode()] = (mode, object_id)
+
+    def __fspath__(self):
+        return str(self.directory)
+
+    @contextlib.contextmanager
+    def read_inputs(self):
+        with subprocess.Popen(["git", "-C", str(self.git_root), "cat-file", "--batch"], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=self.env) as reader:
+            self.reader = reader
+            try:
+                yield
+            finally:
+                reader.stdin.close()
+
+    def check_path(self, part):
+        if any(self.entries.get(path.as_posix(), (None,))[0] == b"120000" for path in (part, *part.parents)):
+            raise KitError(f"Refusing a symlink in managed/evidence path: {part}")
+
+    def raw_blob(self, object_id):
+        self.reader.stdin.write(object_id + b"\n")
+        self.reader.stdin.flush()
+        header = self.reader.stdout.readline().split()
+        if len(header) != 3 or header[:2] != [object_id, b"blob"]:
+            raise LegacyFingerprintUnavailable("Historical fingerprint input is unavailable")
+        size = int(header[2])
+        content = self.reader.stdout.read(size)
+        if len(content) != size or self.reader.stdout.read(1) != b"\n":
+            raise LegacyFingerprintUnavailable("Incomplete historical fingerprint input")
+        return content
+
+    def checkout_bytes(self, relative, object_id):
+        versioned_attributes = False
+        for parent in PurePosixPath(relative).parents:
+            name = (parent / ".gitattributes").as_posix()
+            mode, blob = self.entries.get(name, (None, None))
+            if mode not in self.regular:
+                continue
+            # The scratch Git directory has no source config, hooks or worktree.
+            # Only the versioned attribute files consulted for this input enter it.
+            versioned_attributes = True
+            attributes = safe(self.git_root, name)
+            if not attributes.is_file():
+                attributes.parent.mkdir(parents=True, exist_ok=True)
+                attributes.write_bytes(self.raw_blob(blob))
+        if not versioned_attributes:
+            return self.raw_blob(object_id)
+        config = ("-c", f"core.attributesFile={os.devnull}", "-c", "core.autocrlf=false")
+        try:
+            attributes = git(self.git_root, *config, "check-attr", "--all", "-z", "--", relative, env=self.env).split(b"\0")
+            if any(key == b"filter" and value != b"unset" for key, value in zip(attributes[1::3], attributes[2::3])):
+                raise LegacyFingerprintUnavailable("Historical fingerprint input declares a checkout filter")
+            return git(self.git_root, *config, "cat-file", "--filters", f"--path={relative}", object_id.decode(), env=self.env)
+        except KitError as exc:
+            raise LegacyFingerprintUnavailable(f"Cannot reconstruct historical checkout bytes for {relative}") from exc
+
+    def materialize(self, path):
+        relative = path.relative_to(self.directory).as_posix()
+        mode, object_id = self.entries.get(relative, (None, None))
+        if mode in self.regular and not path.is_file():
+            content = self.checkout_bytes(relative, object_id)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+
+    def materialize_specs(self, relative):
+        safe(self, relative)
+        for path in self.entries:
+            if path.endswith(".md") and under(path, relative):
+                fingerprint_file(self, path)
 
 
 @lru_cache(maxsize=8)
@@ -5114,19 +5193,22 @@ def prove_legacy_native_scope(root, revision, relative, proposal, expected):
         return None
     try:
         with tempfile.TemporaryDirectory(prefix="ark-legacy-evidence-") as temporary:
-            snapshot = Path(temporary)
-            materialize_legacy_tree(root, revision, snapshot)
-            policy = policy_at(snapshot)
-            # External roots are live machine-local inputs, not historical Git evidence.
-            if read_json(safe(snapshot, ".ai/external-review.json"), {}).get("dependencies"):
-                return None
-            included, omitted, _, _ = proposal_scope_paths(root, policy, proposal.decode(), revision, legacy=True)
-            scope = proposal_scope_metadata(policy, included, omitted)
-            directory = safe(snapshot, relative)
-            metadata = file_change_metadata(snapshot, policy, directory, recovered_scope=scope)
-            actual = fingerprint(snapshot, policy, metadata["id"], legacy_context=(directory, metadata))
-            return scope if actual == expected else None
-    except (KitError, AttributeError, KeyError, OSError, TypeError, ValueError):
+            snapshot = LegacyFingerprintTree(root, revision, Path(temporary))
+            with snapshot.read_inputs():
+                policy = read_json(fingerprint_file(snapshot, POLICY))
+                # External roots are live machine-local inputs, not historical Git evidence.
+                if read_json(fingerprint_file(snapshot, ".ai/external-review.json"), {}).get("dependencies"):
+                    return None
+                original_proposal = fingerprint_file(snapshot, f"{relative}/proposal.md").read_text(encoding="utf-8")
+                included, omitted, _, _ = proposal_scope_paths(root, policy, original_proposal, revision, legacy=True)
+                scope = proposal_scope_metadata(policy, included, omitted)
+                snapshot.materialize_specs(f"{relative}/specs")
+                snapshot.materialize_specs(policy["paths"]["specs"])
+                directory = safe(snapshot, relative)
+                metadata = file_change_metadata(snapshot, policy, directory, recovered_scope=scope)
+                actual = fingerprint(snapshot, policy, metadata["id"], legacy_context=(directory, metadata))
+                return scope if actual == expected else None
+    except (LegacyFingerprintUnavailable, KitError, AttributeError, KeyError, OSError, TypeError, ValueError):
         return None
 
 
@@ -6209,14 +6291,14 @@ def proposal_field(proposal, name):
 
 def workflow_document(root, directory, name):
     """A native wrapper may cite one existing repository-local design or task document."""
-    wrapper = safe(root, (directory / name).relative_to(root).as_posix())
+    wrapper = fingerprint_file(root, (directory / name).relative_to(root).as_posix())
     if not wrapper.is_file():
         return "", None
     content = wrapper.read_text(encoding="utf-8")
     source = proposal_field(content, "Workflow-Source").strip("`")
     if not source:
         return content, None
-    path = safe(root, source)
+    path = fingerprint_file(root, source)
     if not path.is_file() or path.suffix.lower() != ".md" or path == wrapper:
         raise KitError(f"{name} requires an existing distinct Markdown Workflow-Source: {source}")
     extra = path.read_text(encoding="utf-8")
@@ -8024,7 +8106,7 @@ def performance_collector(check):
 
 
 def performance_read(root, relative, data=None):
-    path = safe(root, relative)
+    path = fingerprint_file(root, relative) if data is None else safe(root, relative)
     try:
         value = json.loads(data if data is not None else path.read_bytes())
     except (OSError, ValueError) as exc:
@@ -8042,7 +8124,7 @@ def performance_number(value):
     return type(value) in (int, float) and abs(value) <= 1e100 and math.isfinite(value)
 
 
-def performance_agreement(root, relative, data=None):
+def performance_agreement(root, relative, data=None, *, legacy=False):
     agreement = performance_read(root, relative, data)
     metrics = agreement.get("metrics")
     if (not performance_text(agreement.get("id")) or not ID.fullmatch(agreement["id"])
@@ -8059,7 +8141,7 @@ def performance_agreement(root, relative, data=None):
     if not isinstance(source, dict) or not performance_text(source.get("clause")):
         raise KitError(f"Performance agreement {relative} needs source.path and source.clause")
     safe(root, source.get("path"))
-    exceptions = agreement.get("exceptions", [])
+    exceptions = [] if legacy else agreement.get("exceptions", [])
     if not isinstance(exceptions, list) or any(not isinstance(path, str) for path in exceptions) or len(set(exceptions)) != len(exceptions):
         raise KitError(f"Performance agreement {relative} needs distinct exception ADR paths")
     for path in exceptions:
@@ -8525,14 +8607,14 @@ def performance_input_signature(root, p, directory, change, contract, check, pla
 def performance_binding_files(root, p, change, directory, plan, *, legacy=False):
     paths = set()
     for relative in performance_registry(root, p).values():
-        agreement = performance_agreement(root, relative)
+        agreement = performance_agreement(root, relative, legacy=legacy)
         paths.update([relative, *agreement["inputs"], agreement["source"]["path"]])
         if not legacy:
             paths.update(agreement.get("exceptions", []))
     if change:
         for item in performance_plan(plan):
             relative = performance_reference(root, p, directory, change, item["agreement"])
-            agreement = performance_agreement(root, relative)
+            agreement = performance_agreement(root, relative, legacy=legacy)
             paths.add(relative)
             paths.update(performance_reference(root, p, directory, change, value)
                          for value in [*agreement["inputs"], agreement["source"]["path"]])
@@ -9141,7 +9223,10 @@ def change_verification_refs(root, p, directory, metadata, phase, base, target_o
 def behavior_plan(root, p, change, *, directory=None, legacy=False):
     directory = directory or change_at(root, p, change)[0]
     receipt = None if legacy else archived_consumer_receipt(root, directory, change)
-    plan = receipt["plan"] if receipt else read_json(behavior_plan_file(root, p, change, directory), {"cases": []})
+    path = behavior_plan_file(root, p, change, directory) if not receipt else None
+    if legacy:
+        root.materialize(path)
+    plan = receipt["plan"] if receipt else read_json(path, {"cases": []})
     if not isinstance(plan, dict) or not isinstance(plan.get("cases"), list):
         raise KitError("Behavior plan must contain a cases array")
     consumers = plan.get("consumers", {})
@@ -9173,10 +9258,10 @@ def behavior_plan(root, p, change, *, directory=None, legacy=False):
             if not isinstance(case.get("fixtures"), list) or not case["fixtures"]:
                 raise KitError("Preserved behavior needs actual fixture/test source paths")
             for relative in case["fixtures"]:
-                if not safe(root, relative).is_file():
+                if not fingerprint_file(root, relative).is_file():
                     raise KitError("Missing preserved behavior fixture: " + relative)
         if case.get("replaces"):
-            if not case.get("before_checks") or not case.get("before_expected") or not safe(root, case.get("decision")).is_file():
+            if not case.get("before_checks") or not case.get("before_expected") or not fingerprint_file(root, case.get("decision")).is_file():
                 raise KitError("Intentional replacement needs before checks/outcome and an actual compatibility decision")
     return plan
 
@@ -9338,10 +9423,10 @@ def external_record(root, p, document, reviewer):
 
 
 def external_status(root, p):
-    record = read_json(safe(root, ".ai/external-review.json"), {})
+    record = read_json(fingerprint_file(root, ".ai/external-review.json"), {})
     findings, files = [], {}
     if record:
-        document = safe(root, record["document"])
+        document = fingerprint_file(root, record["document"])
         if not document.is_file() or digest(dump(read_json(document)).encode()) != record["document_sha256"]:
             findings.append({"status": "PENDING", "code": "external-map-stale", "message": "External dependency mapping changed; reconcile scopes explicitly."})
     for dependency in record.get("dependencies", []):

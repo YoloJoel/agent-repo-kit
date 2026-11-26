@@ -105,6 +105,9 @@ def repository_path(relative):
 def safe(root, relative):
     """Reject traversal and symlinked components, including not-yet-existing leaves."""
     part = repository_path(relative)
+    if isinstance(root, LegacyFingerprintTree):
+        root.check_path(part)
+        root = root.directory
     result = root
     for name in part.parts:
         result = result / name
@@ -113,6 +116,13 @@ def safe(root, relative):
     if not result.resolve().is_relative_to(root.resolve()):
         raise KitError(f"Path escapes repository: {relative}")
     return result
+
+
+def fingerprint_file(root, relative):
+    path = safe(root, relative)
+    if isinstance(root, LegacyFingerprintTree):
+        root.materialize(path)
+    return path
 
 
 def read_json(path, default=None):

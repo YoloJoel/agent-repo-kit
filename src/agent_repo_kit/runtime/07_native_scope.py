@@ -113,33 +113,98 @@ def native_scope_legacy_claim(root, directory, change, ref):
     return {**consumer["delivery"], "scope": consumer["scope"], "change": change} if consumer else {}
 
 
-def materialize_legacy_tree(root, revision, snapshot):
-    entries = git(root, "ls-tree", "-r", "-z", revision)
-    # Stream regular Git blobs without checkout filters or archived executables.
-    with subprocess.Popen(["git", "-C", str(root), "cat-file", "--batch"], stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as reader:
-        try:
-            for entry in entries.split(b"\0"):
-                if not entry:
-                    continue
+class LegacyFingerprintUnavailable(Exception):
+    """A tracked input cannot be read as independent historical evidence."""
+
+
+class LegacyFingerprintTree:
+    regular = {b"100644", b"100755"}
+
+    def __init__(self, root, revision, temporary):
+        self.directory = temporary / "inputs"
+        self.git_root = temporary / "conversion"
+        self.directory.mkdir()
+        self.git_root.mkdir()
+        self.env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        self.env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_ATTR_NOSYSTEM="1")
+        objects = root / os.fsdecode(git(root, "rev-parse", "--git-path", "objects").rstrip(b"\n"))
+        object_format = git(root, "rev-parse", "--show-object-format").decode().strip()
+        git(self.git_root, "init", "--quiet", "--template=", f"--object-format={object_format}", env=self.env)
+        self.env["GIT_OBJECT_DIRECTORY"] = str(objects.resolve())
+        self.entries = {}
+        for entry in git(self.git_root, "ls-tree", "-r", "-z", revision, env=self.env).split(b"\0"):
+            if entry:
                 header, name = entry.split(b"\t", 1)
-                mode, _, opaque = header.split()
-                if mode not in {b"100644", b"100755"}:
-                    continue
-                target = snapshot / repository_path(name.decode())
-                reader.stdin.write(opaque + b"\n")
-                reader.stdin.flush()
-                object_id, kind, size = reader.stdout.readline().split()
-                if object_id != opaque or kind != b"blob":
-                    raise KitError("Historical fingerprint input is unavailable")
-                size = int(size)
-                content = reader.stdout.read(size)
-                if len(content) != size or reader.stdout.read(1) != b"\n":
-                    raise KitError("Incomplete historical fingerprint input")
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(content)
-        finally:
-            reader.stdin.close()
+                mode, _, object_id = header.split()
+                self.entries[name.decode()] = (mode, object_id)
+
+    def __fspath__(self):
+        return str(self.directory)
+
+    @contextlib.contextmanager
+    def read_inputs(self):
+        with subprocess.Popen(["git", "-C", str(self.git_root), "cat-file", "--batch"], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=self.env) as reader:
+            self.reader = reader
+            try:
+                yield
+            finally:
+                reader.stdin.close()
+
+    def check_path(self, part):
+        if any(self.entries.get(path.as_posix(), (None,))[0] == b"120000" for path in (part, *part.parents)):
+            raise KitError(f"Refusing a symlink in managed/evidence path: {part}")
+
+    def raw_blob(self, object_id):
+        self.reader.stdin.write(object_id + b"\n")
+        self.reader.stdin.flush()
+        header = self.reader.stdout.readline().split()
+        if len(header) != 3 or header[:2] != [object_id, b"blob"]:
+            raise LegacyFingerprintUnavailable("Historical fingerprint input is unavailable")
+        size = int(header[2])
+        content = self.reader.stdout.read(size)
+        if len(content) != size or self.reader.stdout.read(1) != b"\n":
+            raise LegacyFingerprintUnavailable("Incomplete historical fingerprint input")
+        return content
+
+    def checkout_bytes(self, relative, object_id):
+        versioned_attributes = False
+        for parent in PurePosixPath(relative).parents:
+            name = (parent / ".gitattributes").as_posix()
+            mode, blob = self.entries.get(name, (None, None))
+            if mode not in self.regular:
+                continue
+            # The scratch Git directory has no source config, hooks or worktree.
+            # Only the versioned attribute files consulted for this input enter it.
+            versioned_attributes = True
+            attributes = safe(self.git_root, name)
+            if not attributes.is_file():
+                attributes.parent.mkdir(parents=True, exist_ok=True)
+                attributes.write_bytes(self.raw_blob(blob))
+        if not versioned_attributes:
+            return self.raw_blob(object_id)
+        config = ("-c", f"core.attributesFile={os.devnull}", "-c", "core.autocrlf=false")
+        try:
+            attributes = git(self.git_root, *config, "check-attr", "--all", "-z", "--", relative, env=self.env).split(b"\0")
+            if any(key == b"filter" and value != b"unset" for key, value in zip(attributes[1::3], attributes[2::3])):
+                raise LegacyFingerprintUnavailable("Historical fingerprint input declares a checkout filter")
+            return git(self.git_root, *config, "cat-file", "--filters", f"--path={relative}", object_id.decode(), env=self.env)
+        except KitError as exc:
+            raise LegacyFingerprintUnavailable(f"Cannot reconstruct historical checkout bytes for {relative}") from exc
+
+    def materialize(self, path):
+        relative = path.relative_to(self.directory).as_posix()
+        mode, object_id = self.entries.get(relative, (None, None))
+        if mode in self.regular and not path.is_file():
+            content = self.checkout_bytes(relative, object_id)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+
+    def materialize_specs(self, relative):
+        safe(self, relative)
+        for path in self.entries:
+            if path.endswith(".md") and under(path, relative):
+                fingerprint_file(self, path)
 
 
 @lru_cache(maxsize=8)
@@ -148,19 +213,22 @@ def prove_legacy_native_scope(root, revision, relative, proposal, expected):
         return None
     try:
         with tempfile.TemporaryDirectory(prefix="ark-legacy-evidence-") as temporary:
-            snapshot = Path(temporary)
-            materialize_legacy_tree(root, revision, snapshot)
-            policy = policy_at(snapshot)
-            # External roots are live machine-local inputs, not historical Git evidence.
-            if read_json(safe(snapshot, ".ai/external-review.json"), {}).get("dependencies"):
-                return None
-            included, omitted, _, _ = proposal_scope_paths(root, policy, proposal.decode(), revision, legacy=True)
-            scope = proposal_scope_metadata(policy, included, omitted)
-            directory = safe(snapshot, relative)
-            metadata = file_change_metadata(snapshot, policy, directory, recovered_scope=scope)
-            actual = fingerprint(snapshot, policy, metadata["id"], legacy_context=(directory, metadata))
-            return scope if actual == expected else None
-    except (KitError, AttributeError, KeyError, OSError, TypeError, ValueError):
+            snapshot = LegacyFingerprintTree(root, revision, Path(temporary))
+            with snapshot.read_inputs():
+                policy = read_json(fingerprint_file(snapshot, POLICY))
+                # External roots are live machine-local inputs, not historical Git evidence.
+                if read_json(fingerprint_file(snapshot, ".ai/external-review.json"), {}).get("dependencies"):
+                    return None
+                original_proposal = fingerprint_file(snapshot, f"{relative}/proposal.md").read_text(encoding="utf-8")
+                included, omitted, _, _ = proposal_scope_paths(root, policy, original_proposal, revision, legacy=True)
+                scope = proposal_scope_metadata(policy, included, omitted)
+                snapshot.materialize_specs(f"{relative}/specs")
+                snapshot.materialize_specs(policy["paths"]["specs"])
+                directory = safe(snapshot, relative)
+                metadata = file_change_metadata(snapshot, policy, directory, recovered_scope=scope)
+                actual = fingerprint(snapshot, policy, metadata["id"], legacy_context=(directory, metadata))
+                return scope if actual == expected else None
+    except (LegacyFingerprintUnavailable, KitError, AttributeError, KeyError, OSError, TypeError, ValueError):
         return None
 
 
