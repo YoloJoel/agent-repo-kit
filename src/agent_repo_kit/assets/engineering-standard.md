@@ -48,8 +48,11 @@ need a concrete reason, not invented content. A configuration diff can change be
    an unavailable runtime still needs an explicit verification obligation and status.
 4. Run `ready` on the original version and `delivery` on the candidate. In a new project
    record the first target as an expectation until it runs. With Git, use `verify --phase
-   ready --change ID --base REV` when you have an explicit original comparison point. If
-   implementation has already started, return to the original inputs to obtain evidence.
+   ready --change ID --base REV` to name the original comparison, especially when the
+   proposal and implementation history are interleaved. Run on the original scoped inputs
+   and keep the generated evidence. Default delivery uses the recorded original or the
+   commit before the Change proposal entered Git, including committed and worktree edits
+   in its diff. If Git history cannot separate the two, supply `--base REV` for delivery.
    Inspect the actual diff and verification report before delivery, including scope changes,
    uncovered consumers, and any obligations that could not be exercised.
 

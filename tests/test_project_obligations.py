@@ -90,6 +90,53 @@ class ProjectObligationsTests(RepositoryCase):
         self.assertFalse((self.root / self.change / "ark.json").exists())
         self.assertFalse((self.root / "openspec/specs/store/spec.md").exists())
 
+    def test_committed_broad_scope_delivery_checks_actual_path_rules(self):
+        # The proposal names no concrete production files, so the ADR rule is diff-driven.
+        self.write(self.change + "proposal.md", "# Storage\nKind: maintenance\nPreserves: public interface\n")
+        self.write(self.change + "design.md", "# Design\nRetain the project storage interface.\n")
+        self.write(self.change + "specs/store/spec.md", self.spec)
+        for committed in (False, True):
+            if committed:
+                self.commit()
+            for base in (None, self.base):
+                with self.subTest(committed=committed, base=base):
+                    report = kit.verify(self.root, self.p, "delivery", "add-store", base)
+                    self.assertIn("required-adr", {finding["code"] for finding in report["findings"]}, report)
+
+    def test_docs_fast_path_honors_declared_consumers_and_keeps_plain_copy_light(self):
+        self.run_git("reset", "--hard", self.base)
+        self.run_git("clean", "-fd")
+        self.configure(self.p, [{"name": "unit", "argv": ["{python}", "-c", "print('guide verification')"]}])
+        self.write("notes.md", "# Clarify the storage guide\n")
+        light = kit.local_check(self.root, self.p, self.base)
+        self.assertEqual(light["status"], "PASS", light)
+        self.assertEqual(light["executed_check_count"], 0)
+        self.assertEqual(light["changes"], [])
+
+        directory = "openspec/changes/update-guide/"
+        self.write(directory + "proposal.md", "# Clarify the storage guide\nKind: docs\n")
+        self.write(directory + "tasks.md", "- [x] Update the guide.\n")
+        self.write(directory + "behavior-plan.json", kit.dump({"cases": [], "consumers": {"guide reader": ["missing"]}}))
+        for phase in ("ready", "delivery"):
+            report = kit.verify(self.root, self.p, phase, "update-guide")
+            self.assertEqual(report["status"], "PENDING", report)
+            self.assertIn("consumer-verification", {item["code"] for item in report["findings"]}, report)
+        for base in (None, self.base):
+            report = kit.local_check(self.root, self.p, base)
+            self.assertEqual(report["status"], "PENDING", report)
+            self.assertIn("consumer-verification", {item["code"] for change in report["changes"] for item in change["findings"]}, report)
+
+        self.write(directory + "behavior-plan.json", kit.dump({"cases": [
+            {"id": "GUIDE", "effect": "target", "source": "proposal", "expected": "Guide can be rendered", "checks": ["unit"]}
+        ], "consumers": {"guide reader": ["GUIDE"]}}))
+        self.write("tests/test_guide.py", "from pathlib import Path\nassert Path('notes.md').read_text().startswith('# Clarify')\n")
+        self.run_git("add", "tests/test_guide.py")
+        self.run_git("commit", "-m", "Guide assertion fixture")
+        self.configure(self.p, [{"name": "unit", "argv": ["{python}", "-c", "exec(open('tests/test_guide.py').read())"]}])
+        report = kit.local_check(self.root, self.p)
+        self.assertEqual(report["status"], "PASS", report)
+        self.assertEqual(report["executed_check_count"], 1)
+
     def test_broken_or_recursive_workflow_document_cannot_be_delivered(self):
         self.write(self.change + "tasks.md", "Workflow-Source: docs/superpowers/plans/store.md\n")
         with self.assertRaisesRegex(kit.KitError, "Workflow-Source"):

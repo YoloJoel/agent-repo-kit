@@ -1093,21 +1093,24 @@ def new_change(root, p, change, kind, scope, requirements, removed=None):
     return {"status": "PENDING", "change": change, "state": "draft", "path": base}
 
 
-def changed_files(root, base=None):
+def changed_files(root, base=None, *, comparison=None):
     answer = set()
     if base:
-        merge = git(root, "merge-base", base, "HEAD").decode().strip()
-        values = [git(root, "diff", "--name-only", "-z", merge, "HEAD")]
-    else:
-        values = []
+        comparison = git(root, "merge-base", base, "HEAD").decode().strip()
+    values = []
+    if comparison:
+        values.append(git(root, "diff", "--name-only", "-z", comparison, "HEAD", optional=not bool(base)))
     diff = git(root, "diff", "--name-only", "-z", "HEAD", optional=not bool(base))
-    if diff is not None:
-        values.append(diff)
+    if diff is None:
+        # Before the first commit, staged and unstaged files still form the candidate.
+        values.append(git(root, "diff", "--cached", "--name-only", "-z", optional=True))
+        diff = git(root, "diff", "--name-only", "-z", optional=True)
+    values.append(diff)
     untracked = git(root, "ls-files", "--others", "--exclude-standard", "-z", optional=True)
     if untracked:
         values.append(untracked)
     for value in values:
-        answer.update(x.decode("utf-8") for x in value.split(b"\0") if x)
+        answer.update(x.decode("utf-8") for x in (value or b"").split(b"\0") if x)
     return sorted(answer)
 
 

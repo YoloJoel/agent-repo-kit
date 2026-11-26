@@ -1,4 +1,6 @@
 """Real old-version characterization, preserved regression and intended targets."""
+from unittest.mock import patch
+
 from agent_repo_kit import core as kit
 from test_workflows import RepositoryCase
 
@@ -74,6 +76,172 @@ class BehaviorVerificationTests(RepositoryCase):
         report = kit.verify(self.root, p, "ready", "refactor", original)
         self.assertIn("baseline-late", {item["code"] for item in report["findings"]})
         self.assertFalse((self.root / "openspec/changes/refactor/baseline-anchor.json").exists())
+
+    def test_ready_rejects_new_scoped_input_even_when_regression_would_pass(self):
+        self.git_start()
+        p = self.prepare("new")
+        self.write("inputs/README.md", "Regression input directory.\n")
+        plan_dir = self.root / "openspec/changes/refactor"
+        metadata = kit.read_json(plan_dir / "ark.json")
+        metadata["scope"].append("inputs")
+        self.write("openspec/changes/refactor/ark.json", kit.dump(metadata))
+        self.write("tests/preserve.py",
+                   "from pathlib import Path\nfrom app import double\n"
+                   "assert int(Path('inputs/result.txt').read_text()) == double(3)\n")
+        original = self.commit()
+        self.write("inputs/result.txt", "6\n")
+        for committed in (False, True):
+            if committed:
+                self.commit()
+            with self.subTest(committed=committed):
+                report = kit.verify(self.root, p, "ready", "refactor", original)
+                self.assertEqual(report["status"], "PENDING", report)
+                self.assertIn("baseline-late", {item["code"] for item in report["findings"]})
+                self.assertEqual(report["checks"][0]["status"], "NOT_RUN")
+                self.assertFalse((plan_dir / "baseline-anchor.json").exists())
+
+    def test_default_ready_cannot_turn_a_committed_candidate_into_an_original(self):
+        self.git_start()
+        p = self.prepare("new")
+        original = self.commit()
+        self.write("app.py", "def double(x):\n    if x is None: raise ValueError('missing')\n    return x + x\n")
+        kit.baseline_inventory(self.root, p)
+        self.review_app(p, "Return x + x.")
+        self.commit()
+        ready = kit.verify(self.root, p, "ready", "refactor")
+        self.assertEqual(ready["status"], "PENDING", ready)
+        self.assertIn("baseline-late", {item["code"] for item in ready["findings"]})
+        self.assertFalse((self.root / "openspec/changes/refactor/baseline-anchor.json").exists())
+        for base in (None, original):
+            delivery = kit.verify(self.root, p, "delivery", "refactor", base)
+            self.assertIn("baseline-anchor", {item["code"] for item in delivery["findings"]}, delivery)
+        check = kit.local_check(self.root, p, original)
+        self.assertIn("baseline-anchor", {item["code"] for change in check["changes"] for item in change["findings"]}, check)
+
+    def test_older_explicit_comparison_does_not_trust_an_unproven_later_anchor(self):
+        self.git_start()
+        p = self.prepare("new")
+        original = self.commit()
+        self.write("app.py", "def double(x):\n    if x is None: raise ValueError('missing')\n    return x + x\n")
+        kit.baseline_inventory(self.root, p)
+        self.review_app(p, "Return x + x.")
+        candidate = self.commit()
+        # Model an anchor made by the old default-ready implementation on the candidate.
+        with patch.object(kit, "behavior_original_ref", return_value=candidate):
+            self.assertEqual(kit.verify(self.root, p, "ready", "refactor")["status"], "PASS")
+        for base in (None, original):
+            delivery = kit.verify(self.root, p, "delivery", "refactor", base)
+            self.assertIn("baseline-anchor", {item["code"] for item in delivery["findings"]}, delivery)
+        check = kit.local_check(self.root, p, original)
+        self.assertEqual(check["status"], "PENDING", check)
+
+    def test_explicit_git_original_survives_outdated_initial_inventory(self):
+        self.git_start()
+        p = self.prepare()
+        self.commit()
+        self.write("app.py", "# Accepted change since initialization\n" + (self.root / "app.py").read_text())
+        kit.baseline_inventory(self.root, p)
+        self.review_app(p)
+        original = self.commit()
+        ready = kit.verify(self.root, p, "ready", "refactor", original)
+        self.assertEqual(ready["status"], "PASS", ready)
+        app = self.root / "app.py"
+        self.write("app.py", app.read_text().replace("x * 2", "x + x"))
+        kit.baseline_inventory(self.root, p)
+        self.review_app(p, "Return x + x.")
+        for committed in (False, True):
+            if committed:
+                self.commit()
+            for base in (None, original):
+                with self.subTest(committed=committed, base=base):
+                    report = kit.verify(self.root, p, "delivery", "refactor", base)
+                    self.assertEqual(report["status"], "PASS", report)
+
+    def test_target_only_first_commit_is_candidate_then_retained_in_next_change(self):
+        self.git_start()
+        p = self.initialize()
+        self.configure(p, [{"name": "unit", "argv": ["{python}", "-c", "from app import value; assert value == 2"]}])
+        original = self.commit()
+        self.change(p, change="first", scope=["."])
+        self.write("openspec/changes/first/behavior-plan.json", kit.dump({"cases": [
+            {"id": "FIRST", "effect": "target", "source": "proposal", "expected": "Value is two", "checks": ["unit"]}]}))
+        ready = kit.verify(self.root, p, "ready", "first")
+        self.assertEqual(ready["status"], "PASS", ready)
+        self.assertEqual(ready["behavior"][0]["current"], {"unit": "NOT_RUN"})
+        self.assertFalse((self.root / "openspec/changes/first/baseline-anchor.json").exists())
+        self.write("app.py", "value = 2\n")
+        self.commit()
+        for base in (None, original, None):
+            with self.subTest(base=base):
+                report = kit.verify(self.root, p, "delivery", "first", base)
+                self.assertEqual(report["status"], "PASS", report)
+                self.assertEqual(report["behavior"][0]["current"], {"unit": "PASS"})
+        self.change(p, change="next", scope=["app.py"])
+        delivery = kit.verify(self.root, p, "delivery", "next")
+        self.assertIn("behavior-plan", {item["code"] for item in delivery["findings"]}, delivery)
+
+    def test_target_ready_origin_survives_first_commit_before_proposal_commit(self):
+        self.git_start()
+        p = self.initialize()
+        self.configure(p, [{"name": "unit", "argv": ["{python}", "-c", "from app import value; assert value == 2"]}])
+        self.change(p, change="first", scope=["app.py"])
+        self.write("openspec/changes/first/behavior-plan.json", kit.dump({"cases": [
+            {"id": "FIRST", "effect": "target", "source": "proposal", "expected": "Value is two", "checks": ["unit"]}]}))
+        ready = kit.verify(self.root, p, "ready", "first")
+        self.assertEqual(ready["status"], "PASS", ready)
+        self.assertIsNone(ready["source_ref"])
+        self.write("app.py", "value = 2\n")
+        self.run_git("add", "app.py")
+        for committed in (False, True):
+            if committed:
+                self.run_git("commit", "-m", "First implementation before staging proposal")
+            with self.subTest(committed=committed):
+                report = kit.verify(self.root, p, "delivery", "first")
+                self.assertEqual(report["status"], "PASS", report)
+                self.assertEqual(report["behavior"][0]["current"], {"unit": "PASS"})
+
+    def test_native_target_origin_survives_proposed_source_path_appearing(self):
+        self.git_start()
+        p = self.initialize()
+        self.configure(p, [{"name": "unit", "argv": ["{python}", "-c", "from app import value; assert value == 2"]}])
+        self.commit()
+        directory = "openspec/changes/first/"
+        self.write(directory + "proposal.md", "# New value\nKind: maintenance\nPreserves: repository setup\nAdds `app.py`.\n")
+        self.write(directory + "tasks.md", "- [x] Verify the first implementation.\n")
+        self.write(directory + "behavior-plan.json", kit.dump({"cases": [
+            {"id": "FIRST", "effect": "target", "source": "proposal", "expected": "Value is two", "checks": ["unit"]}]}))
+        ready = kit.verify(self.root, p, "ready", "first")
+        self.assertEqual(ready["status"], "PASS", ready)
+        self.assertEqual(ready["target_origin"]["scope"], ["."])
+        self.write("app.py", "value = 2\n")
+        self.run_git("add", "app.py")
+        self.run_git("commit", "-m", "Add the first native target")
+        self.assertEqual(kit.change_at(self.root, p, "first")[1]["scope"], ["app.py"])
+        report = kit.verify(self.root, p, "delivery", "first")
+        self.assertEqual(report["status"], "PASS", report)
+        self.assertEqual(report["behavior"][0]["current"], {"unit": "PASS"})
+
+    def test_implicit_legacy_anchor_for_real_git_original_survives_archive(self):
+        self.git_start()
+        p = self.prepare("new")
+        original = self.commit()
+        self.assertEqual(kit.verify(self.root, p, "ready", "refactor")["status"], "PASS")
+        anchor_path = self.root / "openspec/changes/refactor/baseline-anchor.json"
+        anchor_bytes = anchor_path.read_bytes()
+        anchor = kit.read_json(anchor_path)
+        self.assertNotIn("comparison_ref", kit.read_json(self.root / anchor["snapshot"]))
+        self.write("app.py", "def double(x):\n    if x is None: raise ValueError('missing')\n    return x + x\n")
+        kit.baseline_inventory(self.root, p)
+        self.review_app(p, "Return x + x.")
+        self.commit()
+        self.assertEqual(kit.verify(self.root, p, "delivery", "refactor")["status"], "PASS")
+        archived = kit.close_change(self.root, p, "refactor")
+        self.commit()
+        for base in (None, original):
+            with self.subTest(base=base):
+                report = kit.verify(self.root, p, "delivery", "refactor", base)
+                self.assertEqual(report["status"], "PASS", report)
+        self.assertEqual((self.root / archived["path"] / "baseline-anchor.json").read_bytes(), anchor_bytes)
 
     def test_original_checkout_bytes_remain_valid_after_candidate_commit(self):
         self.git_start()

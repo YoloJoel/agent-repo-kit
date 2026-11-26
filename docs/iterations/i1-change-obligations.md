@@ -1,6 +1,6 @@
 # I1 从工程目标导出 Change 验证义务
 
-本轮基于 `main@4b2a3c9c8b364b090db9e971a0cb82c7aac938a7`。运行内核 SHA-256 为
+I1 基于 `main@4b2a3c9c8b364b090db9e971a0cb82c7aac938a7`。首次送审的运行内核 SHA-256 为
 `7bcd76857de09749468e9aea8be2746e50ddf1a3df6d16ea330060838a6602a8`。候选提交和 Git 树见 PR。
 设计边界见 [I1 迭代设计](engineering-evolution.md)，
 原生 Change 已归档到 [`derive-change-obligations`](../../openspec/changes/archive/2026-11-26-derive-change-obligations/proposal.md)。
@@ -23,7 +23,7 @@
 
 ## 本地验证
 
-Linux x86_64，Python 3.12.14，OpenSpec 2.0.0。三位独立审查者分别检查需求与分发、运行时边界、
+首次送审在 Linux x86_64、Python 3.12.14、OpenSpec 2.0.0 上完成。三位独立审查者分别检查需求与分发、运行时边界、
 原生消费者流程。只读审查限定在公开设计、本轮候选和隔离仓，作者负责实现与修复。
 
 | 阶段 | 独立检查及结果 |
@@ -58,3 +58,38 @@ Linux x86_64，Python 3.12.14，OpenSpec 2.0.0。三位独立审查者分别检�
 I1 验收范围为公开小仓、普通 Change 指南及本地工具行为。专项性能测量与定量门槛判定、I3 连续 Change
 继承试验、I4 留出评估、原 134 项 `schedule` 复验、内部模型、模块 M、Windows/macOS 和原生模型宿主
 会话均为 `NOT_RUN`。生成与发布资格沿用 [质量状态](../quality-status.md)。
+
+## PR 63 设计审查修复
+
+设计审查对应提交 `05a6c12d13df2b69dc7c21ea191ce0cb428305ad`。修复候选及 Git 树见
+[原 PR #63](https://github.com/YoloJoel/agent-repo-kit/pull/63)。修复候选的内核 SHA-256 为
+`64af5124978a220d55906b576494fbf30101b94ba0fd36011f1c647c97b8cf6f`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。
+本节记录作者的隔离本地验证，修复候选待设计者独立复审。
+
+| 审查问题 | 回归与结果 |
+| --- | --- |
+| 显式旧比较点漏掉候选新增的输入 | 新增作用域内必读数据分别留在工作区和提交。两次 `ready` 均为 `PENDING`，命中 `baseline-late`，旧断言为 `NOT_RUN`，没有写锚点。 |
+| 默认 `ready` 在已提交候选上误录原版 | 已提交候选触发 `baseline-late`。复现旧版误录锚点后，默认交付、显式旧比较点交付及 `check --base` 都要求有效原版。可核对的旧格式锚点经过归档后保持原字节，较新的合法原版也仍可通过较宽的 PR 比较点复验。 |
+| 默认 `delivery` 漏掉已提交差异 | 只声明目录级范围的原生 Proposal 使用实际变更文件识别适用规则。候选提交前后，默认与显式交付均命中 `required-adr`。 |
+| 原版锚点与初始化台账错配 | Git 原版晚于初始化，`ready` 与两种交付入口均按同一 Git 原版核对，合法更新在候选提交前后均通过。 |
+| 新仓首个实现被视为旧行为 | `ready` 中目标仍为 `NOT_RUN`。首次交付验证实际目标，在首个提交前的暂存区、提交之后和连续复验均可通过。下一 Change 仍须说明已交付的旧行为。 |
+| 文案路径跳过声明的消费方 | 空映射或悬空用例产生 `consumer-verification`。补齐映射后执行实际文档断言。仅有普通文案时执行零项业务检查。 |
+
+| 本地验证 | 结果 |
+| --- | --- |
+| 修复前复现与规则核对 | 在审查基线执行两组回归，共 30 项、11 个失败项及子项。对照显式 Git 原版、提交后的必需 ADR、首次实现和文案分流，核对需要改动的判断位置。 |
+| `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:tests python -m unittest -q test_behavior_verification test_project_obligations` | 退出 0，32 项通过。另单独复跑原生 Proposal 从仓级收窄至新增路径的回归，退出 0。 |
+| `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python -m unittest discover -s tests -v` | 退出 0，430 项通过（271.820 秒）。 |
+| `python tools/build_native.py --check`、顶层函数重名检查、`git diff --check` | 退出 0。两个组装内核字节相同。 |
+| 由离线 wheel 安装的 vendored CLI 对已提交候选执行默认和显式 `verify --phase delivery`，再执行 `check --base` | 三项均退出 2 并报告 `required-adr`。运行 ID 为 `20261126T083208-dd6f6e14`、`20261126T083209-f96da966`、`20261126T083210-fecb23ee`。 |
+| 离线 wheel 构建、安装、初始化及 vendored `doctor` | 退出 0。消费者内核和随附工程指南与候选源文件逐字节一致。 |
+| `python tools/qualify_openspec.py --output /tmp/i1-verified-native.json` 及 `openspec validate toolkit --type spec --strict --json --no-interactive` | 退出 0。使用 OpenSpec 2.0.0 的离线缓存。两项原生 Change 完成校验及归档，归档后复验通过。可控回归突变中保留行为断言失败，恢复后全部通过。 |
+
+### 修复候选的原生夹具运行
+
+- 首次交付 `20261126T083034-a6b43af1`，归档后 `20261126T083037-a786af75`。
+- 下一轮原版 `20261126T083039-23a115dd`，候选 `20261126T083041-f32f8a98`，负控
+  `20261126T083043-4cbe43e4`，恢复 `20261126T083045-6029a130`。最终本地 `check --base` 执行实际检查并通过。
+
+专项性能实测、I3 跨组件评估、I4 独立留出、原 134 项 `schedule`、内部模型、模块 M、
+Windows/macOS、原生模型宿主以及 GitHub Actions 为 `NOT_RUN`。本轮未变更发布资格。

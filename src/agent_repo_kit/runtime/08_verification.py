@@ -61,35 +61,52 @@ def structure_findings(root, p):
     return apply_format_exceptions(root, p, findings + specification_findings(root, p) + engineering_relations(root, p)) + current_test_findings(root, p) + knowledge_link_findings(root, p)
 
 
+def scoped_behavior_input(path, p, scope):
+    return (is_behavior(path, p) and any(under(path, prefix) for prefix in scope)
+            and not any(under(path, prefix) for prefix in p["test_paths"]))
+
+
+def initializer_only_input(path, sha):
+    # Kit-only ignore rules do not establish behavior in a freshly initialized repository.
+    return path == ".gitignore" and sha in {
+        digest(LOCAL_IGNORE.encode()), digest(LOCAL_IGNORE.replace("\n", "\r\n").encode())
+    }
+
+
 def scoped_sources(root, p, scope):
     return {path: item["sha256"] for path, item in inventory_files(root, p).items()
-            if is_behavior(path, p) and any(under(path, prefix) for prefix in scope)
-            and not any(under(path, prefix) for prefix in p["test_paths"])}
+            if scoped_behavior_input(path, p, scope) and not initializer_only_input(path, item["sha256"])}
 
 
-def established_behavior(root, p, metadata, change, original_ref=None, prefer_git=False, anchored_sources=None):
-    """Observe retained behavior, including code delivered after an empty initialization."""
-    records = read_json(safe(root, ".ai/established.json"), {"files": {}})["files"]
+def established_ledger_sources(p, scope, change, records):
     result = {}
     for path, item in records.items():
         original = item.get("previous") if item.get("change") == change else item
-        if original and any(under(path, prefix) for prefix in metadata["scope"]):
+        if original and scoped_behavior_input(path, p, scope) and not initializer_only_input(path, original["sha256"]):
             result[path] = original["sha256"]
+    return result
+
+
+def established_behavior(root, p, metadata, change, original_ref=None, anchored_sources=None):
+    """Use a resolved Git original in preference to the last observed delivery or setup."""
+    scope = metadata["scope"]
+    records = read_json(safe(root, ".ai/established.json"), {"files": {}})["files"] if original_ref is None else {}
+    result = established_ledger_sources(p, scope, change, records)
     ref = original_ref or "HEAD"
-    listed = git(root, "ls-tree", "-r", "--name-only", "-z", ref, optional=True)
+    listed = git(root, "ls-tree", "-r", "--name-only", "-z", ref, optional=original_ref is None)
     for raw in (listed or b"").split(b"\0"):
         path = raw.decode("utf-8")
-        if not path or excluded(path, p) or not is_behavior(path, p) or any(under(path, prefix) for prefix in p["test_paths"]):
+        if not path or excluded(path, p) or not scoped_behavior_input(path, p, scope):
             continue
-        if not any(under(path, prefix) for prefix in metadata["scope"]):
-            continue
-        if not prefer_git and (path in result or records.get(path, {}).get("change") == change):
+        if path in result or records.get(path, {}).get("change") == change:
             continue
         revision_path = ref + ":" + path
         stored = git(root, "show", revision_path, optional=True)
         if stored is None:
             continue
         original = digest(stored)
+        if initializer_only_input(path, original):
+            continue
         observed = (anchored_sources or {}).get(path)
         if observed is None:
             current = safe(root, path)
@@ -103,17 +120,35 @@ def established_behavior(root, p, metadata, change, original_ref=None, prefer_gi
     return result
 
 
-def behavior_original_ref(root, directory, phase, base=None):
-    comparison = git(root, "merge-base", base, "HEAD").decode().strip() if base else None
+def change_history_ref(root, p, directory, change):
+    """Find the boundary before a Change first entered the branch history."""
+    active = p["paths"]["changes"] + "/" + change + "/proposal.md"
+    current = (directory / "proposal.md").relative_to(root).as_posix()
+    added = git(root, "log", "--first-parent", "--diff-filter=A", "--format=%H",
+                "HEAD", "--", *sorted({active, current}), optional=True)
+    if not added:
+        return None
+    first = added.decode().splitlines()[-1]
+    parent = git(root, "rev-parse", "--verify", first + "^", optional=True)
+    return parent.decode().strip() if parent else first
+
+
+def behavior_original_ref(root, directory, phase, comparison, history_ref):
     if phase == "delivery":
-        ref = read_json(directory / "baseline-anchor.json", {}).get("source_ref")
-        if isinstance(ref, str) and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", ref):
+        anchor, snapshot, record = read_change_baseline_anchor(root, directory)
+        ref = anchor.get("source_ref")
+        if (isinstance(ref, str) and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", ref)
+                and record.get("status") == "PASS" and record.get("source_ref") == ref
+                and snapshot and snapshot.is_file() and digest(snapshot.read_bytes()) == anchor.get("snapshot_sha256")):
             on_lineage = git(root, "merge-base", "--is-ancestor", ref, "HEAD", optional=True) is not None
             after_comparison = not comparison or git(root, "merge-base", "--is-ancestor", comparison, ref, optional=True) is not None
-            # A wider branch diff can include prior changes completed before this Change's anchor.
-            if on_lineage and after_comparison:
+            # An explicit ready run may identify a newer, legitimate original within a wider
+            # branch comparison. Implicit and legacy anchors need corroborating Git history.
+            corroborated = record.get("comparison_ref") == ref or (
+                history_ref and git(root, "merge-base", "--is-ancestor", ref, history_ref, optional=True) is not None)
+            if on_lineage and after_comparison and (corroborated or not (comparison or history_ref)):
                 return ref
-    return comparison
+    return comparison or history_ref
 
 
 def behavior_plan(root, p, change):
@@ -169,6 +204,32 @@ def behavior_signature(root, p, change):
             "sha256": digest(dump({"plan": plan, "definitions": definitions, "fixtures": fixtures}).encode())}
 
 
+def empty_git_tree(root):
+    object_format = git(root, "rev-parse", "--show-object-format", optional=True)
+    return hashlib.new(object_format.decode().strip(), b"tree 0\0").hexdigest() if object_format else None
+
+
+def target_original(root, p, directory, metadata):
+    """Reuse the Git boundary observed by a target-only ready run before any scoped code existed."""
+    origin = read_json(directory / "verification.json", {}).get("target_origin")
+    if not isinstance(origin, dict):
+        return None
+    ref = origin.get("ref")
+    ready_scope = origin.get("scope")
+    if (not isinstance(ref, str) or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", ref)
+            or not isinstance(ready_scope, list) or any(not isinstance(path, str) for path in ready_scope)
+            or any(not any(under(path, prefix) for prefix in ready_scope) for path in metadata["scope"])
+            or origin.get("signature") != behavior_signature(root, p, metadata["id"])["sha256"]):
+        return None
+    if ref != empty_git_tree(root) and git(root, "merge-base", "--is-ancestor", ref, "HEAD", optional=True) is None:
+        return None
+    records = read_json(safe(root, ".ai/established.json"), {"files": {}})["files"]
+    if (established_ledger_sources(p, metadata["scope"], metadata["id"], records)
+            or established_behavior(root, p, metadata, metadata["id"], ref)):
+        return None
+    return origin
+
+
 def read_change_baseline_anchor(root, directory):
     anchor = read_json(directory / "baseline-anchor.json", {})
     snapshot = safe(root, anchor["snapshot"]) if anchor.get("snapshot") else None
@@ -178,16 +239,10 @@ def read_change_baseline_anchor(root, directory):
 
 def behavior_findings(root, p, change, phase, original_ref=None):
     directory, metadata = change_at(root, p, change)
-    if metadata["kind"] == "docs" or phase not in {"ready", "delivery"}:
+    if phase not in {"ready", "delivery"}:
         return []
-    anchor, raw, record = read_change_baseline_anchor(root, directory) if phase == "delivery" else ({}, None, {})
-    original_files = record.get("source_files")
-    prior = established_behavior(root, p, metadata, change, original_ref,
-                                 prefer_git=phase == "ready" and original_ref is not None,
-                                 anchored_sources=original_files if isinstance(original_files, dict) else None)
-    signature = behavior_signature(root, p, change)
+    plan = behavior_plan(root, p, change)
     findings = []
-    plan = signature["plan"]
     case_ids = {case["id"] for case in plan["cases"]}
     for name, ids in plan.get("consumers", {}).items():
         missing = sorted(set(ids) - case_ids)
@@ -195,6 +250,15 @@ def behavior_findings(root, p, change, phase, original_ref=None):
             details = f"missing behavior cases {missing}" if missing else "no behavior cases mapped"
             findings.append({"status": "PENDING", "code": "consumer-verification",
                              "message": f"Required consumer {name}: {details}. Map the applicable preserve/target cases and verify their checks."})
+    if metadata["kind"] == "docs":
+        return findings
+    anchor, raw, record = read_change_baseline_anchor(root, directory) if phase == "delivery" else ({}, None, {})
+    original_files = record.get("source_files")
+    if isinstance(original_files, dict):
+        original_files = {path: sha for path, sha in original_files.items() if not initializer_only_input(path, sha)}
+    prior = established_behavior(root, p, metadata, change, original_ref,
+                                 anchored_sources=original_files if isinstance(original_files, dict) else None)
+    signature = behavior_signature(root, p, change)
     if prior and not signature["before_checks"]:
         findings.append({"status": "PENDING", "code": "behavior-plan", "message": "Map retained behavior or deliberate replacements to real pre-change checks and fixture sources before implementation."})
     if phase == "ready":
@@ -204,7 +268,8 @@ def behavior_findings(root, p, change, phase, original_ref=None):
         if prior and not safe(root, p["paths"]["baseline"] + "/coverage.json").is_file():
             findings.append({"status": "PENDING", "code": "baseline-static", "message": "Inventory and explain affected original behavior before recording characterization."})
         current = scoped_sources(root, p, metadata["scope"])
-        late = [path for path, sha in prior.items() if current.get(path) != sha]
+        compared_paths = set(prior) | set(current) if original_ref else prior
+        late = sorted(path for path in compared_paths if current.get(path) != prior.get(path))
         if late:
             findings.append({"status": "PENDING", "code": "baseline-late", "message": f"Affected original inputs already differ: {late}. Run pre-change characterization on the original version; do not relabel modified code as a baseline."})
     elif prior or (directory / "baseline-anchor.json").is_file():
@@ -213,6 +278,7 @@ def behavior_findings(root, p, change, phase, original_ref=None):
                  and record.get("status") == "PASS" and record.get("source_ref") == anchor.get("source_ref")
                  and isinstance(original_files, dict) and original_files
                  and all(original_files.get(path) == sha for path, sha in prior.items())
+                 and (original_ref is None or original_files.keys() == prior.keys())
                  and {item["name"] for item in record.get("checks", []) if item["status"] == "PASS"}.issuperset(signature["before_checks"]))
         if not valid:
             findings.append({"status": "PENDING", "code": "baseline-anchor", "message": "Fresh, executed pre-change characterization is missing or its plan/fixtures/checks changed. Preserve the original evidence and re-establish it on original inputs."})
@@ -385,10 +451,16 @@ def project_obligations(root, p, directory, metadata, phase, paths, deltas):
     return findings
 
 
-def change_findings(root, p, change, phase, changed=None, original_ref=None):
+def change_findings(root, p, change, phase, changed=None, original_ref=None, base=None):
     directory, metadata = change_at(root, p, change)
-    if original_ref is None:
-        original_ref = behavior_original_ref(root, directory, phase)
+    if changed is None and phase == "delivery":
+        comparison = git(root, "merge-base", base, "HEAD").decode().strip() if base else None
+        history_ref = change_history_ref(root, p, directory, change)
+        target_origin = target_original(root, p, directory, metadata)
+        original_ref = behavior_original_ref(root, directory, phase, comparison, history_ref)
+        if not comparison and target_origin:
+            original_ref = target_origin["ref"]
+        changed = verification_paths(root, p, base, original_ref)
     findings = []
     report_path = directory / "verify-report.md"
     if report_path.is_file():
@@ -428,7 +500,7 @@ def change_findings(root, p, change, phase, changed=None, original_ref=None):
         if metadata["kind"] == "docs" and any(is_behavior(x, p) and not x.startswith("docs/") for x in metadata["scope"] if x != "."):
             findings.append({"status": "FAIL", "code": "task-classification", "message": "A docs change cannot declare source/configuration file scope."})
     if phase == "ready" and metadata["kind"] != "docs":
-        original = established_behavior(root, p, metadata, change, original_ref, prefer_git=original_ref is not None)
+        original = established_behavior(root, p, metadata, change, original_ref)
         if original:
             findings += baseline_findings(root, p, list(original))
     findings += behavior_findings(root, p, change, phase, original_ref)
@@ -905,16 +977,27 @@ def baseline_verify(root, p, selected=None, counterexamples=False):
         return report
 
 
+def verification_paths(root, p, base, comparison=None):
+    paths = changed_files(root, base, comparison=comparison)
+    if not paths and git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None:
+        return list(inventory_files(root, p))
+    return paths
+
+
 def verify(root, p, phase="structure", change=None, base=None, selected=None, peer_scopes=None, candidate_paths=None):
     findings = structure_findings(root, p)
     metadata = None
+    target_origin = None
     if change:
         directory, metadata = change_at(root, p, change)
-        original_ref = behavior_original_ref(root, directory, phase, base) if phase in {"ready", "delivery"} else None
+        comparison = git(root, "merge-base", base, "HEAD").decode().strip() if base else None
+        history_ref = change_history_ref(root, p, directory, change) if phase in {"ready", "delivery"} and (not base or phase == "delivery") else None
+        original_ref = behavior_original_ref(root, directory, phase, comparison, history_ref)
+        target_origin = target_original(root, p, directory, metadata)
+        if not comparison and target_origin and phase in {"ready", "delivery"}:
+            original_ref = target_origin["ref"]
         if candidate_paths is None:
-            candidate_paths = changed_files(root, base)
-            if not candidate_paths and git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None:
-                candidate_paths = list(inventory_files(root, p))
+            candidate_paths = verification_paths(root, p, base, original_ref if phase == "delivery" else None)
         findings += change_findings(root, p, change, phase, candidate_paths, original_ref)
         if base:
             outside = [x for x in changed_files(root, base) if is_behavior(x, p) and not excluded(x, p) and not any(under(x, scope) for scope in metadata["scope"] + (peer_scopes or []))]
@@ -935,12 +1018,16 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         external = read_json(change_at(root, p, change)[0] / "evidence.json", {"checks": {}})
         before_names = set(behavior_signature(root, p, change)["before_checks"]) if phase == "ready" else None
         planned_cases = behavior_plan(root, p, change)["cases"]
+        late_baseline = phase == "ready" and any(item["code"] == "baseline-late" for item in findings)
         for check in p["checks"]:
             if phase not in check.get("phases", ["ready", "delivery"]):
                 continue
             if before_names is not None and check["name"] not in before_names:
                 continue
-            if selected and check["name"] not in selected:
+            if late_baseline:
+                checks.append({"name": check["name"], "required": check.get("required", True), "status": "NOT_RUN",
+                               "reason": "Pre-change inputs differ from the original."})
+            elif selected and check["name"] not in selected:
                 checks.append({"name": check["name"], "required": check.get("required", True), "status": "NOT_RUN", "reason": "Not selected; partial execution cannot satisfy required delivery checks."})
             elif check.get("type", "command") == "command":
                 relevant = [case for case in planned_cases if check["name"] in
@@ -972,6 +1059,17 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         consumers = behavior_plan(root, p, change).get("consumers")
         if consumers:
             report["consumers"] = consumers
+        if (phase == "ready" and p["mode"] == "new" and report["status"] == "PASS"
+                and planned_cases and all(case["effect"] == "target" for case in planned_cases)
+                and not before_names and not scoped_sources(root, p, metadata["scope"])):
+            # An empty original has no executed snapshot. Keep the observed comparison with
+            # the existing report so delivery can distinguish its first implementation.
+            ref = original_ref or report["source_ref"] or empty_git_tree(root)
+            if ref:
+                target_origin = {"ref": ref, "scope": metadata["scope"],
+                                 "signature": behavior_signature(root, p, change)["sha256"]}
+        if target_origin:
+            report["target_origin"] = target_origin
     atomic(run_dir / "result.json", dump(report))
     if change:
         directory, change_metadata = change_at(root, p, change)
@@ -987,6 +1085,8 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                     record = {"status": report["status"], "source_ref": original_ref or report["source_ref"], "source_files": scoped_sources(root, p, change_metadata["scope"]),
                               "fingerprint": start_fingerprint, "signature": signature, "checks": checks, "python": report["python"], "platform": report["platform"],
                               "logs": {item["name"]: safe(root, item["log"]).read_text(encoding="utf-8", errors="replace") for item in checks if item.get("log")}}
+                    if comparison:
+                        record["comparison_ref"] = comparison
                     snapshot = evidence_root(p) + "/behavior/" + digest(dump(record).encode()) + ".json"
                     transact(root, {snapshot: dump(record), anchor_path.relative_to(root).as_posix(): dump({"scope": change_metadata["scope"], "source_ref": record["source_ref"],
                         "ready_fingerprint": start_fingerprint, "signature": signature["sha256"], "snapshot": snapshot, "snapshot_sha256": digest(dump(record).encode()),
@@ -998,8 +1098,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
             original = established_behavior(root, p, change_metadata, change, original_ref,
                                             anchored_sources=anchored.get("source_files"))
             for relative, sha in scoped_sources(root, p, change_metadata["scope"]).items():
-                previous = established["files"].get(relative, {})
-                prior = previous.get("previous") if previous.get("change") == change else ({"sha256": original[relative]} if relative in original else None)
+                prior = {"sha256": original[relative]} if relative in original else None
                 established["files"][relative] = {"sha256": sha, "change": change, "previous": prior}
             atomic(established_path, dump(established))
         atomic(directory / "verification.json", dump(report))
@@ -1037,7 +1136,8 @@ def close_change(root, p, change):
     runtime = read_json(safe(root, f".ai/runtime/runs/{run_id}/result.json"), {})
     if result != runtime or result.get("phase") != "delivery" or result.get("status") != "PASS" or result.get("fingerprint") != fingerprint(root, p, change):
         raise KitError("Fresh PASS delivery evidence is required; stale/partial/committed reports cannot close a change")
-    findings = [item for item in structure_findings(root, p) + change_findings(root, p, change, "delivery") if item["status"] in {"FAIL", "PENDING", "NOT_RUN"}]
+    findings = [item for item in structure_findings(root, p) + change_findings(root, p, change, "delivery", base=result.get("base"))
+                if item["status"] in {"FAIL", "PENDING", "NOT_RUN"}]
     if findings:
         raise KitError("Change completion conditions no longer hold: " + findings[0]["message"])
     if metadata.get("origin") == "files":
