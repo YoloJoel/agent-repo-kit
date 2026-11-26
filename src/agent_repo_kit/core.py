@@ -6308,6 +6308,118 @@ def engineering_relations(root, p):
     return findings
 
 
+# Consumer obligations carried forward from a versioned native archive.
+
+
+def continuity_paths(root, plan):
+    paths = plan.get("continuity", [])
+    if not isinstance(paths, list) or any(not isinstance(path, str) for path in paths):
+        raise KitError("Behavior continuity must name repository-relative paths")
+    for path in paths:
+        if safe(root, path).relative_to(root).as_posix() != path:
+            raise KitError("Behavior continuity requires canonical repository-relative paths")
+    if len(set(paths)) != len(paths):
+        raise KitError("Behavior continuity paths must be distinct")
+    return paths
+
+
+def consumer_cases(plan):
+    by_id = {case["id"]: case for case in plan["cases"]}
+    return {name: {key: by_id.get(key) for key in keys} for name, keys in plan.get("consumers", {}).items()}
+
+
+def archived_behavior_plans(root, p):
+    archive = p["paths"]["changes"] + "/archive"
+    source = governance_source(root)
+    if source == "local":
+        for directory in change_directories(root, p, archived=True):
+            path = directory / "behavior-plan.json"
+            if directory.parent.name == "archive" and path.is_file():
+                yield path.relative_to(root).as_posix(), None, path.read_bytes()
+        return
+    history = git(root, "log", "--first-parent", "--reverse", "--no-renames", "--diff-filter=A",
+                  "--format=%H", "--name-only", "HEAD", "--", f":(glob){archive}/*/behavior-plan.json", optional=True)
+    first = {}
+    for line in (history or b"").decode().splitlines():
+        if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", line):
+            revision = line
+        elif line.startswith(archive + "/"):
+            first.setdefault(line, revision)
+    for path, revision in first.items():
+        raw = git_file(root, revision, path)
+        if raw:
+            yield path, revision if source == "git" else None, raw
+
+
+def continuity_scope(metadata, changed, paths):
+    declared = [] if metadata.get("scope_source") == "repository" else metadata["scope"]
+    return (any(change_includes_path(metadata, path) and any(under(path, anchor) for anchor in paths)
+                for path in (*changed, *declared) if path != ".")
+            or any(change_includes_path(metadata, anchor) and any(under(anchor, path) for path in declared if path != ".")
+                   for anchor in paths))
+
+
+def current_consumer_archive(root, path, expected):
+    source = safe(root, path)
+    return source.is_file() and digest(source.read_bytes()) == expected and (source.parent / "proposal.md").is_file()
+
+
+def consumer_assertion(case, *, recorded=False):
+    if not case or (case.get("effect") != "preserve" and not recorded) or not case.get("fixtures"):
+        return None
+    mapped = case.get("observations", {})
+    if not mapped or any(not mapped.get(check) for check in case["checks"]):
+        return None
+    return {"expected": case["expected"], "fixtures": sorted(case["fixtures"]),
+            "observations": {check: sorted(mapped[check]) for check in case["checks"]}}
+
+
+def continuity_findings(root, p, directory, metadata, changed):
+    plan = behavior_plan(root, p, metadata["id"])
+    declared = continuity_paths(root, plan)
+    consumers = consumer_cases(plan)
+    findings, inherited = [], []
+    required_commands = {check["name"] for check in p["checks"] if check.get("required", True)
+                         and check.get("type", "command") == "command" and not performance_collector(check)}
+    observed_checks = {check for cases in consumers.values() for case in cases.values() if case
+                       for check in case["checks"]}
+    if declared and (not consumers or any(not cases or any(not consumer_assertion(case, recorded=True) for case in cases.values())
+                                          for cases in consumers.values())):
+        findings.append({"status": "PENDING", "code": "consumer-continuity", "message":
+                         "Declare downstream preserve cases, fixture paths and observed checks for each durable consumer."})
+    for path, ref, raw in archived_behavior_plans(root, p):
+        source = safe(root, path)
+        if source.parent == directory:
+            continue
+        try:
+            previous = json.loads(raw)
+        except ValueError:
+            continue  # A historical file without a readable declaration creates no contract.
+        if not isinstance(previous, dict) or not previous.get("continuity"):
+            continue
+        paths = continuity_paths(root, previous)
+        if not paths or not continuity_scope(metadata, changed, paths):
+            continue
+        previous_consumers = consumer_cases(previous)
+        inherited.append({"archive": path, "revision": ref, "sha256": digest(raw),
+                          "consumers": {name: sorted(cases) for name, cases in previous_consumers.items()}})
+        if ref is None:
+            findings.append({"status": "PENDING", "code": "consumer-continuity-origin", "message":
+                             f"Recover the versioned archive before relying on inherited consumer cases: {path}"})
+        elif not current_consumer_archive(root, path, digest(raw)):
+            findings.append({"status": "FAIL", "code": "consumer-continuity-history", "message":
+                             f"Restore the original archived consumer declaration: {path}"})
+        for name, cases in previous_consumers.items():
+            for identity, case in cases.items():
+                current = consumers.get(name, {}).get(identity)
+                assertion = consumer_assertion(case, recorded=True)
+                if not assertion or assertion != consumer_assertion(current):
+                    findings.append({"status": "FAIL", "code": "inherited-consumer", "message":
+                                     f"Preserve and execute {name} case {identity} from {path}."})
+    if (declared or inherited) and not observed_checks <= required_commands:
+        findings.append({"status": "PENDING", "code": "consumer-observation", "message":
+                         "Durable consumer assertions require current required command observations."})
+    return findings, inherited
 # Performance protocol: project tools produce samples, the verifier decides.
 
 
@@ -6363,6 +6475,11 @@ def performance_agreement(root, relative, data=None):
     if not isinstance(source, dict) or not performance_text(source.get("clause")):
         raise KitError(f"Performance agreement {relative} needs source.path and source.clause")
     safe(root, source.get("path"))
+    exceptions = agreement.get("exceptions", [])
+    if not isinstance(exceptions, list) or any(not isinstance(path, str) for path in exceptions) or len(set(exceptions)) != len(exceptions):
+        raise KitError(f"Performance agreement {relative} needs distinct exception ADR paths")
+    for path in exceptions:
+        safe(root, path)
     conditions = agreement.get("conditions")
     if (not isinstance(conditions, dict)
             or not all(conditions.get(key) not in (None, "", [], {}) for key in ("workload", "environment", "resource_limits"))
@@ -6825,7 +6942,7 @@ def performance_binding_files(root, p, change):
     paths = set()
     for relative in performance_registry(root, p).values():
         agreement = performance_agreement(root, relative)
-        paths.update([relative, *agreement["inputs"], agreement["source"]["path"]])
+        paths.update([relative, *agreement["inputs"], agreement["source"]["path"], *agreement.get("exceptions", [])])
     if change:
         directory, _ = change_at(root, p, change)
         for item in performance_plan(behavior_plan(root, p, change)):
@@ -6834,6 +6951,7 @@ def performance_binding_files(root, p, change):
             paths.add(relative)
             paths.update(performance_reference(root, p, directory, change, value)
                          for value in [*agreement["inputs"], agreement["source"]["path"]])
+            paths.update(agreement.get("exceptions", []))
             if item.get("decision"):
                 paths.add(item["decision"])
     return sorted(path for path in paths if path != ".")
@@ -7051,6 +7169,43 @@ def performance_run(root, p, directory, metadata, contract, phase, refs, fingerp
     return result, None
 
 
+def performance_exceptions(root, p, metadata, contract, changed):
+    """Report time-limited operational decisions without changing the measured gate."""
+    agreement = contract[1]
+    affected = sorted(path for path in changed if performance_matches(contract, [path]))
+    checked = datetime.now(timezone.utc)
+    decisions = []
+    for relative in agreement.get("exceptions", []):
+        path = safe(root, relative)
+        row = {"adr": relative, "status": "INVALID", "evaluated_at": checked.isoformat()}
+        decisions.append(row)
+        if not under(relative, p["paths"]["adr"]) or not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+            identity, metric, change = proposal_field(text, "Performance-Exception").split()
+            expiry = proposal_field(text, "Expires")
+            deadline = datetime.strptime(expiry, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+            scope = [part.strip().strip("`") for part in proposal_field(text, "Exception-Scope").split(",")]
+            recovery = proposal_field(text, "Recovery")
+            for value in scope:
+                safe(root, value)
+        except (KitError, ValueError, OSError):
+            continue
+        if (identity != agreement["id"] or metric not in agreement["metrics"] or not ID.fullmatch(change) or not recovery
+                or (adr_status(text) or (None,))[0] != "Accepted" or accepted_adr_findings(root, p, [relative])):
+            continue
+        if metadata["id"] != change:
+            status = "OUTSIDE_CHANGE"
+        elif not affected or not all(any(under(file, prefix) for prefix in scope) for file in affected):
+            status = "OUTSIDE_SCOPE"
+        else:
+            status = "EXPIRED" if checked >= deadline else "APPLICABLE"
+        row.update(status=status, change=change, metric=metric, expires=expiry, scope=scope,
+                   expired=checked >= deadline, matched_paths=affected, recovery=recovery)
+    return decisions
+
+
 def verify_performance(root, p, directory, metadata, phase, refs, changed, catalogs, fingerprint_before,
                        run_dir, selected, findings):
     contracts, issues = performance_findings(root, p, directory, metadata, phase, changed, *catalogs)
@@ -7059,17 +7214,16 @@ def verify_performance(root, p, directory, metadata, phase, refs, changed, catal
     for _, contract in sorted(contracts.items()):
         row, snapshot = performance_run(root, p, directory, metadata, contract, phase, refs,
                                         fingerprint_before, run_dir, selected, findings)
+        if phase == "delivery" and contract[1].get("exceptions"):
+            row["operational_exceptions"] = performance_exceptions(root, p, metadata, contract, changed)
         performance.append(row)
         if snapshot:
             snapshots.append((row["id"], snapshot))
     return performance, snapshots
 
 
-def performance_close(root, p, directory, metadata, result):
+def performance_close(root, p, directory, metadata, result, refs, actual):
     base = result.get("base")
-    origin = target_original(root, p, directory, metadata)
-    refs = change_verification_refs(root, p, directory, metadata, "delivery", base, origin)
-    actual = verification_diff(root, p, refs[0], metadata["id"])
     authority, governed = performance_context(root, p, directory, metadata, base, actual)
     changed = scoped_performance_diff(metadata, actual[0], governed)
     contracts, findings = performance_findings(root, p, directory, metadata, "delivery", changed, *authority)
@@ -8311,6 +8465,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
     findings = structure_findings(root, p)
     metadata = None
     target_origin = None
+    inherited = []
     if change:
         directory, metadata = change_at(root, p, change)
         target_origin = target_original(root, p, directory, metadata)
@@ -8326,6 +8481,8 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                                     peer_scopes=peer_scopes or (), diff=actual_diff, governed=governed, scope_complete=scope_complete)
         if phase in {"ready", "delivery"}:
             findings += change_adr_findings(root, p, directory, metadata, actual_diff[0] + changed_files(root, base))
+            continuity, inherited = continuity_findings(root, p, directory, metadata, actual_diff[0])
+            findings += continuity
     elif phase != "structure":
         raise KitError("A ready/delivery verification needs --change ID")
     start_fingerprint = fingerprint(root, p, change)
@@ -8378,10 +8535,15 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                                                           authority, start_fingerprint, run_dir, selected, findings)
     if fingerprint(root, p, change) != start_fingerprint:
         findings.append({"status": "FAIL", "code": "inputs-changed", "message": "Verification inputs changed while checks were running; inspect generated files and rerun."})
+    if inherited and not any(item["code"] == "consumer-continuity-history" for item in findings):
+        if any(item["revision"] and not current_consumer_archive(root, item["archive"], item["sha256"]) for item in inherited):
+            findings.append({"status": "FAIL", "code": "consumer-continuity-history", "message": "An inherited consumer archive changed during verification."})
     report = {"schema_version": 1, "run_id": run_id, "phase": phase, "change": change, "created_at": now(), "kit_version": VERSION, "python": sys.version.split()[0], "platform": sys.platform, "source_ref": (git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None, "fingerprint": start_fingerprint, "base": base, "findings": findings, "checks": checks, "status": overall(findings, checks)}
     if performance:
         report["performance"] = {"schema_version": 1, "contracts": performance, "status": overall(performance, [])}
         report["status"] = overall([{"status": report["status"]}, report["performance"]], [])
+    if inherited:
+        report["inherited_consumers"] = inherited
     if phase == "structure":
         report["scope"] = "Asset integrity and declared specification structure/mapping only; empty specifications do not establish onboarding completion."
         report["onboarding_complete"] = False
@@ -8474,11 +8636,16 @@ def close_change(root, p, change):
     runtime = read_json(safe(root, f".ai/runtime/runs/{run_id}/result.json"), {})
     if result != runtime or result.get("phase") != "delivery" or result.get("status") != "PASS" or result.get("fingerprint") != fingerprint(root, p, change):
         raise KitError("Fresh PASS delivery evidence is required; stale/partial/committed reports cannot close a change")
-    findings = [item for item in structure_findings(root, p) + change_findings(root, p, change, "delivery", base=result.get("base"))
+    refs = change_verification_refs(root, p, directory, metadata, "delivery", result.get("base"), target_original(root, p, directory, metadata))
+    actual = verification_diff(root, p, refs[0], change)
+    continuity, inherited = continuity_findings(root, p, directory, metadata, actual[0])
+    findings = [item for item in structure_findings(root, p) + change_findings(root, p, change, "delivery", refs=refs, diff=actual) + continuity
                 if item["status"] in {"FAIL", "PENDING", "NOT_RUN"}]
     if findings:
         raise KitError("Change completion conditions no longer hold: " + findings[0]["message"])
-    performance_close(root, p, directory, metadata, result)
+    if inherited != result.get("inherited_consumers", []):
+        raise KitError("Inherited consumer obligations differ from the delivery report; rerun delivery")
+    performance_close(root, p, directory, metadata, result, refs, actual)
     if metadata.get("origin") == "files":
         return {"status": "PENDING", "change": change, "state": "native-archive-required",
                 "message": "Delivery verification passed. Synchronize and archive using the repository's native workflow, then run the local check; the toolkit does not create ark.json or archive native changes."}
@@ -8768,6 +8935,8 @@ def ci_verify(root, p, base, local=False):
             row = {"status": report["status"], "change": change, "phase": report["phase"], "run_id": report["run_id"], "checks": report["checks"], "findings": report["findings"]}
             if "performance" in report:
                 row.update(performance=report["performance"], fingerprint=report["fingerprint"])
+            if "inherited_consumers" in report:
+                row["inherited_consumers"] = report["inherited_consumers"]
             results.append(row)
     if not any(row.get("phase") == "delivery" for row in results):
         relevant = performance_obligations(authority, changed, local_origin=without_git)

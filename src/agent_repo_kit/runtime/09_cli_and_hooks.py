@@ -160,6 +160,8 @@ def ci_verify(root, p, base, local=False):
             row = {"status": report["status"], "change": change, "phase": report["phase"], "run_id": report["run_id"], "checks": report["checks"], "findings": report["findings"]}
             if "performance" in report:
                 row.update(performance=report["performance"], fingerprint=report["fingerprint"])
+            if "inherited_consumers" in report:
+                row["inherited_consumers"] = report["inherited_consumers"]
             results.append(row)
     if not any(row.get("phase") == "delivery" for row in results):
         relevant = performance_obligations(authority, changed, local_origin=without_git)

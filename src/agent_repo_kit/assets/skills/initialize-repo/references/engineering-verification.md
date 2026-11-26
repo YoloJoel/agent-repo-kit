@@ -80,6 +80,13 @@ the observation at the consumer boundary, including failure paths. Omit the obje
 critical consumer is in scope. The `ready` result cannot establish the target. Bind an
 observation for the target and verify it at `delivery`.
 
+For a promise that must survive the Change, add `"continuity": ["path/to/runtime"]` beside
+`consumers`. Give each enrolled case an explicit `observations` mapping and fixture paths.
+After preserving the native archive in Git, later Changes touching those runtime paths receive
+`inherited_consumers` with archive revisions and case IDs. Map those cases as `preserve` and run
+them in the current checkout. Separate externally unverified peers from the observed local
+consumer. A new target can be enrolled for subsequent Changes after it has passed delivery.
+
 For an inherited absolute performance clause, verify the candidate under the contract's
 conditions and retain original functional characterization. For a relative budget, obtain
 original and candidate samples under comparable conditions. Reuse scoped project-native

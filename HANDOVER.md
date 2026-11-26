@@ -6,10 +6,10 @@
 
 | 项目 | 当前记录 |
 | --- | --- |
-| 最近交付 | [PR #63](https://github.com/YoloJoel/agent-repo-kit/pull/63) 的独立设计审查批准 `c00b5203b3641ea931286d18ef853275c64a199e`，负责人合入 `197a14834266e275d60094e0d0fa9dfd6868bb89`，接手时已向 GitHub 核对 PR 状态、审核头及 `main`。I1 [验收记录](docs/iterations/i1-change-obligations.md#pr-63-混合类型重命名复验)保留在主线。 |
-| 当前迭代 | **I2 首次同步的文件基线修复待原设计者复审。** 原设计者审查了 [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的 `86c82baf9bf67eda896f87b431ac7d8be03db269`，关闭浅历史义务和归档复验两项，指出合法首次同步遗漏登记文件基线。修复继续使用 [`work/i2-performance-evidence`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i2-performance-evidence)。 |
-| I2 验收 | 无 Git 的首次同步在同一接受更新中记录获批契约及其项目文件摘要。归档就地登记和普通复验保留项目文件基线。全量 460 项、原生归档定向 3 项、14 条原始记录复算及离线安装通过。详见 [#64 首次同步路径矩阵与本地证据](docs/iterations/i2-performance-evidence.md#pr-64-首次同步的文件基线)。 |
-| 下一步 | 由原设计者在 I2 PR 复算冻结样本并复审实现和本地验证，意见在同一 PR 修复。候选状态随合入生效，合入后从最新 `main` 核对。下一迭代等明确授权。 |
+| 最近交付 | [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的独立设计复审批准 `1332a8d6590eb5ed8b8bda5d321c50bc03d241e9`。负责人合入 `32a2f791dde9a315d22b5f3d2e982a76307b480e`，本轮已向 GitHub 核验批准头、合并提交及主线。[I2 验收](docs/iterations/i2-performance-evidence.md#pr-64-首次同步的文件基线)在主线保留。 |
+| 当前迭代 | **I3 跨组件重构和连续 Change 待原设计者复审。** 从已核验的最新主线开工，使用 [`work/i3-cross-component-continuity`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i3-cross-component-continuity)。 |
+| I3 验收 | 公开 DEV-REFACTOR-01 已从下游冻结原观察，验证状态抽取、干净 worktree 上批量入口共享状态、继承的性能门槛和例外时效，以及归档后的接续。全量 462 项和 11 项公开夹具检查通过。[I3 范围与复算](docs/iterations/i3-cross-component-continuity.md)记录实际结果及 `NOT_RUN`。 |
+| 下一步 | 在同一 I3 PR 复核两次原生 Change、复算记录及继承诊断。候选状态随负责人合入生效。I4 需单独授权及独立保管的未见题。 |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1，按负责人要求由不同 Work 对话依次执行。I4 汇合两条能力线，I5 单独处理分发与发布资格。 |
 | 阻碍与授权 | 原 `schedule` 134 项缺原题包及对应评估环境，保留 `NOT_RUN`。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |
 
@@ -29,6 +29,6 @@
 - 后续迭代统一在本地工作区执行验证。合入依据为本轮实际执行的本地检查，PR 和交接记录注明候选提交、环境、命令、退出码与跳过项。至少按本轮范围执行适用的测试，涉及分发时运行 `python tools/build_native.py --check` 并验证安装路径。需要跨平台或特定宿主证据时，在可用的本地环境补跑，缺失环境记为 `NOT_RUN`。GitHub Actions 已改为手动触发，日常 Work 接力无需触发或等待远端作业。
 
 - 重要代码、Skill、Spec 或实验协议变更沿用修改前、修改中、修改后三阶段校验，每阶段至少三次独立检查。按阶段分别覆盖需求和反例及基线、实现和边界及定向检查、最终差异和独立复验及全量回归。作者负责修复，审查者独立复核；记录角色与隔离范围、被测版本、命令、结果和跳过项。维护 Kit 使用 ChatGPT Work；声称支持某个内网模型或宿主时，需保留该模型或宿主自己的实测。
-- 已发布快照的入口为 `initialize-repo` 和 `baseline-repo`。I2 候选增加 `optimize-performance` 及普通 Change 性能契约实测，原生宿主、迁移和发布资格分别在后续授权范围验收。[实现架构](docs/architecture.md)与[兼容范围](docs/compatibility.md)记录已交付部分。
+- 已发布快照的入口为 `initialize-repo` 和 `baseline-repo`。主线已合入 I2 的 `optimize-performance` 及普通 Change 性能契约实测。原生宿主、迁移和发布资格分别在后续授权范围验收。[实现架构](docs/architecture.md)与[兼容范围](docs/compatibility.md)记录已交付部分。
 - 生成资格仍为 `FAIL_DO_NOT_PROMOTE`，Marketplace 固定在 [`0.4.0-rc.13@ed21df0`](.claude-plugin/marketplace.json)。旧 `schedule` 的 134 事实门槛、内部模型和模块 M 的 R1–R8 对照分别验收。外部 [`schedule` 24 题](docs/evidence/quality-repair/schedule-phase1-flash.json)和[已启封的 `circuitbreaker`](docs/evidence/quality-repair/circuitbreaker-holdout-flash.json)有各自的冻结结果。具体门槛和旧任务映射见[迭代设计末表](docs/iterations/engineering-evolution.md)。
 - 需要追溯旧任务卡、模型分工或实验背景时，查阅[旧交接包固定快照](https://github.com/YoloJoel/agent-repo-kit/tree/ef7cce2ef81f8c2953673e2e7fc2b917103587f7/agent-repo-kit-handover)、[历次 ADR](docs/adr/)和[原始证据](docs/evidence/)。当前执行次序以本页为准。

@@ -1,0 +1,137 @@
+"""Recompute DEV-REFACTOR-01 decisions from recorded observations, without importing ARK."""
+import hashlib
+import json
+import math
+from pathlib import Path
+import sys
+from datetime import datetime
+
+
+def payload(artifact):
+    raw = artifact["raw"].encode()
+    assert hashlib.sha256(raw).hexdigest() == artifact["sha256"]
+    return json.loads(raw)
+
+
+def events(*rows):
+    return [["events", *row] for row in rows]
+
+
+TRUTH = {
+    "R01": {"ingress": ["accepted", "duplicate", "capacity", "accepted"], "events": events(("a", 1, 0), ("b", 1, 0))},
+    "R02": {"ingress": ["accepted"] * 4, "configuration": [False, True],
+            "events": events(("a", 0, 0), ("b", 0, 0), ("a", 1, 0), ("b", 1, 1))},
+    "R03": {"ingress": ["accepted", "duplicate", "accepted"], "events": events(("a", 3, 0))},
+    "R04": {"single": ["accepted", "duplicate"], "batch": ["duplicate", "accepted", "accepted"],
+            "events": events(("a", 1, 0), ("b", 1, 0), ("a", 2, 0))},
+    "R05": {"error": "ValueError", "before_retry": events(("a", 1, 0)),
+            "retry": ["duplicate", "accepted"], "events": events(("a", 1, 0), ("b", 1, 0))},
+}
+
+
+def check(report, name):
+    return next(row for row in report["checks"] if row["name"] == name)
+
+
+def observations(report, name):
+    return payload(check(report, name)["artifact"])["observations"]
+
+
+def verify_observer(report, raw):
+    assert raw["run_id"] == report["run_id"]
+    for case in raw["cases"]:
+        identity = case["id"]
+        if identity not in TRUTH:
+            continue
+        assert case["status"] == ("PASS" if raw["observations"][identity] == TRUTH[identity] else "FAIL")
+
+
+def verify_performance(report, agreement, row):
+    raw = payload(row["artifact"])
+    assert raw["run_id"] == report["run_id"] and raw["conditions"] == agreement["conditions"]
+    trials = raw["trials"]
+    assert len(trials) == agreement["conditions"]["repetitions"]
+    samples = [probe["duration_ns"] for probe in trials]
+    assert sum(samples) <= raw["sample_window_elapsed_ns"] <= agreement["conditions"]["window_seconds"] * 1_000_000_000
+    assert raw["samples"]["group-p99"]["values"] == samples
+    p99 = sorted(samples)[math.ceil(len(samples) * 0.99) - 1]
+    observation_ok = [probe["results"] == ["accepted", "duplicate", "accepted"]
+                      and probe["events"] == events(("a", 1, 1), ("b", 1, 1)) for probe in trials]
+    assert raw["guards"]["behavior"]["observer-order-epoch"] == observation_ok
+    limit = agreement["metrics"]["group-p99"]["absolute"]
+    assert row["metrics"][0]["absolute"] == {"value": p99, "limit": limit, "status": "PASS" if p99 <= limit else "FAIL"}
+    assert row["guards"][0]["status"] == ("PASS" if all(observation_ok) else "FAIL")
+    assert row["status"] == ("PASS" if p99 <= limit and all(observation_ok) else "FAIL")
+
+
+def verify_exceptions(runs):
+    expected = {"first_candidate": ["OUTSIDE_CHANGE"] * 2,
+                "second_candidate": ["APPLICABLE", "EXPIRED"],
+                "exception_outside_scope": ["OUTSIDE_SCOPE"] * 2,
+                "applicable_exception_breach": ["APPLICABLE", "EXPIRED"]}
+    for name, statuses in expected.items():
+        exceptions = runs[name]["performance"][0]["operational_exceptions"]
+        assert [row["status"] for row in exceptions] == statuses
+        for row in exceptions:
+            checked = datetime.fromisoformat(row["evaluated_at"])
+            deadline = datetime.fromisoformat(row["expires"].replace("Z", "+00:00"))
+            assert row["expired"] == (checked >= deadline)
+            if row["status"] in {"APPLICABLE", "EXPIRED"}:
+                assert row["expired"] == (row["status"] == "EXPIRED")
+                assert row["matched_paths"] == row["scope"] == ["relay.py"]
+            if row["status"] == "OUTSIDE_SCOPE":
+                assert "settings.py" in row["matched_paths"]
+    breached = runs["applicable_exception_breach"]
+    assert all(case["status"] == "PASS" for case in breached["checks"]) and breached["performance"][0]["status"] == "FAIL"
+
+
+def recompute(evidence):
+    assert evidence["fixture"] == "DEV-REFACTOR-01" and evidence["external_peer"] == "NOT_RUN"
+    timeline, runs = evidence["timeline"], evidence["runs"]
+    assert timeline["second_base"] == timeline["first_commit"] and timeline["fresh_worktree_clean"]
+    assert timeline["first_base"] != timeline["second_base"]
+    assert timeline["initial_feature_design"] == "absent"
+    assert timeline["inherited_plan_source"] == timeline["first_archive"] + "/behavior-plan.json"
+    assert runs["feature_discovery"]["status"] == "FAIL" and runs["feature_discovery"]["inherited"][0]["archive"] == timeline["inherited_plan_source"]
+    assert timeline["unrelated_prose"] == {"status": "PASS", "executed_check_count": 0}
+    measured = 0
+    for report in runs.values():
+        for row in report["checks"]:
+            if "artifact" in row:
+                verify_observer(report, payload(row["artifact"]))
+        for row in report["performance"]:
+            if "artifact" in row:
+                verify_performance(report, evidence["agreement"], row)
+                measured += 1
+    original = observations(runs["first_original"], "transport")
+    assert original == {key: TRUTH[key] for key in ("R01", "R02", "R03")}
+    for name in ("first_candidate", "first_archived", "second_candidate", "second_archived"):
+        assert observations(runs[name], "transport") == original and runs[name]["status"] == "PASS"
+    for name in ("feature_ordinary_check", "second_candidate", "second_archived"):
+        assert observations(runs[name], "batch") == {key: TRUTH[key] for key in ("R04", "R05")}
+        raw = payload(runs[name]["performance"][0]["artifact"])
+        assert {trial["entry"] for trial in raw["trials"]} == {"batch"}
+    stale_epoch = runs["old_epoch"]
+    assert check(stale_epoch, "ingress")["status"] == "PASS" and stale_epoch["status"] == "FAIL"
+    wrong = observations(stale_epoch, "transport")["R02"]
+    assert wrong["ingress"] == TRUTH["R02"]["ingress"] and wrong["events"][-1] == ["events", "b", 1, 0]
+    assert runs["only_ingress"]["status"] == "PENDING"
+    stale = runs["stale_observation"]
+    assert stale["status"] == "PENDING" and "exact ARK_RUN_ID" in check(stale, "transport")["execution"]["reason"]
+    assert payload(stale["submitted_case_report"])["run_id"] == runs["first_candidate"]["run_id"] != stale["run_id"]
+    for label, code in (("omitted_consumer", "inherited-consumer"), ("changed_archive", "consumer-continuity-history")):
+        assert runs[label]["status"] == "FAIL" and {"code": code, "status": "FAIL"} in runs[label]["findings"]
+    assert timeline["close_with_changed_archive"]["status"] == "FAIL"
+    assert "archived consumer declaration" in timeline["close_with_changed_archive"]["error"]
+    assert {name for item in runs["next_discovery"]["inherited"] for name in item["consumers"]["event-transport"]} == set(TRUTH)
+    for num in ("first", "second"):
+        accepted = timeline[f"{num}_plan"]
+        assert "event-transport" in payload(accepted)["consumers"]
+        assert any(row["sha256"] == accepted["sha256"] and row["revision"] == timeline[f"{num}_commit"]
+                   for row in runs["next_discovery"]["inherited"])
+    verify_exceptions(runs)
+    return {"status": "PASS", "frozen_cases": 8, "measured_runs": measured, "external_peer": evidence["external_peer"]}
+
+
+if __name__ == "__main__":
+    print(json.dumps(recompute(json.loads(Path(sys.argv[1]).read_text()))))

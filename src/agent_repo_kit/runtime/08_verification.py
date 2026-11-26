@@ -1180,6 +1180,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
     findings = structure_findings(root, p)
     metadata = None
     target_origin = None
+    inherited = []
     if change:
         directory, metadata = change_at(root, p, change)
         target_origin = target_original(root, p, directory, metadata)
@@ -1195,6 +1196,8 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                                     peer_scopes=peer_scopes or (), diff=actual_diff, governed=governed, scope_complete=scope_complete)
         if phase in {"ready", "delivery"}:
             findings += change_adr_findings(root, p, directory, metadata, actual_diff[0] + changed_files(root, base))
+            continuity, inherited = continuity_findings(root, p, directory, metadata, actual_diff[0])
+            findings += continuity
     elif phase != "structure":
         raise KitError("A ready/delivery verification needs --change ID")
     start_fingerprint = fingerprint(root, p, change)
@@ -1247,10 +1250,15 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                                                           authority, start_fingerprint, run_dir, selected, findings)
     if fingerprint(root, p, change) != start_fingerprint:
         findings.append({"status": "FAIL", "code": "inputs-changed", "message": "Verification inputs changed while checks were running; inspect generated files and rerun."})
+    if inherited and not any(item["code"] == "consumer-continuity-history" for item in findings):
+        if any(item["revision"] and not current_consumer_archive(root, item["archive"], item["sha256"]) for item in inherited):
+            findings.append({"status": "FAIL", "code": "consumer-continuity-history", "message": "An inherited consumer archive changed during verification."})
     report = {"schema_version": 1, "run_id": run_id, "phase": phase, "change": change, "created_at": now(), "kit_version": VERSION, "python": sys.version.split()[0], "platform": sys.platform, "source_ref": (git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None, "fingerprint": start_fingerprint, "base": base, "findings": findings, "checks": checks, "status": overall(findings, checks)}
     if performance:
         report["performance"] = {"schema_version": 1, "contracts": performance, "status": overall(performance, [])}
         report["status"] = overall([{"status": report["status"]}, report["performance"]], [])
+    if inherited:
+        report["inherited_consumers"] = inherited
     if phase == "structure":
         report["scope"] = "Asset integrity and declared specification structure/mapping only; empty specifications do not establish onboarding completion."
         report["onboarding_complete"] = False
@@ -1343,11 +1351,16 @@ def close_change(root, p, change):
     runtime = read_json(safe(root, f".ai/runtime/runs/{run_id}/result.json"), {})
     if result != runtime or result.get("phase") != "delivery" or result.get("status") != "PASS" or result.get("fingerprint") != fingerprint(root, p, change):
         raise KitError("Fresh PASS delivery evidence is required; stale/partial/committed reports cannot close a change")
-    findings = [item for item in structure_findings(root, p) + change_findings(root, p, change, "delivery", base=result.get("base"))
+    refs = change_verification_refs(root, p, directory, metadata, "delivery", result.get("base"), target_original(root, p, directory, metadata))
+    actual = verification_diff(root, p, refs[0], change)
+    continuity, inherited = continuity_findings(root, p, directory, metadata, actual[0])
+    findings = [item for item in structure_findings(root, p) + change_findings(root, p, change, "delivery", refs=refs, diff=actual) + continuity
                 if item["status"] in {"FAIL", "PENDING", "NOT_RUN"}]
     if findings:
         raise KitError("Change completion conditions no longer hold: " + findings[0]["message"])
-    performance_close(root, p, directory, metadata, result)
+    if inherited != result.get("inherited_consumers", []):
+        raise KitError("Inherited consumer obligations differ from the delivery report; rerun delivery")
+    performance_close(root, p, directory, metadata, result, refs, actual)
     if metadata.get("origin") == "files":
         return {"status": "PENDING", "change": change, "state": "native-archive-required",
                 "message": "Delivery verification passed. Synchronize and archive using the repository's native workflow, then run the local check; the toolkit does not create ark.json or archive native changes."}

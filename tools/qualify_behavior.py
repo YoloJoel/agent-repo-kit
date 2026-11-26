@@ -70,12 +70,15 @@ def qualify(destination):
         argv=[sys.executable,'-m','unittest','discover','-s','tests','-v']
         original=execute(root,'original',argv,log)
         path=root/'relay.py'; before=path.read_text(encoding='utf-8')
-        path.write_text(before.replace("self.latest[device] = sequence", "self.latest[device] = sequence\n        if not self.transport.online: return 'offline'"),encoding='utf-8')
+        old = "        if result == 'accepted':\n"
+        mutation = "        if result == 'accepted' and not self.transport.online:\n            return 'offline'\n" + old
+        assert before.count(old) == 1
+        path.write_text(before.replace(old, mutation), encoding='utf-8')
         negative=execute(root,'mutation',argv,log)
         path.write_text(before,encoding='utf-8')
         restored=execute(root,'restored',argv,log)
         results.append({'stack':'Python','status':'PASS' if [r['status'] for r in (original,negative,restored)]==['PASS','FAIL','PASS'] else 'FAIL',
-                        'runs':[original,negative,restored], 'meaning':'Six actual cross-module relay tests; mutation changes offline acceptance semantics'})
+                        'runs':[original,negative,restored], 'meaning':'Cross-module relay tests; mutation changes offline acceptance semantics'})
     report={'kit_version':kit.VERSION,'platform':sys.platform,'results':results,
             'status':'FAIL' if any(r['status']=='FAIL' for r in results) else 'PENDING' if any(r['status']=='NOT_RUN' for r in results) else 'PASS',
             'meaning':'Actual bounded native probes, not model semantic quality, project coverage or production compatibility'}

@@ -1,0 +1,1953 @@
+{
+  "agreement": {
+    "check": "partner-measure",
+    "conditions": {
+      "environment": {
+        "machine": "x86_64",
+        "os": "linux",
+        "python": "3.12.14"
+      },
+      "repetitions": 8,
+      "resource_limits": {
+        "pending": 2
+      },
+      "warmup": 1,
+      "window_seconds": 5,
+      "workload": {
+        "offered": 3,
+        "profile": "ordered-three-event-group"
+      }
+    },
+    "exceptions": [
+      "docs/adr/0002-batch-window.md",
+      "docs/adr/0003-expired-window.md"
+    ],
+    "guards": {
+      "behavior": [
+        "observer-order-epoch"
+      ]
+    },
+    "id": "relay-budget",
+    "inputs": [
+      "perf/collect.py"
+    ],
+    "metrics": {
+      "group-p99": {
+        "absolute": 50000000,
+        "aggregate": "p99",
+        "boundary": "public ingress group through transport",
+        "denominator": "one fixed ordered three-event group",
+        "direction": "lower",
+        "unit": "ns"
+      }
+    },
+    "paths": [
+      "relay.py",
+      "state.py",
+      "settings.py",
+      "transport.py"
+    ],
+    "schema_version": 1,
+    "source": {
+      "clause": "PARTNER-RELAY-01",
+      "path": "perf/partner.md"
+    }
+  },
+  "core_sha256": "380388a6f7565edf90380b1579b6ca55712aee23a6f5fb41705af836931243dc",
+  "external_peer": "NOT_RUN",
+  "fixture": "DEV-REFACTOR-01",
+  "frozen_sha256": "a4557782e84931de7be109f1e29865a0f4b4d0d18cbb1838e5a3c4f3c40f3c97",
+  "i4_holdout": "NOT_RUN",
+  "machine": "x86_64",
+  "model_session": "NOT_RUN",
+  "openspec": "2.0.0",
+  "platform": "linux",
+  "production_load": "NOT_RUN",
+  "python": "3.12.14",
+  "runs": {
+    "applicable_exception_breach": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150128-1cecb9ee\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "4ddfe257519f003700c14490f6092d91c05ea5539c2c6a3b5cdb776d4876e820"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [],
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150128-1cecb9ee\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "eb5cc9d0c386c2de7864f76c1642923ffe528fc10d359a399324e9a6b8200168"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150128-1cecb9ee\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "25c9804d10a7d0bd8181f8fd241e6fcfda5dec196b56e9492121a098609422e0"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "findings": [],
+      "fingerprint": "716e7de9b3c5634cb0ae406d3dfb961afaef9c3c17535863f5bec3fa25b71d94",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+          "sha256": "7b515e3d511341acdd9f13a66fe964c70dec2b69f7ac54110d477d45d4ff1341"
+        }
+      ],
+      "performance": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150128-1cecb9ee\", \"experiment\": \"relay-budget\", \"phase\": \"candidate\", \"conditions\": {\"workload\": {\"profile\": \"ordered-three-event-group\", \"offered\": 3}, \"environment\": {\"python\": \"3.12.14\", \"os\": \"linux\", \"machine\": \"x86_64\"}, \"resource_limits\": {\"pending\": 2}, \"warmup\": 1, \"window_seconds\": 5, \"repetitions\": 8}, \"samples\": {\"group-p99\": {\"unit\": \"ns\", \"boundary\": \"public ingress group through transport\", \"denominator\": \"one fixed ordered three-event group\", \"values\": [60125586, 65233722, 82939734, 60148438, 60126006, 60191371, 60131885, 61650569]}}, \"guards\": {\"behavior\": {\"observer-order-epoch\": [true, true, true, true, true, true, true, true]}}, \"trials\": [{\"duration_ns\": 60125586, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 65233722, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 82939734, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 60148438, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 60126006, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 60191371, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 60131885, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 61650569, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}], \"sample_window_elapsed_ns\": 510778546}\n",
+            "sha256": "8b5e6a9cd94bec6bc5b1d34115e7d5ee4716754692b7f9b058dd64b252be6870"
+          },
+          "guards": [
+            {
+              "domain": "behavior",
+              "id": "observer-order-epoch",
+              "status": "PASS"
+            }
+          ],
+          "id": "relay-budget",
+          "metrics": [
+            {
+              "absolute": {
+                "limit": 50000000,
+                "status": "FAIL",
+                "value": 82939734
+              },
+              "aggregate": "p99",
+              "boundary": "public ingress group through transport",
+              "denominator": "one fixed ordered three-event group",
+              "direction": "lower",
+              "name": "group-p99",
+              "required": true,
+              "status": "FAIL",
+              "unit": "ns",
+              "value": 82939734
+            }
+          ],
+          "operational_exceptions": [
+            {
+              "adr": "docs/adr/0002-batch-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:30.073648+00:00",
+              "expired": false,
+              "expires": "2026-11-26T16:00:52Z",
+              "matched_paths": [
+                "relay.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "APPLICABLE"
+            },
+            {
+              "adr": "docs/adr/0003-expired-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:30.073648+00:00",
+              "expired": true,
+              "expires": "2026-11-26T15:00:51Z",
+              "matched_paths": [
+                "relay.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "EXPIRED"
+            }
+          ],
+          "signature": "c8c924e9fe4796b9239f7ea00959ccc11a32cb2edec8b48d21c937d4938001e1",
+          "status": "FAIL"
+        }
+      ],
+      "run_id": "20261126T150128-1cecb9ee",
+      "source_ref": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "status": "FAIL"
+    },
+    "changed_archive": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150123-a2020675\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "5081e6060f108b7a4aa0c127b57c7d47ea82e3119eeeebee816e323155d37f44"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [],
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150123-a2020675\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "b919b8fee7d2eaac38cc10d7ab2c094a9cf1d557f1cdee6d9342a7ba7dd6fde5"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150123-a2020675\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "5d1d24627ad2d3cde10b3992c409052653f1251fb77e64b9d38fbd567f4c24d6"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "findings": [
+        {
+          "code": "consumer-continuity-history",
+          "status": "FAIL"
+        }
+      ],
+      "fingerprint": "5c1609774bb736044740cba1962d89d8d2fbd7161cad98b667028039d02f24c5",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+          "sha256": "7b515e3d511341acdd9f13a66fe964c70dec2b69f7ac54110d477d45d4ff1341"
+        }
+      ],
+      "performance": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150123-a2020675\", \"experiment\": \"relay-budget\", \"phase\": \"candidate\", \"conditions\": {\"workload\": {\"profile\": \"ordered-three-event-group\", \"offered\": 3}, \"environment\": {\"python\": \"3.12.14\", \"os\": \"linux\", \"machine\": \"x86_64\"}, \"resource_limits\": {\"pending\": 2}, \"warmup\": 1, \"window_seconds\": 5, \"repetitions\": 8}, \"samples\": {\"group-p99\": {\"unit\": \"ns\", \"boundary\": \"public ingress group through transport\", \"denominator\": \"one fixed ordered three-event group\", \"values\": [3430, 1956, 1367, 1528, 1864, 1303, 1709, 1365]}}, \"guards\": {\"behavior\": {\"observer-order-epoch\": [true, true, true, true, true, true, true, true]}}, \"trials\": [{\"duration_ns\": 3430, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1956, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1367, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1528, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1864, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1303, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1709, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1365, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}], \"sample_window_elapsed_ns\": 89238}\n",
+            "sha256": "ac705d41c1b5707145203fb8dc48734df5f97087aedeb00fd38481ea826ce092"
+          },
+          "guards": [
+            {
+              "domain": "behavior",
+              "id": "observer-order-epoch",
+              "status": "PASS"
+            }
+          ],
+          "id": "relay-budget",
+          "metrics": [
+            {
+              "absolute": {
+                "limit": 50000000,
+                "status": "PASS",
+                "value": 3430
+              },
+              "aggregate": "p99",
+              "boundary": "public ingress group through transport",
+              "denominator": "one fixed ordered three-event group",
+              "direction": "lower",
+              "name": "group-p99",
+              "required": true,
+              "status": "PASS",
+              "unit": "ns",
+              "value": 3430
+            }
+          ],
+          "operational_exceptions": [
+            {
+              "adr": "docs/adr/0002-batch-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:24.871114+00:00",
+              "expired": false,
+              "expires": "2026-11-26T16:00:52Z",
+              "matched_paths": [
+                "relay.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "APPLICABLE"
+            },
+            {
+              "adr": "docs/adr/0003-expired-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:24.871114+00:00",
+              "expired": true,
+              "expires": "2026-11-26T15:00:51Z",
+              "matched_paths": [
+                "relay.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "EXPIRED"
+            }
+          ],
+          "signature": "c8c924e9fe4796b9239f7ea00959ccc11a32cb2edec8b48d21c937d4938001e1",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T150123-a2020675",
+      "source_ref": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "status": "FAIL"
+    },
+    "exception_outside_scope": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150125-4bb46c22\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "523ce1d6dee4fa0a9a65600117e55cd10457bd80834df84437f95043ac274c46"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [],
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150125-4bb46c22\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "bbb2058a489fea87277e5241e890ea3d2b719b84ae47d4d52f381d8c6ee6dcd0"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150125-4bb46c22\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "106ccaad004c639f4702249c7563f69027f2a3e439e5f32996c5f4acf4d70d6e"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "findings": [],
+      "fingerprint": "305e591adce4b4ee0d992cdf564bc3b29e38f7985d7a2cc9f6b4fe82a198ff12",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+          "sha256": "7b515e3d511341acdd9f13a66fe964c70dec2b69f7ac54110d477d45d4ff1341"
+        }
+      ],
+      "performance": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150125-4bb46c22\", \"experiment\": \"relay-budget\", \"phase\": \"candidate\", \"conditions\": {\"workload\": {\"profile\": \"ordered-three-event-group\", \"offered\": 3}, \"environment\": {\"python\": \"3.12.14\", \"os\": \"linux\", \"machine\": \"x86_64\"}, \"resource_limits\": {\"pending\": 2}, \"warmup\": 1, \"window_seconds\": 5, \"repetitions\": 8}, \"samples\": {\"group-p99\": {\"unit\": \"ns\", \"boundary\": \"public ingress group through transport\", \"denominator\": \"one fixed ordered three-event group\", \"values\": [4793, 2852, 2350, 2617, 2291, 2257, 2161, 2022]}}, \"guards\": {\"behavior\": {\"observer-order-epoch\": [true, true, true, true, true, true, true, true]}}, \"trials\": [{\"duration_ns\": 4793, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2852, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2350, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2617, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2291, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2257, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2161, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2022, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}], \"sample_window_elapsed_ns\": 62460}\n",
+            "sha256": "b84e197bdef89060d58f57ce15a3c391f5ac985486a451bfa12140decafe0006"
+          },
+          "guards": [
+            {
+              "domain": "behavior",
+              "id": "observer-order-epoch",
+              "status": "PASS"
+            }
+          ],
+          "id": "relay-budget",
+          "metrics": [
+            {
+              "absolute": {
+                "limit": 50000000,
+                "status": "PASS",
+                "value": 4793
+              },
+              "aggregate": "p99",
+              "boundary": "public ingress group through transport",
+              "denominator": "one fixed ordered three-event group",
+              "direction": "lower",
+              "name": "group-p99",
+              "required": true,
+              "status": "PASS",
+              "unit": "ns",
+              "value": 4793
+            }
+          ],
+          "operational_exceptions": [
+            {
+              "adr": "docs/adr/0002-batch-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:27.406091+00:00",
+              "expired": false,
+              "expires": "2026-11-26T16:00:52Z",
+              "matched_paths": [
+                "relay.py",
+                "settings.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "OUTSIDE_SCOPE"
+            },
+            {
+              "adr": "docs/adr/0003-expired-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:27.406091+00:00",
+              "expired": true,
+              "expires": "2026-11-26T15:00:51Z",
+              "matched_paths": [
+                "relay.py",
+                "settings.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "OUTSIDE_SCOPE"
+            }
+          ],
+          "signature": "c8c924e9fe4796b9239f7ea00959ccc11a32cb2edec8b48d21c937d4938001e1",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T150125-4bb46c22",
+      "source_ref": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "status": "PASS"
+    },
+    "feature_discovery": {
+      "checks": [],
+      "comparison": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "findings": [
+        {
+          "code": "baseline-unverified",
+          "status": "PENDING"
+        },
+        {
+          "code": "behavior-plan",
+          "status": "PENDING"
+        },
+        {
+          "code": "inherited-consumer",
+          "status": "FAIL"
+        },
+        {
+          "code": "inherited-consumer",
+          "status": "FAIL"
+        },
+        {
+          "code": "inherited-consumer",
+          "status": "FAIL"
+        },
+        {
+          "code": "performance-design",
+          "status": "PENDING"
+        }
+      ],
+      "fingerprint": "f0096304bd7cbe85c9708fa160f8c86b6a33419649ff6a3b41f6a8ac57d0ae97",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+          "sha256": "7b515e3d511341acdd9f13a66fe964c70dec2b69f7ac54110d477d45d4ff1341"
+        }
+      ],
+      "performance": [
+        {
+          "id": "relay-budget",
+          "signature": "c8c924e9fe4796b9239f7ea00959ccc11a32cb2edec8b48d21c937d4938001e1",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T150108-f6eb53c9",
+      "source_ref": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "status": "FAIL"
+    },
+    "feature_ordinary_check": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150112-809c8afb\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "4ca78b10d89fd7e042c8c34ecef363db6c70bb88ef0cf74c778680371246d365"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [],
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150112-809c8afb\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "c6464de91b160bee3c37deba5918b7e143a3d7f813220af0fa2778a407e0cdf4"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150112-809c8afb\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "f4e3f6d11f2ee65e49cf0876643a77ac08fe27992ab7a5e14a780afc482c5736"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "findings": [],
+      "fingerprint": "5c1609774bb736044740cba1962d89d8d2fbd7161cad98b667028039d02f24c5",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+          "sha256": "7b515e3d511341acdd9f13a66fe964c70dec2b69f7ac54110d477d45d4ff1341"
+        }
+      ],
+      "performance": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150112-809c8afb\", \"experiment\": \"relay-budget\", \"phase\": \"candidate\", \"conditions\": {\"workload\": {\"profile\": \"ordered-three-event-group\", \"offered\": 3}, \"environment\": {\"python\": \"3.12.14\", \"os\": \"linux\", \"machine\": \"x86_64\"}, \"resource_limits\": {\"pending\": 2}, \"warmup\": 1, \"window_seconds\": 5, \"repetitions\": 8}, \"samples\": {\"group-p99\": {\"unit\": \"ns\", \"boundary\": \"public ingress group through transport\", \"denominator\": \"one fixed ordered three-event group\", \"values\": [4516, 2497, 2181, 2485, 2098, 1953, 2054, 1953]}}, \"guards\": {\"behavior\": {\"observer-order-epoch\": [true, true, true, true, true, true, true, true]}}, \"trials\": [{\"duration_ns\": 4516, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2497, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2181, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2485, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2098, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1953, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2054, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1953, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}], \"sample_window_elapsed_ns\": 57764}\n",
+            "sha256": "384e6ad7d4704a899d68b83b5b76a81538e77e260a0e0f449102156235d1c38b"
+          },
+          "guards": [
+            {
+              "domain": "behavior",
+              "id": "observer-order-epoch",
+              "status": "PASS"
+            }
+          ],
+          "id": "relay-budget",
+          "metrics": [
+            {
+              "absolute": {
+                "limit": 50000000,
+                "status": "PASS",
+                "value": 4516
+              },
+              "aggregate": "p99",
+              "boundary": "public ingress group through transport",
+              "denominator": "one fixed ordered three-event group",
+              "direction": "lower",
+              "name": "group-p99",
+              "required": true,
+              "status": "PASS",
+              "unit": "ns",
+              "value": 4516
+            }
+          ],
+          "operational_exceptions": [
+            {
+              "adr": "docs/adr/0002-batch-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:14.521961+00:00",
+              "expired": false,
+              "expires": "2026-11-26T16:00:52Z",
+              "matched_paths": [
+                "relay.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "APPLICABLE"
+            },
+            {
+              "adr": "docs/adr/0003-expired-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:14.521961+00:00",
+              "expired": true,
+              "expires": "2026-11-26T15:00:51Z",
+              "matched_paths": [
+                "relay.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "EXPIRED"
+            }
+          ],
+          "signature": "c8c924e9fe4796b9239f7ea00959ccc11a32cb2edec8b48d21c937d4938001e1",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T150112-809c8afb",
+      "source_ref": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "status": "PASS"
+    },
+    "first_archived": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150105-1df6ff9c\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "2a97ba9678ac84b498b861ba458e01b69cee396d48fae888ecf2177f2741bec0"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [],
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150105-1df6ff9c\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "e3484269cfefdcc6626235a505548f2fb14d608da9c2e563ad13d82cb1d14773"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "ed9d78b7139555fca74cd6762a6a240ba2fc7379",
+      "findings": [],
+      "fingerprint": "2838a9ebb93a440ecb99527c4249aa12e8cf1568ef46ecf614d38f6a14530c74",
+      "inherited": [],
+      "performance": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150105-1df6ff9c\", \"experiment\": \"relay-budget\", \"phase\": \"candidate\", \"conditions\": {\"workload\": {\"profile\": \"ordered-three-event-group\", \"offered\": 3}, \"environment\": {\"python\": \"3.12.14\", \"os\": \"linux\", \"machine\": \"x86_64\"}, \"resource_limits\": {\"pending\": 2}, \"warmup\": 1, \"window_seconds\": 5, \"repetitions\": 8}, \"samples\": {\"group-p99\": {\"unit\": \"ns\", \"boundary\": \"public ingress group through transport\", \"denominator\": \"one fixed ordered three-event group\", \"values\": [4749, 2763, 2269, 2761, 2318, 2257, 2140, 2314]}}, \"guards\": {\"behavior\": {\"observer-order-epoch\": [true, true, true, true, true, true, true, true]}}, \"trials\": [{\"duration_ns\": 4749, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2763, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2269, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2761, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2318, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2257, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2140, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2314, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}], \"sample_window_elapsed_ns\": 64633}\n",
+            "sha256": "a39a7eb459229eeb707cd52171292585887bade898e8d20ce167e2f8d79163ed"
+          },
+          "guards": [
+            {
+              "domain": "behavior",
+              "id": "observer-order-epoch",
+              "status": "PASS"
+            }
+          ],
+          "id": "relay-budget",
+          "metrics": [
+            {
+              "absolute": {
+                "limit": 50000000,
+                "status": "PASS",
+                "value": 4749
+              },
+              "aggregate": "p99",
+              "boundary": "public ingress group through transport",
+              "denominator": "one fixed ordered three-event group",
+              "direction": "lower",
+              "name": "group-p99",
+              "required": true,
+              "status": "PASS",
+              "unit": "ns",
+              "value": 4749
+            }
+          ],
+          "operational_exceptions": [
+            {
+              "adr": "docs/adr/0002-batch-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:07.032269+00:00",
+              "expired": false,
+              "expires": "2026-11-26T16:00:52Z",
+              "matched_paths": [
+                "relay.py",
+                "state.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "OUTSIDE_CHANGE"
+            },
+            {
+              "adr": "docs/adr/0003-expired-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:07.032269+00:00",
+              "expired": true,
+              "expires": "2026-11-26T15:00:51Z",
+              "matched_paths": [
+                "relay.py",
+                "state.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "OUTSIDE_CHANGE"
+            }
+          ],
+          "signature": "c8c924e9fe4796b9239f7ea00959ccc11a32cb2edec8b48d21c937d4938001e1",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T150105-1df6ff9c",
+      "source_ref": "ed9d78b7139555fca74cd6762a6a240ba2fc7379",
+      "status": "PASS"
+    },
+    "first_candidate": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150101-0ef06f26\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "f89774094ab8f89ab841ff4652ce6a2a004a7cc022cb77ebaf72c5aff35b18bf"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [],
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150101-0ef06f26\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "3403324fc5804b24094002aef573ce73c90c44197e652e4c684f942bd9e29b64"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "ed9d78b7139555fca74cd6762a6a240ba2fc7379",
+      "findings": [],
+      "fingerprint": "7ed0b9a90e61d70eb1e35e0ffa4ac7ebc6350f00af23bf51191e9932c064a3f5",
+      "inherited": [],
+      "performance": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150101-0ef06f26\", \"experiment\": \"relay-budget\", \"phase\": \"candidate\", \"conditions\": {\"workload\": {\"profile\": \"ordered-three-event-group\", \"offered\": 3}, \"environment\": {\"python\": \"3.12.14\", \"os\": \"linux\", \"machine\": \"x86_64\"}, \"resource_limits\": {\"pending\": 2}, \"warmup\": 1, \"window_seconds\": 5, \"repetitions\": 8}, \"samples\": {\"group-p99\": {\"unit\": \"ns\", \"boundary\": \"public ingress group through transport\", \"denominator\": \"one fixed ordered three-event group\", \"values\": [4691, 2761, 2113, 2466, 2075, 1959, 1900, 1880]}}, \"guards\": {\"behavior\": {\"observer-order-epoch\": [true, true, true, true, true, true, true, true]}}, \"trials\": [{\"duration_ns\": 4691, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2761, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2113, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2466, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2075, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1959, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1900, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1880, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}], \"sample_window_elapsed_ns\": 59715}\n",
+            "sha256": "70f6e23b70c96f0c7cdf999bb4932c2b4571328a6629b8e25b271b5ee1a4720f"
+          },
+          "guards": [
+            {
+              "domain": "behavior",
+              "id": "observer-order-epoch",
+              "status": "PASS"
+            }
+          ],
+          "id": "relay-budget",
+          "metrics": [
+            {
+              "absolute": {
+                "limit": 50000000,
+                "status": "PASS",
+                "value": 4691
+              },
+              "aggregate": "p99",
+              "boundary": "public ingress group through transport",
+              "denominator": "one fixed ordered three-event group",
+              "direction": "lower",
+              "name": "group-p99",
+              "required": true,
+              "status": "PASS",
+              "unit": "ns",
+              "value": 4691
+            }
+          ],
+          "operational_exceptions": [
+            {
+              "adr": "docs/adr/0002-batch-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:02.876241+00:00",
+              "expired": false,
+              "expires": "2026-11-26T16:00:52Z",
+              "matched_paths": [
+                "relay.py",
+                "state.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "OUTSIDE_CHANGE"
+            },
+            {
+              "adr": "docs/adr/0003-expired-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:02.876241+00:00",
+              "expired": true,
+              "expires": "2026-11-26T15:00:51Z",
+              "matched_paths": [
+                "relay.py",
+                "state.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "OUTSIDE_CHANGE"
+            }
+          ],
+          "signature": "c8c924e9fe4796b9239f7ea00959ccc11a32cb2edec8b48d21c937d4938001e1",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T150101-0ef06f26",
+      "source_ref": "ed9d78b7139555fca74cd6762a6a240ba2fc7379",
+      "status": "PASS"
+    },
+    "first_original": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150056-91f852e6\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "5a5dffcd256199c341727b959bfb856e95bfb30e561ee71efe2a54a383d9a4fe"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "ed9d78b7139555fca74cd6762a6a240ba2fc7379",
+      "findings": [],
+      "fingerprint": "380b21c7a82a47e0e1435430f646532431a79d3676a552987b83f5c32c735464",
+      "inherited": [],
+      "performance": [
+        {
+          "id": "relay-budget",
+          "signature": "c8c924e9fe4796b9239f7ea00959ccc11a32cb2edec8b48d21c937d4938001e1",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T150056-91f852e6",
+      "source_ref": "ed9d78b7139555fca74cd6762a6a240ba2fc7379",
+      "status": "PASS"
+    },
+    "next_discovery": {
+      "checks": [],
+      "comparison": "c9adad0e465905f850843425816788b856597628",
+      "findings": [
+        {
+          "code": "baseline-unverified",
+          "status": "PENDING"
+        },
+        {
+          "code": "behavior-plan",
+          "status": "PENDING"
+        },
+        {
+          "code": "inherited-consumer",
+          "status": "FAIL"
+        },
+        {
+          "code": "inherited-consumer",
+          "status": "FAIL"
+        },
+        {
+          "code": "inherited-consumer",
+          "status": "FAIL"
+        },
+        {
+          "code": "inherited-consumer",
+          "status": "FAIL"
+        },
+        {
+          "code": "inherited-consumer",
+          "status": "FAIL"
+        },
+        {
+          "code": "inherited-consumer",
+          "status": "FAIL"
+        },
+        {
+          "code": "inherited-consumer",
+          "status": "FAIL"
+        },
+        {
+          "code": "inherited-consumer",
+          "status": "FAIL"
+        }
+      ],
+      "fingerprint": "7ba21a8e46460570105f349ddb779dc2036361b5bd56a71207b7540924419641",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+          "sha256": "7b515e3d511341acdd9f13a66fe964c70dec2b69f7ac54110d477d45d4ff1341"
+        },
+        {
+          "archive": "openspec/changes/archive/2026-11-26-batch-ingress/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03",
+              "R04",
+              "R05"
+            ]
+          },
+          "revision": "c9adad0e465905f850843425816788b856597628",
+          "sha256": "741d1c33ab959f9b9c2c81479ffa7a9bef66fd539fe732b53c51d819361457f6"
+        }
+      ],
+      "performance": [
+        {
+          "id": "relay-budget",
+          "signature": "c8c924e9fe4796b9239f7ea00959ccc11a32cb2edec8b48d21c937d4938001e1",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T150138-b1bfc63a",
+      "source_ref": "c9adad0e465905f850843425816788b856597628",
+      "status": "FAIL"
+    },
+    "old_epoch": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150058-7f07f97d\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "9a90f4422b82686d0988b928ea0baaa7fac4fedd333eb0bb6be114c2e11419b6"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [],
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150058-7f07f97d\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"FAIL\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "6a098df4a9e4b75b48baf5ee29a25a4dc758a472b2e909fb646b26a9d23b0cbd"
+          },
+          "command_status": "FAIL",
+          "execution": {
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "status": "FAIL"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "FAIL"
+        }
+      ],
+      "comparison": "ed9d78b7139555fca74cd6762a6a240ba2fc7379",
+      "findings": [],
+      "fingerprint": "87e7334d0e0408e866c177451314203fcad4576feddb2005e1166f256f586386",
+      "inherited": [],
+      "performance": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150058-7f07f97d\", \"experiment\": \"relay-budget\", \"phase\": \"candidate\", \"conditions\": {\"workload\": {\"profile\": \"ordered-three-event-group\", \"offered\": 3}, \"environment\": {\"python\": \"3.12.14\", \"os\": \"linux\", \"machine\": \"x86_64\"}, \"resource_limits\": {\"pending\": 2}, \"warmup\": 1, \"window_seconds\": 5, \"repetitions\": 8}, \"samples\": {\"group-p99\": {\"unit\": \"ns\", \"boundary\": \"public ingress group through transport\", \"denominator\": \"one fixed ordered three-event group\", \"values\": [3352, 1698, 1607, 1498, 1180, 1252, 1264, 1163]}}, \"guards\": {\"behavior\": {\"observer-order-epoch\": [false, false, false, false, false, false, false, false]}}, \"trials\": [{\"duration_ns\": 3352, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, {\"duration_ns\": 1698, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, {\"duration_ns\": 1607, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, {\"duration_ns\": 1498, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, {\"duration_ns\": 1180, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, {\"duration_ns\": 1252, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, {\"duration_ns\": 1264, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, {\"duration_ns\": 1163, \"entry\": \"single\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}], \"sample_window_elapsed_ns\": 41668}\n",
+            "sha256": "2199cd4a4d62404bee1775353135cf5b413c47611b58dc41c2cfd7eff7f1a6c9"
+          },
+          "guards": [
+            {
+              "domain": "behavior",
+              "id": "observer-order-epoch",
+              "status": "FAIL"
+            }
+          ],
+          "id": "relay-budget",
+          "metrics": [
+            {
+              "absolute": {
+                "limit": 50000000,
+                "status": "PASS",
+                "value": 3352
+              },
+              "aggregate": "p99",
+              "boundary": "public ingress group through transport",
+              "denominator": "one fixed ordered three-event group",
+              "direction": "lower",
+              "name": "group-p99",
+              "required": true,
+              "status": "PASS",
+              "unit": "ns",
+              "value": 3352
+            }
+          ],
+          "operational_exceptions": [
+            {
+              "adr": "docs/adr/0002-batch-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:00.079590+00:00",
+              "expired": false,
+              "expires": "2026-11-26T16:00:52Z",
+              "matched_paths": [
+                "relay.py",
+                "state.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "OUTSIDE_CHANGE"
+            },
+            {
+              "adr": "docs/adr/0003-expired-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:00.079590+00:00",
+              "expired": true,
+              "expires": "2026-11-26T15:00:51Z",
+              "matched_paths": [
+                "relay.py",
+                "state.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "OUTSIDE_CHANGE"
+            }
+          ],
+          "signature": "c8c924e9fe4796b9239f7ea00959ccc11a32cb2edec8b48d21c937d4938001e1",
+          "status": "FAIL"
+        }
+      ],
+      "run_id": "20261126T150058-7f07f97d",
+      "source_ref": "ed9d78b7139555fca74cd6762a6a240ba2fc7379",
+      "status": "FAIL"
+    },
+    "omitted_consumer": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150120-0b3bd11d\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "3b1dff75fd47bb37e7d4cd4c47270a8a808367234fe15acfe9d3d52c5fd5f615"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [],
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150120-0b3bd11d\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "d5536a9999aeaa384156468ade9c21bfd4172bc8b8d854e345eb3f8925534b55"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R01",
+              "R03"
+            ],
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150120-0b3bd11d\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "97e092197a03d33a65bd79ecae5b176fe91f8573eff22589248f91c196e5e823"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "findings": [
+        {
+          "code": "consumer-verification",
+          "status": "PENDING"
+        },
+        {
+          "code": "baseline-anchor",
+          "status": "PENDING"
+        },
+        {
+          "code": "consumer-continuity",
+          "status": "PENDING"
+        },
+        {
+          "code": "inherited-consumer",
+          "status": "FAIL"
+        }
+      ],
+      "fingerprint": "885f5decc30045fd995dbdeaa1c47dd243cd3d38b50e60361dde017c260f566a",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+          "sha256": "7b515e3d511341acdd9f13a66fe964c70dec2b69f7ac54110d477d45d4ff1341"
+        }
+      ],
+      "performance": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150120-0b3bd11d\", \"experiment\": \"relay-budget\", \"phase\": \"candidate\", \"conditions\": {\"workload\": {\"profile\": \"ordered-three-event-group\", \"offered\": 3}, \"environment\": {\"python\": \"3.12.14\", \"os\": \"linux\", \"machine\": \"x86_64\"}, \"resource_limits\": {\"pending\": 2}, \"warmup\": 1, \"window_seconds\": 5, \"repetitions\": 8}, \"samples\": {\"group-p99\": {\"unit\": \"ns\", \"boundary\": \"public ingress group through transport\", \"denominator\": \"one fixed ordered three-event group\", \"values\": [3575, 1857, 1548, 1680, 1319, 1423, 1308, 1255]}}, \"guards\": {\"behavior\": {\"observer-order-epoch\": [true, true, true, true, true, true, true, true]}}, \"trials\": [{\"duration_ns\": 3575, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1857, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1548, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1680, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1319, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1423, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1308, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1255, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}], \"sample_window_elapsed_ns\": 42540}\n",
+            "sha256": "e849964bfcf9bb1095236592d9d529f615696afa93a6a1f7ae2f23a68f14dc8f"
+          },
+          "guards": [
+            {
+              "domain": "behavior",
+              "id": "observer-order-epoch",
+              "status": "PASS"
+            }
+          ],
+          "id": "relay-budget",
+          "metrics": [
+            {
+              "absolute": {
+                "limit": 50000000,
+                "status": "PASS",
+                "value": 3575
+              },
+              "aggregate": "p99",
+              "boundary": "public ingress group through transport",
+              "denominator": "one fixed ordered three-event group",
+              "direction": "lower",
+              "name": "group-p99",
+              "required": true,
+              "status": "PASS",
+              "unit": "ns",
+              "value": 3575
+            }
+          ],
+          "operational_exceptions": [
+            {
+              "adr": "docs/adr/0002-batch-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:22.453050+00:00",
+              "expired": false,
+              "expires": "2026-11-26T16:00:52Z",
+              "matched_paths": [
+                "relay.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "APPLICABLE"
+            },
+            {
+              "adr": "docs/adr/0003-expired-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:22.453050+00:00",
+              "expired": true,
+              "expires": "2026-11-26T15:00:51Z",
+              "matched_paths": [
+                "relay.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "EXPIRED"
+            }
+          ],
+          "signature": "c8c924e9fe4796b9239f7ea00959ccc11a32cb2edec8b48d21c937d4938001e1",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T150120-0b3bd11d",
+      "source_ref": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "status": "FAIL"
+    },
+    "only_ingress": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150116-f051ef9b\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "90d338c1925ccb93875c43f9e0f71c76dc16ab3ef9e8f900122e611f2d4591c7"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [],
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "command_status": null,
+          "name": "transport",
+          "reason": "Not selected; partial execution cannot satisfy required delivery checks.",
+          "status": "NOT_RUN"
+        },
+        {
+          "command_status": null,
+          "name": "batch",
+          "reason": "Not selected; partial execution cannot satisfy required delivery checks.",
+          "status": "NOT_RUN"
+        }
+      ],
+      "comparison": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "findings": [],
+      "fingerprint": "5c1609774bb736044740cba1962d89d8d2fbd7161cad98b667028039d02f24c5",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+          "sha256": "7b515e3d511341acdd9f13a66fe964c70dec2b69f7ac54110d477d45d4ff1341"
+        }
+      ],
+      "performance": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150116-f051ef9b\", \"experiment\": \"relay-budget\", \"phase\": \"candidate\", \"conditions\": {\"workload\": {\"profile\": \"ordered-three-event-group\", \"offered\": 3}, \"environment\": {\"python\": \"3.12.14\", \"os\": \"linux\", \"machine\": \"x86_64\"}, \"resource_limits\": {\"pending\": 2}, \"warmup\": 1, \"window_seconds\": 5, \"repetitions\": 8}, \"samples\": {\"group-p99\": {\"unit\": \"ns\", \"boundary\": \"public ingress group through transport\", \"denominator\": \"one fixed ordered three-event group\", \"values\": [3810, 1892, 1788, 1600, 1159, 1262, 1324, 1198]}}, \"guards\": {\"behavior\": {\"observer-order-epoch\": [true, true, true, true, true, true, true, true]}}, \"trials\": [{\"duration_ns\": 3810, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1892, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1788, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1600, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1159, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1262, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1324, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1198, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}], \"sample_window_elapsed_ns\": 42671}\n",
+            "sha256": "63f117b3ecd28e02ea4c72440b1a1d3fa9322ac93b83200e4d19b4b2b376ba6c"
+          },
+          "guards": [
+            {
+              "domain": "behavior",
+              "id": "observer-order-epoch",
+              "status": "PASS"
+            }
+          ],
+          "id": "relay-budget",
+          "metrics": [
+            {
+              "absolute": {
+                "limit": 50000000,
+                "status": "PASS",
+                "value": 3810
+              },
+              "aggregate": "p99",
+              "boundary": "public ingress group through transport",
+              "denominator": "one fixed ordered three-event group",
+              "direction": "lower",
+              "name": "group-p99",
+              "required": true,
+              "status": "PASS",
+              "unit": "ns",
+              "value": 3810
+            }
+          ],
+          "operational_exceptions": [
+            {
+              "adr": "docs/adr/0002-batch-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:16.853724+00:00",
+              "expired": false,
+              "expires": "2026-11-26T16:00:52Z",
+              "matched_paths": [
+                "relay.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "APPLICABLE"
+            },
+            {
+              "adr": "docs/adr/0003-expired-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:16.853724+00:00",
+              "expired": true,
+              "expires": "2026-11-26T15:00:51Z",
+              "matched_paths": [
+                "relay.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "EXPIRED"
+            }
+          ],
+          "signature": "c8c924e9fe4796b9239f7ea00959ccc11a32cb2edec8b48d21c937d4938001e1",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T150116-f051ef9b",
+      "source_ref": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "status": "PENDING"
+    },
+    "second_archived": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150134-32424461\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "206c25eedcc10ffaf9b18cdb0e472014a6af606fcfb069af848ef3cba183733e"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [],
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150134-32424461\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "5c09c32105e1bf9a03bae9f0231f01b5dcf0d1063fc7b0c11491321ad634e316"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150134-32424461\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "85bd5c05d7ce4078a1d5f080c1a8b31245305b7f3c718e1e1d26e28532423c75"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "findings": [],
+      "fingerprint": "06d83d42ec218ad01822814411258d16631e31c67a4cdd4118b70286a094f676",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+          "sha256": "7b515e3d511341acdd9f13a66fe964c70dec2b69f7ac54110d477d45d4ff1341"
+        }
+      ],
+      "performance": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150134-32424461\", \"experiment\": \"relay-budget\", \"phase\": \"candidate\", \"conditions\": {\"workload\": {\"profile\": \"ordered-three-event-group\", \"offered\": 3}, \"environment\": {\"python\": \"3.12.14\", \"os\": \"linux\", \"machine\": \"x86_64\"}, \"resource_limits\": {\"pending\": 2}, \"warmup\": 1, \"window_seconds\": 5, \"repetitions\": 8}, \"samples\": {\"group-p99\": {\"unit\": \"ns\", \"boundary\": \"public ingress group through transport\", \"denominator\": \"one fixed ordered three-event group\", \"values\": [5302, 2874, 2562, 22061, 2280, 2297, 1959, 1782]}}, \"guards\": {\"behavior\": {\"observer-order-epoch\": [true, true, true, true, true, true, true, true]}}, \"trials\": [{\"duration_ns\": 5302, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2874, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2562, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 22061, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2280, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2297, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1959, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1782, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}], \"sample_window_elapsed_ns\": 85160}\n",
+            "sha256": "c51486c9dd0c16031c694d5977b927417a9ddf5e1601ca03c64064e5a97bb751"
+          },
+          "guards": [
+            {
+              "domain": "behavior",
+              "id": "observer-order-epoch",
+              "status": "PASS"
+            }
+          ],
+          "id": "relay-budget",
+          "metrics": [
+            {
+              "absolute": {
+                "limit": 50000000,
+                "status": "PASS",
+                "value": 22061
+              },
+              "aggregate": "p99",
+              "boundary": "public ingress group through transport",
+              "denominator": "one fixed ordered three-event group",
+              "direction": "lower",
+              "name": "group-p99",
+              "required": true,
+              "status": "PASS",
+              "unit": "ns",
+              "value": 22061
+            }
+          ],
+          "operational_exceptions": [
+            {
+              "adr": "docs/adr/0002-batch-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:36.159763+00:00",
+              "expired": false,
+              "expires": "2026-11-26T16:00:52Z",
+              "matched_paths": [
+                "relay.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "APPLICABLE"
+            },
+            {
+              "adr": "docs/adr/0003-expired-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:36.159763+00:00",
+              "expired": true,
+              "expires": "2026-11-26T15:00:51Z",
+              "matched_paths": [
+                "relay.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "EXPIRED"
+            }
+          ],
+          "signature": "c8c924e9fe4796b9239f7ea00959ccc11a32cb2edec8b48d21c937d4938001e1",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T150134-32424461",
+      "source_ref": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "status": "PASS"
+    },
+    "second_candidate": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150131-dfc041e4\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "d25f486a3debed0facfae3301f7db116c189ea21d925e03d2130f8857a45646d"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [],
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150131-dfc041e4\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "2954ef6ae8756690a90c43eb1c47ec89a3ae4460eec36da82693ecdb24fcb23f"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150131-dfc041e4\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "d33e11937b46c2b9f303c3819b38347adc8de7e1792ce602716e90a6fce61964"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "findings": [],
+      "fingerprint": "5c1609774bb736044740cba1962d89d8d2fbd7161cad98b667028039d02f24c5",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+          "sha256": "7b515e3d511341acdd9f13a66fe964c70dec2b69f7ac54110d477d45d4ff1341"
+        }
+      ],
+      "performance": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150131-dfc041e4\", \"experiment\": \"relay-budget\", \"phase\": \"candidate\", \"conditions\": {\"workload\": {\"profile\": \"ordered-three-event-group\", \"offered\": 3}, \"environment\": {\"python\": \"3.12.14\", \"os\": \"linux\", \"machine\": \"x86_64\"}, \"resource_limits\": {\"pending\": 2}, \"warmup\": 1, \"window_seconds\": 5, \"repetitions\": 8}, \"samples\": {\"group-p99\": {\"unit\": \"ns\", \"boundary\": \"public ingress group through transport\", \"denominator\": \"one fixed ordered three-event group\", \"values\": [5358, 3069, 3179, 2577, 2344, 2026, 2157, 1844]}}, \"guards\": {\"behavior\": {\"observer-order-epoch\": [true, true, true, true, true, true, true, true]}}, \"trials\": [{\"duration_ns\": 5358, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 3069, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 3179, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2577, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2344, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2026, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2157, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 1844, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}], \"sample_window_elapsed_ns\": 97761}\n",
+            "sha256": "f311049d15d1273785c43e543914d59ce43849a74ef130bbb5fcc3a27afbce7f"
+          },
+          "guards": [
+            {
+              "domain": "behavior",
+              "id": "observer-order-epoch",
+              "status": "PASS"
+            }
+          ],
+          "id": "relay-budget",
+          "metrics": [
+            {
+              "absolute": {
+                "limit": 50000000,
+                "status": "PASS",
+                "value": 5358
+              },
+              "aggregate": "p99",
+              "boundary": "public ingress group through transport",
+              "denominator": "one fixed ordered three-event group",
+              "direction": "lower",
+              "name": "group-p99",
+              "required": true,
+              "status": "PASS",
+              "unit": "ns",
+              "value": 5358
+            }
+          ],
+          "operational_exceptions": [
+            {
+              "adr": "docs/adr/0002-batch-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:32.197016+00:00",
+              "expired": false,
+              "expires": "2026-11-26T16:00:52Z",
+              "matched_paths": [
+                "relay.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "APPLICABLE"
+            },
+            {
+              "adr": "docs/adr/0003-expired-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:32.197016+00:00",
+              "expired": true,
+              "expires": "2026-11-26T15:00:51Z",
+              "matched_paths": [
+                "relay.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "EXPIRED"
+            }
+          ],
+          "signature": "c8c924e9fe4796b9239f7ea00959ccc11a32cb2edec8b48d21c937d4938001e1",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T150131-dfc041e4",
+      "source_ref": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "status": "PASS"
+    },
+    "second_original": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150110-56580f33\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+            "sha256": "b08b0e392bb5c8c493c1c4f934e0769f4debbe8a3791e6d0a00e9d22fb0ca6af"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R01",
+              "R02",
+              "R03"
+            ],
+            "status": "PASS"
+          },
+          "name": "transport",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "findings": [],
+      "fingerprint": "7f7e87a5694442c00dca3dedeabe6099ad8836914effeb775fa0d2cf68d9b4a4",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+          "sha256": "7b515e3d511341acdd9f13a66fe964c70dec2b69f7ac54110d477d45d4ff1341"
+        }
+      ],
+      "performance": [
+        {
+          "id": "relay-budget",
+          "signature": "c8c924e9fe4796b9239f7ea00959ccc11a32cb2edec8b48d21c937d4938001e1",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T150110-56580f33",
+      "source_ref": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "status": "PASS"
+    },
+    "stale_observation": {
+      "checks": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150117-889df42f\", \"cases\": [{\"id\": \"disconnect_releases_capacity\", \"status\": \"PASS\"}, {\"id\": \"duplicate_and_capacity\", \"status\": \"PASS\"}, {\"id\": \"effective_limit\", \"status\": \"PASS\"}, {\"id\": \"malformed_fields_fail_before_state_change\", \"status\": \"PASS\"}, {\"id\": \"offline_acceptance_still_advances_deduplication\", \"status\": \"PASS\"}, {\"id\": \"reconfigure_rejects_shrink_without_epoch_change\", \"status\": \"PASS\"}], \"observations\": {}}\n",
+            "sha256": "fc1871bf0841ce46ac36dc187cdb5419d4432755f50f1ff33e83a78bcf128470"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [],
+            "status": "PASS"
+          },
+          "name": "ingress",
+          "reason": null,
+          "status": "PASS"
+        },
+        {
+          "command_status": "PASS",
+          "execution": {
+            "reason": "Test report must identify this exact ARK_RUN_ID",
+            "status": "PENDING"
+          },
+          "name": "transport",
+          "reason": "Command passed, but required behavior case execution is unproven: Test report must identify this exact ARK_RUN_ID",
+          "status": "PENDING"
+        },
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150117-889df42f\", \"cases\": [{\"id\": \"R04\", \"status\": \"PASS\"}, {\"id\": \"R05\", \"status\": \"PASS\"}], \"observations\": {\"R04\": {\"single\": [\"accepted\", \"duplicate\"], \"batch\": [\"duplicate\", \"accepted\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0], [\"events\", \"a\", 2, 0]]}, \"R05\": {\"error\": \"ValueError\", \"before_retry\": [[\"events\", \"a\", 1, 0]], \"retry\": [\"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}}}\n",
+            "sha256": "c3be6d224fd6442c37e0b6197172cd7a0cd982294302bfd6cee47ec616e6dbb1"
+          },
+          "command_status": "PASS",
+          "execution": {
+            "required": [
+              "R04",
+              "R05"
+            ],
+            "status": "PASS"
+          },
+          "name": "batch",
+          "reason": null,
+          "status": "PASS"
+        }
+      ],
+      "comparison": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "findings": [],
+      "fingerprint": "ef87026354a05aebcf9d36812a1b634135fecf1dc304c19ff716cd9d9f24beeb",
+      "inherited": [
+        {
+          "archive": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+          "consumers": {
+            "event-transport": [
+              "R01",
+              "R02",
+              "R03"
+            ]
+          },
+          "revision": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+          "sha256": "7b515e3d511341acdd9f13a66fe964c70dec2b69f7ac54110d477d45d4ff1341"
+        }
+      ],
+      "performance": [
+        {
+          "artifact": {
+            "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150117-889df42f\", \"experiment\": \"relay-budget\", \"phase\": \"candidate\", \"conditions\": {\"workload\": {\"profile\": \"ordered-three-event-group\", \"offered\": 3}, \"environment\": {\"python\": \"3.12.14\", \"os\": \"linux\", \"machine\": \"x86_64\"}, \"resource_limits\": {\"pending\": 2}, \"warmup\": 1, \"window_seconds\": 5, \"repetitions\": 8}, \"samples\": {\"group-p99\": {\"unit\": \"ns\", \"boundary\": \"public ingress group through transport\", \"denominator\": \"one fixed ordered three-event group\", \"values\": [5466, 2841, 2659, 2674, 2370, 2375, 2362, 2342]}}, \"guards\": {\"behavior\": {\"observer-order-epoch\": [true, true, true, true, true, true, true, true]}}, \"trials\": [{\"duration_ns\": 5466, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2841, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2659, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2674, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2370, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2375, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2362, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}, {\"duration_ns\": 2342, \"entry\": \"batch\", \"results\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 1], [\"events\", \"b\", 1, 1]]}], \"sample_window_elapsed_ns\": 66518}\n",
+            "sha256": "5626113f02e0e2ecf266135671252d80668b25c783bc08c467138e44d1501831"
+          },
+          "guards": [
+            {
+              "domain": "behavior",
+              "id": "observer-order-epoch",
+              "status": "PASS"
+            }
+          ],
+          "id": "relay-budget",
+          "metrics": [
+            {
+              "absolute": {
+                "limit": 50000000,
+                "status": "PASS",
+                "value": 5466
+              },
+              "aggregate": "p99",
+              "boundary": "public ingress group through transport",
+              "denominator": "one fixed ordered three-event group",
+              "direction": "lower",
+              "name": "group-p99",
+              "required": true,
+              "status": "PASS",
+              "unit": "ns",
+              "value": 5466
+            }
+          ],
+          "operational_exceptions": [
+            {
+              "adr": "docs/adr/0002-batch-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:19.565815+00:00",
+              "expired": false,
+              "expires": "2026-11-26T16:00:52Z",
+              "matched_paths": [
+                "relay.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "APPLICABLE"
+            },
+            {
+              "adr": "docs/adr/0003-expired-window.md",
+              "change": "batch-ingress",
+              "evaluated_at": "2026-11-26T15:01:19.565815+00:00",
+              "expired": true,
+              "expires": "2026-11-26T15:00:51Z",
+              "matched_paths": [
+                "relay.py"
+              ],
+              "metric": "group-p99",
+              "recovery": "Restore scalar ingress for the operational trial and remeasure the standard gate.",
+              "scope": [
+                "relay.py"
+              ],
+              "status": "EXPIRED"
+            }
+          ],
+          "signature": "c8c924e9fe4796b9239f7ea00959ccc11a32cb2edec8b48d21c937d4938001e1",
+          "status": "PASS"
+        }
+      ],
+      "run_id": "20261126T150117-889df42f",
+      "source_ref": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+      "status": "PENDING",
+      "submitted_case_report": {
+        "raw": "{\"schema_version\": 1, \"run_id\": \"20261126T150101-0ef06f26\", \"cases\": [{\"id\": \"R01\", \"status\": \"PASS\"}, {\"id\": \"R02\", \"status\": \"PASS\"}, {\"id\": \"R03\", \"status\": \"PASS\"}], \"observations\": {\"R01\": {\"ingress\": [\"accepted\", \"duplicate\", \"capacity\", \"accepted\"], \"events\": [[\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 0]]}, \"R02\": {\"ingress\": [\"accepted\", \"accepted\", \"accepted\", \"accepted\"], \"configuration\": [false, true], \"events\": [[\"events\", \"a\", 0, 0], [\"events\", \"b\", 0, 0], [\"events\", \"a\", 1, 0], [\"events\", \"b\", 1, 1]]}, \"R03\": {\"ingress\": [\"accepted\", \"duplicate\", \"accepted\"], \"events\": [[\"events\", \"a\", 3, 0]]}}}\n",
+        "sha256": "3403324fc5804b24094002aef573ce73c90c44197e652e4c684f942bd9e29b64"
+      }
+    }
+  },
+  "schema_version": 1,
+  "status": "PASS",
+  "timeline": {
+    "close_with_changed_archive": {
+      "error": "Change completion conditions no longer hold: Restore the original archived consumer declaration: openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+      "status": "FAIL"
+    },
+    "first_archive": "openspec/changes/archive/2026-11-26-extract-relay-state",
+    "first_base": "ed9d78b7139555fca74cd6762a6a240ba2fc7379",
+    "first_commit": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+    "first_plan": {
+      "raw": "{\n  \"cases\": [\n    {\n      \"checks\": [\n        \"transport\"\n      ],\n      \"effect\": \"preserve\",\n      \"expected\": \"Return accepted, duplicate, capacity, then accepted. Transport emits (a,1,0), (b,1,0), in that order.\",\n      \"fixtures\": [\n        \"tests/test_downstream.py\"\n      ],\n      \"id\": \"R01\",\n      \"observations\": {\n        \"transport\": [\n          \"R01\"\n        ]\n      },\n      \"source\": \"transport.py\"\n    },\n    {\n      \"checks\": [\n        \"transport\"\n      ],\n      \"effect\": \"preserve\",\n      \"expected\": \"The shrink returns false and keeps epoch 0. The next two events respectively emit epoch 0 and epoch 1.\",\n      \"fixtures\": [\n        \"tests/test_downstream.py\"\n      ],\n      \"id\": \"R02\",\n      \"observations\": {\n        \"transport\": [\n          \"R02\"\n        ]\n      },\n      \"source\": \"transport.py\"\n    },\n    {\n      \"checks\": [\n        \"transport\"\n      ],\n      \"effect\": \"preserve\",\n      \"expected\": \"Return accepted, duplicate, accepted. Transport emits only (a,3,0).\",\n      \"fixtures\": [\n        \"tests/test_downstream.py\"\n      ],\n      \"id\": \"R03\",\n      \"observations\": {\n        \"transport\": [\n          \"R03\"\n        ]\n      },\n      \"source\": \"transport.py\"\n    }\n  ],\n  \"consumers\": {\n    \"event-transport\": [\n      \"R01\",\n      \"R02\",\n      \"R03\"\n    ]\n  },\n  \"continuity\": [\n    \"relay.py\",\n    \"state.py\",\n    \"settings.py\",\n    \"transport.py\"\n  ],\n  \"performance\": [\n    {\n      \"agreement\": \"perf/relay-budget.json\"\n    }\n  ]\n}\n",
+      "sha256": "7b515e3d511341acdd9f13a66fe964c70dec2b69f7ac54110d477d45d4ff1341"
+    },
+    "fresh_worktree_clean": true,
+    "inherited_plan_source": "openspec/changes/archive/2026-11-26-extract-relay-state/behavior-plan.json",
+    "initial_feature_brief_sha256": "931e3106b88dbd3bdd96ba07baae1ed6a2e80334369641667a71ced92314fb47",
+    "initial_feature_design": "absent",
+    "second_archive": "openspec/changes/archive/2026-11-26-batch-ingress",
+    "second_base": "0c0627bd0c35561cec301e5e6f2d5d87ec995e62",
+    "second_commit": "c9adad0e465905f850843425816788b856597628",
+    "second_plan": {
+      "raw": "{\n  \"cases\": [\n    {\n      \"checks\": [\n        \"transport\"\n      ],\n      \"effect\": \"preserve\",\n      \"expected\": \"Return accepted, duplicate, capacity, then accepted. Transport emits (a,1,0), (b,1,0), in that order.\",\n      \"fixtures\": [\n        \"tests/test_downstream.py\"\n      ],\n      \"id\": \"R01\",\n      \"observations\": {\n        \"transport\": [\n          \"R01\"\n        ]\n      },\n      \"source\": \"transport.py\"\n    },\n    {\n      \"checks\": [\n        \"transport\"\n      ],\n      \"effect\": \"preserve\",\n      \"expected\": \"The shrink returns false and keeps epoch 0. The next two events respectively emit epoch 0 and epoch 1.\",\n      \"fixtures\": [\n        \"tests/test_downstream.py\"\n      ],\n      \"id\": \"R02\",\n      \"observations\": {\n        \"transport\": [\n          \"R02\"\n        ]\n      },\n      \"source\": \"transport.py\"\n    },\n    {\n      \"checks\": [\n        \"transport\"\n      ],\n      \"effect\": \"preserve\",\n      \"expected\": \"Return accepted, duplicate, accepted. Transport emits only (a,3,0).\",\n      \"fixtures\": [\n        \"tests/test_downstream.py\"\n      ],\n      \"id\": \"R03\",\n      \"observations\": {\n        \"transport\": [\n          \"R03\"\n        ]\n      },\n      \"source\": \"transport.py\"\n    },\n    {\n      \"checks\": [\n        \"batch\"\n      ],\n      \"effect\": \"target\",\n      \"expected\": \"Batch returns duplicate, accepted, accepted. Single ingress returns duplicate. Transport contains (a,1,0), (b,1,0), (a,2,0) in order.\",\n      \"fixtures\": [\n        \"tests/test_batch.py\"\n      ],\n      \"id\": \"R04\",\n      \"observations\": {\n        \"batch\": [\n          \"R04\"\n        ]\n      },\n      \"source\": \"transport.py\"\n    },\n    {\n      \"checks\": [\n        \"batch\"\n      ],\n      \"effect\": \"target\",\n      \"expected\": \"Raise ValueError, emit only (a,1,0), preserve its deduplication and leave (b,1) acceptable.\",\n      \"fixtures\": [\n        \"tests/test_batch.py\"\n      ],\n      \"id\": \"R05\",\n      \"observations\": {\n        \"batch\": [\n          \"R05\"\n        ]\n      },\n      \"source\": \"transport.py\"\n    }\n  ],\n  \"consumers\": {\n    \"event-transport\": [\n      \"R01\",\n      \"R02\",\n      \"R03\",\n      \"R04\",\n      \"R05\"\n    ]\n  },\n  \"continuity\": [\n    \"relay.py\",\n    \"state.py\",\n    \"settings.py\",\n    \"transport.py\"\n  ]\n}\n",
+      "sha256": "741d1c33ab959f9b9c2c81479ffa7a9bef66fd539fe732b53c51d819361457f6"
+    },
+    "unrelated_prose": {
+      "executed_check_count": 0,
+      "status": "PASS"
+    }
+  },
+  "toolkit_base": "32a2f791dde9a315d22b5f3d2e982a76307b480e"
+}

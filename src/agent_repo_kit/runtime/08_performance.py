@@ -53,6 +53,11 @@ def performance_agreement(root, relative, data=None):
     if not isinstance(source, dict) or not performance_text(source.get("clause")):
         raise KitError(f"Performance agreement {relative} needs source.path and source.clause")
     safe(root, source.get("path"))
+    exceptions = agreement.get("exceptions", [])
+    if not isinstance(exceptions, list) or any(not isinstance(path, str) for path in exceptions) or len(set(exceptions)) != len(exceptions):
+        raise KitError(f"Performance agreement {relative} needs distinct exception ADR paths")
+    for path in exceptions:
+        safe(root, path)
     conditions = agreement.get("conditions")
     if (not isinstance(conditions, dict)
             or not all(conditions.get(key) not in (None, "", [], {}) for key in ("workload", "environment", "resource_limits"))
@@ -515,7 +520,7 @@ def performance_binding_files(root, p, change):
     paths = set()
     for relative in performance_registry(root, p).values():
         agreement = performance_agreement(root, relative)
-        paths.update([relative, *agreement["inputs"], agreement["source"]["path"]])
+        paths.update([relative, *agreement["inputs"], agreement["source"]["path"], *agreement.get("exceptions", [])])
     if change:
         directory, _ = change_at(root, p, change)
         for item in performance_plan(behavior_plan(root, p, change)):
@@ -524,6 +529,7 @@ def performance_binding_files(root, p, change):
             paths.add(relative)
             paths.update(performance_reference(root, p, directory, change, value)
                          for value in [*agreement["inputs"], agreement["source"]["path"]])
+            paths.update(agreement.get("exceptions", []))
             if item.get("decision"):
                 paths.add(item["decision"])
     return sorted(path for path in paths if path != ".")
@@ -741,6 +747,43 @@ def performance_run(root, p, directory, metadata, contract, phase, refs, fingerp
     return result, None
 
 
+def performance_exceptions(root, p, metadata, contract, changed):
+    """Report time-limited operational decisions without changing the measured gate."""
+    agreement = contract[1]
+    affected = sorted(path for path in changed if performance_matches(contract, [path]))
+    checked = datetime.now(timezone.utc)
+    decisions = []
+    for relative in agreement.get("exceptions", []):
+        path = safe(root, relative)
+        row = {"adr": relative, "status": "INVALID", "evaluated_at": checked.isoformat()}
+        decisions.append(row)
+        if not under(relative, p["paths"]["adr"]) or not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+            identity, metric, change = proposal_field(text, "Performance-Exception").split()
+            expiry = proposal_field(text, "Expires")
+            deadline = datetime.strptime(expiry, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+            scope = [part.strip().strip("`") for part in proposal_field(text, "Exception-Scope").split(",")]
+            recovery = proposal_field(text, "Recovery")
+            for value in scope:
+                safe(root, value)
+        except (KitError, ValueError, OSError):
+            continue
+        if (identity != agreement["id"] or metric not in agreement["metrics"] or not ID.fullmatch(change) or not recovery
+                or (adr_status(text) or (None,))[0] != "Accepted" or accepted_adr_findings(root, p, [relative])):
+            continue
+        if metadata["id"] != change:
+            status = "OUTSIDE_CHANGE"
+        elif not affected or not all(any(under(file, prefix) for prefix in scope) for file in affected):
+            status = "OUTSIDE_SCOPE"
+        else:
+            status = "EXPIRED" if checked >= deadline else "APPLICABLE"
+        row.update(status=status, change=change, metric=metric, expires=expiry, scope=scope,
+                   expired=checked >= deadline, matched_paths=affected, recovery=recovery)
+    return decisions
+
+
 def verify_performance(root, p, directory, metadata, phase, refs, changed, catalogs, fingerprint_before,
                        run_dir, selected, findings):
     contracts, issues = performance_findings(root, p, directory, metadata, phase, changed, *catalogs)
@@ -749,17 +792,16 @@ def verify_performance(root, p, directory, metadata, phase, refs, changed, catal
     for _, contract in sorted(contracts.items()):
         row, snapshot = performance_run(root, p, directory, metadata, contract, phase, refs,
                                         fingerprint_before, run_dir, selected, findings)
+        if phase == "delivery" and contract[1].get("exceptions"):
+            row["operational_exceptions"] = performance_exceptions(root, p, metadata, contract, changed)
         performance.append(row)
         if snapshot:
             snapshots.append((row["id"], snapshot))
     return performance, snapshots
 
 
-def performance_close(root, p, directory, metadata, result):
+def performance_close(root, p, directory, metadata, result, refs, actual):
     base = result.get("base")
-    origin = target_original(root, p, directory, metadata)
-    refs = change_verification_refs(root, p, directory, metadata, "delivery", base, origin)
-    actual = verification_diff(root, p, refs[0], metadata["id"])
     authority, governed = performance_context(root, p, directory, metadata, base, actual)
     changed = scoped_performance_diff(metadata, actual[0], governed)
     contracts, findings = performance_findings(root, p, directory, metadata, "delivery", changed, *authority)
