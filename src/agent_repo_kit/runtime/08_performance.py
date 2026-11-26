@@ -84,17 +84,75 @@ def performance_policy(root, p, ref=None):
     return performance_registry(root, json.loads(stored)) if stored else {}
 
 
-def performance_catalog(root, p, ref=None):
+def performance_file(root, ref, relative):
+    path = safe(root, relative)
+    return git_file(root, ref, relative) if ref else path.read_bytes() if path.is_file() else None
+
+
+def performance_entry(root, identity, path, raw):
+    if raw is None:
+        raise KitError(f"Registered performance agreement is missing: {path}")
+    agreement = performance_agreement(root, path, raw)
+    if identity != agreement["id"]:
+        raise KitError(f"Performance agreement ID must match its registry entry {identity}")
+    return path, agreement, digest(raw)
+
+
+def authority_clause_present(agreement, raw):
+    clause = r"(?<![\w-])" + re.escape(agreement["source"]["clause"]) + r"(?![\w-])"
+    return raw is not None and bool(re.search(clause, raw.decode("utf-8")))
+
+
+def performance_catalog(root, p, ref=None, *, tolerate_incomplete=False, complete=False):
+    policy = p
+    if ref is not None:
+        raw = git_file(root, ref, POLICY)
+        try:
+            policy = json.loads(raw) if raw else {}
+            registry = performance_registry(root, policy)
+        except (KitError, AttributeError, TypeError, ValueError):
+            if tolerate_incomplete:
+                return {}
+            raise
+    else:
+        registry = performance_registry(root, policy)
     catalog = {}
-    for identity, path in performance_policy(root, p, ref).items():
-        file = safe(root, path)
-        raw = git_file(root, ref, path) if ref else file.read_bytes() if file.is_file() else None
-        if raw is None:
-            raise KitError(f"Registered performance agreement is missing at {ref or 'worktree'}:{path}")
-        agreement = performance_agreement(root, path, raw)
-        if identity != agreement["id"]:
-            raise KitError(f"Performance agreement ID must match its registry entry {identity}")
-        catalog[identity] = (path, agreement, digest(raw))
+    for identity, path in registry.items():
+        try:
+            entry = performance_entry(root, identity, path, performance_file(root, ref, path))
+            agreement = entry[1]
+            if complete and (not authority_clause_present(agreement, performance_file(root, ref, agreement["source"]["path"]))
+                             or any(performance_file(root, ref, name) is None for name in agreement["inputs"])
+                             or not any(item.get("name") == agreement["check"] and performance_collector(item)
+                                        for item in policy.get("checks", []))):
+                continue
+            catalog[identity] = entry
+        except (KitError, AttributeError, OSError, TypeError, ValueError):
+            if not tolerate_incomplete:
+                raise
+    return catalog
+
+
+def stored_performance_entry(root, entry):
+    path, _, sha = entry
+    raw = performance_file(root, None, path)
+    if raw is None or digest(raw) != sha:
+        raise KitError(f"Performance agreement changed while recording local governance: {path}")
+    return {"path": path, "raw": raw.decode("utf-8"), "sha256": sha}
+
+
+def local_performance_catalog(root, exclude_change=None):
+    known = local_governance(root)
+    catalog = {}
+    for identity, retained in (known["agreements"] if known else {}).items():
+        if exclude_change is not None and retained.get("change") == exclude_change:
+            retained = retained.get("previous")
+        if retained is None:
+            continue
+        raw = retained["raw"].encode()
+        if retained["sha256"] != digest(raw):
+            raise KitError(f"Restore the retained original performance agreement: {identity}")
+        catalog[identity] = performance_entry(root, identity, retained["path"], raw)
     return catalog
 
 
@@ -124,7 +182,11 @@ def archived_performance_transition(root, p, ref, incumbent, target, exclude_cha
         change = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", folder.rsplit("/", 1)[1])
         if change == exclude_change or folder + "/proposal.md" not in files:
             continue
-        for item in performance_plan(json.loads(git_file(root, ref, plan_path))):
+        try:
+            plan = performance_plan(json.loads(git_file(root, ref, plan_path)))
+        except (KitError, AttributeError, TypeError, ValueError):
+            continue
+        for item in plan:
             if item.get("replaces") != target[1]["id"]:
                 continue
             path = item["agreement"]
@@ -133,23 +195,42 @@ def archived_performance_transition(root, p, ref, incumbent, target, exclude_cha
                 path = folder + "/" + path[len(prefix):]
             raw = git_file(root, ref, path)
             has_delta = any(name.startswith(folder + "/specs/") and name.endswith(".md") for name in files)
-            if raw and digest(raw) == target[2] and performance_transition(root, p, item, incumbent, target, has_delta, ref):
-                return True
+            if raw and digest(raw) == target[2]:
+                try:
+                    if performance_transition(root, p, item, incumbent, target, has_delta, ref):
+                        return True
+                except (KitError, OSError, TypeError, ValueError):
+                    continue
     return False
 
 
 def accepted_performance_catalog(root, p, ref="HEAD", *, exclude_change=None):
-    """Advance registered agreements only through authorized, committed archive transitions."""
-    registrations = git(root, "log", "--first-parent", "--format=%H", ref, "--", POLICY, optional=True)
-    paths = {path for rev in (registrations or b"").decode().splitlines()
-             for path in performance_policy(root, p, rev).values()}
+    """Start from complete authority, then advance only through approved archives."""
+    source = governance_source(root)
+    if source == "local":
+        return local_performance_catalog(root, exclude_change)
+    if source == "shallow":
+        return {}
+    history = git(root, "log", "--first-parent", "--format=%H", ref, "--", POLICY, optional=True)
+    paths = set()
+    for revision in (history or b"").decode().splitlines():
+        try:
+            paths.update(performance_policy(root, p, revision).values())
+        except (KitError, AttributeError, TypeError, ValueError):
+            continue
     if not paths:
         return {}
-    revisions = git(root, "log", "--first-parent", "--reverse", "--format=%H", ref,
-                    "--", POLICY, *sorted(paths), p["paths"]["changes"] + "/archive", optional=True)
+    archive = p["paths"]["changes"] + "/archive"
+    def revisions(tracked):
+        raw = git(root, "log", "--first-parent", "--reverse", "--format=%H", ref, "--", *sorted(tracked), optional=True)
+        return (raw or b"").decode().splitlines()
+    tracked = {POLICY, archive, *paths}
+    path_history = revisions(tracked)
+    inputs = {name for rev in path_history for _, agreement, _ in performance_catalog(root, p, rev, tolerate_incomplete=True).values()
+              for name in [agreement["source"]["path"], *agreement["inputs"]]}
     accepted = {}
-    for revision in (revisions or b"").decode().splitlines():
-        for identity, target in performance_catalog(root, p, revision).items():
+    for revision in revisions(tracked | inputs):
+        for identity, target in performance_catalog(root, p, revision, tolerate_incomplete=True, complete=True).items():
             incumbent = accepted.get(identity)
             if incumbent is None or (incumbent != target and archived_performance_transition(
                     root, p, revision, incumbent, target, exclude_change)):
@@ -176,7 +257,8 @@ def performance_changed_paths(p, catalogs, changed, renames):
 def performance_context(root, p, directory, metadata, base, actual_diff):
     previous = accepted_performance_catalog(root, p, exclude_change=metadata["id"])
     current = performance_catalog(root, p)
-    if not (previous or current):
+    plans = planned_performance(root, p, directory, metadata["id"])
+    if not (previous or current or plans):
         return previous, current, set()
     # The proposal boundary follows policy history, independently of the behavior anchor.
     boundary = change_history_ref(root, p, directory, metadata["id"])
@@ -189,7 +271,10 @@ def performance_context(root, p, directory, metadata, base, actual_diff):
         governed_paths, governed_renames = verification_diff(root, p, boundary)
         paths = set(paths) | set(governed_paths)
         renames = set(renames) | set(governed_renames)
-    return previous, current, performance_changed_paths(p, (previous, current), paths, renames)
+    if governance_source(root) == "local":
+        paths = {path for path in paths if change_includes_path(metadata, path)}
+    planned = {key: row for key, (_, row) in plans.items()}
+    return previous, current, performance_changed_paths(p, (previous, current, planned), paths, renames)
 
 
 def performance_plan(plan):
@@ -212,6 +297,53 @@ def performance_reference(root, p, directory, change, relative):
     return relative
 
 
+def planned_performance(root, p, directory, change, *, tolerate_incomplete=False):
+    result = {}
+    try:
+        plan = performance_plan(behavior_plan(root, p, change))
+    except (KitError, OSError, TypeError, ValueError):
+        if tolerate_incomplete:
+            return result
+        raise
+    for item in plan:
+        logical = item["agreement"]
+        physical = performance_reference(root, p, directory, change, logical)
+        try:
+            agreement = performance_agreement(root, physical)
+            identity = agreement["id"]
+            if identity in result:
+                raise KitError(f"Duplicate performance agreement {identity} in behavior plan")
+            result[identity] = (item, (logical, agreement, digest(safe(root, physical).read_bytes())))
+        except (KitError, OSError, TypeError, ValueError):
+            if not tolerate_incomplete:
+                raise
+    return result
+
+
+def active_performance_paths(root, p, changed):
+    """Discover applicable plan scopes before the common change selector runs."""
+    catalogs = []
+    for directory in change_directories(root, p, archived=True):
+        archive = directory.parent.name == "archive"
+        if archive and not any(under(path, directory.relative_to(root).as_posix()) for path in changed):
+            continue
+        metadata = read_json(directory / "ark.json") if (directory / "ark.json").is_file() else file_change_metadata(root, p, directory)
+        plans = planned_performance(root, p, directory, metadata["id"], tolerate_incomplete=True)
+        if plans:
+            catalogs.append({key: entry for key, (_, entry) in plans.items()})
+    return catalogs
+
+
+def unproven_performance(root, previous, current, identities):
+    source = governance_source(root)
+    recovery = {"shallow": "Restore complete Git history; a visible comparison commit cannot establish prior acceptance.",
+                "local": "Restore the original local governance receipt or verify an approved archive.",
+                "git": "Supply a complete registered authority in the accepted history or verify its approved archive."}[source]
+    return [{"status": "PENDING", "code": "performance-origin", "id": identity,
+             "message": f"Trusted accepted performance agreement {identity} is missing. {recovery}"}
+            for identity in sorted(set(identities) & (current.keys() - previous.keys()))]
+
+
 def performance_receipts(root, p, directory, change):
     """Keep first published receipts even if the active plan or live pointer is removed."""
     name = "performance-baselines.json"
@@ -228,34 +360,32 @@ def performance_receipts(root, p, directory, change):
 
 
 def performance_findings(root, p, directory, metadata, phase, changed, previous, current):
-    plan = performance_plan(behavior_plan(root, p, metadata["id"]))
+    plans = planned_performance(root, p, directory, metadata["id"])
     receipts, published = performance_receipts(root, p, directory, metadata["id"])
-    if not current and not previous and not plan and not receipts and not published:
+    if not current and not previous and not plans and not receipts and not published:
         return {}, []
     findings = [{"status": "PENDING", "code": "performance-frozen-plan",
                  "message": f"Restore the original published receipt for experiment {identity}."}
                 for identity, original in published.items() if receipts.get(identity) != original]
     applicable = {}
+    without_history = governance_source(root) == "local"
     for identity in sorted(current.keys() | previous.keys()):
         before, after = previous.get(identity), current.get(identity)
         contract = before or after
-        declared = phase == "ready" and (
+        declared = (phase == "ready" or without_history and before is None) and (
             any(change_includes_path(metadata, path) for path in performance_paths(contract) if path != ".")
             or any(performance_matches(contract, [scope]) for scope in metadata["scope"] if scope != "."
                    and change_includes_path(metadata, scope)))
         if declared or performance_matches(contract, changed) or after != before and POLICY in changed:
             applicable[identity] = contract
-    seen, authorized = set(), set()
-    for item in plan:
-        path = item["agreement"]
-        resolved = performance_reference(root, p, directory, metadata["id"], path)
-        agreement = performance_agreement(root, resolved)
-        identity = agreement["id"]
-        if identity in seen:
-            raise KitError(f"Duplicate performance agreement {identity} in behavior plan")
-        seen.add(identity)
-        target = (path, agreement, digest(safe(root, resolved).read_bytes()))
-        incumbent = previous.get(identity) or current.get(identity)
+    authorized = set()
+    archived_publication = set()
+    for identity, (item, target) in plans.items():
+        incumbent = previous.get(identity)
+        if (incumbent is None and identity in current and directory.parent.name == "archive"
+                and current[identity][2] == target[2] and identity in receipts
+                and (governance_source(root) == "git" or local_governance(root) is not None)):
+            archived_publication.add(identity)
         if incumbent and incumbent != target:
             marker = f"{identity} {incumbent[2]} {target[2]}"
             has_delta = any(f.is_file() for f in (directory / "specs").glob("**/*.md"))
@@ -276,8 +406,9 @@ def performance_findings(root, p, directory, metadata, phase, changed, previous,
         if before != after and not synchronized:
             findings.append({"status": "FAIL", "code": "performance-current-policy",
                              "message": f"Keep accepted performance agreement {identity} unchanged during the Change. Put a proposed replacement in the behavior plan and sync after native archive."})
+    findings.extend(unproven_performance(root, previous, current, applicable.keys() - archived_publication))
     for identity, anchor in (receipts | published).items():
-        if identity not in seen and (anchor.get("explicit") or identity not in previous and identity not in current):
+        if identity not in plans and (anchor.get("explicit") or identity not in previous and identity not in current):
             findings.append({"status": "PENDING", "code": "performance-frozen-plan",
                              "message": f"Restore frozen experiment {identity} and its original agreement for this Change."})
     if applicable:
@@ -317,9 +448,8 @@ def performance_input_signature(root, p, directory, change, contract, check, pla
     for path in references:
         file = safe(root, performance_reference(root, p, directory, change, path))
         inputs[path] = digest(file.read_bytes()) if file.is_file() else None
-    source = safe(root, performance_reference(root, p, directory, change, agreement["source"]["path"]))
-    clause = r"(?<![\w-])" + re.escape(agreement["source"]["clause"]) + r"(?![\w-])"
-    if None in inputs.values() or not re.search(clause, source.read_text(encoding="utf-8")):
+    source = performance_reference(root, p, directory, change, agreement["source"]["path"])
+    if None in inputs.values() or not authority_clause_present(agreement, performance_file(root, None, source)):
         raise KitError(f"Performance agreement {agreement['id']} needs real input files and an identifiable authority clause")
     return {"inputs": inputs, "collector": check, "agreement": agreement}
 
@@ -455,6 +585,9 @@ def performance_run(root, p, directory, metadata, contract, phase, refs, fingerp
     relative, agreement, _ = contract
     identity = agreement["id"]
     result = {"id": identity, "agreement": relative, "source": agreement["source"], "schema_version": 1}
+    unproven = next((item for item in findings if item["code"] == "performance-origin" and item.get("id") == identity), None)
+    if unproven:
+        return {**result, "status": "PENDING", "reason": unproven["message"]}, None
     compare = any("relative_max_regression_pct" in metric for metric in agreement["metrics"].values())
     check = next((check for check in p["checks"] if check["name"] == agreement["check"]), None)
     required_phases = {"ready", "delivery"} if compare else {"delivery"}
@@ -569,7 +702,7 @@ def performance_close(root, p, directory, metadata, result):
     base = result.get("base")
     origin = target_original(root, p, directory, metadata)
     refs = change_verification_refs(root, p, directory, metadata, "delivery", base, origin)
-    actual = verification_diff(root, p, refs[0])
+    actual = verification_diff(root, p, refs[0], metadata["id"])
     previous, current, governed = performance_context(root, p, directory, metadata, base, actual)
     changed = {path for path in governed | set(actual[0]) if change_includes_path(metadata, path)}
     contracts, findings = performance_findings(root, p, directory, metadata, "delivery", changed, previous, current)

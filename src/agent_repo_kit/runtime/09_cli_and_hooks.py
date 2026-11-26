@@ -96,7 +96,7 @@ def ci_verify(root, p, base, local=False):
     changed, renames = changed_diff(root, base)
     without_git = git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None
     if local and without_git:
-        changed = sorted(inventory_files(root, p))
+        changed = local_verification_paths(root, p)
     immutable = []
     comparison = git(root, "merge-base", base, "HEAD").decode().strip() if base else "HEAD"
     for relative in changed:
@@ -112,7 +112,8 @@ def ci_verify(root, p, base, local=False):
     immutable.extend(accepted_adr_findings(root, p, changed))
     existing_performance = accepted_performance_catalog(root, p)
     current_performance = performance_catalog(root, p)
-    performance_paths_changed = performance_changed_paths(p, (existing_performance, current_performance), changed, renames)
+    catalogs = [existing_performance, current_performance, *active_performance_paths(root, p, changed)]
+    performance_paths_changed = performance_changed_paths(p, catalogs, changed, renames)
     behavior = candidate_behavior_paths(root, p, changed, comparison, renames, governed=performance_paths_changed)
     lightweight = set()
     for path in safe(root, ".ai/notes").glob("*.json"):
@@ -158,9 +159,13 @@ def ci_verify(root, p, base, local=False):
             if "performance" in report:
                 row.update(performance=report["performance"], fingerprint=report["fingerprint"])
             results.append(row)
-    if not any(row.get("phase") == "delivery" for row in results) and any(current_performance.get(identity) != old for identity, old in existing_performance.items()):
-        results.append({"status": "FAIL", "code": "performance-current-policy",
-                        "message": "An accepted performance agreement was changed or removed without a scoped Change and decision."})
+    if not any(row.get("phase") == "delivery" for row in results):
+        relevant = {key for key, row in current_performance.items()
+                    if without_git or POLICY in changed or performance_matches(row, changed)}
+        results.extend(unproven_performance(root, existing_performance, current_performance, relevant))
+        if any(current_performance.get(identity) != old for identity, old in existing_performance.items()):
+            results.append({"status": "FAIL", "code": "performance-current-policy",
+                            "message": "An accepted performance agreement was changed or removed without a scoped Change and decision."})
     light_checks = []
     light_findings = []
     if lightweight:

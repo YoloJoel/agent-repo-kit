@@ -1004,3 +1004,16 @@ ordinary Changes matched by affected paths, including mapped shared configuratio
 - GIVEN a registered performance agreement and a more recent behavior anchor
 - WHEN an active Change proposes weaker metrics or an edited approval
 - THEN ready, delivery and check retain the accepted agreements from Git policy history and require an unmodified Accepted decision for an authorized replacement
+
+#### Scenario: Admission requires complete governance evidence
+
+- GIVEN incomplete Git history or a registered agreement whose authority could not be verified
+- WHEN a Change affects that agreement
+- THEN verification reports missing acceptance evidence and preserves the last verified agreement, if any
+- AND complete history or the original local governance receipt can reestablish the applicable authority
+
+#### Scenario: Performance scope follows both rename endpoints
+
+- GIVEN a performance path registered globally or in an active experiment and a rename across declared scope
+- WHEN local verification reads the candidate difference
+- THEN it checks both rename endpoints under the common scope rules

@@ -317,7 +317,10 @@ def init_repo(root, mode="auto", agents=None, hooks=False, ci=False, upgrade=Fal
         p["skill_delivery"] = "repository" if copy_skills else "installed"
         writes = {POLICY: dump(p)}
         if not safe(root, ".ai/established.json").exists():
-            writes[".ai/established.json"] = dump({"files": {path: {"sha256": sha, "change": None} for path, sha in scoped_sources(root, p, p["source_paths"]).items()}})
+            ledger = {"files": {path: {"sha256": sha, "change": None} for path, sha in scoped_sources(root, p, p["source_paths"]).items()}}
+            if not old_manifest and governance_source(root) == "local":
+                ledger["governance"] = local_governance_capture(root, p)
+            writes[".ai/established.json"] = dump(ledger)
         owned = dict(old_manifest.get("files", {}))
         retired, preserved_custom = [], []
         if upgrade:

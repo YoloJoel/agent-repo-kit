@@ -600,12 +600,12 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
         refs = change_verification_refs(root, p, directory, metadata, phase, base, origin)
     comparison, original_ref, trusted_origin = refs
     if diff is None:
-        diff = verification_diff(root, p, comparison) if comparison or candidate_paths is None else ([], [])
+        diff = verification_diff(root, p, comparison, change) if comparison or candidate_paths is None else ([], [])
     actual_paths, renames = diff
     changed = actual_paths if candidate_paths is None else candidate_paths
     findings = []
     scope_paths = candidate_behavior_paths(root, p, actual_paths, comparison, renames, governed=governed)
-    if (comparison or governed) and peer_scopes is not None:
+    if (comparison or governed and governance_source(root) != "local") and peer_scopes is not None:
         outside = [path for path in scope_paths
                    if not any(change_includes_path(item, path) for item in (metadata, *peer_scopes))]
         if outside:
@@ -1169,10 +1169,10 @@ def candidate_behavior_paths(root, p, changed, comparison, renames=(), *, govern
     return sorted(behavior | managed_rename_paths(behavior, renames))
 
 
-def verification_diff(root, p, comparison):
+def verification_diff(root, p, comparison, change=None):
     paths, renames = changed_diff(root, comparison=comparison)
     if not paths and git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None:
-        return list(inventory_files(root, p)), renames
+        return local_verification_paths(root, p, change), renames
     return paths, renames
 
 
@@ -1185,13 +1185,13 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         target_origin = target_original(root, p, directory, metadata)
         refs = change_verification_refs(root, p, directory, metadata, phase, base, target_origin)
         comparison, original_ref, _ = refs
-        actual_diff = verification_diff(root, p, comparison) if comparison or candidate_paths is None else ([], [])
+        actual_diff = verification_diff(root, p, comparison, change) if comparison or candidate_paths is None else ([], [])
         previous, current, governed = (performance_context(root, p, directory, metadata, base, actual_diff)
                                         if phase in {"ready", "delivery"} else ({}, {}, set()))
         findings += change_findings(root, p, change, phase, refs=refs, candidate_paths=candidate_paths,
                                     peer_scopes=peer_scopes or (), diff=actual_diff, governed=governed)
-        if phase == "delivery":
-            findings += delivery_adr_findings(root, p, directory, metadata, actual_diff[0] + changed_files(root, base))
+        if phase in {"ready", "delivery"}:
+            findings += change_adr_findings(root, p, directory, metadata, actual_diff[0] + changed_files(root, base))
     elif phase != "structure":
         raise KitError("A ready/delivery verification needs --change ID")
     start_fingerprint = fingerprint(root, p, change)
@@ -1322,6 +1322,8 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                     previous = {"sha256": prior["sha256"], "change": prior["change"]}
                 files[relative] = {"sha256": current.get(relative), "change": change, "previous": previous}
             atomic(established_path, dump(established))
+        if phase == "delivery" and report["status"] == "PASS":
+            persist_local_governance(root, p, directory, change_metadata, report)
         atomic(directory / "verification.json", dump(report))
         lines = [f"# Verification: {change}", "", f"Conclusion: {report['status']}", f"Phase: {phase}", f"Fingerprint: {start_fingerprint}", f"Run: {run_id}", "", "## Findings", ""]
         lines += [f"- {x['status']}: {x['message']}" for x in findings] or ["- No structural findings. This does not establish semantic completeness."]
