@@ -13,6 +13,7 @@ from bisect import bisect_left, bisect_right
 from collections import Counter
 import contextlib
 import fnmatch
+from functools import lru_cache
 import hashlib
 import html
 from importlib.machinery import BYTECODE_SUFFIXES, EXTENSION_SUFFIXES, FrozenImporter

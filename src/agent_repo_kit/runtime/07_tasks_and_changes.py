@@ -1143,7 +1143,7 @@ def file_change_scope(root, p, proposal, ref=None, *, details=False):
     return metadata
 
 
-def file_change_metadata(root, p, directory):
+def file_change_metadata(root, p, directory, *, recovered_scope=None):
     """Read ordinary change documents; no toolkit-owned lifecycle or sidecar is needed."""
     name = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name) if directory.parent.name == "archive" else directory.name
     proposal = (directory / "proposal.md").read_text(encoding="utf-8")
@@ -1151,9 +1151,9 @@ def file_change_metadata(root, p, directory):
     kind = proposal_field(proposal, "Kind")
     records = [item for path in deltas for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)]
     removed = [item["id"] for item in records if item["section"] == "REMOVED"]
-    scope, scope_unverified = None, False
-    scope_revision = native_scope_revision(root)
-    if directory.parent.name == "archive":
+    scope, scope_unverified = recovered_scope, False
+    scope_revision = native_scope_revision(root) if scope is None else None
+    if scope is None and directory.parent.name == "archive":
         relative = (directory / "proposal.md").relative_to(root).as_posix()
         ref = recorded_paths(root, relative).get(relative)
         archived_proposal = git_file(root, ref, relative) if ref else (directory / "proposal.md").read_bytes()

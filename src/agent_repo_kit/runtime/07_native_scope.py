@@ -113,6 +113,84 @@ def native_scope_legacy_claim(root, directory, change, ref):
     return {**consumer["delivery"], "scope": consumer["scope"], "change": change} if consumer else {}
 
 
+def materialize_legacy_tree(root, revision, snapshot):
+    entries = git(root, "ls-tree", "-r", "-z", revision)
+    # Stream regular Git blobs without checkout filters or archived executables.
+    with subprocess.Popen(["git", "-C", str(root), "cat-file", "--batch"], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as reader:
+        try:
+            for entry in entries.split(b"\0"):
+                if not entry:
+                    continue
+                header, name = entry.split(b"\t", 1)
+                mode, _, opaque = header.split()
+                if mode not in {b"100644", b"100755"}:
+                    continue
+                target = snapshot / repository_path(name.decode())
+                reader.stdin.write(opaque + b"\n")
+                reader.stdin.flush()
+                object_id, kind, size = reader.stdout.readline().split()
+                if object_id != opaque or kind != b"blob":
+                    raise KitError("Historical fingerprint input is unavailable")
+                size = int(size)
+                content = reader.stdout.read(size)
+                if len(content) != size or reader.stdout.read(1) != b"\n":
+                    raise KitError("Incomplete historical fingerprint input")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+        finally:
+            reader.stdin.close()
+
+
+@lru_cache(maxsize=8)
+def prove_legacy_native_scope(root, revision, relative, proposal, expected):
+    if git_file(root, revision, f"{relative}/proposal.md") != proposal:
+        return None
+    try:
+        with tempfile.TemporaryDirectory(prefix="ark-legacy-evidence-") as temporary:
+            snapshot = Path(temporary)
+            materialize_legacy_tree(root, revision, snapshot)
+            policy = policy_at(snapshot)
+            # External roots are live machine-local inputs, not historical Git evidence.
+            if read_json(safe(snapshot, ".ai/external-review.json"), {}).get("dependencies"):
+                return None
+            included, omitted, _, _ = proposal_scope_paths(root, policy, proposal.decode(), revision, legacy=True)
+            scope = proposal_scope_metadata(policy, included, omitted)
+            directory = safe(snapshot, relative)
+            metadata = file_change_metadata(snapshot, policy, directory, recovered_scope=scope)
+            actual = fingerprint(snapshot, policy, metadata["id"], legacy_context=(directory, metadata))
+            return scope if actual == expected else None
+    except (KitError, AttributeError, KeyError, OSError, TypeError, ValueError):
+        return None
+
+
+def legacy_delivery_source(root, ref, report, owner):
+    source = report.get("source_ref")
+    if (report.get("status") != "PASS" or report.get("phase") != "delivery" or report.get("change") != owner
+            or not re.fullmatch(r"[0-9]{8}T[0-9]{6}-[a-f0-9]{8}", str(report.get("run_id")))
+            or not re.fullmatch(r"[0-9a-f]{64}", str(report.get("fingerprint")))
+            or not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", source)
+            or git(root, "merge-base", "--is-ancestor", source, ref, optional=True) is None):
+        return None
+    return source
+
+
+def legacy_report_scope(root, directory, proposal, ref, policy):
+    report = native_verification_report(root, directory, ref)
+    owner = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name)
+    source = legacy_delivery_source(root, ref, report, owner)
+    if (not source or report.get("schema_version") != 1
+            or report.get("specification_state") != "proposed; native tool owns synchronization and archive"):
+        return None
+    active = policy["paths"]["changes"] + "/" + owner
+    archive = directory.relative_to(root).as_posix()
+    for revision, relative in ((source, active), (ref, archive)):
+        scope = prove_legacy_native_scope(root, revision, relative, proposal, report["fingerprint"])
+        if scope is not None:
+            return scope
+    return None
+
+
 def legacy_native_scope(root, directory, proposal, ref, claim):
     policy = git_file(root, ref, POLICY) if ref else None
     if not policy or not proposal:
@@ -124,8 +202,10 @@ def legacy_native_scope(root, directory, proposal, ref, claim):
         # For formats without a recorded scope, a possible bare path matters only
         # if admitting it could change membership after exclusions.
         roots = effective_scope_roots(scope["scope"], omitted)
-        return scope if all(effective_scope_roots(proposal_scope_metadata(policy, included | {path}, omitted)["scope"],
-                                                  omitted) == roots for path in contextual) else None
+        if all(effective_scope_roots(proposal_scope_metadata(policy, included | {path}, omitted)["scope"],
+                                     omitted) == roots for path in contextual):
+            return scope
+        return legacy_report_scope(root, directory, proposal.encode(), ref, policy) if not claim else None
     recorded = claim["scope"]
     if not isinstance(recorded, dict) or not isinstance(recorded.get("scope"), list):
         return None
@@ -133,13 +213,8 @@ def legacy_native_scope(root, directory, proposal, ref, claim):
     if runtime_scope_identity(scope) == expected:
         return scope
     report = native_verification_report(root, directory, ref)
-    source = report.get("source_ref")
-    if (report.get("status") != "PASS" or report.get("phase") != "delivery"
-            or any(report.get(key) != claim.get(key) for key in ("change", "run_id", "fingerprint"))
-            or not re.fullmatch(r"[0-9]{8}T[0-9]{6}-[a-f0-9]{8}", str(report.get("run_id")))
-            or not re.fullmatch(r"[0-9a-f]{64}", str(report.get("fingerprint")))
-            or not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", source)
-            or git(root, "merge-base", "--is-ancestor", source, ref, optional=True) is None):
+    source = legacy_delivery_source(root, ref, report, claim.get("change"))
+    if not source or any(report.get(key) != claim.get(key) for key in ("run_id", "fingerprint")):
         return None
     old_policy = git_file(root, source, POLICY)
     if not old_policy:

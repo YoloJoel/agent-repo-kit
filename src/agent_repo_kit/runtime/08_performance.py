@@ -516,20 +516,22 @@ def performance_input_signature(root, p, directory, change, contract, check, pla
     return {"inputs": inputs, "collector": check, "agreement": agreement}
 
 
-def performance_binding_files(root, p, change):
+def performance_binding_files(root, p, change, directory, plan, *, legacy=False):
     paths = set()
     for relative in performance_registry(root, p).values():
         agreement = performance_agreement(root, relative)
-        paths.update([relative, *agreement["inputs"], agreement["source"]["path"], *agreement.get("exceptions", [])])
+        paths.update([relative, *agreement["inputs"], agreement["source"]["path"]])
+        if not legacy:
+            paths.update(agreement.get("exceptions", []))
     if change:
-        directory, _ = change_at(root, p, change)
-        for item in performance_plan(behavior_plan(root, p, change)):
+        for item in performance_plan(plan):
             relative = performance_reference(root, p, directory, change, item["agreement"])
             agreement = performance_agreement(root, relative)
             paths.add(relative)
             paths.update(performance_reference(root, p, directory, change, value)
                          for value in [*agreement["inputs"], agreement["source"]["path"]])
-            paths.update(agreement.get("exceptions", []))
+            if not legacy:
+                paths.update(agreement.get("exceptions", []))
             if item.get("decision"):
                 paths.add(item["decision"])
     return sorted(path for path in paths if path != ".")

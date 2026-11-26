@@ -263,9 +263,9 @@ def change_verification_refs(root, p, directory, metadata, phase, base, target_o
     return ref, history, trusted
 
 
-def behavior_plan(root, p, change):
-    directory, _ = change_at(root, p, change)
-    receipt = archived_consumer_receipt(root, directory, change)
+def behavior_plan(root, p, change, *, directory=None, legacy=False):
+    directory = directory or change_at(root, p, change)[0]
+    receipt = None if legacy else archived_consumer_receipt(root, directory, change)
     plan = receipt["plan"] if receipt else read_json(behavior_plan_file(root, p, change, directory), {"cases": []})
     if not isinstance(plan, dict) or not isinstance(plan.get("cases"), list):
         raise KitError("Behavior plan must contain a cases array")
@@ -306,10 +306,14 @@ def behavior_plan(root, p, change):
     return plan
 
 
+def behavior_fixtures(root, plan):
+    return {relative: digest(safe(root, relative).read_bytes()) for case in plan["cases"] for relative in case.get("fixtures", [])}
+
+
 def behavior_signature(root, p, change):
     plan = behavior_plan(root, p, change)
     before = {name for case in plan["cases"] for name in (case["checks"] if case["effect"] == "preserve" else case.get("before_checks", []))}
-    fixtures = {relative: digest(safe(root, relative).read_bytes()) for case in plan["cases"] for relative in case.get("fixtures", [])}
+    fixtures = behavior_fixtures(root, plan)
     definitions = [item for item in p["checks"] if item["name"] in before]
     return {"plan": plan, "before_checks": sorted(before), "definitions": definitions, "fixtures": fixtures,
             "sha256": digest(dump({"plan": plan, "definitions": definitions, "fixtures": fixtures}).encode())}

@@ -12,6 +12,7 @@ from qualify_refactor_continuity import (BASE, ROOT, Consumer, code_set, prepare
 SCRIPTS = "skills/initialize-repo/scripts"
 TRANSITION = "ef7b8e9aef8969194bc0d0f10b426c2cb9808e5b"
 PREVIOUS = "82c1901728033f0b10208b23a489efbce003caea"
+R13 = "43a060556f7d15dd65f1603b4c0ddeff75fb38ee"
 BODY = "config/settings.md"
 OBSERVER = """import json, os, sys
 from pathlib import Path
@@ -217,21 +218,108 @@ def transition_matrix(workspace, openspec, previous):
     return {"origin": origin, "rows": rows}
 
 
+def clean_archive_clone(c, target, revision):
+    c.git("clone", "--quiet", "--no-local", str(c.root), str(target))
+    clone = Consumer(target, c.openspec)
+    clone.git("checkout", "--quiet", "--detach", revision)
+    clone.git("config", "user.name", "Public scope fixture")
+    clone.git("config", "user.email", "fixture@example.invalid")
+    assert not clone.git("status", "--porcelain") and not (target / ".ai/runtime/runs").exists()
+    return clone
+
+
+def released_fingerprint_matrix(workspace, openspec):
+    c, origin, _, base = initialize(workspace, openspec, BASE, False)
+    prior_installer = saved_installer(workspace, R13)
+    rows = {}
+    for label in ("bare", "slash", "archive-only", "source-only", "lost-input"):
+        name = f"released-fingerprint-{label}"
+        token = "editorial/" if label == "slash" else "editorial"
+        active = draft(c, name, [token], ["editorial"])
+        source = c.commit("Record the original accepted inputs") if label != "archive-only" else base
+        if label == "lost-input":
+            c.write("local-note.md", "# A verified working input that will be lost\n")
+        assert scope_members(c, name) == []
+        original = c.verify(name, name, "delivery", base)
+        assert original["source_ref"] == source
+        archive = c.archive(name)
+        if label == "lost-input":
+            (c.root / "local-note.md").unlink()
+        if label == "source-only":
+            c.write("after-acceptance.md", "# Unrelated wording published with the archive\n")
+        published = c.commit("Publish the generic native archive and original delivery report")
+        base = published
+        old = clean_archive_clone(c, workspace / f"old-{label}", published)
+        replay = old.verify(name, name, "delivery", published)
+        assert scope_members(old, name) == []
+        assert (replay["fingerprint"] == original["fingerprint"]) == (label not in {"source-only", "lost-input"})
+        proof = c.artifact(f"{archive}/verification.json")
+        candidate = clean_archive_clone(c, workspace / f"candidate-{label}", published)
+        install(candidate, ROOT / SCRIPTS)
+        adopted = resolved_native_scope(candidate, name)
+        expected = "PENDING" if label == "lost-input" else "PASS"
+        current = archived_replay(candidate, archive, name, published, expected)
+        if expected == "PASS":
+            assert not adopted["scope_unverified"] and scope_members(candidate, name) == []
+            assert scope(candidate, name) == scope(old, name)
+        else:
+            assert adopted["scope_unverified"] and "native-scope-origin" in current["findings"]
+        row = {"body": token, "source": source, "published": published, "accepted_report": proof,
+               "old_replay": {"status": replay["status"], "fingerprint": replay["fingerprint"]},
+               "candidate": {**current, "scope": adopted}, "name": name}
+        if label in {"bare", "slash"}:
+            before = clean_archive_clone(c, workspace / f"r13-{label}", published)
+            install(before, prior_installer)
+            row["r13"] = archived_replay(before, archive, name, published, "PENDING" if label == "bare" else "PASS")
+            if label == "bare":
+                assert "native-scope-origin" in row["r13"]["findings"]
+        if label == "bare":
+            row["negative"] = fingerprint_negative_controls(c, workspace, archive, name, published)
+        if label == "archive-only":
+            assert not c.git("ls-tree", source, "--", f"{active}/proposal.md")
+        rows[label] = row
+    return {"origin": origin, "rows": rows}
+
+
+def fingerprint_negative_controls(c, workspace, archive, name, published):
+    rows = {}
+    report_path = f"{archive}/verification.json"
+    variants = {"no-report": None, "wrong-fingerprint": {"fingerprint": "0" * 64},
+                "wrong-phase": {"phase": "ready"}, "unavailable-source": {"source_ref": "f" * 40}}
+    for label, edit in variants.items():
+        target = clean_archive_clone(c, workspace / label, published)
+        if edit is None:
+            (target.root / report_path).unlink()
+        else:
+            target.write_json(report_path, {**target.read(report_path), **edit})
+        target.git("add", "-A")
+        target.git("commit", "--amend", "--no-edit")
+        replaced = target.git("rev-parse", "HEAD")
+        install(target, ROOT / SCRIPTS)
+        result = archived_replay(target, archive, name, replaced, "PENDING")
+        assert "native-scope-origin" in result["findings"] and resolved_native_scope(target, name)["scope_unverified"]
+        rows[label] = {**result, "report_edit": edit}
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--openspec", default="openspec")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--fingerprint", action="store_true", help="Rebuild the released-main fingerprint comparisons.")
     args = parser.parse_args()
     openspec = shutil.which(args.openspec)
     if not openspec:
         parser.error("Supply a local OpenSpec executable")
     with tempfile.TemporaryDirectory(prefix="ark-i3-legacy-scope-") as directory:
         workspace = Path(directory)
-        previous = saved_installer(workspace, PREVIOUS)
-        released = released_matrix(workspace, openspec, previous)
-        transition = transition_matrix(workspace, openspec, previous)
-    artifact = {"status": "PASS", "comparison": PREVIOUS, "engine_sha256": sha((ROOT / SCRIPTS / "engine.py").read_bytes()),
-                "released": released, "transition": transition}
+        if args.fingerprint:
+            artifact = {"comparison": R13, "fingerprint_replay": released_fingerprint_matrix(workspace, openspec)}
+        else:
+            previous = saved_installer(workspace, PREVIOUS)
+            artifact = {"comparison": PREVIOUS, "released": released_matrix(workspace, openspec, previous),
+                        "transition": transition_matrix(workspace, openspec, previous)}
+    artifact.update(status="PASS", engine_sha256=sha((ROOT / SCRIPTS / "engine.py").read_bytes()))
     args.output.write_text(text_json(artifact), encoding="utf-8")
     print(f"Historical matrices passed ({args.output})")
 

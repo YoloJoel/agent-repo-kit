@@ -1,6 +1,6 @@
-def inventory_files(root, p):
+def inventory_files(root, p, *, snapshot=False):
     """Prefer Git's ignore-aware inventory; never traverse symlinks."""
-    listed = git(root, "ls-files", "-co", "--exclude-standard", "-z", optional=True)
+    listed = None if snapshot else git(root, "ls-files", "-co", "--exclude-standard", "-z", optional=True)
     if listed is None:
         candidates = []
         for parent, directories, files in os.walk(root, followlinks=False):
@@ -205,20 +205,21 @@ def entry_status(root, p):
     return {"status": overall(findings, []), "findings": findings, "meaning": "Declared project-specific entry review and currency, not semantic certification."}
 
 
-def fingerprint(root, p, change=None):
-    files = inventory_files(root, p)
+def fingerprint(root, p, change=None, *, legacy_context=None):
+    files = inventory_files(root, p, snapshot=legacy_context is not None)
+    directory, metadata = (legacy_context or change_at(root, p, change)) if change else (None, None)
+    plan = behavior_plan(root, p, change, directory=directory, legacy=legacy_context is not None) if change else None
     # Configuration/contract inputs are always bound, even if excluded from inventory.
     required = [POLICY, MANIFEST, "AGENTS.md", ".ai/project-entry.json", ".ai/project-entry-review.json", ".ai/capability-coverage-review.json", "openspec/config.yaml", ".ai/openspec-review.json", ".ai/rule-review.json", ".ai/external-review.json", p["paths"]["baseline"] + "/README.md"]
     files["@external"] = external_status(root, p)
     required.extend(rule["source"] for rule in p.get("artifact_rules", {}).values())
-    required.extend(performance_binding_files(root, p, change))
+    required.extend(performance_binding_files(root, p, change, directory, plan, legacy=legacy_context is not None))
     behavior_review = read_json(safe(root, ".ai/behavior-review.json"), {})
     required += [".ai/behavior-review.json", *behavior_review.get("inputs", {})]
     spec_root = safe(root, p["paths"]["specs"])
     if spec_root.exists():
         required += [f.relative_to(root).as_posix() for f in spec_root.rglob("*.md") if f.is_file()]
     if change:
-        directory, metadata = change_at(root, p, change)
         for name in ("design.md", "tasks.md"):
             content, source = workflow_document(root, directory, name)
             if source:
@@ -230,9 +231,8 @@ def fingerprint(root, p, change=None):
         for path in directory.glob("specs/**/*.md"):
             data = safe(root, path.relative_to(root).as_posix()).read_bytes()
             files["@change/" + path.relative_to(directory).as_posix()] = {"sha256": digest(data), "bytes": len(data)}
-        plan = behavior_plan(root, p, change)
         files["@behavior-plan"] = plan
-        files["@behavior-fixtures"] = behavior_signature(root, p, change)["fixtures"]
+        files["@behavior-fixtures"] = behavior_fixtures(root, plan)
         files["@change"] = {k: metadata.get(k) for k in ("id", "kind", "scope", "requirements", "removed_requirements")}
         if metadata.get("scope_exclusions") and metadata.get("origin") != "files":
             files["@change"]["scope_exclusions"] = metadata["scope_exclusions"]

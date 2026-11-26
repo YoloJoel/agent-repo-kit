@@ -325,3 +325,26 @@ Git 原生 Change 的 `close` 同时保留 `consumer-scope.json` 和 `native-del
 候选内核 SHA-256 为 `811c5cf741d1e6b96b880215b02b218110e4b2cca168947f8aa9f61bb125a10f`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。
 
 用 `python tools/qualify_legacy_native_scope.py --openspec <本地 OpenSpec 2.0.0> --output /tmp/i3-legacy-scope.json` 重建对照。[历史矩阵原始记录](../evidence/engineering-evolution/i3-legacy-native-scope-review.json)
+
+## PR 65 已发主线归档的交付指纹
+
+旧主线档案的正文存在会改变覆盖的裸路径时，读取原成功交付报告，核对 Change、运行及可用祖先 revision。用保留的 Proposal 和候选 Git 原始文件复算完整旧版指纹，匹配后才恢复该树解释的范围。验收时已提交的输入及归档时随同保留的输入都可独立复算。复算读取 Git blob，不加载历史安装器或运行历史项目命令。新格式的原生收据和过渡版合规接续沿用前轮契约。
+
+| 对照 | 安装验收 |
+| --- | --- |
+| 发布版 main 的裸目录及带斜杠正控 | 原交付与各自的干净归档克隆均 `PASS`，完整旧指纹逐字相同。R13 将裸目录归档判为待证，候选两条均恢复 `proposal` 及空有效范围。 |
+| 仅归档树可复算 | 原验收 revision 未提交 Proposal，实际归档含同一 Proposal，完整指纹匹配后可恢复。 |
+| 仅验收树可复算 | 归档同批发布了无关文档，归档指纹不同，已提交验收树仍可复算原交付。 |
+| 缺证或不匹配 | 缺原报告、指纹不符、阶段不符、revision 不可用，以及原交付的未跟踪输入已丢失，均返回 `PENDING (native-scope-origin)`。 |
+
+若旧档依赖未载入 Git 的原输入、不可用的历史对象或外部环境，仍需恢复可核验输入或通过明确 Scope 的后续 Change 接续。设计复审提及的两项过渡版异常诊断继续列为局限，本轮验证其已发布合法流程及前轮负控。外部对端、生产负载、Windows/macOS、模型会话及 I4 留出均为 `NOT_RUN`。
+
+| 阶段 | 作者本地检查 |
+| --- | --- |
+| 修改前 | 核对 #65 和 main 精确提交，比对实际旧指纹组成，使用已发 main 安装器重建两份旧档和干净克隆，在 R13 复现裸目录待证。 |
+| 修改中 | 核对完整指纹、原报告和历史树绑定。安装入口的 4 个正例和 5 个负例均符合预期。复核原始报告字节摘要，另在相同的 5 个当前 I3 输入上确认候选与 R13 的非历史模式指纹一致。 |
+| 修改后 | 469 项本地回归全部通过，分为工作流 187 项、性能 19 项和其他 263 项。I3 原生安装运行 169 次，复算 8 项冻结观察、21 次性能测量和 R12 六格的 36 次矩阵运行。前轮 18 次历史回放符合预期。重采 I2 的 14 项判定、批准预算和门槛时效与冻结证据一致。公开夹具 11 项、离线 wheel 安装、vendored `doctor` 和字节比对、Spec 严格校验及生成物校验均通过。 |
+
+候选内核 SHA-256 为 `a9c83d4124fe86bd7bcbde6b46dd036cefda3248dc98dd898d5bc48e282c527d`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。
+
+用 `python tools/qualify_legacy_native_scope.py --fingerprint --openspec <本地 OpenSpec 2.0.0> --output /tmp/i3-legacy-fingerprints.json` 重建发布版对照。[原交付指纹证据](../evidence/engineering-evolution/i3-released-native-fingerprint-review.json)
