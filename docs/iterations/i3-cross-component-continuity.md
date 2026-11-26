@@ -188,3 +188,25 @@ I2 的双轮归档控制使用 `ARK_I2_NATIVE_OPENSPEC` 指向本地 OpenSpec 2.
 候选内核 SHA-256 为 `d509f0dd63b2d95d414d23541209ac687d51471b2717ce805451b1422fe8b296`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。并行验收序号、九项历史 OpenSpec 问题及 I2 模拟归档重复 Purpose 延续前轮留档。
 
 [本轮原始记录](../evidence/engineering-evolution/i3-runtime-provenance-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-runtime-provenance-review.json` 离线复算。
+
+## PR 65 较晚 ready 锚点与有效归档范围
+
+| 场景 | 比较和入口 | 验收判据 |
+| --- | --- | --- |
+| Proposal 之后新增或删除排除区文档，随后 ready | 对照较早 Git diff 和较晚 ready 的 R100。暂存态、提交后默认比较、显式 ready 比较和候选 HEAD 窄比较。 | 只要经核验的原版与当前 Change 适用，普通检查和交付都检查两端并拒绝双向越界，无法关闭。 |
+| 在干净 worktree 恢复 ready 证据，或将锚点替换为候选提交 | 窄比较交付及关闭。 | 有 Git 佐证的原版仍能检出越界。替换的锚点无对应 ready 收据，交付待证，关闭失败。 |
+| 同范围改名与独立文案 | 保留上一轮较早边界和归档对照，再单独编辑排除区文案或 README。 | 同范围可以原生归档。独立文案的普通检查执行零项。 |
+| 省略 Scope 与显式等价范围 | 项目 policy 在归档时纳入受管目录。先提交运行输入，再以候选 HEAD 进行普通检查及交付，并做默认交付和原生归档。 | 两种 Proposal 接纳同一受管输入。新的独立克隆可继承正确的 Change 和摘要，即使后继 policy 的源路径已收窄。 |
+| 无关归档、错误范围及缺收据 | 从各自确切 Git 版本独立克隆，运行后继 `ready`。 | 无关归档不替代已接受记录。范围错误或缺少收据时保持 `PENDING (consumer-original)`。 |
+
+在旧头 `4b9868a` 的安装入口复现。两种跨界方向从较晚 ready 提交看都是 R100，显式以该提交比较会失败，改用候选 HEAD 时旧版交付却通过并允许进入原生归档。省略 Scope 的交付也可原生归档，但其合法运行输入在后继 ready 时报 `consumer-original`。
+
+| 阶段 | 作者本地检查 |
+| --- | --- |
+| 修改前 | 核对 #65 和 main 的确切远端头，检查生成物一致性，复算 R7 安装入口和冻结 I2 判定。 |
+| 修改中 | 在旧安装版复现两个阻断，在候选安装版定向核对 ready 锚点与归档范围。运行消费者定向单测及运行时分发结构检查。 |
+| 修改后 | 设置 `PYTHONPATH=src`、`PYTHONDONTWRITEBYTECODE=1` 及 `ARK_I2_NATIVE_OPENSPEC` 为本地 OpenSpec 2.0.0，执行 `python -m unittest discover -s tests -v`，全量 466 项通过，用时 681.062 秒。安装入口运行 118 次，独立复算 8 项冻结观察和 21 次 I3 性能测量，另存可单独复算的 38 次增量对照。新采的 14 项 I2 判定与冻结证据一致。公开夹具 11 项、离线 wheel 安装及 `doctor`、vendored 内核和说明字节比对、工具包 Spec 严格校验与生成物一致性通过。 |
+
+候选内核 SHA-256 为 `776cb5fc3d9e95d74da030a93e67be1c9e68e3b33490cc75bd7b45a9623fd1f5`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。既有并行验收序号、九项历史 OpenSpec 问题及 I2 模拟归档重复 Purpose 继续单列。
+
+[本轮增量记录](../evidence/engineering-evolution/i3-ready-anchor-scope-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-ready-anchor-scope-review.json` 离线复算。前轮 [R7 记录](../evidence/engineering-evolution/i3-runtime-provenance-review.json)保留。

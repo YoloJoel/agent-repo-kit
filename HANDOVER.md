@@ -7,8 +7,8 @@
 | 项目 | 当前记录 |
 | --- | --- |
 | 最近交付 | [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的独立设计复审批准 `1332a8d6590eb5ed8b8bda5d321c50bc03d241e9`。负责人合入 `32a2f791dde9a315d22b5f3d2e982a76307b480e`，本轮已向 GitHub 核验批准头、合并提交及主线。[I2 验收](docs/iterations/i2-performance-evidence.md#pr-64-首次同步的文件基线)在主线保留。 |
-| 当前迭代 | **I3 重命名范围与验收来源修复待原设计者复审。** [PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 的 `efd4ab70f7b225673c8dac6bb9a9a058c71c63f0` 已确认关闭活动范围内的普通输入切换。本轮继续使用 [`work/i3-cross-component-continuity`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i3-cross-component-continuity)。 |
-| I3 验收 | 普通检查、交付和关闭保留 Git 确认的受管重命名两端，即使调用者选了候选提交。关闭将输入摘要、当前 Change 和直接前驱绑定到当次交付，后继按原生归档顺序验证。本地全量 466 项通过，安装入口留存 92 次运行。[本轮 I3 验收](docs/iterations/i3-cross-component-continuity.md#pr-65-重命名与验收来源)记录入口矩阵和复算证据。 |
+| 当前迭代 | **I3 较晚 ready 锚点与有效归档范围修复待原设计者复审。** 独立复审在 [PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 的 `4b9868a1ac72148b7cf9fca9186718667dd9e1c0` 确认同字节的 Change 归属、直接前驱、摘要和缺收据对照。本轮在 [`work/i3-cross-component-continuity`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i3-cross-component-continuity) 处理剩余两项。 |
+| I3 验收 | 窄比较可用经核验的 ready 原版补齐受管重命名两端。没有 Scope 的原生 Proposal 在交付和归档恢复时使用当时 policy 的有效范围。本地全量 466 项通过，安装入口运行 118 次，留存 38 次增量对照。[本轮 I3 验收](docs/iterations/i3-cross-component-continuity.md#pr-65-较晚-ready-锚点与有效归档范围)记录入口矩阵和复算证据。 |
 | 下一步 | 在同一 I3 PR 复核两次原生 Change、复算记录及继承诊断。候选状态随负责人合入生效。I4 需单独授权及独立保管的未见题。 |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1，按负责人要求由不同 Work 对话依次执行。I4 汇合两条能力线，I5 单独处理分发与发布资格。 |
 | 阻碍与授权 | 原 `schedule` 134 项缺原题包及对应评估环境，保留 `NOT_RUN`。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |

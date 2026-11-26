@@ -106,9 +106,12 @@ records remain stable across comparison points, and a verified deletion records 
 Within a Change's explicit scope, delivery, ordinary check and close also compare managed runtime
 inputs with the accepted baseline. A Git-confirmed rename keeps both endpoints for that scope check,
 including across a narrower comparison. Scope exclusions apply to both endpoints and to publication.
+The affected Change's witnessed ready revision remains a Git comparison for recovering those endpoints.
 Keep the close-generated `consumer-runtime.json` with the native archive. It records the accepted
-input digests, the Change, the preceding runtime versions and the delivery run. Successor Changes
-verify that linkage in archive order, including when a later Change restores earlier bytes.
+input digests, the Change, the preceding runtime versions, the delivery run and the effective scope.
+When the Proposal falls back to project source paths, archive replay uses the policy at that
+acceptance. Successor Changes verify the linkage in archive order, including when a later Change
+restores earlier bytes.
 The replacement inherits the accepted coverage of the former observation. An identity-change
 decision alone cannot adjust that coverage. A subsequent approved restoration makes the old
 observation required again. If archived Spec files drift, restore the accepted file set and

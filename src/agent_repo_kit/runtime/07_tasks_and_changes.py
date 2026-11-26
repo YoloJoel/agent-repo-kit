@@ -1090,20 +1090,23 @@ def proposal_scope(root, p, proposal):
     return sorted(remaining or included), sorted(omitted)
 
 
+def file_change_scope(root, p, proposal):
+    scope, exclusions = proposal_scope(root, p, proposal)
+    return {"scope": sorted(set(scope or p.get("source_paths", ["."]))),
+            "scope_source": "proposal" if scope else "repository",
+            **({"scope_exclusions": exclusions} if exclusions else {})}
+
+
 def file_change_metadata(root, p, directory):
     """Read ordinary change documents; no toolkit-owned lifecycle or sidecar is needed."""
     name = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name) if directory.parent.name == "archive" else directory.name
     proposal = (directory / "proposal.md").read_text(encoding="utf-8")
     deltas = list(directory.glob("specs/**/*.md"))
     kind = proposal_field(proposal, "Kind")
-    scope, scope_exclusions = proposal_scope(root, p, proposal)
-    origin = "proposal" if scope else "repository"
-    scope = scope or p.get("source_paths", ["."])
     records = [item for path in deltas for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)]
     removed = [item["id"] for item in records if item["section"] == "REMOVED"]
     return {"schema_version": 1, "id": name, "kind": kind or ("feature" if deltas else "unclassified"),
-            "scope": sorted(set(scope)), "scope_source": origin,
-            **({"scope_exclusions": scope_exclusions} if scope_exclusions else {}), "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
+            **file_change_scope(root, p, proposal), "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
             "removed_requirements": sorted(set(removed)), "state": "complete" if directory.parent.name == "archive" else "draft", "origin": "files"}
 
 

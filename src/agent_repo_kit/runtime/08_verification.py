@@ -248,30 +248,9 @@ def change_verification_refs(root, p, directory, metadata, phase, base, target_o
         if not original_conflicts(root, p, metadata, ref, latest):
             return ref, ref, True
 
-    conflict = False
-    if phase == "delivery":
-        anchor, snapshot, record = read_change_baseline_anchor(root, directory)
-        ref = anchor.get("source_ref")
-        if (isinstance(ref, str) and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", ref)
-                and record.get("status") == "PASS" and record.get("source_ref") == ref
-                and snapshot and snapshot.is_file() and digest(snapshot.read_bytes()) == anchor.get("snapshot_sha256")
-                and git(root, "merge-base", "--is-ancestor", ref, "HEAD", optional=True) is not None):
-            relative = snapshot.relative_to(root).as_posix()
-            published = first_recorded_ref(root, relative)
-            stored = git(root, "show", f"{published}:{relative}", optional=True) if published else None
-            published_evidence = (stored is not None and digest(stored) == anchor["snapshot_sha256"]
-                                  and git(root, "merge-base", "--is-ancestor", ref, published, optional=True) is not None)
-            accepted = committed_accepted_sources(root, p, metadata, published) if published_evidence else latest
-            # A tracked snapshot can be older than later, unrelated work. Retain the
-            # accepted state at publication and also check the claimed source revision.
-            at_source = committed_accepted_sources(root, p, metadata, ref)
-            conflict = (original_conflicts(root, p, metadata, ref, at_source)
-                        or original_conflicts(root, p, metadata, ref, accepted))
-            on_comparison_lineage = not comparison or git(root, "merge-base", "--is-ancestor", comparison, ref, optional=True) is not None
-            source_files = record.get("source_files")
-            if not conflict and on_comparison_lineage and (record.get("comparison_ref") == ref or implicit_original_supported(
-                    root, p, metadata, ref, accepted, comparison, source_files if isinstance(source_files, dict) else None)):
-                return comparison or ref, ref, True
+    ref, conflict = change_baseline_origin(root, p, directory, metadata, comparison, latest)
+    if ref:
+        return comparison or ref, ref, True
     if comparison:
         return comparison, comparison, not conflict
     history = change_history_ref(root, p, directory, metadata["id"])
@@ -363,13 +342,6 @@ def target_original(root, p, directory, metadata):
     return origin
 
 
-def read_change_baseline_anchor(root, directory):
-    anchor = read_json(directory / "baseline-anchor.json", {})
-    snapshot = safe(root, anchor["snapshot"]) if anchor.get("snapshot") else None
-    record = read_json(snapshot, {}) if snapshot and snapshot.is_file() else {}
-    return anchor, snapshot, record
-
-
 def behavior_findings(root, p, change, phase, original_ref=None, trusted_origin=True, refresh_original=False):
     directory, metadata = change_at(root, p, change)
     if phase not in {"ready", "delivery"}:
@@ -386,12 +358,7 @@ def behavior_findings(root, p, change, phase, original_ref=None, trusted_origin=
     if metadata["kind"] == "docs":
         return findings
     anchor, raw, record = read_change_baseline_anchor(root, directory) if phase == "delivery" else ({}, None, {})
-    original_files = record.get("source_files")
-    if isinstance(original_files, dict):
-        # Legacy anchors can include paths now recognized as excluded. Keep the
-        # immutable snapshot and compare the admitted paths to the true original.
-        original_files = {path: sha for path, sha in original_files.items()
-                          if change_includes_path(metadata, path) and not initializer_only_input(path, sha)}
+    original_files = accepted_anchor_sources(metadata, record)
     prior = established_behavior(root, p, metadata, change, original_ref,
                                  anchored_sources=original_files if isinstance(original_files, dict) else None)
     signature = behavior_signature(root, p, change)
@@ -412,13 +379,9 @@ def behavior_findings(root, p, change, phase, original_ref=None, trusted_origin=
         if not trusted_origin:
             findings.append({"status": "PENDING", "code": "baseline-origin", "message": "The original scope cannot be confirmed against accepted sources. Restore the accepted inputs and run ready with --base REV at the confirmed original."})
     elif prior or anchor:
-        valid = (trusted_origin and anchor.get("scope") == metadata["scope"] and anchor.get("signature") == signature["sha256"]
-                 and ("scope_exclusions" not in anchor or anchor["scope_exclusions"] == metadata.get("scope_exclusions", []))
-                 and ("scope_exclusions" not in record or record["scope_exclusions"] == metadata.get("scope_exclusions", []))
-                 and raw and raw.is_file() and digest(raw.read_bytes()) == anchor.get("snapshot_sha256")
-                 and record.get("status") == "PASS" and record.get("source_ref") == anchor.get("source_ref")
+        valid = (trusted_origin and applicable_baseline_anchor(metadata, signature, anchor, raw, record)
                  and original_files and original_files == prior
-                 and {item["name"] for item in record.get("checks", []) if item["status"] == "PASS"}.issuperset(signature["before_checks"]))
+                 and ("run_id" not in record or baseline_anchor_witness(root, p, directory, metadata, (anchor, raw, record))))
         if not valid:
             findings.append({"status": "PENDING", "code": "baseline-anchor", "message": "Fresh, executed pre-change characterization is missing or its plan/fixtures/checks changed. Preserve the original evidence and re-establish it on original inputs."})
     return findings
@@ -1225,16 +1188,19 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                     raise KitError("A different pre-change baseline is already anchored; preserve history and characterize the original version.")
                 if not previous or refresh_original:
                     coverage = read_json(safe(root, p["paths"]["baseline"] + "/coverage.json"), {"files": {}})
-                    record = {"status": report["status"], "source_ref": original_ref or report["source_ref"], "source_files": source_files,
+                    record = {"status": report["status"], "change": change, "run_id": run_id,
+                              "source_ref": original_ref or report["source_ref"], "source_files": source_files,
                               "fingerprint": start_fingerprint, "signature": signature, "checks": checks, "python": report["python"], "platform": report["platform"],
                               "logs": {item["name"]: safe(root, item["log"]).read_text(encoding="utf-8", errors="replace") for item in checks if item.get("log")}}
                     if scope_exclusions:
                         record["scope_exclusions"] = scope_exclusions
                     if base:
                         record["comparison_ref"] = original_ref
-                    snapshot = evidence_root(p) + "/behavior/" + digest(dump(record).encode()) + ".json"
+                    snapshot_sha256 = digest(dump(record).encode())
+                    report["baseline_snapshot_sha256"] = snapshot_sha256
+                    snapshot = evidence_root(p) + "/behavior/" + snapshot_sha256 + ".json"
                     ready_writes.update({snapshot: dump(record), anchor_path.relative_to(root).as_posix(): dump({"scope": scope, **({"scope_exclusions": scope_exclusions} if scope_exclusions else {}), "source_ref": record["source_ref"],
-                        "ready_fingerprint": start_fingerprint, "signature": signature["sha256"], "snapshot": snapshot, "snapshot_sha256": digest(dump(record).encode()),
+                        "ready_fingerprint": start_fingerprint, "signature": signature["sha256"], "snapshot": snapshot, "snapshot_sha256": snapshot_sha256,
                         "run_id": run_id, "reviewed_files": {path: item for path, item in coverage["files"].items() if path in record["source_files"]}})})
         if ready_writes:
             transact(root, ready_writes)

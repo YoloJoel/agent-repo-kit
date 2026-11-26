@@ -398,6 +398,7 @@ def advance_consumer_baseline(c, replacement, base, proof, workspace):
     c.timeline["repeated_runtime_delivery"] = acceptance
     c.timeline["advanced_baseline"] = {"previous": base, "current": accepted, "input": c.artifact(CHANNEL)}
     qualify_runtime_archive_provenance(c, replacement, base, draft_ref, accepted, workspace)
+    qualify_effective_archive_scope(c, base, draft_ref, workspace)
     c.root = draft
     c.git("rebase", "--onto", accepted, base)
     for mode, args in (("default", ()), ("explicit", ("--base", accepted)), ("previous_base", ("--base", base))):
@@ -455,6 +456,102 @@ def qualify_runtime_archive_provenance(c, replacement, base, draft_ref, accepted
         results[label] = {"record": row, "file_sha256": actual_sha, "comparison": candidate}
     c.root = original
     c.timeline["runtime_archive_provenance"] = results
+
+
+def qualify_effective_archive_scope(c, base, draft, workspace):
+    original = c.root
+    plan = c.read(f".ai/consumer-acceptance/{SECOND}.json")["record"]["plan"]
+    scope = [CHANNEL_SCOPE, "relay.py"]
+    observations = {}
+    for mode in ("fallback", "explicit"):
+        change = f"archive-scope-{mode}"
+        directory = workspace / change
+        c.git("worktree", "add", "--detach", str(directory), base)
+        c.root = directory
+        policy = c.read(".ai/policy.json")
+        policy["source_paths"] = scope
+        c.write_json(".ai/policy.json", policy)
+        c.review_original(["relay.py"])
+        configured = c.commit("Set the effective source paths before accepting a Change")
+        prepare_runtime_preservation(c, change, plan, scope if mode == "explicit" else None)
+        c.verify(f"archive_scope/{mode}/original", change, "ready", configured)
+        c.commit("Record the original report")
+        c.write(PROFILE, PROFILE_ORIGINAL + "Preserve the local relay workload.\n")
+        candidate = c.commit("Commit the managed input before the first delivery")
+        checked = ordinary_evidence(c, f"archive_scope/{mode}/narrow_check", ("--base", candidate))
+        assert [PROFILE] == checked["behavior_files"]
+        c.verify(f"archive_scope/{mode}/narrow_delivery", change, "delivery", candidate)
+        report = c.record(f"archive_scope/{mode}/delivery", c.ark("verify", "--phase", "delivery", "--change", change))
+        archive = c.archive(change)
+        archived = c.commit("Publish the verified runtime change and receipt")
+        receipt_rel = f"{archive}/consumer-runtime.json"
+        summary = {"archive": archived, "receipt": c.artifact(receipt_rel)}
+        receipt = c.read(receipt_rel)["record"]
+        assert receipt["inputs"] == report["consumer_runtime_inputs"]
+        refs = {"valid": archived}
+        if mode == "fallback":
+            prepare_runtime_preservation(c, "archive-scope-unrelated", plan, None, PROFILE)
+            c.record("archive_scope/unrelated/verify",
+                     c.ark("verify", "--phase", "ready", "--change", "archive-scope-unrelated"))
+            c.commit("Record the unrelated draft before editorial work")
+            with (c.root / "README.md").open("a") as readme:
+                readme.write("\nStand-alone relay wording.\n")
+            light = c.ark("check")
+            assert light["executed_check_count"] == 0
+            summary["readme"] = {"status": light["status"], "checks": light["executed_check_count"]}
+            c.verify("archive_scope/unrelated/delivery", "archive-scope-unrelated", "delivery", archived)
+            unrelated_archive = c.archive("archive-scope-unrelated")
+            assert not (c.root / unrelated_archive / "consumer-runtime.json").exists()
+            refs["unrelated"] = c.commit("Archive independent wording without a runtime receipt")
+            for defect in ("wrong_scope", "missing_receipt"):
+                bad = workspace / f"archive-scope-{defect}"
+                c.root = directory
+                c.git("worktree", "add", "--detach", str(bad), archived)
+                c.root = bad
+                if defect == "missing_receipt":
+                    (bad / receipt_rel).unlink()
+                else:
+                    incorrect = {**receipt, "scope": {**receipt["scope"], "scope": ["relay.py"]}}
+                    c.write_json(receipt_rel, {"record": incorrect, "sha256": sha(text_json(incorrect).encode())})
+                c.git("add", "-A")
+                c.git("commit", "--amend", "--no-edit")
+                refs[defect] = c.git("rev-parse", "HEAD")
+        summary["successors"] = {}
+        for scenario, ref in refs.items():
+            repo = directory if scenario in {"valid", "unrelated"} else workspace / f"archive-scope-{scenario}"
+            c.root = repo
+            # Transfer a detached local HEAD as a complete clone, including refs and all evidence.
+            c.git("update-ref", "refs/heads/continuity-fixture", ref)
+            clone = workspace / f"archive-scope-{mode}-{scenario}-successor"
+            c.git("clone", "--no-local", "--branch", "continuity-fixture", str(repo), str(clone))
+            c.root = clone
+            c.git("remote", "remove", "origin")
+            c.git("config", "user.email", "fixture@local.invalid")
+            c.git("config", "user.name", "Relay fixture")
+            assert c.git("status", "--porcelain") == "" and not (clone / ".ai/runtime/runs").exists()
+            copied = workspace / f"archive-scope-{mode}-{scenario}-draft"
+            c.run("git", "-C", str(original), "worktree", "add", "--detach", str(copied), draft)
+            prefix = "openspec/changes/revise-observation"
+            for relative in [f"{prefix}/{name}" for name in ("proposal.md", "design.md", "tasks.md", "behavior-plan.json")] + [
+                    "docs/adr/0004-revised-observer.md", "tests/operator_observer/__main__.py", "tests/operator_observer/__init__.py"]:
+                c.write(relative, (copied / relative).read_text())
+            c.write_json(".ai/policy.json", {**c.read(".ai/policy.json"), "source_paths": PATHS,
+                                             "checks": json.loads((copied / ".ai/policy.json").read_text())["checks"]})
+            c.review_original(PATHS)
+            state = "PASS" if scenario in {"valid", "unrelated"} else "PENDING"
+            ready = c.verify(f"archive_scope/{mode}/{scenario}/ready", "revise-observation", "ready", ref, state)
+            assert ("consumer-original" in code_set(ready)) == (state == "PENDING")
+            result = {"ref": ref, "clean": True}
+            if state == "PASS":
+                proof = c.artifact(f"{prefix}/consumer-original.json")
+                runtime = json.loads(proof["raw"])["proof"]["baseline"]["runtime"]
+                accepted = receipt["inputs"][PROFILE]
+                assert runtime[PROFILE] == {key: accepted[key] for key in ("change", "sha256")}
+                result["original"] = proof
+            summary["successors"][scenario] = result
+        observations[mode] = summary
+    c.root = original
+    c.timeline["effective_archive_scope"] = observations
 
 
 def qualify_switched_runtime_input(c, change, base):
@@ -714,22 +811,33 @@ def qualify_runtime_rename_scope(c, accepted, workspace):
         ("outbound", PROFILE, "docs/moved-profile.md", "docs/moved-profile.md"),
         ("inbound", SIDE_PROFILE, f"{CHANNEL_SCOPE}/inbound-profile.md", SIDE_PROFILE),
         ("within", PROFILE, f"{CHANNEL_SCOPE}/renamed-profile.md", SCOPE_WORDING),
+        ("late_outbound", PROFILE, SIDE_PROFILE, SIDE_PROFILE),
+        ("late_inbound", "docs/late-side.md", f"{CHANNEL_SCOPE}/late-profile.md", "docs/late-side.md"),
     ):
-        change = f"rename-runtime-{label}"
+        change = f"rename-runtime-{label.replace('_', '-')}"
         c.git("worktree", "add", "--detach", str(workspace / change), accepted)
         c.root = workspace / change
-        c.native("new", "change", change, "--json")
-        prefix = f"openspec/changes/{change}"
-        c.write(f"{prefix}/proposal.md", f"# Preserve relay observations\nKind: maintenance\n"
-                f"Scope: `{CHANNEL_SCOPE}/`, `docs/`\nOut of scope: `{exclusion}`\n")
-        native_config = f"{prefix}/.openspec.yaml"
-        c.write(native_config, (c.root / native_config).read_text() + "\nskip_specs: true\n")
-        describe_verification(c, prefix)
-        c.write_json(f"{prefix}/behavior-plan.json", {"consumers": plan["consumers"],
-                     "cases": [{**case, "effect": "preserve"} for case in plan["cases"]]})
-        c.verify(f"rename_runtime/{label}/ready", change, "ready", accepted)
-        c.commit("Save the original relay observations before the move")
+        scope = [CHANNEL_SCOPE + "/", "docs/"]
+        late = label.startswith("late_")
+        if late:
+            c.review_original(PATHS)
+            scope.append("relay.py")
+        prefix = prepare_runtime_preservation(c, change, plan, scope, exclusion)
+        comparison = accepted
         row = {"source": source, "target": target, "excluded": exclusion}
+        if late:
+            row["proposal_ref"] = c.commit("Record the proposal before an independent excluded edit")
+            if label == "late_inbound":
+                c.write(source, "# Extra local profile\nUnique excluded text.\n")
+            else:
+                (c.root / target).unlink()
+            comparison = c.commit("Commit the independent excluded edit")
+            row["ready_ref"] = comparison
+        c.verify(f"rename_runtime/{label}/ready", change, "ready", comparison)
+        if late:
+            row["anchor"] = c.artifact(f"{prefix}/baseline-anchor.json")
+            assert c.read(f"{prefix}/baseline-anchor.json")["source_ref"] == comparison
+        c.commit("Save the original relay observations before the move")
         if label == "within":
             with (c.root / SCOPE_WORDING).open("a") as output:
                 output.write("\nA standalone editorial revision.\n")
@@ -747,11 +855,11 @@ def qualify_runtime_rename_scope(c, accepted, workspace):
             assert {source, target} <= set(report["behavior_files"])
             row[mode] = {"status": report["status"], "paths": report["behavior_files"]}
 
-        check("staged_full", "--base", accepted)
-        staged = c.verify(f"rename_runtime/{label}/staged", change, "delivery", accepted, state)
+        check("staged_full", "--base", comparison)
+        staged = c.verify(f"rename_runtime/{label}/staged", change, "delivery", comparison, state)
         assert ("scope" in code_set(staged)) == (state == "FAIL")
         candidate = c.commit("Commit the linked runtime rename")
-        row["git_rename"] = c.git("diff", "--name-status", "-M", accepted, candidate, "--", source, target).split("\t")
+        row["git_rename"] = c.git("diff", "--name-status", "-M", comparison, candidate, "--", source, target).split("\t")
         assert row["git_rename"] == ["R100", source, target]
         assert not c.git("diff", "--name-only", candidate, "--", source, target)
         check("committed_default")
@@ -767,9 +875,67 @@ def qualify_runtime_rename_scope(c, accepted, workspace):
             c.commit("Archive the relayed runtime path rename")
         else:
             row["close"] = c.ark("change", "close", change, state="FAIL")
+        if late:
+            row["older_diff"] = c.git("diff", "--name-status", "-M", accepted, candidate, "--", source, target).splitlines()
+            assert not any(line.startswith("R") for line in row["older_diff"])
+            check("committed_ready_base", "--base", comparison)
+            committed = c.verify(f"rename_runtime/{label}/ready_base", change, "delivery", comparison, "FAIL")
+            assert "scope" in code_set(committed)
+        if label == "late_inbound":
+            check_renamed_ready_witness(c, change, prefix, candidate, workspace, row)
         results[label] = row
     c.root = original
     c.timeline["runtime_rename_scope"] = results
+
+
+def prepare_runtime_preservation(c, change, plan, scope=None, exclusion=None):
+    c.native("new", "change", change, "--json")
+    prefix = f"openspec/changes/{change}"
+    fields = []
+    if scope is not None:
+        fields.append("Scope: " + ", ".join(f"`{path}`" for path in scope))
+    if exclusion:
+        fields.append(f"Out of scope: `{exclusion}`")
+    c.write(f"{prefix}/proposal.md", "# Preserve relay observations\nKind: maintenance\n" +
+            "".join(field + "\n" for field in fields))
+    config = f"{prefix}/.openspec.yaml"
+    c.write(config, (c.root / config).read_text() + "\nskip_specs: true\n")
+    describe_verification(c, prefix)
+    c.write_json(f"{prefix}/behavior-plan.json", {"consumers": plan["consumers"],
+                 "cases": [{**case, "effect": "preserve"} for case in plan["cases"]]})
+    return prefix
+
+
+def check_renamed_ready_witness(c, change, prefix, candidate, workspace, row):
+    proven = c.root
+    checkout = workspace / "late-ready-clean-worktree"
+    c.git("worktree", "add", "--detach", str(checkout), candidate)
+    c.root = checkout
+    assert not (checkout / ".ai/runtime/runs").exists()
+    report = c.verify("rename_runtime/late_inbound/clean", change, "delivery", candidate, "FAIL")
+    assert "scope" in code_set(report)
+    c.root = proven
+
+    path = f"{prefix}/baseline-anchor.json"
+    anchor = c.read(path)
+    snapshot = c.read(anchor["snapshot"])
+    snapshot.update(source_ref=candidate, comparison_ref=candidate)
+    raw = text_json(snapshot)
+    forged = sha(raw.encode())
+    alternate = (Path(anchor["snapshot"]).parent / (forged + ".json")).as_posix()
+    c.write(alternate, raw)
+    c.write_json(path, {**anchor, "source_ref": candidate, "snapshot": alternate, "snapshot_sha256": forged})
+    refused = c.verify("rename_runtime/late_inbound/replaced_ready", change, "delivery", candidate, "PENDING")
+    assert "baseline-anchor" in code_set(refused)
+    row["replaced_anchor_close"] = c.ark("change", "close", change, state="FAIL")
+    replaced = c.commit("Record the substituted anchor without a matching ready run")
+    checkout = workspace / "late-ready-replaced-worktree"
+    c.git("worktree", "add", "--detach", str(checkout), replaced)
+    c.root = checkout
+    assert not (checkout / ".ai/runtime/runs").exists()
+    refused = c.verify("rename_runtime/late_inbound/replaced_clean", change, "delivery", replaced, "PENDING")
+    assert "baseline-anchor" in code_set(refused)
+    c.root = proven
 
 
 def qualify(workspace, cli):
@@ -1038,7 +1204,7 @@ def qualify(workspace, cli):
     qualify_runtime_rename_scope(c, restored_archive, workspace)
     qualify_approved_replacement(c, restored_archive, policy, workspace)
     assert not c.git("remote") and not (fresh / ".github").exists()
-    return {"schema_version": 7, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
+    return {"schema_version": 8, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
             "toolkit_base": BASE, "core_sha256": sha((fresh / "hack/ai/ark.py").read_bytes()),
             "python": platform.python_version(), "platform": sys.platform, "machine": platform.machine(),
             "openspec": c.native("--version"), "external_peer": "NOT_RUN", "production_load": "NOT_RUN",
@@ -1051,6 +1217,7 @@ def main():
     parser.add_argument("--openspec", default="openspec")
     parser.add_argument("--workspace", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--increment-output", type=Path, help="Also save the ready-anchor and effective-scope review evidence.")
     args = parser.parse_args()
     workspace = args.workspace.resolve() if args.workspace else Path(tempfile.mkdtemp(prefix="ark-i3-"))
     workspace.mkdir(parents=True, exist_ok=True)
@@ -1061,6 +1228,15 @@ def main():
         raise SystemExit("Supply the local OpenSpec 2.0.0 executable.")
     result = qualify(workspace, cli)
     args.output.write_text(text_json(result), encoding="utf-8")
+    if args.increment_output:
+        timeline = result["timeline"]
+        keys = ("runtime_rename_scope", "effective_archive_scope", "archive_scope/fallback/narrow_check",
+                "archive_scope/explicit/narrow_check", "unrelated_prose")
+        increment = {**result, "kind": "ready-anchor-and-effective-scope", "full_run_count": len(result["runs"]),
+                     "timeline": {key: timeline[key] for key in keys},
+                     "runs": {name: report for name, report in result["runs"].items()
+                              if name.startswith(("rename_runtime/", "archive_scope/"))}}
+        args.increment_output.write_text(text_json(increment), encoding="utf-8")
     print(json.dumps({"status": result["status"], "workspace": str(workspace), "output": str(args.output)}))
 
 

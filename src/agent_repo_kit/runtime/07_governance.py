@@ -316,7 +316,8 @@ def persist_consumer_runtime(directory, metadata, result, inputs):
     path = directory / CONSUMER_RUNTIME_RECEIPT
     if inputs:
         record = {"schema_version": 1, "change": metadata["id"], "inputs": inputs, "run_id": result["run_id"],
-                  "fingerprint": result["fingerprint"], "proposal_sha256": digest((directory / "proposal.md").read_bytes())}
+                  "fingerprint": result["fingerprint"], "scope": runtime_scope_identity(metadata),
+                  "proposal_sha256": digest((directory / "proposal.md").read_bytes())}
         atomic(path, dump(sealed_governance(record)))
     elif path.is_file():
         path.unlink()  # A reversion before archiving cannot leave an earlier provisional acceptance.

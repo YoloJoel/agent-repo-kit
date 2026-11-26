@@ -96,19 +96,9 @@ def verify_exceptions(runs):
     assert all(case["status"] == "PASS" for case in breached["checks"]) and breached["performance"][0]["status"] == "FAIL"
 
 
-def recompute(evidence):
-    assert evidence["fixture"] == "DEV-REFACTOR-01" and evidence["external_peer"] == "NOT_RUN"
-    version = evidence["schema_version"]
-    assert version in {1, 2, 3, 4, 5, 6, 7}
-    timeline, runs = evidence["timeline"], evidence["runs"]
-    assert timeline["second_base"] == timeline["first_commit"] and timeline["fresh_worktree_clean"]
-    assert timeline["first_base"] != timeline["second_base"]
-    assert timeline["initial_feature_design"] == "absent"
-    assert timeline["inherited_plan_source"] == timeline["first_archive"] + "/behavior-plan.json"
-    assert runs["feature_discovery"]["status"] == "FAIL" and runs["feature_discovery"]["inherited"][0]["archive"] == timeline["inherited_plan_source"]
-    assert timeline["unrelated_prose"] == {"status": "PASS", "executed_check_count": 0}
+def recompute_observations(evidence):
     measured = 0
-    for report in runs.values():
+    for report in evidence["runs"].values():
         for row in report["checks"]:
             if "artifact" in row:
                 if row["execution"].get("format") == "junit":
@@ -121,6 +111,26 @@ def recompute(evidence):
             if "artifact" in row:
                 verify_performance(report, evidence["agreement"], row)
                 measured += 1
+    return measured
+
+
+def recompute(evidence):
+    assert evidence["fixture"] == "DEV-REFACTOR-01" and evidence["external_peer"] == "NOT_RUN"
+    version = evidence["schema_version"]
+    assert version in {1, 2, 3, 4, 5, 6, 7, 8}
+    timeline, runs = evidence["timeline"], evidence["runs"]
+    measured = recompute_observations(evidence)
+    assert timeline["unrelated_prose"] == {"status": "PASS", "executed_check_count": 0}
+    if evidence.get("kind") == "ready-anchor-and-effective-scope":
+        assert version >= 8 and len(runs) < evidence["full_run_count"]
+        verify_runtime_rename_scope(timeline, runs)
+        verify_ready_scope_resolution(timeline, runs)
+        return {"status": "PASS", "incremental_runs": len(runs), "measured_runs": measured}
+    assert timeline["second_base"] == timeline["first_commit"] and timeline["fresh_worktree_clean"]
+    assert timeline["first_base"] != timeline["second_base"]
+    assert timeline["initial_feature_design"] == "absent"
+    assert timeline["inherited_plan_source"] == timeline["first_archive"] + "/behavior-plan.json"
+    assert runs["feature_discovery"]["status"] == "FAIL" and runs["feature_discovery"]["inherited"][0]["archive"] == timeline["inherited_plan_source"]
     original = observations(runs["first_original"], "transport")
     assert original == {key: TRUTH[key] for key in ("R01", "R02", "R03")}
     for name in ("first_candidate", "first_archived", "second_candidate", "second_archived"):
@@ -160,6 +170,8 @@ def recompute(evidence):
         verify_runtime_input_switch(timeline, runs)
     if version >= 7:
         verify_runtime_provenance(timeline, runs)
+    if version >= 8:
+        verify_ready_scope_resolution(timeline, runs)
     verify_exceptions(runs)
     return {"status": "PASS", "frozen_cases": 8, "measured_runs": measured, "external_peer": evidence["external_peer"]}
 
@@ -172,7 +184,7 @@ def runtime_receipt(artifact):
     return record
 
 
-def verify_runtime_provenance(timeline, runs):
+def verify_runtime_rename_scope(timeline, runs):
     renamed = timeline["runtime_rename_scope"]
     for label, row in renamed.items():
         expect = "PASS" if label == "within" else "FAIL"
@@ -193,6 +205,10 @@ def verify_runtime_provenance(timeline, runs):
             assert before["change"] == after["change"] == receipt["change"]
         else:
             assert close["status"] == "FAIL" and row["excluded"] in row["git_rename"][1:]
+
+
+def verify_runtime_provenance(timeline, runs):
+    verify_runtime_rename_scope(timeline, runs)
     for label, row in timeline["repeated_runtime_delivery"].items():
         receipt = runtime_receipt(row["receipt"])
         report = runs[f"{label}_repeat_check"]
@@ -217,6 +233,47 @@ def verify_runtime_provenance(timeline, runs):
         report = runs[f"runtime_provenance/{label}"]
         assert report["comparison"] == row["comparison"] and report["status"] == "PENDING"
         assert {"status": "PENDING", "code": "consumer-original"} in report["findings"]
+
+
+def verify_ready_scope_resolution(timeline, runs):
+    renamed = timeline["runtime_rename_scope"]
+    for label in ("late_outbound", "late_inbound"):
+        row = renamed[label]
+        assert row["proposal_ref"] != row["ready_ref"] == payload(row["anchor"])["source_ref"]
+        assert row["ready_ref"] == runs[f"rename_runtime/{label}/ready"]["comparison"]
+        assert row["older_diff"] and not any(line.startswith("R") for line in row["older_diff"])
+        assert row["committed_ready_base"]["status"] == "FAIL"
+        assert set(row["git_rename"][1:]) <= set(row["committed_ready_base"]["paths"])
+        assert {"status": "FAIL", "code": "scope"} in runs[f"rename_runtime/{label}/ready_base"]["findings"]
+    assert {"status": "FAIL", "code": "scope"} in runs["rename_runtime/late_inbound/clean"]["findings"]
+    assert {"status": "PENDING", "code": "baseline-anchor"} in runs["rename_runtime/late_inbound/replaced_ready"]["findings"]
+    assert {"status": "PENDING", "code": "baseline-anchor"} in runs["rename_runtime/late_inbound/replaced_clean"]["findings"]
+    assert renamed["late_inbound"]["replaced_anchor_close"]["status"] == "FAIL"
+    scopes = timeline["effective_archive_scope"]
+    assert set(scopes) == {"fallback", "explicit"}
+    profile = "config/relay/profile.md"
+    for label, row in scopes.items():
+        report = runs[f"archive_scope/{label}/delivery"]
+        assert report["status"] == runs[f"archive_scope/{label}/narrow_delivery"]["status"] == "PASS"
+        narrow = timeline[f"archive_scope/{label}/narrow_check"]
+        assert narrow["status"] == "PASS" and narrow["executed_check_count"] > 0
+        receipt = runtime_receipt(row["receipt"])
+        assert receipt["run_id"] == report["run_id"] and receipt["fingerprint"] == report["fingerprint"]
+        assert receipt["scope"] == {"scope": ["config/relay", "relay.py"], "scope_exclusions": [],
+                                    "scope_source": "repository" if label == "fallback" else "proposal"}
+        expected = {"valid", "unrelated", "wrong_scope", "missing_receipt"} if label == "fallback" else {"valid"}
+        assert set(row["successors"]) == expected
+        for scenario, data in row["successors"].items():
+            ready = runs[f"archive_scope/{label}/{scenario}/ready"]
+            assert ready["comparison"] == data["ref"] and data["clean"]
+            if scenario in {"valid", "unrelated"}:
+                proof = payload(data["original"])["proof"]
+                accepted = receipt["inputs"][profile]
+                assert ready["status"] == "PASS"
+                assert proof["baseline"]["runtime"][profile] == {key: accepted[key] for key in ("change", "sha256")}
+            else:
+                assert {"status": "PENDING", "code": "consumer-original"} in ready["findings"]
+    assert scopes["fallback"]["readme"] == {"status": "PASS", "checks": 0}
 
 
 def verify_review_controls(timeline, runs):

@@ -675,12 +675,19 @@ def runtime_receipt_record(raw):
     return {}
 
 
-def runtime_archive_scope(root, p, archive, ref, proposal):
+def runtime_scope_identity(metadata):
+    return {"scope": metadata["scope"], "scope_source": metadata.get("scope_source", "declared"),
+            "scope_exclusions": metadata.get("scope_exclusions", [])}
+
+
+def runtime_archive_scope(root, archive, ref, proposal):
     raw = git_file(root, ref, archive + "/ark.json")
     if raw:
         return json.loads(raw)
-    scope, exclusions = proposal_scope(root, p, proposal.decode())
-    return {"scope": scope, "scope_exclusions": exclusions}
+    policy = git_file(root, ref, POLICY)
+    if policy:
+        return file_change_scope(root, json.loads(policy), proposal.decode())
+    return None
 
 
 def replay_consumer_runtime(root, p, proposal_path, ref, owner, scopes, files, covered, published):
@@ -694,17 +701,19 @@ def replay_consumer_runtime(root, p, proposal_path, ref, owner, scopes, files, c
     ledger = json.loads(raw).get("consumer_inputs", {}) if raw else {}
     owned = {path for path in registered_consumer_paths(ledger, scopes) if ledger[path].get("change") == owner}
     claims = registered_consumer_paths(declared, scopes)
-    metadata = runtime_archive_scope(root, p, archive, ref, proposal)
-    scoped = scoped_runtime_inventory(metadata, scopes)
+    metadata = runtime_archive_scope(root, archive, ref, proposal)
+    scoped = scoped_runtime_inventory(metadata, scopes) if metadata else ()
     expected = {path: row["sha256"] for path, row in files.items() if row and row["sha256"] is not None}
     expected.update({path: entry["sha256"] for path, entry in declared.items()
                      if isinstance(entry, dict) and entry.get("sha256")})
     visible = consumer_runtime_files(root, p, scoped, ref=ref, expected=expected,
-                                     exclusions=metadata.get("scope_exclusions", ())) or {}
+                                     exclusions=metadata.get("scope_exclusions", ()) if metadata else ()) or {}
     before = known_consumer_input_hashes(visible, files, covered)
-    modified = {path for path in before if change_includes_path(metadata, path) and before[path] != visible.get(path)}
+    modified = {path for path in before if metadata and change_includes_path(metadata, path)
+                and before[path] != visible.get(path)}
     witness = safe(root, receipt_path)
-    valid_receipt = (record.get("change") == owner and record.get("proposal_sha256") == digest(proposal)
+    valid_receipt = (metadata and record.get("change") == owner and record.get("proposal_sha256") == digest(proposal)
+                     and ("scope" not in record or record["scope"] == runtime_scope_identity(metadata))
                      and witness.is_file() and witness.read_bytes() == receipt)
     for path in owned | claims | modified:
         entry = ledger.get(path)
@@ -773,12 +782,24 @@ def known_consumer_input_hashes(paths, files, covered):
 
 
 def scoped_runtime_inventory(metadata, registered):
-    """Intersect established runtime coverage with explicitly declared Change scope."""
-    if metadata.get("scope_source") == "repository":
-        return set()
+    """Intersect established runtime coverage with the effective Change scope."""
     declared = {path.rstrip("/") for path in metadata["scope"]}
     return ({path for path in declared if any(under(path, scope) for scope in registered)}
             | {scope for scope in registered if any(under(scope, path) for path in declared)})
+
+
+def consumer_ready_boundary(root, p, directory, metadata):
+    """Use a witnessed ready revision as an independent Git rename comparison."""
+    evidence = read_change_baseline_anchor(root, directory)
+    anchor, _, record = evidence
+    if not anchor or not applicable_baseline_anchor(metadata, behavior_signature(root, p, metadata["id"]), *evidence):
+        return None
+    ref, _ = change_baseline_origin(root, p, directory, metadata, evidence=evidence)
+    sources = accepted_anchor_sources(metadata, record)
+    if (ref and sources and sources == established_behavior(root, p, metadata, metadata["id"], ref, anchored_sources=sources)
+            and baseline_anchor_witness(root, p, directory, metadata, evidence)):
+        return ref
+    return None
 
 
 def consumer_scope_renames(root, p, metadata, delta, registered, accepted, verified, known_pairs):
@@ -790,6 +811,7 @@ def consumer_scope_renames(root, p, metadata, delta, registered, accepted, verif
     refs = {re.sub(r"^\d{4}-\d{2}-\d{2}-", "", PurePosixPath(path).parent.name): ref for path, ref in archives.items()}
     relevant, _ = consumer_runtime_authority(root, p, change, delta, accepted, verified)
     boundaries = dict.fromkeys([change_history_ref(root, p, directory, change),
+                                consumer_ready_boundary(root, p, directory, metadata),
                                 next(reversed(refs.values()), None),
                                 *(refs.get(row["change"]) for row in relevant.values() if row)])
     pairs = set()
