@@ -52,3 +52,15 @@ ordinary Changes matched by affected paths, including mapped shared configuratio
 - GIVEN an accepted agreement and a proposal to change the threshold or the measured conditions
 - WHEN the author verifies the Change before native archive
 - THEN the accepted agreement remains intact and the target is used only with a delta and an Accepted decision that binds the exact old and target agreements
+
+#### Scenario: Freeze a scoped experiment and hand off a verified delivery
+
+- GIVEN readiness for an explicit performance experiment, including an absolute-only experiment
+- WHEN delivery recomputes the agreement against the frozen criteria and closure checks its recorded outcome
+- THEN delivery requires the same criteria and bound collector inputs, and closure requires intact candidate samples that reproduce the passing judgment
+
+#### Scenario: Retain an accepted performance agreement across behavior baselines
+
+- GIVEN a registered performance agreement and a more recent behavior anchor
+- WHEN an active Change proposes weaker metrics or an edited approval
+- THEN ready, delivery and check retain the accepted agreements from Git policy history and require an unmodified Accepted decision for an authorized replacement

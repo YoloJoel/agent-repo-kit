@@ -27,13 +27,17 @@ def required_outcome(states):
 
 def verify_run(name, run, agreement, original, original_signature, check):
     record = run["observation"]
+    recalculated_signature = sha(canonical({"agreement": agreement, "collector": check, "inputs": record["input_sha256"]}))
+    assert recalculated_signature == record["signature"]
+    if name == "stale" and run["raw"] is None:
+        assert record["signature"] != original_signature and "fingerprint" in record["baseline_gap"]
+        assert "collector" not in record and run["status"] == record["status"] == "PENDING"
+        return "PENDING"
     raw = json.loads(run["raw"])
     assert sha(run["raw"]) == record["raw"]["sha256"]
     assert raw["run_id"] == run["run_id"] and raw["experiment"] == agreement["id"]
     assert raw["phase"] == ("baseline" if name == "original" else "candidate")
     assert record["collector"]["exit_code"] == 0 and sha(record["collector"]["log"]) == record["collector"]["log_sha256"]
-    recalculated_signature = sha(canonical({"agreement": agreement, "collector": check, "inputs": record["input_sha256"]}))
-    assert recalculated_signature == record["signature"]
     agreed = agreement["conditions"]
     if raw["conditions"] != agreed:
         assert name == "wrong-load" and run["status"] == record["status"] == "PENDING"
@@ -98,6 +102,12 @@ def verify_run(name, run, agreement, original, original_signature, check):
     assert run["status"] == record["status"] == verdict
     if name == "stale":
         assert not compatible and "fingerprint" in record["baseline_gap"]
+    if name == "contention-leak":
+        assert all(trial["contention"] == {"exhausted": True, "reentered": False} for trial in trials)
+        assert min(worked) == agreed["workload"]["offered"]
+        assert guards[("resource", "exhausted-and-reentered")] == "FAIL"
+    elif name == "candidate" and "contention" in trials[0]:
+        assert all(trial["contention"] == {"exhausted": True, "reentered": True} for trial in trials)
     if name == "omit":
         assert max(samples["batch-p99"]["values"]) < max(original["samples"]["batch-p99"]["values"])
         assert min(trial["completed"] for trial in raw["trials"]) < agreed["workload"]["offered"]
@@ -134,9 +144,12 @@ def verify_currency(path):
     states = {}
     for name, run in packet["runs"].items():
         record = run["observation"]
-        assert sha(run["raw"]) == record["raw"]["sha256"]
         agreement = changed if name == "stale" else original
-        assert json.loads(run["raw"])["conditions"] == agreement["conditions"]
+        if run["raw"] is None:
+            assert name == "stale" and "collector" not in record
+        else:
+            assert sha(run["raw"]) == record["raw"]["sha256"]
+            assert json.loads(run["raw"])["conditions"] == agreement["conditions"]
         assert record["input_sha256"][record["agreement"]] == sha(canonical(agreement))
         states[name] = run["status"]
     assert states == {"original": "PASS", "comparable": "PASS", "stale": "PENDING"}
@@ -153,12 +166,17 @@ def main(path):
                                   runs["original"]["observation"]["signature"], bundle["collector_definition"])
                  for name, run in runs.items()}
     assert bundle["unrelated_document"] == {"status": "PASS", "executed_check_count": 0}
+    if "contention-leak" in runs:
+        assert judgments.pop("contention-leak") == "FAIL"
+        extra = {"contention-leak": "FAIL"}
+    else:
+        extra = {}
     assert judgments == {"original": "PASS", "candidate": "PASS", "ordinary": "PASS", "slow": "FAIL",
                          "wrong-load": "PENDING", "wrong-boundary": "PENDING", "wrong-denominator": "PENDING",
                          "short": "PENDING", "stale": "PENDING", "omit": "FAIL", "leak": "FAIL", "bleed": "FAIL", "fault": "FAIL"}
     verify_approval(path.with_name("absolute-and-approval.json"))
     verify_currency(path.with_name("threshold-currency.json"))
-    print(json.dumps({"status": "PASS", "recomputed": judgments, "approval": "PASS", "threshold_currency": "PASS"}, sort_keys=True))
+    print(json.dumps({"status": "PASS", "recomputed": judgments | extra, "approval": "PASS", "threshold_currency": "PASS"}, sort_keys=True))
 
 
 if __name__ == "__main__":

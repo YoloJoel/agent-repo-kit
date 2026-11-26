@@ -1383,6 +1383,56 @@ def adr_body(text):
     return text[:status[1]] + "Status:" + text[status[2]:] if status else text
 
 
+def git_file(root, ref, relative):
+    return git(root, "show", f"{ref}:{relative}", optional=True)
+
+
+def accepted_adr_body(root, ref, relative):
+    """Find the first recorded Accepted content on this lineage, independent of ready."""
+    revisions = git(root, "log", "--first-parent", "--reverse", "--format=%H", ref, "--", relative, optional=True)
+    for revision in (revisions or b"").decode().splitlines():
+        raw = git_file(root, revision, relative)
+        prior = raw.decode("utf-8") if raw is not None else ""
+        if (adr_status(prior) or (None,))[0] == "Accepted":
+            return prior
+    return None
+
+
+def accepted_adr_findings(root, p, paths, ref="HEAD", *, candidate_ref=None):
+    findings = []
+    for relative in sorted(set(paths)):
+        if not under(relative, p["paths"]["adr"]) or not relative.endswith(".md"):
+            continue
+        prior = accepted_adr_body(root, ref, relative)
+        if prior is None:
+            continue
+        path = safe(root, relative)
+        raw = git_file(root, candidate_ref, relative) if candidate_ref else (path.read_bytes() if path.is_file() else None)
+        current = raw.decode("utf-8") if raw is not None else ""
+        status = adr_status(current)
+        if not status or not re.fullmatch(r"Accepted|Superseded\b.*", status[0]):
+            findings.append({"status": "FAIL", "code": "accepted-adr-status", "path": relative,
+                             "message": f"Accepted decision can only remain Accepted or name a superseding decision: {relative}"})
+        if adr_body(prior) != adr_body(current):
+            findings.append({"status": "FAIL", "code": "accepted-adr", "path": relative,
+                             "message": f"Accepted ADR body changed; preserve it and add a superseding decision: {relative}"})
+    return findings
+
+
+def delivery_adr_findings(root, p, directory, metadata, paths):
+    """Use actual committed paths and referenced decisions even with a later behavior anchor."""
+    boundary = change_history_ref(root, p, directory, metadata["id"])
+    if boundary:
+        paths = set(paths) | set(changed_files(root, comparison=boundary))
+    proposal_path = directory / "proposal.md"
+    proposal = proposal_path.read_text(encoding="utf-8") if proposal_path.is_file() else ""
+    reference = proposal_field(proposal, "ADR").strip("`")
+    decisions = {item["decision"] for item in performance_plan(behavior_plan(root, p, metadata["id"])) if item.get("decision")}
+    if reference:
+        decisions.add(reference)
+    return accepted_adr_findings(root, p, set(paths) | decisions)
+
+
 def engineering_relations(root, p):
     findings = []
     current = current_requirement_ids(root, p)

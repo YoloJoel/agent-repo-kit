@@ -591,7 +591,7 @@ def project_obligations(root, p, directory, metadata, phase, paths, deltas):
     return findings
 
 
-def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_paths=None, peer_scopes=None, diff=None):
+def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_paths=None, peer_scopes=None, diff=None, governed=()):
     directory, metadata = change_at(root, p, change)
     if refs is None:
         if phase == "specification" and candidate_paths is None:
@@ -604,8 +604,8 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
     actual_paths, renames = diff
     changed = actual_paths if candidate_paths is None else candidate_paths
     findings = []
-    scope_paths = candidate_behavior_paths(root, p, actual_paths, comparison, renames) if actual_paths else []
-    if comparison and peer_scopes is not None:
+    scope_paths = candidate_behavior_paths(root, p, actual_paths, comparison, renames, governed=governed)
+    if (comparison or governed) and peer_scopes is not None:
         outside = [path for path in scope_paths
                    if not any(change_includes_path(item, path) for item in (metadata, *peer_scopes))]
         if outside:
@@ -1143,7 +1143,7 @@ def managed_rename_paths(behavior, renames):
         managed.update(endpoints)
 
 
-def candidate_behavior_paths(root, p, changed, comparison, renames=()):
+def candidate_behavior_paths(root, p, changed, comparison, renames=(), *, governed=()):
     manifest = read_json(safe(root, MANIFEST))
     owned = set(manifest.get("files", {}))
     behavior = [x for x in changed if is_behavior(x, p) and not excluded(x, p) and x not in owned]
@@ -1165,7 +1165,8 @@ def candidate_behavior_paths(root, p, changed, comparison, renames=()):
         if (not target.is_symlink() and target.is_file() and not target.stat().st_mode & 0o111
                 and target.read_bytes() == b"" and previous is None):
             behavior.remove(marker)
-    return sorted(set(behavior) | managed_rename_paths(behavior, renames))
+    behavior = set(behavior) | set(governed)
+    return sorted(behavior | managed_rename_paths(behavior, renames))
 
 
 def verification_diff(root, p, comparison):
@@ -1185,8 +1186,12 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         refs = change_verification_refs(root, p, directory, metadata, phase, base, target_origin)
         comparison, original_ref, _ = refs
         actual_diff = verification_diff(root, p, comparison) if comparison or candidate_paths is None else ([], [])
+        previous, current, governed = (performance_context(root, p, directory, metadata, base, actual_diff)
+                                        if phase in {"ready", "delivery"} else ({}, {}, set()))
         findings += change_findings(root, p, change, phase, refs=refs, candidate_paths=candidate_paths,
-                                    peer_scopes=peer_scopes or (), diff=actual_diff)
+                                    peer_scopes=peer_scopes or (), diff=actual_diff, governed=governed)
+        if phase == "delivery":
+            findings += delivery_adr_findings(root, p, directory, metadata, actual_diff[0] + changed_files(root, base))
     elif phase != "structure":
         raise KitError("A ready/delivery verification needs --change ID")
     start_fingerprint = fingerprint(root, p, change)
@@ -1238,16 +1243,10 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                     if comparison else candidate_paths)
         if not refs[0] and git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None:
             affected = [path for path in affected if change_includes_path(metadata, path)]
-        contracts, performance_issues = performance_findings(root, p, directory, metadata, phase, refs, affected)
-        findings.extend(performance_issues)
-        for _, contract in sorted(contracts.items()):
-            row, snapshot = performance_run(root, p, directory, metadata, contract, phase, refs,
-                                            start_fingerprint, run_dir, selected, findings)
-            performance.append(row)
-            if snapshot:
-                baseline_writes.append((row['id'], snapshot))
-        if phase == "ready" and any(row["status"] != "PASS" for row in performance):
-            baseline_writes.clear()
+        matched = governed if candidate_paths is None else governed & set(candidate_paths)
+        performance, baseline_writes = verify_performance(root, p, directory, metadata, phase, refs,
+                                                          set(affected) | matched, (previous, current), start_fingerprint,
+                                                          run_dir, selected, findings)
     if fingerprint(root, p, change) != start_fingerprint:
         findings.append({"status": "FAIL", "code": "inputs-changed", "message": "Verification inputs changed while checks were running; inspect generated files and rerun."})
     report = {"schema_version": 1, "run_id": run_id, "phase": phase, "change": change, "created_at": now(), "kit_version": VERSION, "python": sys.version.split()[0], "platform": sys.platform, "source_ref": (git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None, "fingerprint": start_fingerprint, "base": base, "findings": findings, "checks": checks, "status": overall(findings, checks)}
@@ -1279,6 +1278,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
     if phase == "ready" and report["status"] != "PASS":
         for row in performance:
             row.pop("baseline", None)
+            row.pop("protocol", None)
     if change:
         directory, change_metadata = change_at(root, p, change)
         scope = change_metadata["scope"]
@@ -1364,6 +1364,7 @@ def close_change(root, p, change):
                 if item["status"] in {"FAIL", "PENDING", "NOT_RUN"}]
     if findings:
         raise KitError("Change completion conditions no longer hold: " + findings[0]["message"])
+    performance_close(root, p, directory, metadata, result)
     if metadata.get("origin") == "files":
         return {"status": "PENDING", "change": change, "state": "native-archive-required",
                 "message": "Delivery verification passed. Synchronize and archive using the repository's native workflow, then run the local check; the toolkit does not create ark.json or archive native changes."}

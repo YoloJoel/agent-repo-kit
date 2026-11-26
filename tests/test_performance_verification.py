@@ -130,6 +130,10 @@ class PerformanceVerificationTests(unittest.TestCase):
         baseline = ready["performance"]["contracts"][0]
         limits = {metric["name"]: metric for metric in baseline["metrics"]}
         self.assertEqual(limits["batch-p99"]["baseline_absolute"]["status"], "FAIL", baseline)
+        receipt_path = self.prefix + "performance-baselines.json"
+        legacy_receipt = self.read(receipt_path)
+        legacy_receipt["batch-budget"].pop("explicit")
+        self.json(receipt_path, legacy_receipt)
         self.commit()
         self.mode("candidate")
         direct = self.verify("delivery")
@@ -146,7 +150,7 @@ class PerformanceVerificationTests(unittest.TestCase):
         for mode, expected, guard in [("slow", "FAIL", None), ("wrong-load", "PENDING", None), ("wrong-boundary", "PENDING", None),
                                       ("wrong-denominator", "PENDING", None), ("short", "PENDING", None),
                                       ("omit", "FAIL", "complete-output"), ("leak", "FAIL", "released"),
-                                      ("bleed", "FAIL", "isolated-state"), ("fault", "FAIL", "neighbor-progress")]:
+                                      ("contention-leak", "FAIL", "exhausted-and-reentered"), ("bleed", "FAIL", "isolated-state"), ("fault", "FAIL", "neighbor-progress")]:
             with self.subTest(mode=mode):
                 self.mode(mode)
                 report = self.verify("delivery", expected)
@@ -156,6 +160,10 @@ class PerformanceVerificationTests(unittest.TestCase):
                 if guard:
                     self.assertEqual(next(row for row in result["guards"] if row["id"] == guard)["status"], "FAIL", result)
                 observed[mode] = self.observation(report)
+                if mode == "contention-leak":
+                    raw = json.loads(observed[mode]["raw"])
+                    self.assertTrue(all(trial["contention"] == {"exhausted": True, "reentered": False} for trial in raw["trials"]))
+                    self.assertTrue(all(trial["completed"] == 60 for trial in raw["trials"]))
         self.mode("candidate")
         self.write("service/collect.py", (FIXTURE / "collect.py").read_text() + "\n# same-path collector edit\n")
         stale = self.verify("delivery", "PENDING")
@@ -184,7 +192,7 @@ class PerformanceVerificationTests(unittest.TestCase):
         # The fixture's accepted starting state is established before the Change.
         self.json("contracts/batch.json", absolute)
         self.git("add", "contracts/batch.json")
-        self.git("commit", "-qm", "Use published absolute-only budget")
+        self.git("commit", "--amend", "--no-edit", "-q")
         self.original = self.git("rev-parse", "HEAD").strip()
         ready = self.verify("ready")
         self.assertNotIn("raw", ready["performance"]["contracts"][0])
@@ -218,14 +226,21 @@ class PerformanceVerificationTests(unittest.TestCase):
         self.git("restore", "config/shared.json")
         (self.repo / self.prefix / "baseline-anchor.json").rename(self.repo / "docs/baseline/raw/old-anchor.json")
         self.verify("ready")
+        self.commit()
         self.mode("slow")
         approved_run = self.verify("delivery")
         approved = approved_run["performance"]["contracts"][0]
         self.assertEqual(approved["agreement"], target)
         self.assertEqual(next(row for row in approved["metrics"] if row["name"] == "batch-p99")["absolute"]["limit"], 2_000_000_000)
+        self.verify("delivery", explicit=False)
+        self.ark("check", "--base", self.original)
         accepted_decision = (self.repo / "docs/adr/0001-budget.md").read_text()
         self.write("docs/adr/0001-budget.md", accepted_decision.replace(target_sha, "0" * 64))
-        self.assertIn("performance-decision", [row["code"] for row in self.verify("delivery", "FAIL")["findings"]])
+        for explicit in (False, True):
+            rejected = self.verify("delivery", "FAIL", explicit=explicit)
+            self.assertTrue({"accepted-adr", "performance-decision"} <= {row["code"] for row in rejected["findings"]})
+        self.ark("check", expected="FAIL")
+        self.ark("check", "--base", self.original, expected="FAIL")
         self.write("docs/adr/0001-budget.md", accepted_decision)
         archive = self.repo / "openspec/changes/archive/2026-11-26-tune-service"
         archive.parent.mkdir(exist_ok=True)
@@ -237,6 +252,25 @@ class PerformanceVerificationTests(unittest.TestCase):
         self.write("openspec/specs/batch/spec.md", "# Batch\n\n## Purpose\nBounded work.\n\n## Requirements\n" + delta)
         archived_run = self.verify("delivery")
         self.assertEqual(archived_run["performance"]["contracts"][0]["status"], "PASS")
+        self.commit()
+        self.ark("baseline", "inventory", expected="PENDING")
+        review_path = "docs/baseline/modules/accepted-config.md"
+        self.write(review_path, "# Accepted configuration\n## Purpose\nSet the batch limit.\n## Flow\nRead shared config.\n"
+                   "## State and failure\nGoverned by the archived Change.\n## Evidence\nconfig/shared.json:L1\n## Gaps\nFixture only.\n")
+        self.ark("baseline", "review", "--document", review_path, "--files", "config/shared.json", "--reviewer", "fixture")
+        self.ark("baseline", "retire", "--document", review_path, "--reviewer", "fixture", "--decision", "docs/adr/0001-budget.md")
+        self.commit()
+        follow_base = self.git("rev-parse", "HEAD").strip()
+        follow = "openspec/changes/follow-up/"
+        for name in ("design.md", "tasks.md"):
+            self.write(follow + name, (archive / name).read_text())
+        self.write(follow + "proposal.md", "# Follow-up\nKind: maintenance\nScope: `config/shared.json`\nPreserves: complete outputs\n")
+        self.json(follow + "behavior-plan.json", {"cases": plan["cases"]})
+        self.ark("verify", "--phase", "ready", "--change", "follow-up", "--base", follow_base)
+        self.commit()
+        self.mode("original")
+        after = self.ark("verify", "--phase", "delivery", "--change", "follow-up")
+        self.assertEqual(after["performance"]["contracts"][0]["agreement"], policy["performance_contracts"]["batch-budget"])
         if out := os.environ.get("ARK_I2_EVIDENCE_DIR"):
             destination = Path(out)
             destination.mkdir(parents=True, exist_ok=True)
@@ -266,6 +300,25 @@ class PerformanceVerificationTests(unittest.TestCase):
         self.assertEqual(results["batch-budget"]["status"], "PASS")
         self.assertEqual(results["investigation"]["status"], "PENDING")
         self.assertIn("fingerprint", results["investigation"]["baseline_gap"])
+        dropped = copy.deepcopy(original_agreement)
+        dropped["metrics"].pop("completed-throughput")
+        dropped["metrics"]["batch-p99"].pop("relative_max_regression_pct")
+        self.json(target, dropped)
+        denied = self.verify("delivery", "PENDING")
+        row = next(row for row in denied["performance"]["contracts"] if row["id"] == "investigation")
+        self.assertNotIn("raw", row)
+        self.assertIn("fingerprint", row["baseline_gap"])
+        plan.pop("performance")
+        self.json(self.prefix + "behavior-plan.json", plan)
+        removed = self.verify("delivery", "PENDING")
+        self.assertIn("performance-frozen-plan", {row["code"] for row in removed["findings"]})
+        (self.repo / self.prefix / "performance-baselines.json").unlink()
+        removed_receipt = self.verify("delivery", "PENDING")
+        self.assertTrue(any("published receipt" in row["message"] for row in removed_receipt["findings"]))
+        self.git("restore", "config/shared.json")
+        ordinary = self.ark("check", expected="PENDING")
+        self.assertTrue(any(finding.get("code") == "performance-frozen-plan" for row in ordinary["changes"]
+                            for finding in row.get("findings", [])))
         if out := os.environ.get("ARK_I2_EVIDENCE_DIR"):
             destination = Path(out)
             destination.mkdir(parents=True, exist_ok=True)
@@ -273,6 +326,144 @@ class PerformanceVerificationTests(unittest.TestCase):
                     "runs": {name: self.observation(report, "investigation") for name, report in
                              (("original", original), ("comparable", comparable), ("stale", stale))}}
             (destination / "threshold-currency.json").write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+    def set_initial_agreement(self, agreement, extra_files=()):
+        self.json("contracts/batch.json", agreement)
+        self.git("add", "contracts/batch.json", *extra_files)
+        self.git("commit", "--amend", "--no-edit", "-q")
+        self.original = self.git("rev-parse", "HEAD").strip()
+
+    def test_accepted_agreement_survives_late_behavior_comparison(self):
+        self.commit()
+        relaxed = copy.deepcopy(self.agreement)
+        relaxed["metrics"]["batch-p99"]["absolute"] = 2_000_000_000
+        self.json("contracts/batch.json", relaxed)
+        self.git("add", "contracts/batch.json")
+        self.git("commit", "-qm", "Edit registry after proposal")
+        late = self.git("rev-parse", "HEAD").strip()
+        ready = self.ark("verify", "--phase", "ready", "--change", "tune-service", "--base", late, expected="FAIL")
+        self.assertIn("performance-current-policy", {row["code"] for row in ready["findings"]})
+        self.mode("slow")
+        routes = [("verify", "--phase", "delivery", "--change", "tune-service"),
+                  ("verify", "--phase", "delivery", "--change", "tune-service", "--base", late),
+                  ("check",), ("check", "--base", self.original)]
+        for args in routes:
+            result = self.ark(*args, expected="FAIL")
+            findings = result.get("findings", []) + [item for active in result.get("changes", []) for item in [active, *active.get("findings", [])]]
+            self.assertIn("performance-current-policy", {row.get("code") for row in findings}, result)
+        self.git("restore", "config/shared.json", self.prefix)
+        policy = self.read(".ai/policy.json")
+        policy.pop("performance_contracts")
+        self.json(".ai/policy.json", policy)
+        self.write("docs/notes.md", "# Unrelated notes\n")
+        self.write("openspec/changes/edit-notes/proposal.md", "# Edit notes\nKind: docs\nScope: `docs/notes.md`\n")
+        self.write("openspec/changes/edit-notes/tasks.md", "- [x] Edit notes.\n")
+        rejected = self.ark("check", expected="FAIL")
+        self.assertIn("performance-current-policy", {item.get("code") for item in rejected["changes"]})
+
+    def test_absolute_experiment_freezes_without_measuring_original(self):
+        target = self.prefix + "target-performance.json"
+        experiment = copy.deepcopy(self.agreement)
+        experiment["id"] = "absolute-investigation"
+        experiment["metrics"].pop("completed-throughput")
+        experiment["metrics"]["batch-p99"].pop("relative_max_regression_pct")
+        self.json(target, experiment)
+        plan = self.read(self.prefix + "behavior-plan.json")
+        plan["performance"] = [{"agreement": target}]
+        self.json(self.prefix + "behavior-plan.json", plan)
+        ready = self.verify("ready")
+        row = next(row for row in ready["performance"]["contracts"] if row["id"] == experiment["id"])
+        self.assertIn("protocol", row)
+        self.assertNotIn("raw", row)
+        self.commit()
+        self.mode("candidate")
+        self.verify("delivery")
+        experiment["metrics"]["batch-p99"]["absolute"] *= 2
+        self.json(target, experiment)
+        delivered = self.verify("delivery", "PENDING")
+        row = next(row for row in delivered["performance"]["contracts"] if row["id"] == experiment["id"])
+        self.assertIn("fingerprint", row["baseline_gap"])
+        self.assertNotIn("collector", row)
+
+    def test_unlisted_direct_collector_needs_declared_input(self):
+        agreement = copy.deepcopy(self.agreement)
+        agreement["inputs"].remove("service/collect.py")
+        self.set_initial_agreement(agreement)
+        ready = self.verify("ready", "PENDING")
+        row = ready["performance"]["contracts"][0]
+        self.assertIn("service/collect.py", row["reason"])
+        self.assertNotIn("collector", row)
+
+    def test_close_recomputes_available_candidate_samples(self):
+        self.verify("ready")
+        self.commit()
+        self.mode("candidate")
+        delivered = self.verify("delivery")
+        row = delivered["performance"]["contracts"][0]
+        raw = self.repo / row["raw"]["path"]
+        original = raw.read_bytes()
+        raw.unlink()
+        missing = self.ark("change", "close", "tune-service", expected="FAIL")
+        self.assertIn("Performance evidence", missing["error"])
+        raw.write_bytes(original + b" ")
+        damaged = self.ark("change", "close", "tune-service", expected="FAIL")
+        self.assertIn("digest", damaged["error"])
+        changed = json.loads(original)
+        changed["samples"]["batch-p99"]["values"][0] *= 1000
+        raw.write_text(json.dumps(changed), encoding="utf-8")
+        tampered_receipt = copy.deepcopy(delivered)
+        tampered_receipt["performance"]["contracts"][0]["raw"]["sha256"] = hashlib.sha256(raw.read_bytes()).hexdigest()
+        paths = [self.prefix + "verification.json", f".ai/runtime/runs/{delivered['run_id']}/result.json"]
+        for path in paths:
+            self.json(path, tampered_receipt)
+        inconsistent = self.ark("change", "close", "tune-service", expected="FAIL")
+        self.assertIn("reproduce", inconsistent["error"])
+        for path in paths:
+            self.json(path, delivered)
+        raw.write_bytes(original)
+        intact = self.ark("change", "close", "tune-service", expected="PENDING")
+        self.assertEqual(intact["state"], "native-archive-required")
+
+    def test_governed_document_rename_checks_both_paths(self):
+        self.write("docs/inside/source.md", "# Managed document\n")
+        self.write("docs/outside/original.md", "# Unmanaged document\n")
+        agreement = copy.deepcopy(self.agreement)
+        agreement["paths"].append("docs/inside/")
+        self.set_initial_agreement(agreement, ("docs/inside/source.md", "docs/outside/original.md"))
+        self.write(self.prefix + "proposal.md", "# Tune service\nKind: maintenance\nScope: `config/shared.json` and `docs/`\n"
+                   "Preserves: complete outputs\n## Out of scope\n- `docs/outside/`\n")
+        self.verify("ready")
+        self.commit()
+        control = self.git("rev-parse", "HEAD").strip()
+        for source, target in (("docs/inside/source.md", "docs/outside/moved.md"),
+                               ("docs/outside/original.md", "docs/inside/moved.md")):
+            for committed in (False, True):
+                with self.subTest(source=source, committed=committed):
+                    self.git("reset", "--hard", control)
+                    self.git("clean", "-fd")
+                    if committed:
+                        self.git("mv", source, target)
+                        self.commit()
+                    else:
+                        (self.repo / source).rename(self.repo / target)
+                    for explicit in (False, True):
+                        result = self.verify("delivery", "FAIL", explicit=explicit)
+                        self.assertIn("scope", {row["code"] for row in result["findings"]})
+                    result = self.ark("check", "--base", self.original, expected="FAIL")
+                    self.assertTrue({source, target} <= set(result["behavior_files"]), result)
+                    if not committed:
+                        self.ark("check", expected="FAIL")
+        self.git("reset", "--hard", control)
+        self.git("clean", "-fd")
+        self.git("mv", "docs/inside/source.md", "docs/inside/renamed.md")
+        self.mode("candidate")
+        self.verify("delivery")
+        self.git("reset", "--hard", control)
+        self.write("docs/outside/original.md", "# Revised unrelated prose\n")
+        result = self.ark("check")
+        self.assertEqual(result["executed_check_count"], 0)
+        self.assertFalse(any("performance" in row for row in result["changes"]))
 
     def test_legacy_invocation_cannot_report_performance_pass(self):
         gate = self.repo / "hack/ai/assets/performance_gate.py"

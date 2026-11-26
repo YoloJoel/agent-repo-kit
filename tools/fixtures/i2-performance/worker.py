@@ -11,19 +11,24 @@ def calculate(value):
 class Pool:
     def __init__(self, capacity):
         self.capacity = capacity
-        self.holders = set()
+        self._holders = set()
+        self._denied = 0
         self.state = {}
 
-    def claim(self, domain):
-        if domain in self.holders or len(self.holders) >= self.capacity:
+    def _claim(self, domain):
+        if domain in self._holders or len(self._holders) >= self.capacity:
+            self._denied += 1
             return False
-        self.holders.add(domain)
+        self._holders.add(domain)
         return True
 
-    def emit(self, domain, value, mode, incident=False):
-        if not self.claim(domain):
+    def emit(self, domain, value, mode, incident=False, while_holding=None):
+        if not self._claim(domain):
             return None
+        denied_before = self._denied
         try:
+            if while_holding:
+                while_holding()
             if incident:
                 raise RuntimeError("injected domain failure")
             if mode == "fault" and domain == "right":
@@ -43,5 +48,5 @@ class Pool:
             self.state["shared" if mode == "bleed" else domain] = output
             return output
         finally:
-            if mode != "leak":
-                self.holders.remove(domain)
+            if mode != "leak" and not (mode == "contention-leak" and self._denied > denied_before):
+                self._holders.remove(domain)

@@ -109,21 +109,11 @@ def ci_verify(root, p, base, local=False):
             immutable.append({"status": "FAIL", "code": "archive-history", "message": f"Archived history changed; add a supplemental change: {relative}"})
         if (under(relative, p["paths"]["baseline"] + "/raw") or under(relative, evidence_root(p))) and old != new:
             immutable.append({"status": "FAIL", "code": "raw-history", "message": f"Historical raw evidence changed: {relative}"})
-        old_text = old.decode("utf-8", errors="strict") if under(relative, p["paths"]["adr"]) else ""
-        new_text = new.decode("utf-8", errors="strict") if old_text else ""
-        previous_status = adr_status(old_text)
-        if previous_status and previous_status[0] == "Accepted":
-            current_status = adr_status(new_text)
-            if not current_status or not re.match(r"^(Accepted|Superseded\b.*)$", current_status[0]):
-                immutable.append({"status": "FAIL", "code": "accepted-adr-status", "message": f"Accepted decision can only remain Accepted or name a superseding decision: {relative}"})
-            if adr_body(old_text) != adr_body(new_text):
-                immutable.append({"status": "FAIL", "code": "accepted-adr", "message": f"Accepted ADR body changed; preserve it and add a superseding decision: {relative}"})
-    behavior = candidate_behavior_paths(root, p, changed, comparison, renames)
-    existing_performance = performance_catalog(root, p, comparison or "HEAD")
+    immutable.extend(accepted_adr_findings(root, p, changed))
+    existing_performance = accepted_performance_catalog(root, p)
     current_performance = performance_catalog(root, p)
-    obligations = [*existing_performance.values(), *current_performance.values()]
-    performance_paths_changed = {path for path in changed if any(performance_matches(row, [path]) for row in obligations)}
-    behavior = sorted(set(behavior) | performance_paths_changed)
+    performance_paths_changed = performance_changed_paths(p, (existing_performance, current_performance), changed, renames)
+    behavior = candidate_behavior_paths(root, p, changed, comparison, renames, governed=performance_paths_changed)
     lightweight = set()
     for path in safe(root, ".ai/notes").glob("*.json"):
         if path.relative_to(root).as_posix() not in changed:
@@ -144,9 +134,6 @@ def ci_verify(root, p, base, local=False):
     candidates = [item["id"] for item in selection["candidates"]]
     uncovered = [path for path in behavior if not any(path in item["files"] for item in selection["candidates"])]
     results = list(immutable) + delivery_knowledge_findings(root, p, changed)
-    if not candidates and any(current_performance.get(identity) != old for identity, old in existing_performance.items()):
-        results.append({"status": "FAIL", "code": "performance-current-policy",
-                        "message": "An accepted performance agreement was changed or removed without a scoped Change and decision."})
     if selection["ambiguous"]:
         return {"status": "PENDING", "code": "ambiguous-change", "message": "Overlapping work scopes match the same real diff; clarify associations without guessing.", "candidates": candidates, "overlaps": selection["overlaps"], "behavior_files": behavior, "executed_check_count": 0}
     executed_count = 0
@@ -159,7 +146,11 @@ def ci_verify(root, p, base, local=False):
         else:
             peers = [item for item in selection["candidates"] if item["id"] != change]
             plan = behavior_plan(root, p, change)
-            has_delivery_obligations = bool(plan.get("consumers") or performance_plan(plan))
+            directory, _ = change_at(root, p, change)
+            prefix = directory.relative_to(root).as_posix()
+            edited_protocol = any(f"{prefix}/{name}" in changed for name in ("behavior-plan.json", "performance-baselines.json"))
+            frozen_protocol = edited_protocol and any(performance_receipts(root, p, directory, change))
+            has_delivery_obligations = bool(plan.get("consumers") or performance_plan(plan) or frozen_protocol)
             report = verify(root, p, "delivery" if affects_behavior or has_delivery_obligations else "specification", change, base, peer_scopes=peers,
                             candidate_paths=next(item["files"] for item in selection["candidates"] if item["id"] == change))
             executed_count += sum(item["status"] in {"PASS", "FAIL"} and "argv" in item for item in report["checks"])
@@ -167,6 +158,9 @@ def ci_verify(root, p, base, local=False):
             if "performance" in report:
                 row.update(performance=report["performance"], fingerprint=report["fingerprint"])
             results.append(row)
+    if not any(row.get("phase") == "delivery" for row in results) and any(current_performance.get(identity) != old for identity, old in existing_performance.items()):
+        results.append({"status": "FAIL", "code": "performance-current-policy",
+                        "message": "An accepted performance agreement was changed or removed without a scoped Change and decision."})
     light_checks = []
     light_findings = []
     if lightweight:

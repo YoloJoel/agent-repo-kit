@@ -7,8 +7,8 @@
 | 项目 | 当前记录 |
 | --- | --- |
 | 最近交付 | [PR #63](https://github.com/YoloJoel/agent-repo-kit/pull/63) 的独立设计审查批准 `c00b5203b3641ea931286d18ef853275c64a199e`，负责人合入 `197a14834266e275d60094e0d0fa9dfd6868bb89`，接手时已向 GitHub 核对 PR 状态、审核头及 `main`。I1 [验收记录](docs/iterations/i1-change-obligations.md#pr-63-混合类型重命名复验)保留在主线。 |
-| 当前迭代 | **I2 性能优化、资源与隔离证据候选，待设计者复审。** 从核对后的 `main` 开始。工作分支为 [`work/i2-performance-evidence`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i2-performance-evidence)。 |
-| I2 验收 | 随 Kit 分发 `optimize-performance`。专项和普通 Change 共用 `ready`、`delivery`、`check`，按实际影响范围核对可比样本、绝对／相对门槛及行为、资源与故障保护。复核入口、原始数据与未实测项见 [I2 验收](docs/iterations/i2-performance-evidence.md)。 |
+| 当前迭代 | **I2 修复候选待原设计者复审。** 原设计者独立审查 [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的 `9abc817d7debc3fdad8abaa5eb2f514c8472e704` 后提出七项阻断。修复继续在原分支 [`work/i2-performance-evidence`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i2-performance-evidence)。 |
+| I2 验收 | 随 Kit 分发 `optimize-performance`。专项和普通 Change 共用 `ready`、`delivery`、`check`，按实际影响范围核对可比样本、绝对／相对门槛及行为、资源与故障保护。原有效门槛、ADR、专项冻结、采集器绑定、双端重命名、关闭前复算及真实争用对照见 [#64 复验](docs/iterations/i2-performance-evidence.md#pr-64-对照与证据复验)。 |
 | 下一步 | 由原设计者在 I2 PR 复算冻结样本并复审实现和本地验证，意见在同一 PR 修复。候选状态随合入生效，合入后从最新 `main` 核对。下一迭代等明确授权。 |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1，按负责人要求由不同 Work 对话依次执行。I4 汇合两条能力线，I5 单独处理分发与发布资格。 |
 | 阻碍与授权 | 原 `schedule` 134 项缺原题包及对应评估环境，保留 `NOT_RUN`。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |
