@@ -6,7 +6,7 @@
 
 | 项目 | 当前记录 |
 | --- | --- |
-| 最近交付 | 2026-11-26，目标架构和 I0–I5 设计获批入库；已整理维护入口、校正 README 的旧状态、收拢旧交接包。产品实现基线为 [`ef7cce2`](https://github.com/YoloJoel/agent-repo-kit/commit/ef7cce2ef81f8c2953673e2e7fc2b917103587f7)。 |
+| 最近交付 | 2026-11-26，[PR #61](https://github.com/YoloJoel/agent-repo-kit/pull/61) 将目标架构和 I0–I5 设计按批准稿入库；已整理维护入口、校正 README 的旧状态、收拢旧交接包。产品实现基线为 [`ef7cce2`](https://github.com/YoloJoel/agent-repo-kit/commit/ef7cce2ef81f8c2953673e2e7fc2b917103587f7)。 |
 | 当前迭代 | **I0，待开始。** 上述文档整理已完成。I0 仍需冻结两类中性任务的评估输入、判据、资料隔离方式和未见任务的保管方式，并核清各资格声明所用的版本与证据。 |
 | 下一步 | 负责人启动下一次 Work 对话后，按[迭代设计 I0](docs/iterations/engineering-evolution.md)逐项核对已有资料，完成剩余交付与退出检查。作者端只保留留出任务的受控引用或摘要，答案留在独立评估端。 |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1；按负责人本次要求，由不同 Work 对话依次执行。I4 汇合两条能力线；I5 单独处理分发与发布资格。 |

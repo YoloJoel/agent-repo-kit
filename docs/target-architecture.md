@@ -1,6 +1,7 @@
 # agent-repo-kit 目标架构设计
 
-**已批准的目标设计 · 2026-11-26**  
+**已批准的目标设计 · 2026-11-26**
+
 设计基线为私有仓库 `YoloJoel/agent-repo-kit` 的 `main@ef7cce2ef81f8c2953673e2e7fc2b917103587f7`。文中“已有”指该提交的机制或标明范围的历史验证，“拟增加”指本稿提出的能力。实现安排见[迭代设计](iterations/engineering-evolution.md)，执行进度见[Work 交接](../HANDOVER.md)。
 
 ## 1. 产品目标与完成定义
