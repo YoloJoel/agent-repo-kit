@@ -875,12 +875,12 @@ def baseline_spec_status(root, p, scope=None):
             "meaning": "Declared contract/spec links and verification mappings only; not semantic completeness, owner approval or executed business tests."}
 
 
-def delivery_knowledge_findings(root, p, scope):
+def delivery_knowledge_findings(root, p, scope, scope_exclusions=()):
     if not scope:
         return []
     return [{"status": "PENDING", "code": "knowledge-stale", "path": item["document"],
              "message": f"Recheck affected knowledge {item['document']} against {item['changed']}; refresh its declaration or explicitly retire it with a decision. Original snapshots stay immutable."}
-            for item in knowledge_status(root, p, scope)["documents"] if item["freshness"] == "stale"]
+            for item in knowledge_status(root, p, scope, scope_exclusions)["documents"] if item["freshness"] == "stale"]
 
 
 def knowledge_transition(root, p, document, reviewer, decision, requirements=None, obsolete=False):
@@ -1010,29 +1010,100 @@ def workflow_document(root, directory, name):
     return content + "\n" + extra, source
 
 
+def proposal_scope_role(label):
+    label = " ".join(label.casefold().replace("-", " ").split())
+    if label in {"scope", "in scope", "scope and observable changes"}:
+        return "declared"
+    if label in {"out of scope", "not in scope", "non goals"}:
+        return "excluded"
+    return "context"
+
+
+def proposal_scope(root, p, proposal):
+    """Read positive scope declarations independently of whether paths exist."""
+    parts = {"declared": [], "excluded": [], "context": []}
+    sections = []
+    continuation = None
+    has_declaration = False
+    for line in markdown_structure(proposal, comments=True, inline=False).splitlines():
+        heading = re.match(r"^ {0,3}(#{1,6})[ \t]+(.+?)\s*#*\s*$", line)
+        if heading:
+            level = len(heading[1])
+            sections = [section for section in sections if section[0] < level]
+            title, _, inline_paths = heading[2].partition(":")
+            role = proposal_scope_role(title)
+            sections.append((level, role))
+            if any(item[1] == "excluded" for item in sections):
+                parts["excluded"].append(inline_paths)
+            elif role == "declared":
+                has_declaration = True
+                parts["declared"].append(inline_paths)
+            continuation = None
+            continue
+        roles = {role for _, role in sections}
+        if "excluded" in roles:
+            parts["excluded"].append(line)
+            continue
+        field = re.match(r"^\s*(?:[-+*]\s+)?(?:\*\*)?([A-Za-z][A-Za-z -]*?)(?:\*\*)?:"
+                         r"(?:\*\*)?\s*(.*)$", line)
+        role = proposal_scope_role(field[1]) if field else "context"
+        if role != "context":
+            has_declaration |= role == "declared"
+            parts[role].append(field[2])
+            continuation = role if not field[2] else None
+            continue
+        if continuation and re.match(r"^\s*[-+*]\s+", line):
+            parts[continuation].append(line)
+            continue
+        if line.strip():
+            continuation = None
+        parts["declared" if "declared" in roles else "context"].append(line)
+
+    def paths(lines, declared):
+        result = set()
+        known_sources = None
+        for raw in re.findall(r"(?<![\\`])`([^`\n]+)`(?!`)", "\n".join(lines)):
+            candidate = raw.strip().rstrip("/")
+            try:
+                path = safe(root, candidate)
+            except KitError:
+                continue
+            relative = path.relative_to(root).as_posix()
+            if excluded(relative, p):
+                continue
+            # Legacy proposals may cite known bare paths. Path-shaped references
+            # and explicit declarations have stable identity even before creation.
+            path_shaped = re.fullmatch(r"[\w./-]+", candidate) and (path.suffix or "/" in candidate)
+            if declared or path_shaped or raw.endswith("/") or path.exists() or not is_behavior(relative):
+                result.add(relative)
+            else:
+                if known_sources is None:
+                    known_sources = read_json(safe(root, ".ai/established.json"), {"files": {}})["files"]
+                if relative in known_sources:
+                    result.add(relative)
+        return result
+
+    omitted = paths(parts["excluded"], declared=True)
+    included = paths(parts["declared" if has_declaration else "context"], declared=has_declaration)
+    remaining = {path for path in included if in_scope(path, included, omitted)}
+    # An explicit scope fully covered by exclusions must not fall back to the repository.
+    return sorted(remaining or included), sorted(omitted)
+
+
 def file_change_metadata(root, p, directory):
     """Read ordinary change documents; no toolkit-owned lifecycle or sidecar is needed."""
     name = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name) if directory.parent.name == "archive" else directory.name
     proposal = (directory / "proposal.md").read_text(encoding="utf-8")
     deltas = list(directory.glob("specs/**/*.md"))
     kind = proposal_field(proposal, "Kind")
-    scope = []
-    for candidate in re.findall(r"`([^`\n]+)`", proposal):
-        candidate = candidate.rstrip("/")
-        try:
-            path = safe(root, candidate)
-        except KitError:
-            continue
-        if path.exists() and not excluded(candidate, p) and (path.is_dir() or is_behavior(candidate, p)):
-            scope.append(candidate)
+    scope, scope_exclusions = proposal_scope(root, p, proposal)
     origin = "proposal" if scope else "repository"
-    if not scope:
-        origin = "repository"
-        scope = p.get("source_paths", ["."])
+    scope = scope or p.get("source_paths", ["."])
     records = [item for path in deltas for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)]
     removed = [item["id"] for item in records if item["section"] == "REMOVED"]
     return {"schema_version": 1, "id": name, "kind": kind or ("feature" if deltas else "unclassified"),
-            "scope": sorted(set(scope)), "scope_source": origin, "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
+            "scope": sorted(set(scope)), "scope_source": origin,
+            **({"scope_exclusions": scope_exclusions} if scope_exclusions else {}), "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
             "removed_requirements": sorted(set(removed)), "state": "complete" if directory.parent.name == "archive" else "draft", "origin": "files"}
 
 
@@ -1056,7 +1127,10 @@ def change_at(root, p, change):
         raise KitError(f"Invalid change metadata: {change}")
     if not isinstance(metadata.get("scope"), list) or not metadata["scope"]:
         raise KitError(f"Change scope is missing: {change}")
-    for relative in metadata["scope"]:
+    scope_exclusions = metadata.get("scope_exclusions", [])
+    if not isinstance(scope_exclusions, list):
+        raise KitError(f"Change scope exclusions must be a list: {change}")
+    for relative in [*metadata["scope"], *scope_exclusions]:
         if relative != ".":
             safe(root, relative)
     if not isinstance(metadata.get("requirements", []), list) or any(not isinstance(x, str) or not x.strip() for x in metadata.get("requirements", [])):
@@ -1093,22 +1167,81 @@ def new_change(root, p, change, kind, scope, requirements, removed=None):
     return {"status": "PENDING", "change": change, "state": "draft", "path": base}
 
 
-def changed_files(root, base=None):
-    answer = set()
+def git_diff_entries(root, *revisions, optional=False, env=None):
+    if env is None:
+        env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
+    raw = git(root, "diff", "--no-ext-diff", "--no-textconv", "--find-renames=50%", "--name-status", "-z",
+              *revisions, "--", optional=optional, env=env)
+    if raw is None:
+        return None
+    columns = iter(raw.decode("utf-8").split("\0")[:-1])
+    entries = []
+    for status in columns:
+        path = next(columns)
+        if status.startswith("C"):
+            path = next(columns)
+        paths = (path, next(columns)) if status.startswith("R") else (path,)
+        entries.append((status[0], paths))
+    return entries
+
+
+def worktree_diff_entries(root, optional, env=None):
+    entries = git_diff_entries(root, "HEAD", optional=optional, env=env)
+    if entries is None:
+        # Before the first commit there is no HEAD tree to compare.
+        return ((git_diff_entries(root, "--cached", optional=True, env=env) or [])
+                + (git_diff_entries(root, optional=True, env=env) or []))
+    return entries
+
+
+def diff_with_untracked(root, comparison, untracked, optional):
+    """Let Git detect unstaged moves without changing the real index or object store."""
+    index = root / os.fsdecode(git(root, "rev-parse", "--git-path", "index").rstrip(b"\n"))
+    repository_objects = root / os.fsdecode(git(root, "rev-parse", "--git-path", "objects").rstrip(b"\n"))
+    with tempfile.TemporaryDirectory(prefix="ark-diff-") as temporary:
+        scratch = Path(temporary)
+        objects = scratch / "objects"
+        (objects / "info").mkdir(parents=True)
+        (objects / "info/alternates").write_bytes(os.fsencode(repository_objects.resolve()) + b"\n")
+        if index.is_file():
+            shutil.copyfile(index, scratch / "index")
+        pathspec = scratch / "untracked"
+        # Embedded repositories appear as untracked directories, not file pairs.
+        files = [path for path in untracked.split(b"\0") if path and not path.endswith(b"/")]
+        pathspec.write_bytes(b"".join(path + b"\0" for path in files))
+        env = {**os.environ, "GIT_INDEX_FILE": str(scratch / "index"),
+               "GIT_OBJECT_DIRECTORY": str(objects), "GIT_OPTIONAL_LOCKS": "0"}
+        if files:
+            git(root, "--literal-pathspecs", "-c", "core.splitIndex=false", "-c", "core.fsmonitor=false",
+                "add", "--intent-to-add", f"--pathspec-from-file={pathspec}", "--pathspec-file-nul", env=env)
+        worktree = worktree_diff_entries(root, optional, env=env)
+        combined = git_diff_entries(root, comparison, optional=optional, env=env) if comparison else []
+        return worktree, combined or []
+
+
+def changed_diff(root, base=None, *, comparison=None):
+    """Return changed paths plus the source/destination pairs Git can substantiate."""
+    optional = not bool(base)
     if base:
-        merge = git(root, "merge-base", base, "HEAD").decode().strip()
-        values = [git(root, "diff", "--name-only", "-z", merge, "HEAD")]
+        comparison = git(root, "merge-base", base, "HEAD").decode().strip()
+    committed = (git_diff_entries(root, comparison, "HEAD", optional=optional) or []) if comparison else []
+    worktree = worktree_diff_entries(root, optional)
+    untracked = git(root, "ls-files", "--others", "--exclude-standard", "-z", optional=True) or b""
+    # Adjacent comparisons preserve staged and committed changes. The combined
+    # view can pair a move whose two endpoints straddle these boundaries.
+    if untracked and any(status == "D" for status, _ in committed + worktree):
+        worktree, combined = diff_with_untracked(root, comparison, untracked, optional)
     else:
-        values = []
-    diff = git(root, "diff", "--name-only", "-z", "HEAD", optional=not bool(base))
-    if diff is not None:
-        values.append(diff)
-    untracked = git(root, "ls-files", "--others", "--exclude-standard", "-z", optional=True)
-    if untracked:
-        values.append(untracked)
-    for value in values:
-        answer.update(x.decode("utf-8") for x in value.split(b"\0") if x)
-    return sorted(answer)
+        combined = (git_diff_entries(root, comparison, optional=optional) or []) if committed and worktree else []
+    entries = committed + worktree
+    paths = {path for _, names in entries for path in names}
+    paths.update(path for path in untracked.decode("utf-8").split("\0") if path)
+    renames = {names for status, names in entries + combined if status == "R" and all(path in paths for path in names)}
+    return sorted(paths), sorted(renames)
+
+
+def changed_files(root, base=None, *, comparison=None):
+    return changed_diff(root, base, comparison=comparison)[0]
 
 
 def context_key(root, session="default"):

@@ -27,7 +27,8 @@ def context(root, p, session="default"):
 
 
 def impact(root, p, base=None):
-    selection = work_selection(root, p, changed_files(root, base))
+    changed, renames = changed_diff(root, base)
+    selection = work_selection(root, p, changed, renames=renames)
     affected = set(knowledge_navigation(root, p, selection["changed_files"]))
     documents = [item for item in knowledge_status(root, p)["documents"] if item["document"] in affected]
     result = {"status": "PENDING" if selection["ambiguous"] or any(item["freshness"] == "stale" for item in documents) else "PASS",
@@ -50,7 +51,8 @@ def local_check(root, p, base=None, local=True):
         scoped = behavior_scope_findings(root, p, changed)
         result["findings"].extend(scoped)
         result["status"] = overall([{"status": result["status"]}, *scoped], [])
-    result["stage"] = "candidate-delivery" if result.get("behavior_files") or result.get("lightweight_files") else "structure-or-documents"
+    delivery = any(item.get("phase") == "delivery" for item in result.get("changes", []))
+    result["stage"] = "candidate-delivery" if delivery or result.get("behavior_files") or result.get("lightweight_files") else "structure-or-documents"
     atomic(safe(root, ".ai/runtime/last-check.json"), dump(result))
     return result
 
@@ -91,7 +93,7 @@ def ci_verify(root, p, base, local=False):
     """Re-execute candidate changes; never trust committed verification reports."""
     if (not base or set(base) == {"0"}) and not local:
         raise KitError("CI requires a real comparison base; configure the main-branch base for an initial push.")
-    changed = changed_files(root, base)
+    changed, renames = changed_diff(root, base)
     without_git = git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None
     if local and without_git:
         changed = sorted(inventory_files(root, p))
@@ -116,27 +118,7 @@ def ci_verify(root, p, base, local=False):
                 immutable.append({"status": "FAIL", "code": "accepted-adr-status", "message": f"Accepted decision can only remain Accepted or name a superseding decision: {relative}"})
             if adr_body(old_text) != adr_body(new_text):
                 immutable.append({"status": "FAIL", "code": "accepted-adr", "message": f"Accepted ADR body changed; preserve it and add a superseding decision: {relative}"})
-    manifest = read_json(safe(root, MANIFEST))
-    owned = set(manifest.get("files", {}))
-    behavior = [x for x in changed if is_behavior(x, p) and not excluded(x, p) and x not in owned]
-    ignore = safe(root, ".gitignore")
-    prior_ignore = None if without_git else git(root, "show", f"{comparison}:.gitignore", optional=True)
-    original_ignore = prior_ignore or b""
-    setup_ignore = original_ignore + (b"\n" if original_ignore and not original_ignore.endswith(b"\n") else b"") + LOCAL_IGNORE.encode()
-    if ignore.is_file() and ignore.read_bytes() == setup_ignore:
-        # Only the exact known initializer append is setup. Arbitrary changes to
-        # existing ignore/attributes rules still require scoped impact review.
-        behavior = [x for x in behavior if x != ".gitignore"]
-    marker = p["paths"]["specs"].rstrip("/") + "/.gitkeep"
-    if marker in behavior and not any(fnmatch.fnmatchcase(marker, pattern) or under(marker, pattern.rstrip("/"))
-                                     for pattern in p.get("behavior_paths", [])):
-        target = safe(root, marker)
-        previous = None if without_git else git(root, "show", f"{comparison}:{marker}", optional=True)
-        # Only a newly added empty, non-executable marker at the configured Spec
-        # root is setup. Existing content/mode changes and explicit behavior remain reviewed.
-        if (not target.is_symlink() and target.is_file() and not target.stat().st_mode & 0o111
-                and target.read_bytes() == b"" and previous is None):
-            behavior.remove(marker)
+    behavior = candidate_behavior_paths(root, p, changed, comparison, renames)
     lightweight = set()
     for path in safe(root, ".ai/notes").glob("*.json"):
         if path.relative_to(root).as_posix() not in changed:
@@ -149,7 +131,8 @@ def ci_verify(root, p, base, local=False):
             actual = digest(target.read_bytes()) if target.is_file() else None
             if actual == expected:
                 lightweight.add(relative)
-    protected = {path for path in lightweight if matching_artifact_rules(p, [path])}
+    protected = ({path for path in lightweight if matching_artifact_rules(p, [path])}
+                 | managed_rename_paths(behavior, renames))
     lightweight -= protected
     behavior = [relative for relative in behavior if relative not in lightweight]
     selection = work_selection(root, p, changed, behavior)
@@ -166,8 +149,9 @@ def ci_verify(root, p, base, local=False):
         if affects_behavior and change_at(root, p, change)[1]["kind"] == "docs":
             results.append({"status": "FAIL", "code": "classification", "message": f"{change} is marked docs but intersects behavior/configuration changes."})
         else:
-            peers = [scope for item in selection["candidates"] if item["id"] != change for scope in item["scope"]]
-            report = verify(root, p, "delivery" if affects_behavior else "specification", change, base, peer_scopes=peers,
+            peers = [item for item in selection["candidates"] if item["id"] != change]
+            has_consumers = bool(behavior_plan(root, p, change).get("consumers"))
+            report = verify(root, p, "delivery" if affects_behavior or has_consumers else "specification", change, base, peer_scopes=peers,
                             candidate_paths=next(item["files"] for item in selection["candidates"] if item["id"] == change))
             executed_count += sum(item["status"] in {"PASS", "FAIL"} and "argv" in item for item in report["checks"])
             results.append({"status": report["status"], "change": change, "phase": report["phase"], "run_id": report["run_id"], "checks": report["checks"], "findings": report["findings"]})

@@ -184,9 +184,9 @@ def block(text, body):
     return text[:begin] + generated + text[finish:]
 
 
-def git(root, *arguments, optional=False):
+def git(root, *arguments, optional=False, env=None):
     try:
-        result = subprocess.run(["git", "-C", str(root), *arguments], capture_output=True, timeout=20, check=False)
+        result = subprocess.run(["git", "-C", str(root), *arguments], capture_output=True, timeout=20, check=False, env=env)
     except (OSError, subprocess.TimeoutExpired) as exc:
         if optional:
             return None
@@ -309,6 +309,14 @@ def policy_at(root):
 
 def under(relative, prefix):
     return prefix == "." or relative == prefix or relative.startswith(prefix.rstrip("/") + "/")
+
+
+def in_scope(path, scope, scope_exclusions=()):
+    return any(under(path, prefix) for prefix in scope) and not any(under(path, prefix) for prefix in scope_exclusions)
+
+
+def change_includes_path(metadata, path):
+    return in_scope(path, metadata["scope"], metadata.get("scope_exclusions", ()))
 
 
 def excluded(relative, p):

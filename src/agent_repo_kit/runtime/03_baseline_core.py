@@ -121,12 +121,12 @@ def knowledge_record(root, p, kind, document, files, reviewer):
     return {"status": "PASS", "meaning": "Static declaration recorded; case execution and semantic review are separate", "document": document, "snapshot": snapshot}
 
 
-def knowledge_status(root, p, scope=None):
+def knowledge_status(root, p, scope=None, scope_exclusions=()):
     index = read_json(safe(root, p["paths"]["baseline"] + "/knowledge.json"), {"documents": {}})
     documents = []
     for name, item in index["documents"].items():
-        if scope and not any(under(name, prefix) or item.get("decision") and under(item["decision"], prefix)
-                             or any(under(path, prefix) for path in item["sources"]) for prefix in scope):
+        if scope and not any(path and in_scope(path, scope, scope_exclusions)
+                             for path in [name, item.get("decision"), *item["sources"]]):
             continue
         stale = []
         if item.get("state") != "obsolete":
