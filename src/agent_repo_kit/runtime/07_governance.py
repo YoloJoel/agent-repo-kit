@@ -273,11 +273,17 @@ def publish_consumer_inputs(root, p, metadata, ledger, changed, scopes):
     reviewed = {path for path, entry in files.items() if entry.get("change") == change}
     admitted = {path for path in registered_consumer_paths(affected | reviewed, scopes)
                 if change_includes_path(metadata, path)}
+    withdrawn = reviewed - admitted
     updates = {path: file_identity(root, path) for path in admitted}
     updates = {path: sha for path, sha in updates.items() if path not in files or files[path]["sha256"] != sha}
-    if not updates:
+    if not updates and not withdrawn:
         return
-    originals = original_consumer_inputs(root, p, change, updates)
+    # A change in scope withdraws only this active Change's provisional records.
+    for path in withdrawn:
+        prior = files.pop(path).get("previous")
+        if prior:
+            files[path] = prior
+    originals = original_consumer_inputs(root, p, change, updates) if updates else {}
     for path, sha in sorted(updates.items()):
         prior = ledger_before_change(files.get(path, {}), change)
         if path in originals and originals[path] == sha:
@@ -293,6 +299,14 @@ def publish_consumer_inputs(root, p, metadata, ledger, changed, scopes):
         ledger["consumer_inputs"] = files
     else:
         ledger.pop("consumer_inputs", None)
+
+
+def require_published_consumer_inputs(root, p, metadata, changed, scopes):
+    ledger = read_json(safe(root, ".ai/established.json"), {})
+    previous = ledger.get("consumer_inputs", {}).copy()
+    publish_consumer_inputs(root, p, metadata, ledger, changed, scopes)
+    if previous != ledger.get("consumer_inputs", {}):
+        raise KitError("The verified runtime input records are incomplete or stale; rerun delivery before closing the Change")
 
 
 def publish_delivery(root, p, directory, metadata, report, original_ref, local_delta, changed=(), consumer_scopes=()):

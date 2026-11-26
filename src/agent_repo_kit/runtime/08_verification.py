@@ -1081,13 +1081,13 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         scope_complete = local_delta is not None and local_governed_verification(root, p)
         actual_diff = ((list(local_delta), []) if scope_complete else verification_diff(root, p, comparison, change)
                        if comparison or candidate_paths is None else ([], []))
+        accepted = stored_consumer_acceptances(root) if phase in {"ready", "delivery"} else {}
         if phase == "delivery" and directory.parent.name != "archive":
-            actual_diff = delivery_consumer_diff(root, p, change, actual_diff)
+            actual_diff = delivery_consumer_diff(root, p, metadata, actual_diff, accepted)
         authority, performance_paths, rename_pairs = (performance_context(root, p, directory, metadata, base, actual_diff)
                                                       if phase in {"ready", "delivery"} else (({}, {}, {}), set(), ()))
         governed = performance_paths
         if phase in {"ready", "delivery"}:
-            accepted = stored_consumer_acceptances(root)
             governed = governed | continuity_changed_paths(root, p, *actual_diff, accepted)
         if phase in {"ready", "delivery"}:
             findings += change_adr_findings(root, p, directory, metadata, actual_diff[0] + changed_files(root, base))
@@ -1280,10 +1280,12 @@ def close_change(root, p, change):
         raise KitError("Fresh PASS delivery evidence is required; stale/partial/committed reports cannot close a change")
     refs = change_verification_refs(root, p, directory, metadata, "delivery", result.get("base"), target_original(root, p, directory, metadata))
     actual = verification_diff(root, p, refs[0], change)
+    accepted = stored_consumer_acceptances(root)
     if directory.parent.name != "archive":
-        actual = delivery_consumer_diff(root, p, change, actual)
+        actual = delivery_consumer_diff(root, p, metadata, actual, accepted)
+        require_published_consumer_inputs(root, p, metadata, actual[0], consumer_runtime_scopes(root, p, change, accepted))
     continuity, inherited, enrollment, transitions, baseline = continuity_findings(
-        root, p, directory, metadata, actual[0], stored_consumer_acceptances(root), "delivery", refs, bool(result.get("base")))
+        root, p, directory, metadata, actual[0], accepted, "delivery", refs, bool(result.get("base")))
     findings = [item for item in structure_findings(root, p) + change_findings(root, p, change, "delivery", refs=refs, diff=actual) + continuity
                 if item["status"] in {"FAIL", "PENDING", "NOT_RUN"}]
     if findings:

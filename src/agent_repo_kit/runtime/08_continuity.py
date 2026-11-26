@@ -307,9 +307,12 @@ def accepted_consumer_paths(record):
                                               for path in row["assertion"]["files"])}
 
 
+def accepted_runtime_scopes(accepted):
+    return {path for record, _, _ in accepted.values() for path in record["plan"]["continuity"]}
+
+
 def consumer_runtime_scopes(root, p, change, accepted):
-    return {*continuity_paths(root, behavior_plan(root, p, change)),
-            *(path for record, _, _ in accepted.values() for path in record["plan"]["continuity"])}
+    return accepted_runtime_scopes(accepted) | set(continuity_paths(root, behavior_plan(root, p, change)))
 
 
 def registered_consumer_paths(paths, scopes):
@@ -595,7 +598,7 @@ def scoped_consumer_drift_changes(root, p, changed, accepted, verified, drift):
     return selected
 
 
-def consumer_runtime_files(root, p, scopes, *, ref=None, expected=None):
+def consumer_runtime_files(root, p, scopes, *, ref=None, expected=None, exclusions=()):
     """Inventory registered runtime inputs independent of file suffix."""
     scopes = sorted(set(scopes))
     if not scopes:
@@ -609,7 +612,7 @@ def consumer_runtime_files(root, p, scopes, *, ref=None, expected=None):
     if not ref:
         names.update(scopes)  # Exact declarations can also name a file outside the default inventory.
     files = {}
-    for path in sorted(registered_consumer_paths(names, scopes)):
+    for path in sorted(path for path in names if in_scope(path, scopes, exclusions)):
         if ref:
             raw = git_file(root, ref, path)
             if raw is None:
@@ -687,27 +690,53 @@ def original_consumer_inputs(root, p, change, paths):
     accepted = stored_consumer_acceptances(root)
     _, verified = continuity_global_findings(root, p, paths, accepted)
     files, covered = consumer_runtime_authority(root, p, change, paths, accepted, verified)
+    return known_consumer_input_hashes(paths, files, covered)
+
+
+def known_consumer_input_hashes(paths, files, covered):
     absent = registered_consumer_paths(set(paths) - files.keys(), covered)
     return dict.fromkeys(absent) | {path: entry["sha256"] for path, entry in files.items() if entry is not None}
 
 
-def consumer_delivery_paths(root, p, changes):
-    """Keep a verified but unarchived delivery in scope across comparison points."""
+def scoped_runtime_inventory(metadata, registered):
+    """Intersect established runtime coverage with explicitly declared Change scope."""
+    if metadata.get("scope_source") == "repository":
+        return set()
+    declared = {path.rstrip("/") for path in metadata["scope"]}
+    return ({path for path in declared if any(under(path, scope) for scope in registered)}
+            | {scope for scope in registered if any(under(scope, path) for path in declared)})
+
+
+def consumer_delivery_paths(root, p, changes, accepted):
+    """Find actual managed input changes independently of the selected comparison."""
     ledger = read_json(safe(root, ".ai/established.json"), {})
     files = ledger.get("consumer_inputs", {})
+    registered = accepted_runtime_scopes(accepted)
     paths = set()
-    for change in changes:
-        owned = {path for path, entry in files.items() if entry.get("change") == change}
-        if not owned:
+    if not (files or registered):
+        return paths
+    verified = None
+    for metadata in changes:
+        change = metadata["id"]
+        owned = {path for path, entry in files.items() if entry.get("change") == change
+                 and change_includes_path(metadata, path)}
+        scopes = {scope for scope in scoped_runtime_inventory(metadata, registered)
+                  if change_includes_path(metadata, scope)} | owned
+        if not scopes:
             continue
-        original = original_consumer_inputs(root, p, change, owned)
-        paths.update(path for path in owned if path not in original or file_identity(root, path) != original[path])
+        if verified is None:
+            _, verified = continuity_global_findings(root, p, (), accepted)
+        prior, covered = consumer_runtime_authority(root, p, change, scopes, accepted, verified)
+        working = consumer_runtime_files(root, p, scopes, exclusions=metadata.get("scope_exclusions", ()))
+        original = known_consumer_input_hashes(working.keys() | owned, prior, covered)
+        paths.update(path for path in original.keys() | owned if change_includes_path(metadata, path)
+                     and (path not in original or working.get(path) != original[path]))
     return paths
 
 
-def delivery_consumer_diff(root, p, change, diff):
+def delivery_consumer_diff(root, p, metadata, diff, accepted):
     paths, renames = diff
-    return sorted(set(paths) | consumer_delivery_paths(root, p, (change,))), renames
+    return sorted(set(paths) | consumer_delivery_paths(root, p, (metadata,), accepted)), renames
 
 
 def consumer_enrollment_files(root, p, metadata, declared, ref, accepted, verified):

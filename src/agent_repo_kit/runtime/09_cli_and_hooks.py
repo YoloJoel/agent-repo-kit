@@ -97,8 +97,10 @@ def ci_verify(root, p, base, local=False):
     without_git = git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None
     if local and without_git:
         changed = local_verification_paths(root, p)
-    active = (directory.name for directory in change_directories(root, p))
-    changed = sorted(set(changed) | consumer_delivery_paths(root, p, active))
+    accepted = stored_consumer_acceptances(root)
+    active = (read_json(directory / "ark.json") if (directory / "ark.json").is_file()
+              else file_change_metadata(root, p, directory) for directory in change_directories(root, p))
+    changed = sorted(set(changed) | consumer_delivery_paths(root, p, active, accepted))
     immutable = []
     comparison = git(root, "merge-base", base, "HEAD").decode().strip() if base else "HEAD"
     for relative in changed:
@@ -116,7 +118,6 @@ def ci_verify(root, p, base, local=False):
     existing_performance, current_performance, _ = authority
     plans = active_performance_paths(root, p, changed)
     performance_paths_changed = performance_changed_paths(p, authority, changed, renames, plans)
-    accepted = stored_consumer_acceptances(root)
     consumer_history, verified = continuity_global_findings(root, p, changed, accepted)
     immutable.extend(consumer_history)
     drift = consumer_runtime_drift(root, p, accepted, verified)

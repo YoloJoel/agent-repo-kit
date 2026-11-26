@@ -143,3 +143,26 @@ I2 的双轮归档控制使用 `ARK_I2_NATIVE_OPENSPEC` 指向本地 OpenSpec 2.
 最终候选内核 SHA-256 为 `83352f74f1ec1a6329e9970aeec2c21e0698cfa7fee56c42a7e706149df310fd`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。并行验收序号、九项历史 OpenSpec 问题与 I2 模拟归档重复 Purpose 延续前轮留档。
 
 [本轮原始记录](../evidence/engineering-evolution/i3-repeated-delivery-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-repeated-delivery-review.json` 离线复算。
+
+## PR 65 活动范围内的输入切换
+
+| 场景 | 验收判据 |
+| --- | --- |
+| 同一 Change 恢复已记录的 A 并开始修改同级 B | 显式范围与已登记运行范围的交集按可信基线确认，所有实际发生变化的输入均参与核验。 |
+| B 影响真实下游且已提交 | 提交前的完整比较、提交后的默认检查及窄比较仍执行下游观察并拒绝错误结果。 |
+| B 恢复正确行为 | 窄比较的普通检查发布 B 记录，完整交付复验保留同一记录。关闭前会复核对应记录是否齐全。 |
+| 范围排除、归档和新 worktree | 排除文件和独立文案不入账。原生归档后的前置凭证读取 B 的正确摘要，A 保留原验收摘要。 |
+
+旧审查头 `82c1503` 的安装版 CLI 在 profile 恢复且错误的 channel 已提交时，默认 `check` 返回通过，未执行下游检查。本轮安装版在提交前的完整比较、提交后的默认及窄比较检查、以及窄比较交付中均执行真实 transport 观察并检出错误。错误出现时，台账仍保留此前验证的 profile 候选证据。
+
+改回正确的 channel 并先提交，再用该提交作基准。普通检查发布正确的 channel 摘要，撤回 profile 的临时记录。完整交付复验保留同一记录。单独移除 channel 记录会使关闭失败，恢复后可以原生归档。在独立 worktree 中，显式排除的同级 Markdown 和范围外文案均不进入此次记录。归档后的新前置凭证保留 profile 和排除输入的原验收状态，并采用 channel 的新验收摘要。前两轮的重复交付、真删除和恢复及文案零检查均保留对照。
+
+| 阶段 | 作者本地检查 |
+| --- | --- |
+| 修改前 | 核对远端 #65、主线及生成物。复算前轮 I3 与 I2 冻结记录。在旧审查头的安装入口复现提交后的同级输入漏检。 |
+| 修改中 | 验证 6 项消费者定向单测，核对完整和缩窄比较点、排除路径及关单缺记录。 |
+| 修改后 | 设置 `PYTHONDONTWRITEBYTECODE=1`、`PYTHONPATH=src` 和 `ARK_I2_NATIVE_OPENSPEC`（指向本地 OpenSpec 2.0.0），`python -m unittest discover -s tests -v` 全量 466 项通过，用时 698.575 秒。安装入口留存 76 次运行，独立复算 8 项冻结观察和 21 次 I3 测量。新采的 14 条 I2 记录复算结果与冻结判定一致。11 项公开夹具检查、离线 wheel 安装、消费者 `doctor`、vendored 字节比对、工具包 Spec 严格校验及生成物一致性通过。 |
+
+候选内核 SHA-256 为 `99ed13032ef219e582cf394124de050704a1265d01d70db0459d2ce9eda93b46`。环境为 Linux x86_64、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。外部对端、生产负载、Windows/macOS、模型会话和 I4 留出均为 `NOT_RUN`。并行验收序号和前轮 OpenSpec 及 I2 模拟夹具的历史问题继续单列。
+
+[本轮原始记录](../evidence/engineering-evolution/i3-runtime-input-switch-review.json)可用 `python tools/fixtures/i3-continuity/recompute.py docs/evidence/engineering-evolution/i3-runtime-input-switch-review.json` 离线复算。

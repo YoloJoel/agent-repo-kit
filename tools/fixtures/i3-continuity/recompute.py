@@ -99,7 +99,7 @@ def verify_exceptions(runs):
 def recompute(evidence):
     assert evidence["fixture"] == "DEV-REFACTOR-01" and evidence["external_peer"] == "NOT_RUN"
     version = evidence["schema_version"]
-    assert version in {1, 2, 3, 4, 5}
+    assert version in {1, 2, 3, 4, 5, 6}
     timeline, runs = evidence["timeline"], evidence["runs"]
     assert timeline["second_base"] == timeline["first_commit"] and timeline["fresh_worktree_clean"]
     assert timeline["first_base"] != timeline["second_base"]
@@ -154,8 +154,10 @@ def recompute(evidence):
         verify_lifecycle_controls(timeline, runs)
     if version >= 4:
         verify_baseline_controls(timeline, runs)
-    if version == 5:
+    if version >= 5:
         verify_repeated_deliveries(timeline, runs)
+    if version == 6:
+        verify_runtime_input_switch(timeline, runs)
     verify_exceptions(runs)
     return {"status": "PASS", "frozen_cases": 8, "measured_runs": measured, "external_peer": evidence["external_peer"]}
 
@@ -316,6 +318,30 @@ def verify_repeated_deliveries(timeline, runs):
     assert restored["sha256"] == hashlib.sha256(artifact_bytes(second["annotations"])).hexdigest()
     baseline = payload(timeline["forward_original"])["proof"]["baseline"]["runtime"]
     assert baseline[annotation] == {key: restored[key] for key in ("sha256", "change")}
+
+
+def verify_runtime_input_switch(timeline, runs):
+    channel = "config/relay/channel.md"
+    switched = timeline["switched_runtime_input"]
+    assert switched["first"]["change"] == switched["accepted"]["change"] == "advance-channel-generation"
+    assert runs["switch_first_input"]["status"] == "PASS"
+    for name in ("uncommitted/full", "committed/default", "committed/narrow", "committed/verify"):
+        rejected = runs[f"switch_{name}"]
+        assert rejected["status"] == check(rejected, "transport")["status"] == "FAIL"
+    for name in ("narrow", "verify"):
+        assert runs[f"switch_committed/{name}"]["comparison"] == switched["rejected_commit"]
+    assert runs["switch_recovered/narrow"]["comparison"] == switched["recovered_commit"]
+    assert runs["switch_recovered/narrow"]["status"] == runs["switch_recovered/full"]["status"] == "PASS"
+    assert switched["rejected_close"]["status"] == "FAIL" and "runtime input record" in switched["rejected_close"]["error"]
+    assert switched["scope_control"] == [channel]
+    archived = timeline["repeated_runtime_delivery"]["independent_runtime"]["archived"]
+    assert archived[channel] == switched["accepted"]
+    older = payload(timeline["forward_previous_baseline"])["proof"]["baseline"]["runtime"]
+    newer = payload(timeline["forward_original"])["proof"]["baseline"]["runtime"]
+    for unchanged in ("config/relay/profile.md", "config/relay/separate-profile.md"):
+        assert older[unchanged] == newer[unchanged]
+    assert newer[channel] == {key: switched["accepted"][key] for key in ("sha256", "change")}
+    assert runs["same_baseline_worktree"]["status"] == "PASS"
 
 
 if __name__ == "__main__":

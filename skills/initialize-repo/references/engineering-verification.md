@@ -103,6 +103,9 @@ changes so Git can verify their publication. A matching baseline can reuse the p
 worktree. If the accepted inputs change, restore the correct original, then rerun `ready`.
 You can repeat delivery after committing already verified runtime bytes. The accepted input
 records remain stable across comparison points, and a verified deletion records the absence.
+Within a Change's explicit scope, delivery and ordinary check also compare managed runtime inputs
+with the accepted baseline. Close requires the corresponding verified records. Scope exclusions
+apply to this comparison and to publication.
 The replacement inherits the accepted coverage of the former observation. An identity-change
 decision alone cannot adjust that coverage. A subsequent approved restoration makes the old
 observation required again. If archived Spec files drift, restore the accepted file set and

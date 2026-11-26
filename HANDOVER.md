@@ -7,8 +7,8 @@
 | 项目 | 当前记录 |
 | --- | --- |
 | 最近交付 | [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的独立设计复审批准 `1332a8d6590eb5ed8b8bda5d321c50bc03d241e9`。负责人合入 `32a2f791dde9a315d22b5f3d2e982a76307b480e`，本轮已向 GitHub 核验批准头、合并提交及主线。[I2 验收](docs/iterations/i2-performance-evidence.md#pr-64-首次同步的文件基线)在主线保留。 |
-| 当前迭代 | **I3 重复交付的输入记录修复待原设计者复审。** [PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 的 `d5797bc9ad769900e756d890d7f825d479f0e8e4` 复审关闭受管运行输入和继承范围两项，唯一单线阻断在 [`work/i3-cross-component-continuity`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i3-cross-component-continuity) 修复。 |
-| I3 验收 | 已验证的相同字节在重复交付时保留记录。缩窄比较点后，已验证待归档的运行输入仍纳入对应验证，真实删除及恢复按两轮原生归档接续。默认和显式入口继续核验最新可信基线。本地 OpenSpec 原生配置下全量 466 项通过，安装入口留存 69 次运行。[本轮 I3 验收](docs/iterations/i3-cross-component-continuity.md#pr-65-重复交付与已接受输入)记录入口矩阵和复算证据。 |
+| 当前迭代 | **I3 活动范围内的输入切换修复待原设计者复审。** [PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 的 `82c15035dc9196c4921b097f605d5803c6a21c4d` 已确认关闭相同字节的重复交付与真实删除、恢复。剩余阻断在 [`work/i3-cross-component-continuity`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i3-cross-component-continuity) 处理。 |
+| I3 验收 | 普通检查、交付和关闭以可信基线核对显式范围内的受管运行输入，包括之前未进入本 Change 台账的同级输入。关闭复核交付台账齐全，排除路径和无关文案保持各自范围。本地 OpenSpec 原生配置下全量 466 项通过，安装入口留存 76 次运行。[本轮 I3 验收](docs/iterations/i3-cross-component-continuity.md#pr-65-活动范围内的输入切换)记录入口矩阵和复算证据。 |
 | 下一步 | 在同一 I3 PR 复核两次原生 Change、复算记录及继承诊断。候选状态随负责人合入生效。I4 需单独授权及独立保管的未见题。 |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1，按负责人要求由不同 Work 对话依次执行。I4 汇合两条能力线，I5 单独处理分发与发布资格。 |
 | 阻碍与授权 | 原 `schedule` 134 项缺原题包及对应评估环境，保留 `NOT_RUN`。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |

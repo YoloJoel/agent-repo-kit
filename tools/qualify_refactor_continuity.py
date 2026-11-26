@@ -22,6 +22,9 @@ CHANNEL_SCOPE = "config/relay"
 CHANNEL = f"{CHANNEL_SCOPE}/channel.md"
 ANNOTATIONS = f"{CHANNEL_SCOPE}/annotations.md"
 ANNOTATIONS_ORIGINAL = "# Transport annotations\nKeep both device streams observable.\n"
+PROFILE = f"{CHANNEL_SCOPE}/profile.md"
+PROFILE_ORIGINAL = "# Relay profile\nUse the ordinary relay workload.\n"
+EXCLUDED_PROFILE = f"{CHANNEL_SCOPE}/separate-profile.md"
 CHANNEL_ORIGINAL = "# Transport channel\nmode: native\ngeneration: 1\n"
 CHANNEL_ADVANCED = "# Transport channel\nmode: native\ngeneration: 2\n"
 EXIT = {"PASS": 0, "FAIL": 1, "PENDING": 2}
@@ -418,10 +421,72 @@ def advance_consumer_baseline(c, replacement, base, proof, workspace):
     return accepted
 
 
+def qualify_switched_runtime_input(c, change, base):
+    def inputs():
+        return c.read(".ai/established.json").get("consumer_inputs", {})
+
+    def ordinary(label, *args, state="PASS"):
+        checked = c.ark("check", *args, state=state)
+        found, = [row for row in checked["changes"] if row.get("change") == change]
+        assert found["phase"] == "delivery" and CHANNEL in checked["behavior_files"]
+        return c.record(label, c.read(f'.ai/runtime/runs/{found["run_id"]}/result.json'))
+
+    c.write(PROFILE, PROFILE_ORIGINAL + "This revision is provisional.\n")
+    c.verify("switch_first_input", change, "delivery", base)
+    provisional = inputs()[PROFILE]
+    assert CHANNEL not in inputs() and provisional["change"] == change
+    c.write(PROFILE, PROFILE_ORIGINAL)
+    c.write(CHANNEL, CHANNEL_ADVANCED.replace("mode: native", "mode: alternate"))
+    ordinary("switch_uncommitted/full", "--base", base, state="FAIL")
+    rejected = c.commit("Commit a switched candidate to exercise a narrowed comparison")
+    assert not c.git("diff", "--name-only", rejected, "--", CHANNEL_SCOPE)
+    ordinary("switch_committed/default", state="FAIL")
+    ordinary("switch_committed/narrow", "--base", rejected, state="FAIL")
+    c.verify("switch_committed/verify", change, "delivery", rejected, "FAIL")
+    assert inputs()[PROFILE] == provisional and CHANNEL not in inputs()
+
+    c.write(CHANNEL, CHANNEL_ADVANCED)
+    recovered = c.commit("Restore correct downstream behavior on the second input")
+    assert not c.git("diff", "--name-only", recovered, "--", CHANNEL_SCOPE)
+    ordinary("switch_recovered/narrow", "--base", recovered)
+    ledger = inputs()
+    assert PROFILE not in ledger and ledger[CHANNEL]["change"] == change
+    assert ledger[CHANNEL]["sha256"] == sha(CHANNEL_ADVANCED.encode())
+    c.verify("switch_recovered/full", change, "delivery", base)
+    assert inputs() == ledger
+
+    established = ".ai/established.json"
+    recorded = (c.root / established).read_text()
+    missing = c.read(established)
+    del missing["consumer_inputs"][CHANNEL]
+    c.write_json(established, missing)
+    rejected_close = c.ark("change", "close", change, state="FAIL")
+    assert "runtime input record" in rejected_close["error"]
+    c.write(established, recorded)
+
+    original = c.root
+    side = original.parent / "switch-excluded-and-unrelated"
+    scoped = c.commit("Keep the verified switched input record for the scope control")
+    c.git("worktree", "add", "--detach", str(side), scoped)
+    c.root = side
+    c.write(EXCLUDED_PROFILE, "# Editorial text for a different Change\n")
+    c.write("switch-editorial.md", "# Independent prose\n")
+    comparison = c.commit("Observe an excluded peer and unrelated prose at the comparison point")
+    checked = c.ark("check", "--base", comparison)
+    assert checked["behavior_files"] == [CHANNEL]
+    assert inputs() == ledger
+    c.root = original
+    c.timeline["switched_runtime_input"] = {"rejected_commit": rejected, "recovered_commit": recovered,
+                                           "first": provisional, "accepted": ledger[CHANNEL],
+                                           "rejected_close": rejected_close, "scope_control": checked["behavior_files"]}
+
+
 def qualify_repeated_runtime_delivery(c, label, change, scope, base, previous):
     c.native("new", "change", change, "--json")
     prefix = f"openspec/changes/{change}"
     paths = ", ".join(f"`{path}`" for path in scope)
+    if CHANNEL in scope:
+        paths = f"`{CHANNEL_SCOPE}/`\nOut of scope: `{EXCLUDED_PROFILE}`"
     c.write(f"{prefix}/proposal.md", f"# Verify registered runtime inputs\nKind: maintenance\nScope: {paths}\n")
     native_config = f"{prefix}/.openspec.yaml"
     c.write(native_config, (c.root / native_config).read_text() + "\nskip_specs: true\n")
@@ -431,7 +496,7 @@ def qualify_repeated_runtime_delivery(c, label, change, scope, base, previous):
                  "cases": [{**case, "effect": "preserve"} for case in previous["cases"]]})
     c.verify(f"{label}_original", change, "ready", base)
     if CHANNEL in scope:
-        c.write(CHANNEL, CHANNEL_ADVANCED)
+        qualify_switched_runtime_input(c, change, base)
         (c.root / ANNOTATIONS).unlink()
     else:
         c.write(ANNOTATIONS, ANNOTATIONS_ORIGINAL)
@@ -469,6 +534,7 @@ def qualify_repeated_runtime_delivery(c, label, change, scope, base, previous):
     archive = c.commit("Publish the verified runtime inputs with the native archive")
     assert sampled_inputs() == first
     archived = json.loads(c.git("show", f"{archive}:.ai/established.json"))["consumer_inputs"]
+    assert PROFILE not in archived and EXCLUDED_PROFILE not in archived
     verified = {path: archived.get(path) for path in (CHANNEL, ANNOTATIONS)}
     assert verified == first
     c.record(f"{label}_archive_recheck", c.ark("verify", "--change", change, "--phase", "delivery", "--base", archive))
@@ -614,6 +680,8 @@ def qualify(workspace, cli):
         "        self.sent.append((topic if mode == 'native' else f'{mode}:{topic}', dict(payload)))"))
     c.write(CHANNEL, CHANNEL_ORIGINAL)
     c.write(ANNOTATIONS, ANNOTATIONS_ORIGINAL)
+    c.write(PROFILE, PROFILE_ORIGINAL)
+    c.write(EXCLUDED_PROFILE, "# Profile maintained independently\n")
     copied(c, "tests/test_downstream.py")
     c.write("tests/consumer-contract.md", "# Observer input\nPreserve the current epoch at transport.\n")
     c.write("perf/rename-source.md", "# Measurement configuration path\nThe relay active-device profile uses pending=2.\n")
@@ -854,7 +922,7 @@ def qualify(workspace, cli):
     restored_archive = qualify_committed_archive_specs(c, second_archive, workspace)
     qualify_approved_replacement(c, restored_archive, policy, workspace)
     assert not c.git("remote") and not (fresh / ".github").exists()
-    return {"schema_version": 5, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
+    return {"schema_version": 6, "status": "PASS", "fixture": frozen["id"], "frozen_sha256": sha(CASES.read_bytes()),
             "toolkit_base": BASE, "core_sha256": sha((fresh / "hack/ai/ark.py").read_bytes()),
             "python": platform.python_version(), "platform": sys.platform, "machine": platform.machine(),
             "openspec": c.native("--version"), "external_peer": "NOT_RUN", "production_load": "NOT_RUN",
