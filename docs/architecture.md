@@ -1,5 +1,7 @@
 # Architecture
 
+This page describes the shipped implementation. See the [approved target architecture](target-architecture.md) for planned capabilities and the [Work handover](../HANDOVER.md) for the active iteration.
+
 Current candidate capability and qualification boundaries: [quality-status.md](quality-status.md).
 The rc.3 repair adds source-only discovery, frozen readback, execution-report adapters and
 read-only evidence projections; assertion execution and trial accounting live in standalone
