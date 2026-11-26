@@ -71,16 +71,16 @@ claude plugin update agent-repo-kit@agent-repo-kit
 claude plugin list --json
 ```
 
-确认插件版本与 [.claude-plugin/marketplace.json](.claude-plugin/marketplace.json) 一致后开启新会话或执行 `/reload-plugins`（若旧版 CLI 需指定原安装范围，请追加 `--scope project` 或 `--scope local`）。更新插件缓存不会自动覆盖业务仓内 `hack/ai/ark.py`，随后在业务仓调用 `initialize-repo` 显式升级即可保留人工内容、Spec、ID 与历史。
+核对插件显示版本和 [.claude-plugin/marketplace.json](.claude-plugin/marketplace.json) 的固定提交后开启新会话或执行 `/reload-plugins`（若旧版 CLI 需指定原安装范围，请追加 `--scope project` 或 `--scope local`）。更新插件缓存不会自动覆盖业务仓内 `hack/ai/ark.py`，随后在业务仓调用 `initialize-repo` 显式升级即可保留人工内容、Spec、ID 与历史。
 
-复测主线能力时，可在隔离业务副本接入或升级后运行：
+复测主线能力时，从要验证的 Git 提交安装 Skill，或在隔离业务副本调用该提交的初始化助手。已接入的副本使用该助手的 `--upgrade`。核对消费端 `hack/ai/ark.py` 的 SHA-256 后运行：
 
 ```bash
 python hack/ai/ark.py baseline --help
 python hack/ai/ark.py baseline verify --help
 ```
 
-第一条应列出 `behavior-refresh-views`、`behavior-tasks`、`counterexamples`、`challenge-packet` 和 `behavior-compile`；第二条应列出 `--counterexamples`。复现实验时需同时记录工具提交与业务仓 `hack/ai/ark.py` 的 SHA256。
+第一条应列出 `behavior-refresh-views`、`behavior-tasks`、`counterexamples`、`challenge-packet` 和 `behavior-compile`；第二条应列出 `--counterexamples`。安装命令、三个版本入口和资格证据见 [I0 基线与评估输入](docs/iterations/i0-evaluation-baseline.md)。
 
 </details>
 
@@ -132,7 +132,8 @@ python hack/ai/ark.py check --base <提交或分支>
 
 | 渠道 / 基线 | 当前状态 | 说明与边界 |
 | --- | --- | --- |
-| **Claude Marketplace** | 固定在 `0.4.0-rc.13`（[`ed21df0`](.claude-plugin/marketplace.json)） | 已通过跨平台安装与工程 CI；因弱模型生成未过既定门槛，发布钉保持冻结 |
+| **Claude Marketplace** | 固定在 `0.4.0-rc.13`（[`ed21df0`](.claude-plugin/marketplace.json)） | [历史工程矩阵](https://github.com/YoloJoel/agent-repo-kit/actions/runs/45112299128)覆盖 Linux、Windows 和 macOS，原生 Marketplace 安装在 Ubuntu 通过。生成质量门槛未达，Marketplace 保持固定。 |
+| **已接入业务仓** | 以仓内 `hack/ai/ark.py` 为准 | 版本字符串相同的内核也可能来自不同提交。按实际文件计算 SHA-256，显式升级后复核。 |
 | **主线实现** | 已合入至 PR #60 的工程演进 | 包含可执行反例、草稿编译、三入口连续 Change 的限定样例、内核运行模块拆分和多语言 `decision_hazards`。拟新增的性能 Skill 见[目标架构](docs/target-architecture.md)。 |
 | **生成质量门禁** | **`FAIL_DO_NOT_PROMOTE`** | 外部 `schedule` 24 题的两份冻结裁定为 `23/24 FAIL`；已启封的 `circuitbreaker` 两份为 `23/24 PASS`、`24/24 PASS`。原 `schedule` 双副本 ≥121/134、内网模型与模块 M 各按独立口径验收。 |
 

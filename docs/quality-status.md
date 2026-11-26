@@ -3,6 +3,7 @@
 Marketplace 候选为 `0.4.0-rc.13`（固定提交 `ed21df0`）。主线具有后续回读、分能力接续、可执行反例、`decision_hazards`、`challenge-packet`、`behavior-compile` 与 178 行精简生成主路径改进，复测时记录所用提交与内核哈希。安装渠道和能力自检见 [README](../README.md)。
 rc.3 的真实消费者验收已经完成：只能作为明确子集的部分行为参考，未达到全范围静态行为基线目标。
 当前主线仍待同范围复验，工程检查与开发样本不能替代消费者复验。
+[I0 资格索引](iterations/i0-evaluation-baseline.md)记录 Marketplace、主线与实际消费者内核的识别方式，以及原 `schedule` 134 项、外部 24 题、工程任务、宿主和发布的证据来源。
 本页记录产品能力及其验证范围。研发接力进度见 [HANDOVER.md](../HANDOVER.md)。旧 roadmap、acceptance 和迭代报告保留各自的历史范围。
 
 | 层次 | 当前候选具备的能力 | 不能据此声称 |

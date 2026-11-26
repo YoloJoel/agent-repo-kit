@@ -6,12 +6,13 @@
 
 | 项目 | 当前记录 |
 | --- | --- |
-| 最近交付 | 2026-11-26，[PR #61](https://github.com/YoloJoel/agent-repo-kit/pull/61) 将目标架构和 I0–I5 设计按批准稿入库；已整理维护入口、校正 README 的旧状态、收拢旧交接包。产品实现基线为 [`ef7cce2`](https://github.com/YoloJoel/agent-repo-kit/commit/ef7cce2ef81f8c2953673e2e7fc2b917103587f7)。 |
-| 当前迭代 | **I0，待开始。** 上述文档整理已完成。I0 仍需冻结两类中性任务的评估输入、判据、资料隔离方式和未见任务的保管方式，并核清各资格声明所用的版本与证据。 |
-| 下一步 | 负责人启动下一次 Work 对话后，按[迭代设计 I0](docs/iterations/engineering-evolution.md)逐项核对已有资料，完成剩余交付与退出检查。作者端只保留留出任务的受控引用或摘要，答案留在独立评估端。 |
+| 最近交付 | [PR #62](https://github.com/YoloJoel/agent-repo-kit/pull/62) 完成 I0 的两类公开开发任务、计分规则、资格索引和独立评估协议。产品实现基线为 `ef7cce2`。 |
+| 当前迭代 | **I1，待开工。** I0 已按公开开发任务和评估协议的范围完成。见 [I0 基线与评估输入](docs/iterations/i0-evaluation-baseline.md)。 |
+| 下一步 | 下一次 Work 对话按[迭代设计](docs/iterations/engineering-evolution.md)实施 I1，从自然语言目标导出行为、设计与验证义务。 |
+| I0 本地验证 | Linux x86_64 / Python 3.12.14。工具包 413 项全绿，原生构建一致，固定提交初始化及主线显式升级的内核指纹一致。公开夹具和资格负例结果见 [I0 本地验证](docs/iterations/i0-evaluation-baseline.md#i0-本地验证)，适用范围和候选提交见 I0 PR。 |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1；按负责人本次要求，由不同 Work 对话依次执行。I4 汇合两条能力线；I5 单独处理分发与发布资格。 |
-| 待接手分支 / PR | 暂无实施中的迭代 PR。每次开工先核对 GitHub 上对应迭代的开放 PR。 |
-| 阻碍与授权 | I0 可从现有资料启动。内部模型、私有模块 M 和发布资格按相应迭代单列。历史 Reader/Writer 仅提供工程需求，无需复现。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |
+| 待接手分支 / PR | 暂无 I1 实施 PR。I0 验证记录见 [PR #62](https://github.com/YoloJoel/agent-repo-kit/pull/62)。 |
+| 阻碍与授权 | I1 可开工。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |
 
 ## 在新对话中开始
 
