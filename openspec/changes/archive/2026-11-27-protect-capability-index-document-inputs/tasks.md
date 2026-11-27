@@ -1,0 +1,6 @@
+## Implementation
+
+- [x] 1.1 Reproduce the native host collision through an installed Skill and wheel.
+- [x] 1.2 Reuse exact document registration for the write guard and preserve the original bytes on refusal.
+- [x] 1.3 Cover staged-only registration, removal, missing policy proof and publication recheck.
+- [x] 1.4 Verify the installed controls, current Spec and native suite.

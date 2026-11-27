@@ -32,6 +32,54 @@ def document_policy_json(raw):
     return json.loads(raw, object_pairs_hook=unique)
 
 
+def document_policy_git_copies(root):
+    """Read the exact index and HEAD policy blobs, distinguishing absence from missing proof."""
+    if not document_worktree(root):
+        if (root / ".git").exists():
+            raise KitError("Cannot read the project Git worktree")
+        return {}
+
+    index = git(root, "ls-files", "--stage", "--", POLICY).splitlines()
+    copies = {}
+    if index:
+        if len(index) != 1:
+            raise KitError("The index has conflicting policy entries")
+        mode, blob, stage = index[0].split(b"\t", 1)[0].split()
+        if mode not in (b"100644", b"100755") or stage != b"0":
+            raise KitError("The index policy is not a resolved regular file")
+        copies["index"] = git(root, "cat-file", "blob", blob.decode())
+    revision = document_comparison(root, None)
+    if revision is None:
+        ref = git(root, "symbolic-ref", "HEAD").decode().strip()
+        if git(root, "for-each-ref", "--format=%(refname)", ref).strip():
+            raise KitError("Cannot read the committed policy at HEAD")
+    elif entry := git(root, "ls-tree", revision, "--", POLICY):
+        mode, kind, blob = entry.split(b"\t", 1)[0].split()
+        if mode not in (b"100644", b"100755") or kind != b"blob":
+            raise KitError("The HEAD policy is not a regular file")
+        copies["HEAD"] = git(root, "cat-file", "blob", blob.decode())
+    return copies
+
+
+def document_checks_bound_to_path(root, policy, path):
+    """Protect the same exact registered paths used by document_check_inputs."""
+    try:
+        live = safe(root, POLICY).read_bytes()
+        if document_policy_json(live) != policy:
+            raise KitError("The working policy changed while reading its registrations")
+        copies = {"worktree": live, **document_policy_git_copies(root)}
+        names = set()
+        for source, raw in copies.items():
+            try:
+                bindings = document_policy_bindings(document_policy_json(raw))
+                names.update(name for name, (_, paths) in bindings.items() if path in paths)
+            except (KitError, TypeError, ValueError) as exc:
+                raise KitError(f"Invalid {source} policy: {exc}") from exc
+        return sorted(names)
+    except (KitError, OSError, ValueError) as exc:
+        raise KitError(f"Cannot verify document check inputs for capability-index host {path}: {exc}") from exc
+
+
 def document_binding_equal(old, current):
     return old[1] == current[1] and {k: v for k, v in old[0].items() if k != "also_on_paths"} == {
         k: v for k, v in current[0].items() if k != "also_on_paths"}

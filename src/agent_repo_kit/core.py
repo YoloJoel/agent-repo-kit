@@ -8056,7 +8056,14 @@ def capability_index_markdown(host, rows):
     return ("\n".join(out) + "\n").encode()
 
 
-def capability_index_write(root, p, host, rows, registered, *, evidence_missing=False):
+def capability_index_require_document_host(host, bound_checks):
+    if bound_checks:
+        raise KitError(f"Capability-index host {host} is a registered document input for {', '.join(bound_checks)}. "
+                       "Choose an independent existing Markdown entrance with paths.capability_index.")
+
+
+def capability_index_write(root, p, host, rows, registered, *, bound_checks, evidence_missing=False):
+    capability_index_require_document_host(host, bound_checks)
     path = safe(root, host)
     paths = p["paths"]
     if (path.relative_to(root).as_posix() != host or PurePosixPath(host).suffix.lower() != ".md" or not path.is_file()
@@ -8114,16 +8121,20 @@ def capability_index_write(root, p, host, rows, registered, *, evidence_missing=
     with lock(root):
         if policy_at(root) != p:
             raise KitError("Policy changed while rendering the capability index; rerun the refresh")
+        capability_index_require_document_host(host, document_checks_bound_to_path(root, p, host))
         atomic(safe(root, host), replacement, expected=raw)
     return True, None
 
 
-def capability_index_registered(root, p, host, map_record, behavior_record, capabilities, knowledge, accepted, check_inputs):
+def capability_index_registered(root, p, host, map_record, behavior_record, capabilities, knowledge, accepted, check_inputs,
+                                *, bound_checks):
     registered = {map_record.get("document"), *map_record.get("sources", {}), behavior_record.get("document"),
                   *behavior_record.get("inputs", {}), *(name for cap in capabilities for name in cap["sources"]),
                   *(doc["document"] for doc in knowledge), *(doc.get("decision") for doc in knowledge),
                   *(source for doc in knowledge for source in doc["sources"]),
                   *(rule["source"] for rule in p.get("artifact_rules", {}).values())}
+    if bound_checks:
+        registered.add(host)
     for record, _, _ in accepted.values():
         if registered_consumer_paths([host], accepted_consumer_paths(record)):
             registered.add(host)
@@ -8162,8 +8173,9 @@ def capability_index(root, p, write=False):
     knowledge = knowledge_status(root, p)["documents"]
     check_inputs = capability_index_check_inputs(root, p)
     try:
+        bound_checks = document_checks_bound_to_path(root, p, host)
         registered = capability_index_registered(root, p, host, map_record, behavior_record,
-                                                 capabilities, knowledge, accepted, check_inputs)
+                                                 capabilities, knowledge, accepted, check_inputs, bound_checks=bound_checks)
     except KitError as exc:
         if write:
             raise
@@ -8255,7 +8267,8 @@ def capability_index(root, p, write=False):
                            for item in work["candidates"] if "/archive/" not in item["path"]]}
     changed, message = False, None
     if write:
-        changed, message = capability_index_write(root, p, host, rows, registered, evidence_missing=archive_incomplete)
+        changed, message = capability_index_write(root, p, host, rows, registered, bound_checks=bound_checks,
+                                                   evidence_missing=archive_incomplete)
     return {"status": "PASS" if rows and not findings and not message else "PENDING", "host": host, "changed": changed,
             "work": work,
             "message": message, "map": {"path": map_record.get("document"), "sha256": map_record.get("sha256"),
@@ -9540,6 +9553,54 @@ def document_policy_json(raw):
         return result
 
     return json.loads(raw, object_pairs_hook=unique)
+
+
+def document_policy_git_copies(root):
+    """Read the exact index and HEAD policy blobs, distinguishing absence from missing proof."""
+    if not document_worktree(root):
+        if (root / ".git").exists():
+            raise KitError("Cannot read the project Git worktree")
+        return {}
+
+    index = git(root, "ls-files", "--stage", "--", POLICY).splitlines()
+    copies = {}
+    if index:
+        if len(index) != 1:
+            raise KitError("The index has conflicting policy entries")
+        mode, blob, stage = index[0].split(b"\t", 1)[0].split()
+        if mode not in (b"100644", b"100755") or stage != b"0":
+            raise KitError("The index policy is not a resolved regular file")
+        copies["index"] = git(root, "cat-file", "blob", blob.decode())
+    revision = document_comparison(root, None)
+    if revision is None:
+        ref = git(root, "symbolic-ref", "HEAD").decode().strip()
+        if git(root, "for-each-ref", "--format=%(refname)", ref).strip():
+            raise KitError("Cannot read the committed policy at HEAD")
+    elif entry := git(root, "ls-tree", revision, "--", POLICY):
+        mode, kind, blob = entry.split(b"\t", 1)[0].split()
+        if mode not in (b"100644", b"100755") or kind != b"blob":
+            raise KitError("The HEAD policy is not a regular file")
+        copies["HEAD"] = git(root, "cat-file", "blob", blob.decode())
+    return copies
+
+
+def document_checks_bound_to_path(root, policy, path):
+    """Protect the same exact registered paths used by document_check_inputs."""
+    try:
+        live = safe(root, POLICY).read_bytes()
+        if document_policy_json(live) != policy:
+            raise KitError("The working policy changed while reading its registrations")
+        copies = {"worktree": live, **document_policy_git_copies(root)}
+        names = set()
+        for source, raw in copies.items():
+            try:
+                bindings = document_policy_bindings(document_policy_json(raw))
+                names.update(name for name, (_, paths) in bindings.items() if path in paths)
+            except (KitError, TypeError, ValueError) as exc:
+                raise KitError(f"Invalid {source} policy: {exc}") from exc
+        return sorted(names)
+    except (KitError, OSError, ValueError) as exc:
+        raise KitError(f"Cannot verify document check inputs for capability-index host {path}: {exc}") from exc
 
 
 def document_binding_equal(old, current):

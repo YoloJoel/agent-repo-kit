@@ -1202,6 +1202,15 @@ Inspection SHALL be read-only. Explicit refresh SHALL render the view in one man
 - **AND** an unsafe destination, conflicting edits or malformed ownership markers abort the write without altering project files
 - **AND** neither refresh nor inspection can approve behavior, retire an assertion or certify independent readback
 
+#### Scenario: Protect an exact registered document check input
+
+- **GIVEN** the selected index host is explicitly bound to a native document check in a working, staged or committed repository policy
+- **WHEN** a maintainer previews or explicitly refreshes the capability index
+- **THEN** preview leaves project bytes unchanged and refresh refuses to write, identifies the host and check, and preserves the native input
+- **AND** removing the binding from only the worktree or index does not authorize a write while a checked policy still binds the input
+- **AND** missing registration proof blocks publication and a separately selected eligible host can be refreshed idempotently
+- **AND** these operations do not supply a native check result or business execution credit
+
 ### Requirement: REQ-WORKFLOW-013 Path-triggered project document checks
 
 The local check SHALL use the actual Git comparison to run an eligible project delivery command when a changed path matches its reviewed `also_on_paths` registration. The check SHALL accept only explicit repository file paths and SHALL retain normal Change routing, scope constraints and delivery obligations.

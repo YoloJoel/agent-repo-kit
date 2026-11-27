@@ -667,7 +667,14 @@ def capability_index_markdown(host, rows):
     return ("\n".join(out) + "\n").encode()
 
 
-def capability_index_write(root, p, host, rows, registered, *, evidence_missing=False):
+def capability_index_require_document_host(host, bound_checks):
+    if bound_checks:
+        raise KitError(f"Capability-index host {host} is a registered document input for {', '.join(bound_checks)}. "
+                       "Choose an independent existing Markdown entrance with paths.capability_index.")
+
+
+def capability_index_write(root, p, host, rows, registered, *, bound_checks, evidence_missing=False):
+    capability_index_require_document_host(host, bound_checks)
     path = safe(root, host)
     paths = p["paths"]
     if (path.relative_to(root).as_posix() != host or PurePosixPath(host).suffix.lower() != ".md" or not path.is_file()
@@ -725,16 +732,20 @@ def capability_index_write(root, p, host, rows, registered, *, evidence_missing=
     with lock(root):
         if policy_at(root) != p:
             raise KitError("Policy changed while rendering the capability index; rerun the refresh")
+        capability_index_require_document_host(host, document_checks_bound_to_path(root, p, host))
         atomic(safe(root, host), replacement, expected=raw)
     return True, None
 
 
-def capability_index_registered(root, p, host, map_record, behavior_record, capabilities, knowledge, accepted, check_inputs):
+def capability_index_registered(root, p, host, map_record, behavior_record, capabilities, knowledge, accepted, check_inputs,
+                                *, bound_checks):
     registered = {map_record.get("document"), *map_record.get("sources", {}), behavior_record.get("document"),
                   *behavior_record.get("inputs", {}), *(name for cap in capabilities for name in cap["sources"]),
                   *(doc["document"] for doc in knowledge), *(doc.get("decision") for doc in knowledge),
                   *(source for doc in knowledge for source in doc["sources"]),
                   *(rule["source"] for rule in p.get("artifact_rules", {}).values())}
+    if bound_checks:
+        registered.add(host)
     for record, _, _ in accepted.values():
         if registered_consumer_paths([host], accepted_consumer_paths(record)):
             registered.add(host)
@@ -773,8 +784,9 @@ def capability_index(root, p, write=False):
     knowledge = knowledge_status(root, p)["documents"]
     check_inputs = capability_index_check_inputs(root, p)
     try:
+        bound_checks = document_checks_bound_to_path(root, p, host)
         registered = capability_index_registered(root, p, host, map_record, behavior_record,
-                                                 capabilities, knowledge, accepted, check_inputs)
+                                                 capabilities, knowledge, accepted, check_inputs, bound_checks=bound_checks)
     except KitError as exc:
         if write:
             raise
@@ -866,7 +878,8 @@ def capability_index(root, p, write=False):
                            for item in work["candidates"] if "/archive/" not in item["path"]]}
     changed, message = False, None
     if write:
-        changed, message = capability_index_write(root, p, host, rows, registered, evidence_missing=archive_incomplete)
+        changed, message = capability_index_write(root, p, host, rows, registered, bound_checks=bound_checks,
+                                                   evidence_missing=archive_incomplete)
     return {"status": "PASS" if rows and not findings and not message else "PENDING", "host": host, "changed": changed,
             "work": work,
             "message": message, "map": {"path": map_record.get("document"), "sha256": map_record.get("sha256"),

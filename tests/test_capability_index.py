@@ -114,6 +114,128 @@ raise SystemExit(0 if passed else 1)
         self.write_json(document, {"capabilities": capabilities})
         self.ark("baseline", "coverage-record", "--document", document, "--reviewer", "fixture reviewer", codes=(0, 2))
 
+    def document_binding(self, policy, host, original):
+        self.write("native/verify_rules.py",
+                   f"from pathlib import Path\nraise SystemExit(0 if Path({host!r}).read_bytes() == {original!r} else 1)\n")
+        policy["checks"].append({"name": "native-rules", "argv": ["{python}", "native/verify_rules.py"],
+                                 "also_on_paths": [host]})
+        return policy
+
+    def assert_document_host_protected(self, host, original):
+        result = self.index("--write", codes=(1,))
+        self.assertIn(host, result["error"])
+        self.assertIn("native-rules", result["error"])
+        self.assertIn("paths.capability_index", result["error"])
+        self.assertEqual((self.root / host).read_bytes(), original)
+        self.run_command(sys.executable, "native/verify_rules.py")
+
+    def test_registered_document_input_protects_exact_host_and_an_independent_host_is_idempotent(self):
+        host = "manual/route-policy.md"
+        separate = "manual/navigation/route-policy.md"
+        original = b"# Native routing rules\r\nallow=true\r\n"
+        self.write(host, original)
+        self.write(separate, b"# Human entrance\n")
+        self.init("--path", "capability_index=" + host)
+        self.register()
+        policy = self.document_binding(self.read_json(".ai/policy.json"), host, original)
+        self.write_json(".ai/policy.json", policy)
+        base = self.commit("Review the native command and its exact input")
+        inputs = [self.root / name for name in (host, separate, ".ai/policy.json")]
+        before = [path.read_bytes() for path in inputs]
+        self.assertFalse(self.index()["changed"])
+        self.assertEqual([path.read_bytes() for path in inputs], before)
+        self.assert_document_host_protected(host, original)
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        checked = self.ark("check", "--base", base)
+        self.assertEqual(checked["executed_check_count"], 0)
+        self.assertFalse(checked["business_checks_executed"])
+
+        policy["paths"]["capability_index"] = separate
+        self.write_json(".ai/policy.json", policy)
+        self.assertTrue(self.index("--write")["changed"])
+        published = (self.root / separate).read_bytes()
+        self.assertFalse(self.index("--write")["changed"])
+        self.assertEqual((self.root / separate).read_bytes(), published)
+        self.assertEqual((self.root / host).read_bytes(), original)
+        self.run_command(sys.executable, "native/verify_rules.py")
+
+    def test_adopted_host_stays_protected_after_candidate_removes_committed_binding(self):
+        host = "manual/rules.md"
+        self.write(host, b"# Routing rules\n")
+        self.init("--path", "capability_index=" + host)
+        self.register()
+        self.assertTrue(self.index("--write")["changed"])
+        adopted = (self.root / host).read_bytes()
+        former = self.read_json(".ai/policy.json")
+        self.write_json(".ai/policy.json", self.document_binding(self.read_json(".ai/policy.json"), host, adopted))
+        self.commit("Review the native validator and its input after index adoption")
+        self.write("a.py", "VALUE = 123\n")
+        self.assert_document_host_protected(host, adopted)
+        self.write_json(".ai/policy.json", former)
+        self.assert_document_host_protected(host, adopted)
+        self.git("add", ".ai/policy.json")
+        self.assert_document_host_protected(host, adopted)
+
+    def test_staged_only_registration_and_unreadable_index_binding_protect_the_host(self):
+        host = "manual/rules.md"
+        original = b"# Routing rules\n"
+        self.write(host, original)
+        self.init("--path", "capability_index=" + host)
+        self.register()
+        former = self.read_json(".ai/policy.json")
+        self.commit("Ordinary project without a native document registration")
+        self.write_json(".ai/policy.json", self.document_binding(self.read_json(".ai/policy.json"), host, original))
+        self.git("add", ".ai/policy.json")
+        self.write_json(".ai/policy.json", former)
+        self.assert_document_host_protected(host, original)
+
+        self.write(".ai/policy.json", "Not a policy\n")
+        self.git("add", ".ai/policy.json")
+        self.write_json(".ai/policy.json", former)
+        preview = self.index(codes=(2,))
+        self.assertFalse(preview["changed"])
+        self.assertTrue(any(finding["code"] == "capability-input-registration" for finding in preview["findings"]))
+        error = self.index("--write", codes=(1,))["error"]
+        self.assertIn(host, error)
+        self.assertIn("document check", error)
+        self.assertEqual((self.root / host).read_bytes(), original)
+
+    def test_document_binding_added_during_render_is_rechecked_before_publication(self):
+        from agent_repo_kit import core
+
+        host = "manual/rules.md"
+        original = b"# Routing rules\n"
+        self.write(host, original)
+        self.init("--path", "capability_index=" + host)
+        self.register()
+        self.commit("Ordinary project without a native document registration")
+        former = (self.root / ".ai/policy.json").read_bytes()
+        registered = self.document_binding(self.read_json(".ai/policy.json"), host, original)
+        p = core.policy_at(self.root)
+        render = core.capability_index_markdown
+
+        def stage_binding(*args):
+            self.write_json(".ai/policy.json", registered)
+            self.git("add", ".ai/policy.json")
+            self.write(".ai/policy.json", former)
+            return render(*args)
+
+        with patch.object(core, "capability_index_markdown", side_effect=stage_binding):
+            with self.assertRaisesRegex(core.KitError, r"manual/rules\.md.*native-rules"):
+                core.capability_index(self.root, p, write=True)
+        self.assertEqual((self.root / host).read_bytes(), original)
+
+    def test_without_git_preserves_ordinary_adoption_and_current_document_binding(self):
+        host = "manual/rules.md"
+        self.write(host, b"# Routing rules\n")
+        self.init("--path", "capability_index=" + host)
+        self.register()
+        (self.root / ".git").rename(self.workspace / "git-metadata")
+        self.assertTrue(self.index("--write")["changed"])
+        adopted = (self.root / host).read_bytes()
+        self.write_json(".ai/policy.json", self.document_binding(self.read_json(".ai/policy.json"), host, adopted))
+        self.assert_document_host_protected(host, adopted)
+
     def test_native_command_inputs_refuse_adoption_and_keep_exact_bytes(self):
         host = "manual/rules.md"
         original = b"# Production input\nallowed=true\n"
