@@ -128,6 +128,7 @@ and byte digests for the v1 ledger and its views. A maintainer can choose the Ki
 choice without rewriting the three files. Preserve any manual views and select unused
 `policy.paths.decision_view` or `policy.paths.decision_details` paths before migration. If an
 authorized file was subsequently edited, preserve the edit and recover its reviewed bytes
-before retrying. If an editor saves while the writer runs, check the live file and any
-reported recovery path before resuming. A clean Git checkout can use an exact LF or CRLF
-conversion proven from its committed attributes and tracked file bytes.
+before retrying. If an editor saves while the writer runs, preserve the live or parked
+edits at the reported paths. Verify the SHA-256 of the separate reviewed copy against the
+reported digest, then restore that copy to the given path and retry. A clean Git checkout
+can use an exact LF or CRLF conversion proven from its committed attributes and tracked file bytes.

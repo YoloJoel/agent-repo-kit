@@ -39,6 +39,7 @@ SHALL be reusable; generated decision views SHALL have one authoritative source.
 - AND the writer SHALL require persisted authority for the exact ledger and both views
 - AND if publication fails, the toolkit restores its partial changes and preserves intervening edits
 - AND publication and rollback preserve any newer file actually displaced and report where to recover it
+- AND if an edit prevents restoring the reviewed bytes intact, the toolkit retains a separate copy and reports its path and digest
 - AND a recorded resolution retains the decision identity, history and evidence without granting project approval
 
 #### Scenario: Install alongside protected decision directories

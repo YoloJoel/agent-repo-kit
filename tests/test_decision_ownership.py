@@ -1,7 +1,9 @@
 """Installed decision writes and an exact-byte migration exercise."""
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -343,10 +345,87 @@ class DecisionOwnershipTests(RepositoryCase):
 
         writes = {'AGENTS.md': b'Installed instructions', kit.MANIFEST: b'New manifest'}
         with patch.object(kit.os, 'link', side_effect=failure_with_edit):
-            with self.assertRaisesRegex(kit.KitError, 'recovery.*AGENTS.md'):
+            with self.assertRaisesRegex(kit.KitError, 'recovery paths') as raised:
                 kit.transact(self.root, writes, expected={kit.MANIFEST: None})
         self.assertEqual(note.read_bytes(), b'User saved new instructions\r\n')
         self.assertFalse((self.root / kit.MANIFEST).exists())
+        reviewed, = self.root.glob('.ark-recovery-*/reviewed')
+        self.assertIn(str(reviewed), str(raised.exception))
+        self.assertEqual(reviewed.read_bytes(), b'Original project instructions')
+
+    def test_open_editors_leave_hint_only_recovery_after_failed_publication(self):
+        for scenario in ('final-verification', 'manifest-io', 'all-roles', 'competing-live-and-parked-edits'):
+            with self.subTest(scenario=scenario), TemporaryDirectory() as folder:
+                root = Path(folder)
+                (root / 'app.py').write_bytes(b'VALUE = 2\n')
+                kit.init_repo(root, agents=['codex'])
+                p = kit.policy_at(root)
+                kit.decision_record(root, p, 'Q-8', 'fact', 'Which order?', ['app.py'])
+                kit.decision_record(root, p, 'Q-8', outcome='Keep order', reviewer='original board', evidence=['app.py'])
+                files = [root / name for name in (*self.roles, kit.MANIFEST)]
+                before = {path: path.read_bytes() for path in files}
+                source, *_, manifest = files
+                receipt = json.loads(before[manifest])['decision_writer']['files']
+                edited = files[:3] if scenario == 'all-roles' else [source]
+                manual = {path: before[path] + b'\r\n' for path in edited}
+                manual[source] = before[source].replace(b'original board', b'editor board')
+                real_link = os.link
+                fired = False
+                displaced_manual = b'Editor save to the newly published inode\r\n'
+                live_manual = before[source].replace(b'original board', b'second editor')
+
+                with ExitStack() as stack:
+                    descriptors = {path: stack.enter_context(path.open('r+b')) for path in edited}
+
+                    def edit_at_manifest(source_path, target, **kwargs):
+                        nonlocal fired
+                        if Path(target) == manifest and not fired:
+                            fired = True
+                            for path, editor in descriptors.items():
+                                editor.seek(0)
+                                editor.write(manual[path])
+                                editor.truncate()
+                                editor.flush()
+                            if scenario == 'competing-live-and-parked-edits':
+                                source.write_bytes(displaced_manual)
+                                alternate = root / 'editor-save.json'
+                                alternate.write_bytes(live_manual)
+                                alternate.replace(source)
+                            if scenario == 'manifest-io':
+                                raise OSError('Injected manifest I/O failure')
+                        return real_link(source_path, target, **kwargs)
+
+                    stack.enter_context(patch.object(kit.os, 'link', side_effect=edit_at_manifest))
+                    with self.assertRaises(kit.KitError) as raised:
+                        kit.decision_record(root, p, 'Q-8', outcome='Keep order again', reviewer='next board', evidence=['app.py'])
+                self.assertTrue(fired)
+                diagnostic = str(raised.exception)
+                if scenario == 'manifest-io':
+                    self.assertIn('Injected manifest I/O failure', diagnostic)
+                if scenario == 'competing-live-and-parked-edits':
+                    retained = {path.read_bytes(): path for path in source.parent.glob('.ark-recovery-*/*')}
+                    for data in (manual[source], displaced_manual):
+                        self.assertIn(str(retained[data]), diagnostic)
+                    manual[source] = live_manual
+                self.assertEqual({path: path.read_bytes() for path in files}, {**before, **manual})
+                self.assertTrue(all(path.stat().st_nlink == 1 for path in files))
+
+                # Restore using only the command's hint and the project's still-current receipt.
+                copies = re.findall(r'Reviewed copy for (.+?) is at (.+?) \(SHA-256 ([0-9a-f]{64})\)', diagnostic)
+                self.assertEqual({Path(asset) for asset, _, _ in copies}, set(edited))
+                hashes = {entry['path']: entry['sha256'] for entry in receipt.values()}
+                for asset, copy, sha in copies:
+                    asset, copy = Path(asset), Path(copy)
+                    self.assertTrue(copy.is_relative_to(root))
+                    self.assertTrue(copy.is_file())
+                    self.assertNotEqual(copy.stat().st_ino, asset.stat().st_ino)
+                    data = copy.read_bytes()
+                    self.assertEqual(kit.digest(data), hashes[asset.relative_to(root).as_posix()])
+                    self.assertEqual(kit.digest(data), sha)
+                    shutil.copyfile(asset, asset.with_name(asset.name + '.manual'))
+                    asset.write_bytes(data)
+                kit.decision_record(root, p, 'Q-8', outcome='Keep order again', reviewer='next board', evidence=['app.py'])
+                self.assertEqual(kit.read_json(source)['questions'][0]['history'][-1]['reviewer'], 'original board')
 
     def test_write_failure_and_concurrent_edit_can_recover(self):
         self.write('app.py', 'VALUE = 2\n')
@@ -377,6 +456,7 @@ class DecisionOwnershipTests(RepositoryCase):
         with patch.object(kit.os, 'link', side_effect=fail_manifest), self.assertRaisesRegex(OSError, 'Injected'):
             kit.decision_record(self.root, p, 'Q-8', outcome='Keep order', reviewer='fixture', evidence=['app.py'])
         self.assertEqual(self.snapshot(), before)
+        self.assertFalse(list(self.root.rglob('.ark-recovery-*')))
 
         def edit_while_writing(source, target):
             if Path(source) == self.root / self.roles[0] and (self.root / self.roles[1]).read_bytes() == before[self.roles[1]]:

@@ -181,8 +181,11 @@ class GuardedPublication:
         self.content = content
         path.parent.mkdir(parents=True, exist_ok=True)
         self.holding = Path(tempfile.mkdtemp(prefix=".ark-recovery-", dir=path.parent))
+        self.reviewed = self.holding / "reviewed"
         self.previous = self.holding / "previous"
-        self.candidate = self.holding / "candidate" if content is not None else None
+        self.outgoing = self.holding / "outgoing"
+        self.candidate = self.holding / "candidate"
+        self.staged = None
         self.keep = False
 
     def replace(self, expected, replacement, parked, *, generated=False):
@@ -192,11 +195,6 @@ class GuardedPublication:
                 os.replace(self.path, parked)
                 moved = True
                 if not self.matches(parked, expected):
-                    if generated:
-                        reviewed = self.holding / "reviewed"
-                        reviewed.write_bytes(expected)
-                        self.keep = True
-                        raise KitError(f"Concurrent content change at {self.path}; the reviewed version is at {reviewed}")
                     raise KitError(f"Concurrent content change at {self.path}")
                 if generated:
                     replacement.chmod(parked.stat().st_mode & 0o777)
@@ -216,14 +214,25 @@ class GuardedPublication:
 
     @staticmethod
     def matches(path, expected):
+        if expected is None:
+            return not os.path.lexists(path)
         return not path.is_symlink() and path.is_file() and path.read_bytes() == expected
 
+    def stage(self, content):
+        # The displaced inode can still be written through an editor's open descriptor.
+        if self.before is not None:
+            self.reviewed.write_bytes(self.before)
+        if content is None:
+            return None
+        fd = os.open(self.candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(content)
+        self.staged = content
+        return self.candidate
+
     def publish(self):
-        if self.candidate is not None:
-            fd = os.open(self.candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            with os.fdopen(fd, "wb") as stream:
-                stream.write(self.content)
-        self.replace(self.before, self.candidate, self.previous, generated=self.candidate is not None)
+        replacement = self.stage(self.content)
+        self.replace(self.before, replacement, self.previous, generated=replacement is not None)
 
     def verify_displaced(self):
         if self.before is not None and not self.matches(self.previous, self.before):
@@ -231,20 +240,52 @@ class GuardedPublication:
 
     def rollback(self):
         original = self.previous if self.before is not None else None
+        self.replace(self.content, original, self.outgoing)
+
+    def rollback_other(self):
+        replacement = self.stage(self.before)
+        self.replace(self.content, replacement, self.outgoing, generated=replacement is not None)
+
+    def recovery_hint(self):
+        versions = ((self.previous, self.before), (self.outgoing, self.content), (self.candidate, self.staged))
+        parked = {path: expected for path, expected in versions
+                  if os.path.lexists(path) and (path != self.candidate or self.staged is not None)}
         try:
-            self.replace(self.content, original, self.holding / "outgoing")
-        except (KitError, OSError) as error:
-            if original is not None:
-                self.keep = True
-            location = str(self.holding) if self.keep else str(self.path)
-            raise KitError(f"Review {self.path}; recovery material is at {location}") from error
+            # A relinked edit lives at its original path. Leave it with a single name so a
+            # maintainer can preserve it and restore in place without tripping the alias guard.
+            if self.path.is_file() and not self.path.is_symlink():
+                live = self.path.lstat()
+                for path in tuple(parked):
+                    if os.path.samestat(live, path.lstat()):
+                        path.unlink()
+                        del parked[path]
+            restored = self.matches(self.path, self.before)
+            saved = [path for path, expected in parked.items() if not self.matches(path, expected)]
+            reviewed_available = self.before is not None and self.matches(self.reviewed, self.before)
+        except OSError:
+            self.keep = True
+            return f"Check recovery files for {self.path} at {self.holding}. The reviewed SHA-256 is " + (
+                digest(self.before) if self.before is not None else "unavailable because the reviewed path was absent")
+        if restored and not saved and not self.keep:
+            return None
+        if self.keep:
+            saved = [path for path in parked if path != self.candidate or path in saved]
+        self.keep = self.keep or reviewed_available or bool(saved)
+        if not restored and os.path.lexists(self.path):
+            saved.insert(0, self.path)
+        preserve = f" Preserve the file versions at {', '.join(map(str, saved))}." if saved else ""
+        if reviewed_available:
+            return (f"Reviewed copy for {self.path} is at {self.reviewed} (SHA-256 {digest(self.before)})."
+                    f"{preserve} Verify and restore the reviewed copy before retrying.")
+        if self.before is None:
+            return f"The reviewed path {self.path} was absent.{preserve} Restore that absence before retrying."
+        return f"Review the recovery files for {self.path} at {self.holding}.{preserve}"
 
     def close(self):
-        if self.keep:
-            if self.candidate is not None:
-                self.candidate.unlink(missing_ok=True)
-        else:
+        if not self.keep:
             shutil.rmtree(self.holding)
+        elif self.staged is not None and self.matches(self.candidate, self.staged):
+            self.candidate.unlink()
 
 
 def transact(root, writes, *, expected=None):
@@ -298,21 +339,20 @@ def transact(root, writes, *, expected=None):
                     publications[relative].rollback()
                 elif relative in other_writes:
                     recovery = publications[relative] = GuardedPublication(
-                        safe(root, relative), other_writes[relative], before[relative])
-                    recovery.publish()
+                        safe(root, relative), before[relative], other_writes[relative])
+                    recovery.rollback_other()
                 elif before[relative] is None:
                     paths[relative].unlink(missing_ok=True)
                 else:
                     atomic(paths[relative], before[relative])
             except (OSError, KitError) as recovery:
                 if relative in publications:
-                    publication = publications[relative]
-                    publication.keep = publication.keep or publication.previous.exists()
-                    unresolved.append(f"{relative} ({publication.holding if publication.keep else recovery})")
-                else:
-                    unresolved.append(relative)
-        if unresolved:
-            raise KitError(f"Write failed ({error}); review these recovery paths: {', '.join(unresolved)}") from error
+                    publications[relative].keep = True
+                unresolved.append(f"{relative} ({recovery})")
+        hints = [hint for publication in publications.values() if (hint := publication.recovery_hint())]
+        if unresolved or hints:
+            details = "\n".join([*unresolved, *hints])
+            raise KitError(f"Write failed ({error}); review these recovery paths:\n{details}") from error
         raise
     finally:
         for publication in publications.values():
