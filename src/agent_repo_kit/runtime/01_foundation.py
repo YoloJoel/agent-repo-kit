@@ -236,6 +236,31 @@ def root_at(start):
     return path
 
 
+def document_check_paths(check, root=None):
+    if "also_on_paths" not in check:
+        return frozenset()
+    paths = check["also_on_paths"]
+    if (check.get("type", "command") != "command" or performance_collector(check)
+            or "delivery" not in check.get("phases", ["ready", "delivery"])):
+        raise KitError("also_on_paths requires an ordinary delivery command")
+    if not isinstance(paths, list) or not paths:
+        raise KitError("also_on_paths must be a nonempty array of exact repository file paths")
+    for path in paths:
+        try:
+            part = repository_path(path)
+            target = safe(root, path) if root is not None else None
+        except (KitError, ValueError) as exc:
+            raise KitError(f"Invalid also_on_paths file: {exc}") from exc
+        if (part.as_posix() != path or re.search(r"[\x00-\x1f\x7f*?\[\]{}]", path)
+                or IGNORED_DIRS.intersection(part.parts) or under(path, ".ai/runtime")):
+            raise KitError(f"also_on_paths requires an exact non-cache repository file: {path!r}")
+        if target is not None and target.exists() and not target.is_file():
+            raise KitError(f"also_on_paths requires a file, not a directory: {path}")
+    if len(set(paths)) != len(paths):
+        raise KitError("also_on_paths must not contain duplicate paths")
+    return frozenset(paths)
+
+
 def policy_at(root):
     p = read_json(safe(root, POLICY))
     if not isinstance(p, dict) or p.get("schema_version") != 1:
@@ -301,6 +326,7 @@ def policy_at(root):
         phases = check.get("phases", ["ready", "delivery"])
         if not isinstance(phases, list) or not phases or any(phase not in {"ready", "delivery"} for phase in phases):
             raise KitError("check.phases must select ready and/or delivery")
+        document_check_paths(check, root)
     for relative in p["test_paths"]:
         safe(root, relative)
     for relative in p.get("source_paths", ["."]):

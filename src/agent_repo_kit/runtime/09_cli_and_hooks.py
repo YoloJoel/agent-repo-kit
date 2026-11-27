@@ -40,11 +40,17 @@ def impact(root, p, base=None):
 
 def local_check(root, p, base=None, local=True):
     findings = structure_findings(root, p)
-    result = {"status": overall(findings, []), "findings": findings} if any(item["status"] in {"FAIL", "PENDING", "NOT_RUN"} for item in findings) else ci_verify(root, p, base, local=local)
+    documents = DocumentChecks(root, p, base) if local else None
+    blocked = overall(findings, []) != "PASS" or bool(documents and documents.diff is None and documents.findings)
+    result = ({"status": overall(findings, []), "findings": findings} if blocked
+              else ci_verify(root, p, base, local=local, documents=documents))
     result.setdefault("findings", findings)
     result.update(created_at=now(), execution="local" if local else "ci", base=base)
     result["business_checks_executed"] = bool(result.get("executed_check_count", 0))
-    changed = changed_files(root, base)
+    if documents and documents.diff is not None:
+        changed = documents.diff[0]
+    else:
+        changed = [] if documents and documents.findings else changed_files(root, base)
     result["knowledge_review_candidates"] = knowledge_navigation(root, p, changed)
     result["behavior_review_candidates"] = behavior_impact(root, p, changed)
     if safe(root, ".ai/behavior-review.json").is_file() and not result.get("changes"):
@@ -53,6 +59,8 @@ def local_check(root, p, base=None, local=True):
         result["status"] = overall([{"status": result["status"]}, *scoped], [])
     delivery = any(item.get("phase") == "delivery" for item in result.get("changes", []))
     result["stage"] = "candidate-delivery" if delivery or result.get("behavior_files") or result.get("lightweight_files") else "structure-or-documents"
+    if documents:
+        documents.report(result, can_run=not blocked)
     atomic(safe(root, ".ai/runtime/last-check.json"), dump(result))
     return result
 
@@ -89,11 +97,11 @@ def lightweight_input_signature(root, p, base):
     return {"fingerprint": fingerprint(root, p), "inputs": inputs}
 
 
-def ci_verify(root, p, base, local=False):
+def ci_verify(root, p, base, local=False, documents=None):
     """Re-execute candidate changes; never trust committed verification reports."""
     if (not base or set(base) == {"0"}) and not local:
         raise KitError("CI requires a real comparison base; configure the main-branch base for an initial push.")
-    changed, renames = changed_diff(root, base)
+    changed, renames = documents.diff if documents and documents.diff is not None else changed_diff(root, base)
     without_git = git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None
     if local and without_git:
         changed = local_verification_paths(root, p)
@@ -102,7 +110,8 @@ def ci_verify(root, p, base, local=False):
               else file_change_metadata(root, p, directory) for directory in change_directories(root, p))
     changed, renames = delivery_consumer_diff(root, p, active, (changed, renames), accepted)
     immutable = []
-    comparison = git(root, "merge-base", base, "HEAD").decode().strip() if base else "HEAD"
+    comparison = (documents.comparison if documents and documents.diff is not None else
+                  git(root, "merge-base", base, "HEAD").decode().strip() if base else "HEAD")
     for relative in changed:
         old = git(root, "show", f"{comparison}:{relative}", optional=True)
         if old is None:
@@ -170,7 +179,8 @@ def ci_verify(root, p, base, local=False):
             verified_adrs = scoped_local_new_adrs(root, p, candidate.get("consumer_files", []))
             has_delivery_obligations = bool(plan.get("consumers") or performance_plan(plan) or frozen_protocol or verified_adrs)
             report = verify(root, p, "delivery" if affects_behavior or has_delivery_obligations else "specification", change, base, peer_scopes=peers,
-                            candidate_paths=candidate["files"])
+                            candidate_paths=candidate["files"], documents=documents,
+                            read_only_change=bool(documents and documents.jobs))
             executed_count += sum(item["status"] in {"PASS", "FAIL"} and "argv" in item for item in report["checks"])
             row = {"status": report["status"], "change": change, "phase": report["phase"], "run_id": report["run_id"], "checks": report["checks"], "findings": report["findings"]}
             if "performance" in report:
@@ -200,7 +210,7 @@ def ci_verify(root, p, base, local=False):
             if performance_collector(check) or "delivery" not in check.get("phases", ["ready", "delivery"]):
                 continue
             if check.get("type", "command") == "command":
-                light_checks.append(run_check(root, check, run_dir))
+                light_checks.append(documents.run(check, run_dir, reuse=True) if documents else run_check(root, check, run_dir))
             elif check.get("required", True):
                 light_checks.append({"name": check["name"], "required": True, "status": "NOT_RUN", "reason": "Required outside verification needs a scoped change/evidence record."})
         if lightweight_input_signature(root, p, base) != start_signature:
@@ -211,7 +221,8 @@ def ci_verify(root, p, base, local=False):
                                                "fingerprint": start_signature["fingerprint"], "inputs": start_signature["inputs"],
                                                "status": overall(light_findings, light_checks)}))
     results += delivery_knowledge_findings(root, p, changed)
-    return {"status": overall(results, light_checks), "execution": "local" if local else "ci", "base": base, "executed_check_count": executed_count + sum(item["status"] in {"PASS", "FAIL"} for item in light_checks), "behavior_files": behavior, "lightweight_files": sorted(lightweight), "lightweight_checks": light_checks, "lightweight_findings": light_findings, "changes": results, "control_review": "Review lightweight declarations and policy/runtime/CI/manifest changes independently; repository-controlled checks are not a security boundary."}
+    light_count = sum(item["status"] in {"PASS", "FAIL"} and "reused_run_id" not in item for item in light_checks)
+    return {"status": overall(results, light_checks), "execution": "local" if local else "ci", "base": base, "executed_check_count": executed_count + light_count, "behavior_files": behavior, "lightweight_files": sorted(lightweight), "lightweight_checks": light_checks, "lightweight_findings": light_findings, "changes": results, "control_review": "Review lightweight declarations and policy/runtime/CI/manifest changes independently; repository-controlled checks are not a security boundary."}
 
 
 def note_change(root, p, scope, kind, reason, reviewer, base=None):

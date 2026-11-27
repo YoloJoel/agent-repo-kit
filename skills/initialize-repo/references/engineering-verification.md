@@ -14,6 +14,18 @@ unexecuted; do not replace them with success declarations. Changed bound inputs 
 the run. If a necessary exploratory command is run directly, capture its command, cwd,
 exit/status and original output during execution; later narrative is not an execution log.
 
+To opt a confirmed native validator into local `ark check --base REF`, add
+`"also_on_paths": ["manual/events.md", "manual/subscribers.md"]` to its existing
+delivery command in `policy.checks`. Register exact repository files. Confirm the installed
+consumer kernel supports the field by running a broken and repaired document pair on a
+reviewed registration already present at the comparison revision. A policy change that
+removes or expands a matching registration needs independent review before it can be used.
+Inspect `document_checks` for matched paths, the current run and its log. Documentation-only
+execution leaves the business count unchanged. Unbound inputs and unavailable tools stay
+visible in the local result. List supporting inputs explicitly when the validator reads them.
+When file routing is active, `check` reports local evidence only. Use the project's existing
+explicit delivery and close entries to record its approval and archive inputs.
+
 | Stack | Inspect before confirming commands | Typical native execution (adapt, do not copy blindly) |
 | --- | --- | --- |
 | C/C++ | CMake/Make targets, toolchain, features, ABI, native libraries, gtest/CTest setup, mocks | Configure/build existing targets; run ctest or actual test binary with recorded filters |
