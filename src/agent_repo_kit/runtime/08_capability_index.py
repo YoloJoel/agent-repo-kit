@@ -420,14 +420,50 @@ def capability_index_delivery_attempt(root, p, run, report, mirrors, artifacts):
     return attempt
 
 
-def capability_index_local_runs(root, p, host_input):
+def capability_index_archived_deliveries(root, directories, accepted):
+    """Locate historical run boundaries from published or independently mirrored evidence."""
+    archived = {}
+    for directory in directories:
+        if directory.parent.name != "archive":
+            continue
+        change = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name)
+        if change in archived:
+            archived[change] = ({}, None)
+            continue
+        mirror = native_verification_report(root, directory)
+        _, revision, _ = accepted.get(change, (None, None, False))
+        published = native_verification_report(root, directory, revision) if revision else mirror
+        sealed = published.get("native_delivery_attempt")
+        if not isinstance(sealed, dict) or sealed.get("change") != change:
+            sealed = published if published.get("phase") == "delivery" and published.get("change") == change else {}
+        run = sealed.get("run_id")
+        # The exact published delivery can establish its timing. A saved acceptance
+        # identity with a replaced report only identifies the run's second.
+        timing = published if published.get("run_id") == run else {}
+        interval = capability_index_run_interval(run, timing) if isinstance(run, str) and RUN_ID.fullmatch(run) else None
+        archived[change] = (mirror, interval)
+    return archived
+
+
+def capability_index_is_archived_delivery(report, run, archived):
+    owner = report.get("change")
+    if not isinstance(owner, str) or owner not in archived:
+        return False
+    mirror, sealed = archived[owner]
+    if report == mirror and capability_index_delivery_scope(report, run, owner, set()) is not None:
+        return True
+    observed = capability_index_run_interval(run, report)
+    # A valid archive name alone cannot turn a newer, unattributed run into history.
+    return bool(sealed and observed and observed[1] <= sealed[0])
+
+
+def capability_index_local_runs(root, p, host_input, accepted):
     """Retain attempted runs even when the artifacts needed to verify them have gone missing."""
     directory = safe(root, ".ai/runtime/runs")
     runs, bound = [], []
     directories = change_directories(root, p, archived=True)
     active = {path.name: path for path in directories if path.parent.name != "archive"}
-    archived = {re.sub(r"^\d{4}-\d{2}-\d{2}-", "", path.name)
-                for path in directories if path.parent.name == "archive"}
+    archived = None
     mirrors = {}
     for change, path in active.items():
         relative = path.relative_to(root).as_posix() + "/verification.json"
@@ -453,11 +489,15 @@ def capability_index_local_runs(root, p, host_input):
             if attempt := capability_index_delivery_attempt(root, p, run, report, mirrors.pop(run, []), artifacts):
                 runs.append(attempt)
             continue
-        if ("inputs.json" not in names and report.get("schema_version") == 1 and report.get("run_id") == run
-                and (phase == "ready" and isinstance(owner, str) and ID.fullmatch(owner)
-                     or phase == "delivery" and isinstance(owner, str) and owner in archived
-                     or phase in {"structure", "specification"} and not artifacts)):
-            continue
+        if "inputs.json" not in names and report.get("schema_version") == 1 and report.get("run_id") == run:
+            if (phase == "ready" and isinstance(owner, str) and ID.fullmatch(owner)
+                    or phase in {"structure", "specification"} and not artifacts):
+                continue
+            if phase == "delivery":
+                if archived is None:
+                    archived = capability_index_archived_deliveries(root, directories, accepted)
+                if capability_index_is_archived_delivery(report, run, archived):
+                    continue
         selected = capability_index_baseline_scope(report, run, result, artifacts)
         interval = capability_index_run_interval(run, report if selected is not None else {})
         if interval is None:
@@ -741,7 +781,7 @@ def capability_index(root, p, write=False):
         registered = {host}
         findings.append({"code": "capability-input-registration", "message": str(exc)})
     host_input = capability_index_host_input(root, p) if host not in registered and not is_behavior(host, p) else None
-    runs = capability_index_local_runs(root, p, host_input) if capabilities else []
+    runs = capability_index_local_runs(root, p, host_input, accepted) if capabilities else []
     scoped_inputs = {}
     declared_sources = {**map_record.get("sources", {}), **map_record.get("declared_sources", {})}
     rows = []

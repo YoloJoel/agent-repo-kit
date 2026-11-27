@@ -553,6 +553,12 @@ The component SHALL return the configured value.
                 path.write_bytes(verified)
                 self.assertEqual(self.index()["rows"][0]["candidate"]["run_id"], newer["run_id"])
             mirror.unlink()
+            wrong_owner = {**json.loads(verified), "change": "extract-sequence-owner"}
+            result.write_text(json.dumps(wrong_owner))
+            relay, independent = self.index()["rows"]
+            self.assertEqual([row["candidate"]["status"] for row in (relay, independent)], ["PENDING", "PENDING"])
+            self.assertEqual(relay["candidate"]["run_id"], newer["run_id"])
+            self.assertEqual(relay["candidate"]["scope"], "UNKNOWN")
             result.unlink()
             relay, independent = self.index()["rows"]
             self.assertEqual([row["candidate"]["status"] for row in (relay, independent)], ["PENDING", "PENDING"])
