@@ -515,6 +515,53 @@ raise SystemExit(0 if passed else 1)
         self.assertEqual(result["capability_index_refresh"], preview)
         self.assertEqual(host.read_bytes(), original)
 
+    def test_check_recovers_nested_advice_when_document_routing_has_no_diff(self):
+        top = self.root
+        self.root = top / "component"
+        self.root.mkdir()
+        for name in ("a.py", "b.py", "tests"):
+            (top / name).rename(self.root / name)
+        outside = ("a.py", "component-sibling/a.py")
+        for path in outside:
+            other = top / path
+            other.parent.mkdir(exist_ok=True)
+            other.write_text("VALUE = 1\n")
+
+        self.init()
+        self.register()
+        guide = "docs/native-guide.md"
+        self.write(guide, "# Maintainer guide\n")
+        policy = self.read_json(".ai/policy.json")
+        next(check for check in policy["checks"] if check["name"] == "check-a")["also_on_paths"] = [guide]
+        self.write_json(".ai/policy.json", policy)
+        host = self.index("--write")["host"]
+        original = {path: (self.root / path).read_bytes() for path in (host, guide)}
+        base = self.commit("Adopt the nested index with a separate native document binding")
+
+        def check(code, status):
+            result = self.ark("check", "--base", base, codes=(code,))
+            self.assertEqual(result["status"], status)
+            self.assertEqual(result["document_checks"], [])
+            self.assertEqual([(item["status"], item["code"]) for item in result["document_check_findings"]],
+                             [("PENDING", "document-check-comparison")])
+            self.assertEqual(result["executed_check_count"], 0)
+            self.assertFalse(result["business_checks_executed"])
+            return result
+
+        self.assertNotIn("capability_index_refresh", check(2, "PENDING"))
+        for path in outside:
+            with self.subTest(outside=path):
+                (top / path).write_text("VALUE = 9\n")
+                self.assertNotIn("capability_index_refresh", check(1, "FAIL"))
+                self.run_command("git", "restore", "--", path, cwd=top)
+
+        self.write("a.py", "VALUE = 0\n")
+        self.assertEqual(self.run_command("git", "diff", "--name-only", "HEAD", cwd=top), "component/a.py")
+        preview = self.index("--base", base)["refresh"]
+        self.assertEqual(preview["status"], "refresh_needed")
+        self.assertEqual(check(1, "FAIL")["capability_index_refresh"], preview)
+        self.assertEqual({path: (self.root / path).read_bytes() for path in original}, original)
+
     def test_registered_document_input_protects_exact_host_and_an_independent_host_is_idempotent(self):
         host = "manual/route-policy.md"
         separate = "manual/navigation/route-policy.md"

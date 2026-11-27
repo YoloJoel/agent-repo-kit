@@ -60,6 +60,8 @@ Astra 在 `d898f2d5e087e76f3a194a8727f13358db931cfc` 的两种安装入口复现
 
 本次路由修订在安装 Skill 和 wheel 各通过 **7/7**。两种入口均重放三个独立问题，并核对普通说明、已识别归档及父仓同名文件对照。显式绑定 OpenSpec 2.0.0 后，原生全量 **531/531**、定向 **72/72**。分发、当轮 Change 和当前 Toolkit 严格校验、原生归档逐字重演均通过。九个历史失败目标及模拟归档 `spec-repeated-purpose` 与基线相同。
 
+Astra 在 `272f29e32f04652ebb5485980210327cfe73be62` 确认前三项修订，另复现 Git 子目录加无关原生文档绑定时的提示漏报。提示现在区分文档路由缺少差异与已核实的空差异。缺少差异时沿用已有只读 Git 查询和项目相对路径匹配。原生文档 PENDING、业务 FAIL、实际命令计数和退出码仍由既有门禁决定。
+
 | 项目 | 当前记录 |
 | --- | --- |
 | 最近合入 | [PR #70](https://github.com/YoloJoel/agent-repo-kit/pull/70) 的未决问题导航已合入 `main@3b3fd24c2e35fe3b21902428ea53e2354968d1f4`。[PR #69](https://github.com/YoloJoel/agent-repo-kit/pull/69) 的索引宿主保护已合入 `main@25bfe63709ea3fd328041f95d833c8def1b8ef3c`。[PR #68](https://github.com/YoloJoel/agent-repo-kit/pull/68) 的决定登记写权已合入 `main@bf914673c54f55098d473d038136197f9b4dd598`。[PR #67](https://github.com/YoloJoel/agent-repo-kit/pull/67) 的原生文档校验路由及 [PR #66](https://github.com/YoloJoel/agent-repo-kit/pull/66) 的能力索引已在主线。 |
