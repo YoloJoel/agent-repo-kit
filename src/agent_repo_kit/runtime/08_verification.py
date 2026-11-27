@@ -762,7 +762,7 @@ def current_spec_records(root, p):
     """Effective current promises; native removal/rename metadata is not a target."""
     return [{**item, "path": path.relative_to(root).as_posix()}
             for path in sorted(safe(root, p["paths"]["specs"]).glob("**/*.md"))
-            for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)
+            for item in spec_records(safe(root, path.relative_to(root).as_posix()).read_text(encoding="utf-8"), path.parent.name)
             if item["section"] not in {"REMOVED", "RENAMED"}]
 
 
@@ -886,7 +886,7 @@ def counterexample_results(plan, checks=None, invalidated=False):
             "meaning": "Each result refers to this run's exact configured check and case. Mapping adequacy requires reviewing the stimulus and assertion."}
 
 
-def baseline_verification_inputs(root, p, counterexamples=False):
+def baseline_verification_inputs(root, p, counterexamples=False, *, bind_revision=False):
     """Freeze the existing ignore-aware source/test/build inventory and actual policy bytes."""
     files = {name: item["sha256"] for name, item in inventory_files(root, p).items()
              if not under(name, ".ai/runtime")}
@@ -899,6 +899,9 @@ def baseline_verification_inputs(root, p, counterexamples=False):
             try: observed_policy = json.loads(content)
             except (ValueError, UnicodeError): pass
     extra = {}
+    if bind_revision:
+        extra["source_ref"] = native_scope_revision(root)
+        extra["capability_index_host"] = capability_index_host_input(root, p)
     if counterexamples:
         plan = counterexample_plan(root, p)
         extra["counterexamples"] = plan
@@ -926,7 +929,9 @@ def baseline_verify(root, p, selected=None, counterexamples=False):
     # Selection and policy validation precede even lock/run-directory mutations.
     with lock(root, "verification"):
         if policy_at(root) != p: raise KitError("Policy changed before verification; reload the configured checks")
-        before = baseline_verification_inputs(root, p, counterexamples)
+        run_started = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+        before = baseline_verification_inputs(root, p, counterexamples, bind_revision=True)
+        source_ref = before["source_ref"]
         if before["policy"] != p: raise KitError("Policy changed while freezing verification inputs; reload the configured checks")
         signature = digest(dump(before).encode())
         run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
@@ -954,10 +959,12 @@ def baseline_verify(root, p, selected=None, counterexamples=False):
                               {"status": "NOT_ASSESSED", "executed": None,
                                "meaning": "No configured native case_report; command exit is not known test-case execution."})
             try:
-                after = baseline_verification_inputs(root, p, counterexamples)
+                after = baseline_verification_inputs(root, p, counterexamples, bind_revision=True)
                 after_signature = digest(dump(after).encode())
                 changed = sorted(name for name in set(before["files"]) | set(after["files"])
                                  if before["files"].get(name) != after["files"].get(name))
+                if after["source_ref"] != source_ref:
+                    changed.append("@git-head")
                 if counterexamples and after["counterexamples"] != before["counterexamples"] and not changed:
                     changed = [before["counterexamples"]["document"]]
             except (KitError, OSError, ValueError, TypeError, KeyError, IndexError) as exc:
@@ -971,9 +978,14 @@ def baseline_verify(root, p, selected=None, counterexamples=False):
         if changed:
             findings.append({"status": "FAIL", "code": "baseline-verification-inputs-changed", "paths": changed,
                              "message": "Source/test/build/config/policy inputs changed while checks ran; preserve these observations and rerun. They cannot establish current execution evidence."})
+        if native_scope_revision(root) != source_ref:
+            findings.append({"status": "FAIL", "code": "baseline-verification-revision-changed",
+                             "message": "Git HEAD changed during baseline execution; rerun against a fixed candidate revision."})
+            changed = sorted(set(changed) | {"@git-head"})
         report = {"schema_version": 1, "report_kind": "baseline-check-execution", "phase": "baseline", "change": None,
                   "run_id": run_id, "created_at": now(), "kit_version": VERSION,
-                  "source_ref": (git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None,
+                  "source_ref": source_ref, "run_started": run_started,
+                  "run_finished": datetime.now(timezone.utc).isoformat(timespec="microseconds"),
                   "selected_checks": sorted(selected_names), "configured_checks": sorted(names), "checks": checks, "findings": findings,
                   "status": overall(findings + [{"status": item["status"]} for item in checks], []),
                   "inputs": {"path": (run_dir / "inputs.json").relative_to(root).as_posix(), "sha256": signature,
@@ -1036,6 +1048,8 @@ def verification_diff(root, p, comparison, change=None):
 
 
 def verify(root, p, phase="structure", change=None, base=None, selected=None, peer_scopes=None, candidate_paths=None):
+    run_started = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+    source_ref = native_scope_revision(root)
     findings = structure_findings(root, p)
     metadata = None
     target_origin = None
@@ -1134,7 +1148,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         affected = scoped_performance_diff(metadata, selected_paths, performance_paths, candidate_paths)
         performance, baseline_writes = verify_performance(root, p, directory, metadata, phase, refs, affected,
                                                           authority, start_fingerprint, run_dir, selected, findings, rename_pairs)
-    if fingerprint(root, p, change) != start_fingerprint:
+    if fingerprint(root, p, change) != start_fingerprint or native_scope_revision(root) != source_ref:
         findings.append({"status": "FAIL", "code": "inputs-changed", "message": "Verification inputs changed while checks were running; inspect generated files and rerun."})
     if change and phase in {"ready", "delivery"} and (inherited or enrollment):
         refreshed = continuity_findings(root, p, directory, metadata, actual_diff[0], stored_consumer_acceptances(root),
@@ -1144,7 +1158,8 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                 or phase == "delivery" and original_proof != consumer_original_receipt(
                     root, directory, metadata, transitions, consumer_baseline)):
             findings.append({"status": "FAIL", "code": "consumer-continuity-history", "message": "Consumer acceptance inputs changed during verification."})
-    report = {"schema_version": 1, "run_id": run_id, "phase": phase, "change": change, "created_at": now(), "kit_version": VERSION, "python": sys.version.split()[0], "platform": sys.platform, "source_ref": (git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None, "fingerprint": start_fingerprint, "base": base, "findings": findings, "checks": checks, "status": overall(findings, checks)}
+    report = {"schema_version": 1, "run_id": run_id, "phase": phase, "change": change, "created_at": now(), "kit_version": VERSION, "python": sys.version.split()[0], "platform": sys.platform, "source_ref": source_ref, "run_started": run_started,
+              "run_finished": datetime.now(timezone.utc).isoformat(timespec="microseconds"), "fingerprint": start_fingerprint, "base": base, "findings": findings, "checks": checks, "status": overall(findings, checks)}
     if performance:
         report["performance"] = {"schema_version": 1, "contracts": performance, "status": overall(performance, [])}
         report["status"] = overall([{"status": report["status"]}, report["performance"]], [])

@@ -375,25 +375,29 @@ def coverage_record(root, p, document, reviewer):
                     if not isinstance(reason, str) or not reason.strip() or reason == prior.get("source_case_dispositions", {}).get(old["id"]):
                         raise KitError(f"Record why source case {key}/{old['id']} was retired or its input, outcome or declared fields changed")
     record = {"document": document, "sha256": digest(safe(root, document).read_bytes()), "sources": inputs,
-              "reviewer": reviewer, "recorded_at": now(), "level": "agent-declared-capability-map"}
+              "reviewer": reviewer, "recorded_at": now(), "level": "agent-declared-capability-map",
+              "map_sha256": digest(dump(data).encode()),
+              "declared_sources": {name: file_identity(root, name)
+                                   for name in sorted({name for item in data["capabilities"] for name in item["sources"]})}}
     snapshot = evidence_root(p) + "/capabilities/" + digest(dump(record).encode())
     transact(root, {ledger: dump(record), snapshot + "/record.json": dump(record), snapshot + "/map.json": dump(data)})
     return coverage_status(root, p)
 
 
-def coverage_status(root, p):
+def coverage_status(root, p, *, reviewed=None, current=None):
     record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
     current_sources = capability_sources(root, p)
     findings, capabilities, mapped, included = source_scope_findings(root, p), [], set(), set()
-    current = current_requirement_ids(root, p)
+    if current is None:
+        current = current_requirement_ids(root, p)
     if not record:
         findings.append({"status": "PENDING", "code": "capability-map-missing", "message": "Build a source-derived business capability map, not just a few lifecycle/cross-cutting specs."})
     else:
         path = safe(root, record["document"])
         if not path.is_file() or digest(path.read_bytes()) != record["sha256"] or record["sources"] != current_sources:
             findings.append({"status": "PENDING", "code": "capability-map-stale", "message": "Map or production-source inventory changed; reconcile scope before re-recording."})
-        data = read_json(path, {"capabilities": []}) if path.is_file() else {"capabilities": []}
-        for item in data["capabilities"]:
+        data = (read_json(path, {"capabilities": []}) if path.is_file() else {}) if reviewed is None else reviewed
+        for item in data.get("capabilities", []):
             sources = set(item["sources"]) & set(current_sources)
             mapped |= sources
             capabilities.append({"id": item["id"], "kind": item["kind"], "status": item["status"], "source_files": len(sources), "requirements": item.get("requirements", [])})

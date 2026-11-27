@@ -160,7 +160,10 @@ def project_entry(root, p, profile, existing=""):
                     if data.get("language") == "zh" else
                     "OpenSpec, Superpowers and direct requests share the same Change, current specs and ADRs. "
                     "See `hack/ai/assets/engineering-standard.md` for design and plan references. Verify delivery with `python hack/ai/ark.py check`.")
-    return text.rstrip() + "\n\n" + routing_note + "\n"
+    host = p["paths"].get("capability_index", context)
+    index_link = capability_index_link("能力索引" if data.get("language") == "zh" else "Capability index",
+                                       host, "AGENTS.md", section="capability-index")
+    return text.rstrip() + "\n\n" + routing_note + "\n\n" + index_link + "\n"
 
 
 def entry_refresh(root, p):
@@ -310,10 +313,10 @@ def init_repo(root, mode="auto", agents=None, hooks=False, ci=False, upgrade=Fal
                     candidates.append({"marker": marker, "argv": argv, "confirmed": False})
             p["command_candidates"] = candidates
         for key, value in (path_overrides or {}).items():
-            if key not in {"baseline", "specs", "changes", "adr", "templates", "context", "standard", "questions", "decision_view", "decision_details", "evidence"}:
+            if key not in {"baseline", "specs", "changes", "adr", "templates", "context", "standard", "questions", "decision_view", "decision_details", "evidence", "capability_index"}:
                 raise KitError("Unknown managed asset path key: " + key)
             safe(root, value)
-            if old_manifest and p["paths"].get(key) != value:
+            if old_manifest and key != "capability_index" and p["paths"].get(key) != value:
                 raise KitError("Set path mappings before first initialization; existing asset relocation requires an explicit migration with preserved history")
             p["paths"][key] = value
         if copy_skills is None:
@@ -444,6 +447,10 @@ def init_repo(root, mode="auto", agents=None, hooks=False, ci=False, upgrade=Fal
         if ci:
             managed(".github/workflows/ark-verify.yml", (ASSETS / "consumer-ci.yml").read_bytes())
         manifest = {"schema_version": 1, "kit_version": VERSION, "files": owned, "agents_block": digest(block_text.encode()), "hooks_requested": hooks or old_manifest.get("hooks_requested", False), "ci_requested": ci or old_manifest.get("ci_requested", False)}
+        if context_path in writes:
+            manifest["context_scaffold"] = {"path": context_path, "sha256": digest(writes[context_path].encode())}
+        elif "context_scaffold" in old_manifest:
+            manifest["context_scaffold"] = old_manifest["context_scaffold"]
         migrations = list(old_manifest.get("migrations", []))
         if retired or preserved_custom:
             migrations.append({"from": old_manifest.get("kit_version"), "to": VERSION, "retired": retired, "preserved_custom": preserved_custom})

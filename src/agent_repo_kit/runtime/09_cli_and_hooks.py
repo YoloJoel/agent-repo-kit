@@ -345,6 +345,8 @@ def parser():
     sub.add_parser("install-git-hook")
     baseline = sub.add_parser("baseline").add_subparsers(dest="operation", required=True)
     baseline.add_parser("inventory")
+    capability = baseline.add_parser("capability-index", help="Read the reviewed business capability index")
+    capability.add_argument("--write", action="store_true", help="Refresh the adopted Markdown block")
     baseline.add_parser("discover")
     baseline.add_parser("counterexamples", help="Preview behavior challenge, assertion and native case mappings")
     baseline_verify_parser = baseline.add_parser("verify")
@@ -591,6 +593,8 @@ def main(argv=None):
             elif args.command == "note":
                 with lock(root):
                     result = note_change(root, p, args.scope, args.kind, args.reason, args.reviewer, args.base)
+            elif args.command == "baseline" and args.operation == "capability-index":
+                result = capability_index(root, p, args.write)
             elif args.command == "baseline" and args.operation == "verify":
                 result = baseline_verify(root, p, args.selected, args.counterexamples)
             elif args.command == "baseline" and args.operation == "counterexamples":

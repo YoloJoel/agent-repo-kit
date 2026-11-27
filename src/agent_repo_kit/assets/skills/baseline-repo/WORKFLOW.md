@@ -35,6 +35,7 @@ For the next capability in `ark baseline behavior-tasks status`:
 
 1. Reconcile source candidates with `ark baseline discovery-record`, then run frozen Spec-only readback: `readback-questions` → `readback-open` → fresh reader predicts from `reader.json` alone → `readback-judge` → `behavior-bind-readback` → `ark baseline behavior-record`.
 2. After `behavior-record` succeeds, derive/refresh views (`ark baseline behavior-view --write` / `behavior-refresh-views`) and `ark baseline index-refresh`.
+   Inspect `ark baseline capability-index` for current Specs, scoped evidence and known downstream runs. After reviewing the map and confirmed checks, use `ark baseline capability-index --write` to refresh the single project context block. Set `paths.capability_index` to explicitly adopt an existing human-maintained Markdown entrance. Resolve an existing block before moving the host. Keep native decisions, Specs and archives at their existing locations.
 3. Perform the two-pass audit (`source-audit.json`), run `ark baseline audit-record` and `ark onboarding-status --record` (and `ark baseline next --record --compact` if any gaps remain).
 
 ## On-Demand Specialized References (Load Only When Triggered)

@@ -57,6 +57,12 @@
         "adr",
         "templates"
       ],
+      "properties": {
+        "capability_index": {
+          "$ref": "#/$defs/path",
+          "description": "Explicit repository-local Markdown host for the derived capability index."
+        }
+      },
       "additionalProperties": {
         "$ref": "#/$defs/path"
       }
