@@ -203,7 +203,7 @@ def read_consumer_receipt(raw):
     return record
 
 
-def stored_consumer_acceptances(root):
+def stored_consumer_acceptances(root, *, problems=None):
     source = governance_source(root)
     history = recorded_paths(root, CONSUMER_RECEIPTS + "/*.json") if source != "local" else {}
     current = {file.relative_to(root).as_posix(): file for file in safe(root, CONSUMER_RECEIPTS).glob("*.json")}
@@ -215,7 +215,10 @@ def stored_consumer_acceptances(root):
     accepted = {}
     for path in dict.fromkeys([*history, *sorted(current)]):
         revision = archive_refs.get(PurePosixPath(path).stem)
-        actual = current[path].read_bytes() if path in current else None
+        try:
+            actual = safe(root, path).read_bytes() if path in current else None
+        except (KitError, OSError):
+            actual = None
         raw = git_file(root, revision, path) if revision else actual
         present_at_archive = bool(raw) if revision else True
         if raw is None and path in history:
@@ -225,11 +228,19 @@ def stored_consumer_acceptances(root):
             if path != f"{CONSUMER_RECEIPTS}/{record['change']}.json" or not ID.fullmatch(record["change"]):
                 raise KitError("Consumer acceptance path and Change identity differ")
         except (KitError, KeyError, TypeError, ValueError):
-            raise KitError(f"Restore the verified consumer acceptance record: {path}") from None
+            message = f"Restore the verified consumer acceptance record: {path}"
+            if problems is None:
+                raise KitError(message) from None
+            problems.append(message)
+            continue
         accepted[record["change"]] = (record, revision, present_at_archive and raw == actual and source != "shallow")
     sequences = [row["sequence"] for row, _, _ in accepted.values() if "sequence" in row]
     if any(type(number) is not int or number < 1 for number in sequences) or len(set(sequences)) != len(sequences):
-        raise KitError("Consumer acceptance order is invalid; restore the original receipts")
+        message = "Consumer acceptance order is invalid; restore the original receipts"
+        if problems is None:
+            raise KitError(message)
+        problems.append(message)
+        return {}
     return dict(sorted(accepted.items(), key=lambda item: item[1][0].get("sequence", 0)))
 
 

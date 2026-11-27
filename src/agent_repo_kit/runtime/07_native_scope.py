@@ -12,8 +12,10 @@ def needs_native_scope_acceptance(root, runtime_inputs, enrollment):
     return bool(runtime_inputs or enrollment or governance_source(root) != "local")
 
 
-def native_scope_file(root, directory, name, ref):
+def native_scope_file(root, directory, name, ref, *, committed=False):
     relative = (directory / name).relative_to(root).as_posix()
+    if committed:
+        return git_file(root, ref, relative) if ref else None
     path = safe(root, relative)
     raw = path.read_bytes() if path.is_file() else None
     return raw if not ref or git_file(root, ref, relative) == raw else None
@@ -27,8 +29,11 @@ def native_delivery_expected(root, directory, ref=None):
 
 def native_verification_report(root, directory, ref=None):
     relative = (directory / "verification.json").relative_to(root).as_posix()
-    path = safe(root, relative)
-    raw = git_file(root, ref, relative) if ref else path.read_bytes() if path.is_file() else None
+    if ref:
+        raw = git_file(root, ref, relative)
+    else:
+        path = safe(root, relative)
+        raw = path.read_bytes() if path.is_file() else None
     try:
         report = json.loads(raw) if raw else None
     except (ValueError, UnicodeError):
@@ -73,8 +78,8 @@ def resolve_native_scope(root, proposal, inputs, tip=None):
     return scope
 
 
-def native_scope_acceptance(root, directory, proposal, ref=None, delivery=None):
-    raw = native_scope_file(root, directory, NATIVE_SCOPE_ACCEPTANCE, ref)
+def native_scope_acceptance(root, directory, proposal, ref=None, delivery=None, *, committed=False):
+    raw = native_scope_file(root, directory, NATIVE_SCOPE_ACCEPTANCE, ref, committed=committed)
     if not raw:
         return None, None
     try:
@@ -91,7 +96,7 @@ def native_scope_acceptance(root, directory, proposal, ref=None, delivery=None):
         scope = resolve_native_scope(root, proposal, report.get("scope_inputs"), ref)
         binding = digest(raw)
         if report["schema_version"] == NATIVE_SCOPE_VERSION or native_delivery_expected(root, directory, ref):
-            final = native_scope_file(root, directory, NATIVE_DELIVERY, ref)
+            final = native_scope_file(root, directory, NATIVE_DELIVERY, ref, committed=committed)
             if not scope or not final:
                 return None, None
             accepted = native_delivery_record(report, binding)

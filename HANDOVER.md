@@ -10,6 +10,8 @@
 
 Astra 对原候选 `67183749cb08d41c205fe539b8a9f7ac44ff3206` 的复审为 `REQUEST_CHANGES`。本地修订通过同一原生参数解析保护检查读取的 Markdown，包括选项值、相对路径和别名。最新运行缺绑定时保留其身份，阻止把旧观察用作当前 PASS。完整判定同时检查各现行需求与已接受的下游用例。AGENTS 从初始化起链接实有宿主，尚无宿主时显示只读命令。新增回归及复现结果随新候选交付，等待 Astra 对精确新提交复审。
 
+Astra 对修订候选 `2321c089a60a45c2f6211d5720f6eb616861fde8` 确认前四项修复，并要求修复两处证据退路。本轮索引通过匹配的 Git 归档记录重建可核查的验收义务与链接。当前归档证据不完整时标出受影响能力，并保留已写入的宿主字节。活动交付按运行 ID 核对原始结果与 Change 内记录，缺一侧时保留较新尝试及待核验状态。确证的当前命令失败继续显示。完整验证使用 `ARK_I2_NATIVE_OPENSPEC="$(command -v openspec)"` 指向同一 OpenSpec 2.0.0，避免模拟归档夹具的既有 `spec-repeated-purpose` 差异。新候选与验收报告一并交 Astra 独立复审。
+
 | 项目 | 当前记录 |
 | --- | --- |
 | 最近交付 | [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的独立设计复审批准 `1332a8d6590eb5ed8b8bda5d321c50bc03d241e9`。负责人合入 `32a2f791dde9a315d22b5f3d2e982a76307b480e`，本轮已向 GitHub 核验批准头、合并提交及主线。[I2 验收](docs/iterations/i2-performance-evidence.md#pr-64-首次同步的文件基线)在主线保留。 |

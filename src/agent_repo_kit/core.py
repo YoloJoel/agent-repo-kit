@@ -5011,8 +5011,10 @@ def needs_native_scope_acceptance(root, runtime_inputs, enrollment):
     return bool(runtime_inputs or enrollment or governance_source(root) != "local")
 
 
-def native_scope_file(root, directory, name, ref):
+def native_scope_file(root, directory, name, ref, *, committed=False):
     relative = (directory / name).relative_to(root).as_posix()
+    if committed:
+        return git_file(root, ref, relative) if ref else None
     path = safe(root, relative)
     raw = path.read_bytes() if path.is_file() else None
     return raw if not ref or git_file(root, ref, relative) == raw else None
@@ -5026,8 +5028,11 @@ def native_delivery_expected(root, directory, ref=None):
 
 def native_verification_report(root, directory, ref=None):
     relative = (directory / "verification.json").relative_to(root).as_posix()
-    path = safe(root, relative)
-    raw = git_file(root, ref, relative) if ref else path.read_bytes() if path.is_file() else None
+    if ref:
+        raw = git_file(root, ref, relative)
+    else:
+        path = safe(root, relative)
+        raw = path.read_bytes() if path.is_file() else None
     try:
         report = json.loads(raw) if raw else None
     except (ValueError, UnicodeError):
@@ -5072,8 +5077,8 @@ def resolve_native_scope(root, proposal, inputs, tip=None):
     return scope
 
 
-def native_scope_acceptance(root, directory, proposal, ref=None, delivery=None):
-    raw = native_scope_file(root, directory, NATIVE_SCOPE_ACCEPTANCE, ref)
+def native_scope_acceptance(root, directory, proposal, ref=None, delivery=None, *, committed=False):
+    raw = native_scope_file(root, directory, NATIVE_SCOPE_ACCEPTANCE, ref, committed=committed)
     if not raw:
         return None, None
     try:
@@ -5090,7 +5095,7 @@ def native_scope_acceptance(root, directory, proposal, ref=None, delivery=None):
         scope = resolve_native_scope(root, proposal, report.get("scope_inputs"), ref)
         binding = digest(raw)
         if report["schema_version"] == NATIVE_SCOPE_VERSION or native_delivery_expected(root, directory, ref):
-            final = native_scope_file(root, directory, NATIVE_DELIVERY, ref)
+            final = native_scope_file(root, directory, NATIVE_DELIVERY, ref, committed=committed)
             if not scope or not final:
                 return None, None
             accepted = native_delivery_record(report, binding)
@@ -7012,74 +7017,174 @@ def capability_index_obligations(p, capabilities, specs, units, linked, probes):
     return output
 
 
+def capability_index_archive_scope(record, obligations):
+    cases = {case["id"]: case for case in record["plan"]["cases"]}
+    mapped_cases = set().union(*(item["cases"] for item in obligations.values()))
+    affected, links = set(), []
+    if not record["assertions"]:
+        raise KitError("The accepted consumer assertion scope is unavailable.")
+    for assertion in record["assertions"]:
+        pairs = {(check, case) for check, cases in assertion["assertion"]["observations"].items() for case in cases}
+        source = cases.get(assertion["id"], {}).get("source")
+        named = {name for name, obligation in obligations.items() if source in obligation["requirements"]}
+        matched = named | {name for name, obligation in obligations.items() if pairs & obligation["cases"]}
+        affected.update(matched if named or pairs and pairs <= mapped_cases else obligations)
+        links.append((assertion, sorted(pairs), matched))
+    return sorted(affected), links
+
+
+def capability_index_archive_publication(root, record, directory, revision, trusted_lineage):
+    """Locate an accepted declaration from Git independently of its working copies."""
+    if not directory or not revision or not trusted_lineage:
+        return None
+    name = record["change"]
+    receipt = git_file(root, revision, f"{CONSUMER_RECEIPTS}/{name}.json")
+    if not receipt or read_consumer_receipt(receipt) != record:
+        return None
+    relative = directory.relative_to(root).as_posix()
+    plan_name = record["archived_plan"]
+    if plan_name not in {"behavior-plan.json", "consumer-plan.json"}:
+        return None
+    plan = f"{relative}/{plan_name}"
+    files = {plan: record["plan_sha256"], f"{relative}/proposal.md": record["proposal_sha256"]}
+    if plan_name == "consumer-plan.json" and record.get("native_plan_sha256"):
+        files[f"{relative}/behavior-plan.json"] = record["native_plan_sha256"]
+    if any(not (raw := git_file(root, revision, path)) or digest(raw) != expected for path, expected in files.items()):
+        return None
+    delivery = record["delivery"]
+    if "scope_acceptance_sha256" in delivery:
+        proposal = git_file(root, revision, f"{relative}/proposal.md")
+        scope, binding = native_scope_acceptance(root, directory, proposal, revision, delivery, committed=True)
+        if (not binding or binding != delivery["scope_acceptance_sha256"]
+                or runtime_scope_identity(scope) != runtime_scope_identity(record["scope"])):
+            return None
+    return plan
+
+
+def capability_index_archive_evidence(root, record, revision, plan):
+    relative = PurePosixPath(plan).parent.as_posix()
+    proposal = git_file(root, revision, f"{relative}/proposal.md").decode("utf-8")
+    adr = proposal_field(proposal, "ADR").strip("`")
+    if adr and not accepted_adr_body(root, revision, adr):
+        adr = ""
+    delivery = record["delivery"]
+    native = git_file(root, revision, f"{relative}/{NATIVE_DELIVERY}")
+    artifact = json.loads(native) if native else native_verification_report(root, root / relative, revision)
+    if (not isinstance(artifact, dict) or any(artifact.get(key) != delivery[key] for key in ("run_id", "fingerprint"))
+            or not valid_capability_revision(artifact.get("source_ref"))):
+        raise KitError("Restore the accepted delivery binding.")
+    proofs = {(proof["check"], case) for proof in delivery["observations"] for case in proof["cases"]
+              if CHECK_DIGEST.fullmatch(proof["sha256"]) and proof["format"] in {"ark-json", "junit"}}
+    return relative, adr, artifact["source_ref"], proofs
+
+
+def capability_index_archive_hints(root, directory, revision):
+    """Notice a declaration even when its accepted receipt cannot be recovered."""
+    for name in ("consumer-plan.json", CONSUMER_ORIGINAL, "behavior-plan.json", "verification.json"):
+        relative = (directory / name).relative_to(root).as_posix()
+        try:
+            if revision and (raw := git_file(root, revision, relative)) is not None:
+                data = json.loads(raw)
+            elif safe(root, relative).is_file():
+                data = read_json(safe(root, relative))
+            else:
+                continue
+            if name in {"consumer-plan.json", CONSUMER_ORIGINAL}:
+                return True
+            if name == "behavior-plan.json" and (not isinstance(data, dict) or data.get("consumers")):
+                return True
+            if name == "verification.json" and isinstance(data, dict) and data.get("consumer_acceptance"):
+                return True
+        except (KitError, OSError, ValueError):
+            if name != "verification.json":
+                return True
+    return False
+
+
 def capability_index_archives(root, p, obligations):
-    """Replay accepted assertions and their original execution receipts."""
+    """Keep accepted obligations, current integrity and historical observations separate."""
     histories = {name: [] for name in obligations}
     consumers = {name: [] for name in obligations}
-    findings = []
+    problems = []
     try:
-        accepted = stored_consumer_acceptances(root)
-    except KitError as exc:
-        return consumers, histories, [{"code": "consumer-history", "message": str(exc)}], {}
-    verified, paths = set(), {}
+        accepted = stored_consumer_acceptances(root, problems=problems)
+    except (KitError, OSError, ValueError):
+        problems.append("Restore the verifiable consumer acceptance inventory.")
+        accepted = {}
+    findings = [{"code": "consumer-history", "message": message, "capabilities": sorted(obligations)}
+                for message in problems]
+    archive_root = safe(root, p["paths"]["changes"] + "/archive")
+    published = recorded_paths(root, p["paths"]["changes"] + "/archive/*/proposal.md")
+    directories = {root / PurePosixPath(path).parent: ref for path, ref in published.items()}
+    if archive_root.is_dir():
+        for path in archive_root.iterdir():
+            if path.is_dir() and not path.is_symlink():
+                directories.setdefault(path, None)
+    by_change = {}
+    for directory, revision in directories.items():
+        change = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name)
+        by_change.setdefault(change, []).append((directory, revision))
+        if change not in accepted and capability_index_archive_hints(root, directory, revision):
+            findings.append({"code": "consumer-continuity-origin",
+                             "message": f"Restore the accepted consumer receipt for {change}.",
+                             "capabilities": sorted(obligations)})
+
+    records, paths, metadata = {}, {}, {}
+    trusted_lineage = governance_source(root) == "git"
     for name, (record, revision, intact) in accepted.items():
         try:
             plan, finding = consumer_archive_findings(root, p, record, intact)
-        except (KitError, ValueError, TypeError, KeyError, OSError) as exc:
-            finding = {"code": "consumer-history", "message": str(exc)}
-        if finding:
-            findings.append({"code": finding["code"], "message": finding["message"]})
-        elif revision:
-            paths[name] = plan
-            verified.add(name)
-    records = {name: accepted[name] for name in accepted if name in verified}
-    catalog = accepted_consumer_catalog(records, verified)
-    for change, (record, revision, _) in records.items():
-        archive = PurePosixPath(paths[change]).parent.as_posix()
+        except (KitError, ValueError, TypeError, KeyError, OSError):
+            plan, finding = None, {"code": "consumer-history", "message": f"Restore the consumer archive for {name}."}
         try:
-            proposal = safe(root, f"{archive}/proposal.md").read_text(encoding="utf-8")
-            adr = proposal_field(proposal, "ADR").strip("`")
-            if adr and not accepted_adr_body(root, revision, adr):
-                adr = ""
-            delivery = record["delivery"]
-            native = git_file(root, revision, f"{archive}/{NATIVE_DELIVERY}")
-            artifact = json.loads(native) if native else native_verification_report(root, root / archive, revision)
-            if (any(artifact.get(key) != delivery[key] for key in ("run_id", "fingerprint"))
-                    or not valid_capability_revision(artifact.get("source_ref"))):
-                raise KitError("Restore the accepted delivery binding.")
-            proofs = {(proof["check"], case): proof for proof in delivery["observations"] for case in proof["cases"]
-                      if CHECK_DIGEST.fullmatch(proof["sha256"]) and proof["format"] in {"ark-json", "junit"}}
-        except (KitError, OSError, ValueError, TypeError, KeyError) as exc:
-            findings.append({"code": "consumer-report", "message": f"Restore attributable execution for {change}. {exc}"})
-            continue
+            affected, links = capability_index_archive_scope(record, obligations)
+            if finding:
+                candidates = [path for path, ref in by_change.get(name, []) if ref == revision]
+                directory = candidates[0] if len(candidates) == 1 else None
+                plan = capability_index_archive_publication(root, record, directory, revision, trusted_lineage)
+            if not revision or not plan:
+                # A working copy alone cannot prove the scope of a missing acceptance.
+                affected = sorted(obligations)
+            else:
+                records[name], paths[name], metadata[name] = accepted[name], plan, links
+        except (KitError, OSError, ValueError, TypeError, KeyError):
+            affected = sorted(obligations)
+            if not finding:
+                finding = {"code": "consumer-history", "message": f"Restore the accepted assertion bindings for {name}."}
+        if finding or not revision or not plan:
+            detail = finding or {"code": "consumer-continuity-origin", "message": f"Restore the published acceptance for {name}."}
+            findings.append({"code": detail["code"], "message": detail["message"], "capabilities": affected})
+
+    catalog = accepted_consumer_catalog(records, set(records))
+    active = {name: {} for name in obligations}
+    for change, (record, revision, _) in records.items():
+        try:
+            archive, adr, source_ref, proofs = capability_index_archive_evidence(root, record, revision, paths[change])
+        except (KitError, OSError, ValueError, TypeError, KeyError):
+            archive, adr, source_ref, proofs = None, "", None, set()
+            affected, _ = capability_index_archive_scope(record, obligations)
+            findings.append({"code": "consumer-report", "message": f"Restore attributable execution for {change}.",
+                             "capabilities": affected})
         per_capability = {}
-        cases = {case["id"]: case for case in record["plan"]["cases"]}
-        for assertion in record["assertions"]:
+        for assertion, pairs, matched in metadata[change]:
             key = consumer_row_key(assertion)
-            observed = {(check, case) for check, cases in assertion["assertion"]["observations"].items() for case in cases}
-            source = cases.get(assertion["id"], {}).get("source")
-            for capability, obligation in obligations.items():
-                if source not in obligation["requirements"] and not observed.intersection(obligation["cases"]):
-                    continue
-                related = sorted(observed)
+            for name in sorted(matched):
                 if key in catalog:
-                    active = next((item for item in consumers[capability]
-                                   if (item["id"], item["case"], item["identity"]) == key), None)
-                    if active is None:
-                        active = {"id": assertion["consumer"], "case": assertion["id"], "identity": assertion["identity"],
-                                  "checks": related, "inputs": assertion["assertion"]["files"], "archives": [], "decisions": []}
-                        consumers[capability].append(active)
-                    active["archives"].append(paths[change])
-                    if adr and adr not in active["decisions"]:
-                        active["decisions"].append(adr)
-                per_capability.setdefault(capability, set()).update(pair for pair in related if pair in proofs)
-        for capability, pairs in per_capability.items():
-            if pairs:
-                histories[capability].append({"status": "PASS", "run_id": delivery["run_id"],
-                                              "source_ref": artifact["source_ref"], "fingerprint": delivery["fingerprint"],
-                                              "report": f"{CONSUMER_RECEIPTS}/{change}.json", "archive": archive,
-                                              "cases": sorted(pairs), "sequence": record.get("sequence", 0),
-                                              "archive_revision": revision})
+                    item = active[name].setdefault(key, {
+                        "id": assertion["consumer"], "case": assertion["id"], "identity": assertion["identity"],
+                        "checks": pairs, "inputs": assertion["assertion"]["files"], "archives": [], "decisions": []})
+                    item["archives"].append(paths[change])
+                    if adr and adr not in item["decisions"]:
+                        item["decisions"].append(adr)
+                per_capability.setdefault(name, set()).update(pair for pair in pairs if pair in proofs)
+        for name, observed in per_capability.items():
+            if observed:
+                delivery = record["delivery"]
+                histories[name].append({"status": "PASS", "run_id": delivery["run_id"], "source_ref": source_ref,
+                                        "fingerprint": delivery["fingerprint"], "report": f"{CONSUMER_RECEIPTS}/{change}.json",
+                                        "archive": archive, "cases": sorted(observed), "sequence": record.get("sequence", 0),
+                                        "archive_revision": revision})
+    consumers = {name: list(items.values()) for name, items in active.items()}
     return consumers, histories, findings, accepted
 
 
@@ -7145,10 +7250,71 @@ def capability_index_baseline_bound(report, inputs, path):
     return binding.get("sha256") == signature == binding.get("after_sha256")
 
 
+def capability_index_delivery_scope(report, run, change, artifacts):
+    checks = report.get("checks")
+    if (report.get("schema_version") != 1 or report.get("phase") != "delivery"
+            or report.get("run_id") != run or report.get("change") != change
+            or not isinstance(checks, list)
+            or any(not isinstance(check, dict) or not isinstance(check.get("name"), str)
+                   or not ID.fullmatch(check["name"]) for check in checks)):
+        return None
+    if len({check["name"] for check in checks}) != len(checks):
+        return None
+    selected = {check["name"] for check in checks if not str(check.get("reason", "")).startswith("Not selected;")}
+    return selected if artifacts <= selected else None
+
+
+def capability_index_delivery_attempt(root, p, run, report, mirrors, artifacts):
+    """Join the two copies by run and active Change before trusting any execution."""
+    copies = [*([report] if report else []), *(item for _, item in mirrors)]
+    owners = {owner for owner, _ in mirrors}
+    if report and isinstance(report.get("change"), str):
+        owners.add(report["change"])
+    change = next(iter(owners)) if len(owners) == 1 else None
+    scopes = [capability_index_delivery_scope(copy, run, change, artifacts) for copy in copies] if change else []
+    selected = set().union(*scopes) if scopes and all(scope is not None for scope in scopes) else None
+    windows = [window for copy in copies if (window := capability_index_run_interval(run, copy))]
+    if not windows:
+        return None
+    interval = min(window[0] for window in windows), max(window[1] for window in windows)
+    result = f".ai/runtime/runs/{run}/result.json"
+    attempt = {"run_id": run, "result": result, "phase": "delivery", "change": change,
+               "selected_checks": selected, "interval": interval, "bound": False}
+    revision = report.get("source_ref")
+    findings = report.get("findings")
+    if (selected is None or len(mirrors) != 1 or mirrors[0] != (change, report)
+            or not isinstance(report.get("fingerprint"), str) or not CHECK_DIGEST.fullmatch(report["fingerprint"])
+            or revision is not None and not valid_capability_revision(revision)
+            or not isinstance(findings, list)
+            or any(not isinstance(finding, dict)
+                   or finding.get("code") in {"inputs-changed", "consumer-continuity-history"} for finding in findings)):
+        return attempt
+    try:
+        current = fingerprint(root, p, change) == report["fingerprint"]
+    except (KitError, OSError, ValueError, TypeError, KeyError):
+        return attempt
+    attempt.update(checks=report["checks"], fingerprint=report["fingerprint"], source_ref=revision,
+                   full_inputs_current=current, same_protocol=current, changed_inputs=set(), bound=True)
+    attempt["observed_cases"], attempt["failed_checks"] = capability_index_observations(root, attempt)
+    attempt["delivery_status"] = None if report.get("status") == "PASS" else "PENDING"
+    return attempt
+
+
 def capability_index_local_runs(root, p, host_input):
     """Retain attempted runs even when the artifacts needed to verify them have gone missing."""
     directory = safe(root, ".ai/runtime/runs")
     runs, bound = [], []
+    directories = change_directories(root, p, archived=True)
+    active = {path.name: path for path in directories if path.parent.name != "archive"}
+    archived = {re.sub(r"^\d{4}-\d{2}-\d{2}-", "", path.name)
+                for path in directories if path.parent.name == "archive"}
+    mirrors = {}
+    for change, path in active.items():
+        relative = path.relative_to(root).as_posix() + "/verification.json"
+        report = capability_index_run_json(root, relative)
+        run = report.get("run_id")
+        if report.get("phase") == "delivery" and isinstance(run, str) and RUN_ID.fullmatch(run):
+            mirrors.setdefault(run, []).append((change, report))
     for folder in sorted(directory.iterdir()) if directory.is_dir() else []:
         run = folder.name
         if not RUN_ID.fullmatch(run) or folder.is_symlink() or not folder.is_dir():
@@ -7161,9 +7327,16 @@ def capability_index_local_runs(root, p, host_input):
         prefix = folder.relative_to(root).as_posix()
         result, input_path = prefix + "/result.json", prefix + "/inputs.json"
         report = capability_index_run_json(root, result)
-        phase = report.get("phase")
+        phase, owner = report.get("phase"), report.get("change")
+        phase = phase if isinstance(phase, str) else None
+        if run in mirrors or phase == "delivery" and isinstance(owner, str) and owner in active:
+            if attempt := capability_index_delivery_attempt(root, p, run, report, mirrors.pop(run, []), artifacts):
+                runs.append(attempt)
+            continue
         if ("inputs.json" not in names and report.get("schema_version") == 1 and report.get("run_id") == run
-                and (phase in {"ready", "delivery"} or phase in {"structure", "specification"} and not artifacts)):
+                and (phase == "ready" and isinstance(owner, str) and ID.fullmatch(owner)
+                     or phase == "delivery" and isinstance(owner, str) and owner in archived
+                     or phase in {"structure", "specification"} and not artifacts)):
             continue
         selected = capability_index_baseline_scope(report, run, result, artifacts)
         interval = capability_index_run_interval(run, report if selected is not None else {})
@@ -7192,38 +7365,9 @@ def capability_index_local_runs(root, p, host_input):
             changed.discard(host_input["path"])
         report["changed_inputs"] = changed
         report["observed_cases"], report["failed_checks"] = capability_index_observations(root, report, baseline=True)
-    for directory in change_directories(root, p):
-        try:
-            report = capability_index_run_json(root, directory.relative_to(root).as_posix() + "/verification.json")
-            run = report.get("run_id", "")
-            if (report.get("phase") != "delivery" or report.get("change") != directory.name
-                    or not RUN_ID.fullmatch(run) or not isinstance(report.get("checks"), list)):
-                continue
-            interval = capability_index_run_interval(run, report)
-            if interval is None:
-                continue
-            result = f".ai/runtime/runs/{run}/result.json"
-            selected = {check["name"] for check in report["checks"] if isinstance(check, dict)
-                        and isinstance(check.get("name"), str)
-                        and not str(check.get("reason", "")).startswith("Not selected;")}
-            if (capability_index_run_json(root, result) != report
-                    or not CHECK_DIGEST.fullmatch(report.get("fingerprint", ""))
-                    or not isinstance(report.get("findings"), list)
-                    or any(not isinstance(finding, dict)
-                           or finding.get("code") in {"inputs-changed", "consumer-continuity-history"}
-                           for finding in report["findings"])):
-                runs.append({"run_id": run, "result": result, "phase": "delivery", "selected_checks": selected,
-                             "interval": interval, "bound": False})
-                continue
-            current = fingerprint(root, p, directory.name) == report["fingerprint"]
-            report.update(result=result, full_inputs_current=current, same_protocol=current, changed_inputs=set(),
-                          selected_checks=selected, interval=interval, bound=True)
-            report["observed_cases"], report["failed_checks"] = capability_index_observations(root, report)
-            if report["status"] != "PASS":
-                report["delivery_status"] = report["status"]
-            runs.append(report)
-        except (KitError, OSError, ValueError, TypeError, KeyError):
-            continue
+    for run, copies in mirrors.items():
+        if attempt := capability_index_delivery_attempt(root, p, run, {}, copies, set()):
+            runs.append(attempt)
     return runs
 
 
@@ -7278,6 +7422,8 @@ def capability_index_execution(obligation, histories, runs, other_inputs):
         if selected is not None and not check_names.intersection(selected):
             continue
         entry = {"run_id": report["run_id"], "report": report["result"], "phase": report["phase"]}
+        if report.get("change"):
+            entry["change"] = report["change"]
         first, last = report["interval"]
         if not report["bound"]:
             entry.update(status="PENDING", input_binding="UNVERIFIED",
@@ -7361,7 +7507,7 @@ def capability_index_markdown(host, rows):
     return ("\n".join(out) + "\n").encode()
 
 
-def capability_index_write(root, p, host, rows, registered):
+def capability_index_write(root, p, host, rows, registered, *, evidence_missing=False):
     path = safe(root, host)
     paths = p["paths"]
     if (path.relative_to(root).as_posix() != host or PurePosixPath(host).suffix.lower() != ".md" or not path.is_file()
@@ -7401,6 +7547,8 @@ def capability_index_write(root, p, host, rows, registered):
             # The kit's own instructions and tests may quote markers inline.
             if re.search(rb"(?m)^<!-- ark:capability-index:(?:start|end)\b", prior):
                 raise KitError(f"Capability index already belongs to {name}; resolve the existing block before changing host")
+    if evidence_missing:
+        return False, "Restore the accepted consumer evidence before refreshing the index."
     if not rows:
         return False, "Register a reviewed capability map before writing the index."
     if block:
@@ -7458,6 +7606,8 @@ def capability_index(root, p, write=False):
     probes = counterexample_plan_for_units(root, p, behavior_record.get("document"), list(units.values()))["rows"]
     obligations = capability_index_obligations(p, capabilities, specs, units, linked, probes)
     consumers, histories, findings, accepted = capability_index_archives(root, p, obligations)
+    archive_incomplete = bool(findings)
+    unverified_obligations = {identity for finding in findings for identity in finding["capabilities"]}
     if map_record and not capabilities:
         findings.append({"code": "capability-map-unreadable", "message": "Restore the registered map or its reviewed snapshot."})
     knowledge = knowledge_status(root, p)["documents"]
@@ -7507,6 +7657,8 @@ def capability_index(root, p, write=False):
                 + [f"No reviewed identity for {path}." for path in sorted(unmapped_sources)])
         if cap.get("reason"):
             gaps.append(cap["reason"])
+        if cap["id"] in unverified_obligations:
+            gaps.append("Restore the accepted consumer evidence for this capability.")
         obligation = obligations[cap["id"]]
         required = obligation["cases"] | {tuple(pair) for consumer in consumers[cap["id"]] for pair in consumer["checks"]}
         obligation["cases"] = required
@@ -7543,6 +7695,9 @@ def capability_index(root, p, write=False):
             elif (row["freshness"]["status"] != "current" or row["disposition"] != "specified"
                   or row["missing_specs"] or not row["specs"] or not map_current):
                 candidate["status"] = "PENDING"
+        if identity in unverified_obligations and candidate["status"] != "FAIL":
+            candidate["status"] = "PENDING"
+            candidate.setdefault("gaps", []).append("Restore the accepted consumer evidence for this capability.")
         row.update(candidate=candidate, latest_execution=latest)
     work = work_selection(root, p)
     work = {"ambiguous": work["ambiguous"], "overlaps": work["overlaps"],
@@ -7551,7 +7706,7 @@ def capability_index(root, p, write=False):
                            for item in work["candidates"] if "/archive/" not in item["path"]]}
     changed, message = False, None
     if write:
-        changed, message = capability_index_write(root, p, host, rows, registered)
+        changed, message = capability_index_write(root, p, host, rows, registered, evidence_missing=archive_incomplete)
     return {"status": "PASS" if rows and not findings and not message else "PENDING", "host": host, "changed": changed,
             "work": work,
             "message": message, "map": {"path": map_record.get("document"), "sha256": map_record.get("sha256"),
@@ -7948,7 +8103,7 @@ def read_consumer_receipt(raw):
     return record
 
 
-def stored_consumer_acceptances(root):
+def stored_consumer_acceptances(root, *, problems=None):
     source = governance_source(root)
     history = recorded_paths(root, CONSUMER_RECEIPTS + "/*.json") if source != "local" else {}
     current = {file.relative_to(root).as_posix(): file for file in safe(root, CONSUMER_RECEIPTS).glob("*.json")}
@@ -7960,7 +8115,10 @@ def stored_consumer_acceptances(root):
     accepted = {}
     for path in dict.fromkeys([*history, *sorted(current)]):
         revision = archive_refs.get(PurePosixPath(path).stem)
-        actual = current[path].read_bytes() if path in current else None
+        try:
+            actual = safe(root, path).read_bytes() if path in current else None
+        except (KitError, OSError):
+            actual = None
         raw = git_file(root, revision, path) if revision else actual
         present_at_archive = bool(raw) if revision else True
         if raw is None and path in history:
@@ -7970,11 +8128,19 @@ def stored_consumer_acceptances(root):
             if path != f"{CONSUMER_RECEIPTS}/{record['change']}.json" or not ID.fullmatch(record["change"]):
                 raise KitError("Consumer acceptance path and Change identity differ")
         except (KitError, KeyError, TypeError, ValueError):
-            raise KitError(f"Restore the verified consumer acceptance record: {path}") from None
+            message = f"Restore the verified consumer acceptance record: {path}"
+            if problems is None:
+                raise KitError(message) from None
+            problems.append(message)
+            continue
         accepted[record["change"]] = (record, revision, present_at_archive and raw == actual and source != "shallow")
     sequences = [row["sequence"] for row, _, _ in accepted.values() if "sequence" in row]
     if any(type(number) is not int or number < 1 for number in sequences) or len(set(sequences)) != len(sequences):
-        raise KitError("Consumer acceptance order is invalid; restore the original receipts")
+        message = "Consumer acceptance order is invalid; restore the original receipts"
+        if problems is None:
+            raise KitError(message)
+        problems.append(message)
+        return {}
     return dict(sorted(accepted.items(), key=lambda item: item[1][0].get("sequence", 0)))
 
 

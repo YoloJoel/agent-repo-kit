@@ -424,6 +424,144 @@ The component SHALL notify its downstream subscriber.
                                    kernel_sha256=files_hash(self.root / "hack/ai")["ark.py"],
                                    host=host, business_checks_executed=0, clean_rebuilds=True)
 
+    def add_independent_native_check(self):
+        self.write("openspec/specs/independent/spec.md", """# Independent value
+
+## Purpose
+Expose a separate local value that does not depend on relay state or subscriber output.
+
+## Requirements
+
+### Requirement: REQ-INDEPENDENT-001 Return the configured value
+
+The component SHALL return the configured value.
+
+#### Scenario: Read the local value
+- **WHEN** a caller reads the value
+- **THEN** the independent value is returned
+""")
+        policy = self.read_json(".ai/policy.json")
+        policy["checks"].append({"name": "check-b", "argv": ["{python}", "tests/b.py"],
+                                 "case_report": {"format": "ark-json", "required_cases": ["b-value"]}})
+        policy["requirements"]["REQ-INDEPENDENT-001"] = {"type": "automated", "checks": ["check-b"]}
+        policy["requirements"]["REQ-RELAY-001"]["checks"] = ["ingress"]
+        self.write_json(".ai/policy.json", policy)
+        document = "docs/baseline/capabilities.json"
+        mapping = self.read_json(document)
+        mapping["capabilities"].append({"id": "z-independent", "kind": "business", "status": "specified",
+                                        "purpose": "Return the local value", "sources": ["b.py"],
+                                        "requirements": ["REQ-INDEPENDENT-001"]})
+        self.write_json(document, mapping)
+        self.ark("baseline", "coverage-record", "--document", document, "--reviewer", "fixture", codes=(0, 2))
+        self.commit("Register independent behavior and the native entry check")
+
+    @unittest.skipUnless(shutil.which("openspec"), "native OpenSpec executable unavailable")
+    def test_incomplete_native_evidence_retains_obligations_and_attempts(self):
+        self.test_two_native_changes_preserve_downstream_and_clean_handoff()
+        source = self.root
+        first = self.git("log", "-1", "--format=%H", "--grep=^Archive the accepted subscriber observation$")
+        second = self.git("log", "-1", "--format=%H", "--grep=^Freeze the repaired batch candidate$")
+        archived = self.workspace / "archive-evidence"
+        self.git("worktree", "add", "--detach", str(archived), first)
+        self.root = archived
+        self.add_independent_native_check()
+        receipt, = (archived / ".ai/consumer-acceptance").glob("*.json")
+        archive, = (archived / "openspec/changes/archive").glob("*-extract-sequence-owner")
+        with patch.dict(os.environ, {"PYTHONPATH": str(archived)}):
+            complete = self.ark("baseline", "verify")
+            both = self.index()["rows"]
+            self.assertEqual([row["candidate"]["status"] for row in both], ["PASS", "PASS"])
+            known = both[0]["consumers"][0]
+            host = archived / self.index("--write")["host"]
+            rendered = host.read_bytes()
+            for path, variants in ((receipt, (None, b"{broken", b"{}")),
+                                   (archive / "behavior-plan.json", (None, b"{}")),
+                                   (archive / "native-delivery.json", (None, b"{}"))):
+                recorded = path.read_bytes()
+                for data in variants:
+                    with self.subTest(file=path.name, data=data):
+                        path.unlink(missing_ok=True)
+                        if data is not None:
+                            path.write_bytes(data)
+                        index = self.index()
+                        relay, independent = index["rows"]
+                        self.assertEqual(relay["candidate"]["status"], "PENDING")
+                        self.assertEqual(relay["candidate"]["run_id"], complete["run_id"])
+                        self.assertEqual(relay["consumers"][0]["archives"], known["archives"])
+                        self.assertEqual(independent["candidate"]["status"], "PASS")
+                        self.assertTrue(index["findings"])
+                        self.assertFalse(self.index("--write")["changed"])
+                        self.assertEqual(host.read_bytes(), rendered)
+                path.write_bytes(recorded)
+                self.assertEqual(self.index()["rows"][0]["candidate"]["status"], "PASS")
+
+            unknown = receipt.parent / "unreadable.json"
+            unknown.write_bytes(b"{broken")
+            index = self.index()
+            self.assertEqual([row["candidate"]["status"] for row in index["rows"]], ["PENDING", "PENDING"])
+            self.assertEqual(index["rows"][0]["consumers"][0]["archives"], known["archives"])
+            self.assertFalse(self.index("--write")["changed"])
+            self.assertEqual(host.read_bytes(), rendered)
+            unknown.unlink()
+
+            original_receipt = receipt.read_bytes()
+            receipt.unlink()
+            observer = archived / "tests/observe.py"
+            observer.write_bytes(observer.read_bytes().replace(b"result = relay.output == [3, 1, 2]",
+                                                               b"result = relay.output == [44]"))
+            failed = self.ark("baseline", "verify", "--check", "transport", codes=(1,))
+            relay, independent = self.index()["rows"]
+            self.assertEqual((relay["candidate"]["status"], relay["candidate"]["run_id"]), ("FAIL", failed["run_id"]))
+            self.assertEqual(independent["candidate"]["status"], "PASS")
+            evidence = next(item for item in failed["checks"] if item["name"] == "transport")
+            (archived / evidence["case_execution"]["report"]).unlink()
+            self.assertEqual(self.index()["rows"][0]["candidate"]["status"], "FAIL")
+            (archived / evidence["log"]).unlink()
+            self.assertEqual(self.index()["rows"][0]["candidate"]["status"], "PENDING")
+            receipt.write_bytes(original_receipt)
+
+        self.root = source
+        active = self.workspace / "active-evidence"
+        self.git("worktree", "add", "--detach", str(active), second)
+        self.root = active
+        self.add_independent_native_check()
+        change = "add-batch-ingress"
+        args = ("verify", "--phase", "delivery", "--change", change, "--base", first)
+        with patch.dict(os.environ, {"PYTHONPATH": str(active)}):
+            before = self.ark("baseline", "verify")
+            self.assertEqual([row["candidate"]["status"] for row in self.index()["rows"]], ["PASS", "PASS"])
+            with patch.dict(os.environ, {"CAPABILITY_FIXTURE_REUSE": str(self.workspace / "first-case.json")}):
+                newer = self.ark(*args, "--check", "ingress", "--check", "transport", "--check", "batch", codes=(2,))
+            mirror = active / f"openspec/changes/{change}/verification.json"
+            result = active / f".ai/runtime/runs/{newer['run_id']}/result.json"
+            verified = mirror.read_bytes()
+            self.assertEqual(result.read_bytes(), verified)
+            altered = {**json.loads(verified), "fingerprint": "0" * 64}
+            mismatch = json.dumps(altered).encode()
+            for path in (mirror, result):
+                for data in (None, b"{broken", b"{}", mismatch):
+                    with self.subTest(evidence=path.name, data=data):
+                        path.unlink(missing_ok=True)
+                        if data is not None:
+                            path.write_bytes(data)
+                        relay, independent = self.index()["rows"]
+                        self.assertEqual((relay["candidate"]["status"], relay["candidate"]["run_id"]),
+                                         ("PENDING", newer["run_id"]))
+                        self.assertEqual(relay["candidate"]["input_binding"], "UNVERIFIED")
+                        self.assertEqual(relay["latest_execution"]["run_id"], before["run_id"])
+                        self.assertEqual(independent["candidate"]["status"], "PASS")
+                path.write_bytes(verified)
+                self.assertEqual(self.index()["rows"][0]["candidate"]["run_id"], newer["run_id"])
+            mirror.unlink()
+            result.unlink()
+            relay, independent = self.index()["rows"]
+            self.assertEqual([row["candidate"]["status"] for row in (relay, independent)], ["PENDING", "PENDING"])
+            self.assertEqual(independent["latest_execution"]["run_id"], before["run_id"])
+            result.write_bytes(verified)
+            fresh = self.ark(*args)
+            row = self.index()["rows"][0]
+            self.assertEqual((row["candidate"]["status"], row["candidate"]["run_id"]), ("PASS", fresh["run_id"]))
+
     @unittest.skipUnless(shutil.which("openspec"), "native OpenSpec executable unavailable")
     def test_two_native_changes_preserve_downstream_and_clean_handoff(self):
         from tools.qualify_refactor_continuity import Consumer, adr, check, work
