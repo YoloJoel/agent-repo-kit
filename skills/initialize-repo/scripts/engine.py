@@ -432,10 +432,14 @@ def document_check_paths(check, root=None):
     return frozenset(paths)
 
 
+def require_policy_schema(p):
+    if not isinstance(p, dict) or type(p.get("schema_version")) is not int or p["schema_version"] != 1:
+        raise KitError("Unsupported policy schema_version; use a compatible toolkit/migration.")
+
+
 def policy_at(root):
     p = read_json(safe(root, POLICY))
-    if not isinstance(p, dict) or p.get("schema_version") != 1:
-        raise KitError("Unsupported policy schema_version; use a compatible toolkit/migration.")
+    require_policy_schema(p)
     if p.get("mode") not in {"new", "existing"}:
         raise KitError("policy.mode must be new or existing")
     if not isinstance(p.get("paths"), dict):
@@ -8062,7 +8066,73 @@ def capability_index_require_document_host(host, bound_checks):
                        "Choose an independent existing Markdown entrance with paths.capability_index.")
 
 
-def capability_index_write(root, p, host, rows, registered, *, bound_checks, evidence_missing=False):
+def capability_index_merge_base(root, ref, head):
+    if not ref or not head:
+        return None
+    target = git(root, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}", optional=True)
+    if not target:
+        return None
+    bases = git(root, "merge-base", "--all", target.decode().strip(), head, optional=True)
+    revisions = bases.decode().splitlines() if bases else []
+    return revisions[0] if len(revisions) == 1 else None
+
+
+def capability_index_recorded_base(root, directory, change, head):
+    try:
+        receipt = safe(root, (directory / "verification.json").relative_to(root).as_posix()).read_bytes()
+        report = document_policy_json(receipt)
+        require_policy_schema(report)
+        run = report.get("run_id")
+        base = report.get("base")
+        if (not isinstance(run, str) or not RUN_ID.fullmatch(run)
+                or report.get("phase") not in ("structure", "ready", "delivery")
+                or report.get("change") != change or report.get("source_ref") != head
+                or not isinstance(base, str) or not base):
+            return None
+        if safe(root, f".ai/runtime/runs/{run}/result.json").read_bytes() != receipt:
+            return None
+    except (KitError, OSError, ValueError):
+        return None
+    comparison = capability_index_merge_base(root, base, head)
+    if "comparison_ref" in report:
+        return comparison if report["comparison_ref"] == comparison else None
+    # Legacy receipts can prove an immutable commit, but did not pin moving refs.
+    return comparison if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", base) else None
+
+
+def capability_index_comparison(root, p, head, base):
+    hint = "Supply the intended comparison with ark baseline capability-index --base REV."
+    explicit = capability_index_merge_base(root, base, head)
+    if base is not None and explicit is None:
+        raise KitError(f"Cannot resolve a unique Git merge base for {base!r}. {hint}")
+    if not head:
+        return explicit
+    try:
+        change = active(root)
+        if change is None:
+            return explicit
+        if not isinstance(change, str):
+            raise KitError("The active Change ID is invalid")
+        directory, _ = change_at(root, p, change)
+    except (OSError, ValueError, AttributeError, KitError) as exc:
+        raise KitError(f"Cannot identify the active Change comparison. {hint} {exc}") from exc
+    if directory.parent.name == "archive":
+        return explicit
+    recorded = capability_index_recorded_base(root, directory, change, head)
+    if explicit and recorded and explicit != recorded:
+        raise KitError(f"The supplied comparison disagrees with the current verification receipt for {change}. "
+                       "Verify the Change with the intended --base before refreshing.")
+    if not (explicit or recorded):
+        raise KitError(f"Missing or stale comparison evidence for active Change {change}. {hint}")
+    return explicit or recorded
+
+
+def capability_index_document_checks(root, p, host, base):
+    return document_checks_bound_to_path(
+        root, p, host, comparison_for_head=lambda head: capability_index_comparison(root, p, head, base))
+
+
+def capability_index_write(root, p, host, rows, registered, *, bound_checks, base=None, evidence_missing=False):
     capability_index_require_document_host(host, bound_checks)
     path = safe(root, host)
     paths = p["paths"]
@@ -8121,7 +8191,7 @@ def capability_index_write(root, p, host, rows, registered, *, bound_checks, evi
     with lock(root):
         if policy_at(root) != p:
             raise KitError("Policy changed while rendering the capability index; rerun the refresh")
-        capability_index_require_document_host(host, document_checks_bound_to_path(root, p, host))
+        capability_index_require_document_host(host, capability_index_document_checks(root, p, host, base))
         atomic(safe(root, host), replacement, expected=raw)
     return True, None
 
@@ -8153,7 +8223,7 @@ def capability_index_registered(root, p, host, map_record, behavior_record, capa
     return registered
 
 
-def capability_index(root, p, write=False):
+def capability_index(root, p, write=False, base=None):
     host = capability_index_host(p)
     specs = capability_index_requirements(root, p)
     map_record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
@@ -8173,7 +8243,7 @@ def capability_index(root, p, write=False):
     knowledge = knowledge_status(root, p)["documents"]
     check_inputs = capability_index_check_inputs(root, p)
     try:
-        bound_checks = document_checks_bound_to_path(root, p, host)
+        bound_checks = capability_index_document_checks(root, p, host, base)
         registered = capability_index_registered(root, p, host, map_record, behavior_record,
                                                  capabilities, knowledge, accepted, check_inputs, bound_checks=bound_checks)
     except KitError as exc:
@@ -8267,7 +8337,7 @@ def capability_index(root, p, write=False):
                            for item in work["candidates"] if "/archive/" not in item["path"]]}
     changed, message = False, None
     if write:
-        changed, message = capability_index_write(root, p, host, rows, registered, bound_checks=bound_checks,
+        changed, message = capability_index_write(root, p, host, rows, registered, bound_checks=bound_checks, base=base,
                                                    evidence_missing=archive_incomplete)
     return {"status": "PASS" if rows and not findings and not message else "PENDING", "host": host, "changed": changed,
             "work": work,
@@ -9522,7 +9592,8 @@ def consumer_acceptance_writes(root, p, directory, enrollment, result, observati
         writes[snapshot.relative_to(root).as_posix()] = raw
     return writes
 def document_policy_bindings(policy, root=None):
-    if not isinstance(policy, dict) or not isinstance(policy.get("checks"), list):
+    require_policy_schema(policy)
+    if not isinstance(policy.get("checks"), list):
         raise KitError("Cannot read the comparison policy's checks")
     bindings = {}
     for check in policy["checks"]:
@@ -9532,9 +9603,13 @@ def document_policy_bindings(policy, root=None):
     return bindings
 
 
-def document_worktree(root):
+def document_worktree_top(root):
     inside = git(root, "rev-parse", "--show-toplevel", optional=True)
-    return bool(inside and Path(os.fsdecode(inside.rstrip(b"\n"))).resolve() == root)
+    return Path(os.fsdecode(inside.removesuffix(b"\n"))).resolve() if inside else None
+
+
+def document_worktree(root):
+    return document_worktree_top(root) == root
 
 
 def document_comparison(root, base):
@@ -9555,42 +9630,55 @@ def document_policy_json(raw):
     return json.loads(raw, object_pairs_hook=unique)
 
 
-def document_policy_git_copies(root):
-    """Read the exact index and HEAD policy blobs, distinguishing absence from missing proof."""
-    if not document_worktree(root):
-        if (root / ".git").exists():
+def document_policy_git_copies(root, comparison_for_head=None):
+    """Read this project's policy blobs from the containing worktree."""
+    top = document_worktree_top(root)
+    if top is None:
+        markers = (parent / ".git" for parent in root.parents)
+        # An empty directory above the project can be a sandbox placeholder.
+        # A pointer or any actual metadata still requires a readable Git view.
+        if os.path.lexists(root / ".git") or any(
+                marker.is_symlink() or os.path.lexists(marker) and (not marker.is_dir() or any(marker.iterdir()))
+                for marker in markers):
             raise KitError("Cannot read the project Git worktree")
+        if comparison_for_head:
+            comparison_for_head(None)
         return {}
 
-    index = git(root, "ls-files", "--stage", "--", POLICY).splitlines()
+    relative_policy = (root.relative_to(top) / POLICY).as_posix()
+    index = git(top, "--literal-pathspecs", "ls-files", "--stage", "-z", "--", relative_policy)
     copies = {}
     if index:
-        if len(index) != 1:
+        entries = index.rstrip(b"\0").split(b"\0")
+        if len(entries) != 1:
             raise KitError("The index has conflicting policy entries")
-        mode, blob, stage = index[0].split(b"\t", 1)[0].split()
-        if mode not in (b"100644", b"100755") or stage != b"0":
+        fields, path = entries[0].split(b"\t", 1)
+        mode, blob, stage = fields.split()
+        if mode not in (b"100644", b"100755") or stage != b"0" or os.fsdecode(path) != relative_policy:
             raise KitError("The index policy is not a resolved regular file")
-        copies["index"] = git(root, "cat-file", "blob", blob.decode())
-    revision = document_comparison(root, None)
-    if revision is None:
-        ref = git(root, "symbolic-ref", "HEAD").decode().strip()
-        if git(root, "for-each-ref", "--format=%(refname)", ref).strip():
+        copies["index"] = git(top, "cat-file", "blob", blob.decode())
+    head = document_comparison(top, None)
+    if head is None:
+        ref = git(top, "symbolic-ref", "HEAD").decode().strip()
+        if git(top, "for-each-ref", "--format=%(refname)", ref).strip():
             raise KitError("Cannot read the committed policy at HEAD")
-    elif entry := git(root, "ls-tree", revision, "--", POLICY):
-        mode, kind, blob = entry.split(b"\t", 1)[0].split()
-        if mode not in (b"100644", b"100755") or kind != b"blob":
-            raise KitError("The HEAD policy is not a regular file")
-        copies["HEAD"] = git(root, "cat-file", "blob", blob.decode())
+    comparison = comparison_for_head(head) if comparison_for_head else None
+    for source, revision in (("HEAD", head), ("comparison", comparison if comparison != head else None)):
+        if revision and (entry := git(top, "--literal-pathspecs", "ls-tree", "-z", revision, "--", relative_policy)):
+            mode, kind, blob = entry.split(b"\t", 1)[0].split()
+            if mode not in (b"100644", b"100755") or kind != b"blob":
+                raise KitError(f"The {source} policy is not a regular file")
+            copies[source] = git(top, "cat-file", "blob", blob.decode())
     return copies
 
 
-def document_checks_bound_to_path(root, policy, path):
+def document_checks_bound_to_path(root, policy, path, *, comparison_for_head=None):
     """Protect the same exact registered paths used by document_check_inputs."""
     try:
         live = safe(root, POLICY).read_bytes()
         if document_policy_json(live) != policy:
             raise KitError("The working policy changed while reading its registrations")
-        copies = {"worktree": live, **document_policy_git_copies(root)}
+        copies = {"worktree": live, **document_policy_git_copies(root, comparison_for_head)}
         names = set()
         for source, raw in copies.items():
             try:
@@ -11945,6 +12033,8 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
             findings.append({"status": "FAIL", "code": "consumer-continuity-history", "message": "Consumer acceptance inputs changed during verification."})
     report = {"schema_version": 1, "run_id": run_id, "phase": phase, "change": change, "created_at": now(), "kit_version": VERSION, "python": sys.version.split()[0], "platform": sys.platform, "source_ref": source_ref, "run_started": run_started,
               "run_finished": datetime.now(timezone.utc).isoformat(timespec="microseconds"), "fingerprint": start_fingerprint, "base": base, "findings": findings, "checks": checks, "status": overall(findings, checks)}
+    if change and base:
+        report["comparison_ref"] = comparison
     if performance:
         report["performance"] = {"schema_version": 1, "contracts": performance, "status": overall(performance, [])}
         report["status"] = overall([{"status": report["status"]}, report["performance"]], [])
@@ -12691,6 +12781,7 @@ def parser():
     baseline.add_parser("inventory")
     capability = baseline.add_parser("capability-index", help="Read the reviewed business capability index")
     capability.add_argument("--write", action="store_true", help="Refresh the adopted Markdown block")
+    capability.add_argument("--base", help="Use an explicit Git comparison baseline for document input protection")
     baseline.add_parser("discover")
     baseline.add_parser("counterexamples", help="Preview behavior challenge, assertion and native case mappings")
     baseline_verify_parser = baseline.add_parser("verify")
@@ -12939,7 +13030,7 @@ def main(argv=None):
                 with lock(root):
                     result = note_change(root, p, args.scope, args.kind, args.reason, args.reviewer, args.base)
             elif args.command == "baseline" and args.operation == "capability-index":
-                result = capability_index(root, p, args.write)
+                result = capability_index(root, p, args.write, args.base)
             elif args.command == "baseline" and args.operation == "verify":
                 result = baseline_verify(root, p, args.selected, args.counterexamples)
             elif args.command == "baseline" and args.operation == "counterexamples":

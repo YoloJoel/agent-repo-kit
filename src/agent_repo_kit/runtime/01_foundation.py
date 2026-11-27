@@ -432,10 +432,14 @@ def document_check_paths(check, root=None):
     return frozenset(paths)
 
 
+def require_policy_schema(p):
+    if not isinstance(p, dict) or type(p.get("schema_version")) is not int or p["schema_version"] != 1:
+        raise KitError("Unsupported policy schema_version; use a compatible toolkit/migration.")
+
+
 def policy_at(root):
     p = read_json(safe(root, POLICY))
-    if not isinstance(p, dict) or p.get("schema_version") != 1:
-        raise KitError("Unsupported policy schema_version; use a compatible toolkit/migration.")
+    require_policy_schema(p)
     if p.get("mode") not in {"new", "existing"}:
         raise KitError("policy.mode must be new or existing")
     if not isinstance(p.get("paths"), dict):

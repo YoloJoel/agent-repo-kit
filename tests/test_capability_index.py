@@ -121,8 +121,8 @@ raise SystemExit(0 if passed else 1)
                                  "also_on_paths": [host]})
         return policy
 
-    def assert_document_host_protected(self, host, original):
-        result = self.index("--write", codes=(1,))
+    def assert_document_host_protected(self, host, original, *args):
+        result = self.index("--write", *args, codes=(1,))
         self.assertIn(host, result["error"])
         self.assertIn("native-rules", result["error"])
         self.assertIn("paths.capability_index", result["error"])
@@ -200,6 +200,109 @@ raise SystemExit(0 if passed else 1)
         self.assertIn("document check", error)
         self.assertEqual((self.root / host).read_bytes(), original)
 
+    def test_active_comparison_protects_nested_project_and_requires_fresh_evidence(self):
+        host = "manual/rules.md"
+        original = b"# Native rules\r\nallow=true\r\n"
+        sibling = "manual/other/rules.md"
+        (self.root / ".git").rename(self.workspace / ".git")
+        self.write(host, original)
+        self.write(sibling, b"# Human entrance\n")
+        self.init("--path", "capability_index=" + host)
+        self.register()
+        ordinary = self.read_json(".ai/policy.json")
+        bound = self.document_binding(self.read_json(".ai/policy.json"), host, original)
+        self.write_json(".ai/policy.json", bound)
+        baseline = self.commit("Reviewed exact native registration")
+        self.assertIn("native-rules", self.git("show", baseline + ":consumer/.ai/policy.json"))
+        self.git("branch", "reviewed-input", baseline)
+        self.git("switch", "-qc", "proposal")
+        self.ark("change", "new", "route-input", "--kind", "maintenance", "--scope", ".")
+        self.ark("change", "activate", "route-input")
+        self.write_json(".ai/policy.json", ordinary)
+        proposal = self.commit("Propose removing the binding")
+        report = self.ark("verify", "--phase", "structure", "--change", "route-input", "--base", "reviewed-input",
+                          codes=(0, 2))
+        self.assertEqual(report["comparison_ref"], baseline)
+        self.assertEqual(report["source_ref"], proposal)
+        self.assertEqual(report["checks"], [])
+        self.assertFalse(self.index()["changed"])
+        self.assert_document_host_protected(host, original)
+        self.assert_document_host_protected(host, original, "--base", baseline)
+        disagreements = self.index("--write", "--base", "HEAD", codes=(1,))["error"]
+        self.assertIn("disagrees with the current verification receipt", disagreements)
+
+        # The index can still report other conflicts while fresh comparison evidence exists.
+        bad_index = {**ordinary, "schema_version": 99}
+        self.write_json(".ai/policy.json", bad_index)
+        self.git("add", ".ai/policy.json")
+        self.write_json(".ai/policy.json", ordinary)
+        self.assertIn("Invalid index policy", self.index("--write", codes=(1,))["error"])
+        self.git("restore", "--staged", ".ai/policy.json")
+
+        runtime = f".ai/runtime/runs/{report['run_id']}/result.json"
+        saved = (self.root / runtime).read_bytes()
+        (self.root / runtime).unlink()
+        preview = self.index(codes=(2,))
+        self.assertIn("--base REV", preview["findings"][-1]["message"])
+        self.assertFalse(preview["changed"])
+        self.assertIn("Missing or stale", self.index("--write", codes=(1,))["error"])
+        self.assert_document_host_protected(host, original, "--base", baseline)
+        self.write(runtime, saved)
+        self.git("branch", "-f", "reviewed-input", "HEAD")
+        self.assertIn("Missing or stale", self.index("--write", codes=(1,))["error"])
+        self.assert_document_host_protected(host, original, "--base", baseline)
+        self.git("branch", "-f", "reviewed-input", baseline)
+        self.write("README.md", "# New commit after verification\n")
+        self.commit("Advance proposal beyond the verified revision")
+        self.assertIn("Missing or stale", self.index("--write", codes=(1,))["error"])
+        self.assert_document_host_protected(host, original, "--base", baseline)
+        ordinary["paths"]["capability_index"] = sibling
+        self.write_json(".ai/policy.json", ordinary)
+        self.assertTrue(self.index("--write", "--base", baseline)["changed"])
+        self.assertFalse(self.index("--write", "--base", baseline)["changed"])
+        self.assertEqual((self.root / host).read_bytes(), original)
+
+    def test_policy_schema_must_be_supported_in_every_visible_copy(self):
+        host = "manual/rules.md"
+        original = b"# Human entrance\n"
+        self.write(host, original)
+        self.init("--path", "capability_index=" + host)
+        self.register()
+        policy = self.read_json(".ai/policy.json")
+        self.write_json(".ai/policy.json", policy)
+        clean = self.commit("Supported v1 with empty bindings")
+        cases = [("worktree", 99), ("index", None), ("HEAD", True), ("comparison", 1.0)]
+        for source, schema in cases:
+            with self.subTest(source=source, schema=schema):
+                self.git("reset", "--hard", clean)
+                unsupported = {**policy, "schema_version": schema}
+                if schema is None:
+                    unsupported.pop("schema_version")
+                self.write_json(".ai/policy.json", unsupported)
+                args = []
+                if source == "index":
+                    self.git("add", ".ai/policy.json")
+                elif source in ("HEAD", "comparison"):
+                    unsupported_revision = self.commit("Policy from unsupported schema")
+                    if source == "comparison":
+                        args = ["--base", unsupported_revision]
+                if source != "worktree":
+                    self.write_json(".ai/policy.json", policy)
+                    if source == "HEAD":
+                        self.git("add", ".ai/policy.json")
+                    elif source == "comparison":
+                        self.commit("Restore supported policy in candidate")
+                    preview = self.index(*args, codes=(2,))
+                    self.assertFalse(preview["changed"])
+                    self.assertIn(f"Invalid {source} policy", preview["findings"][-1]["message"])
+                else:
+                    self.assertIn("Unsupported policy schema_version", self.index(codes=(1,))["error"])
+                error = self.index("--write", *args, codes=(1,))["error"]
+                self.assertIn("Unsupported policy schema_version", error)
+                self.assertEqual((self.root / host).read_bytes(), original)
+        self.assertTrue(self.index("--write", "--base", clean)["changed"])
+        self.assertFalse(self.index("--write", "--base", clean)["changed"])
+
     def test_document_binding_added_during_render_is_rechecked_before_publication(self):
         from agent_repo_kit import core
 
@@ -231,8 +334,14 @@ raise SystemExit(0 if passed else 1)
         self.init("--path", "capability_index=" + host)
         self.register()
         (self.root / ".git").rename(self.workspace / "git-metadata")
+        marker = self.workspace / ".git"
+        marker.mkdir()
         self.assertTrue(self.index("--write")["changed"])
         adopted = (self.root / host).read_bytes()
+        (marker / "HEAD").write_text("corrupt parent Git metadata\n")
+        self.assertIn("Cannot read the project Git worktree", self.index("--write", codes=(1,))["error"])
+        self.assertEqual((self.root / host).read_bytes(), adopted)
+        (marker / "HEAD").unlink()
         self.write_json(".ai/policy.json", self.document_binding(self.read_json(".ai/policy.json"), host, adopted))
         self.assert_document_host_protected(host, adopted)
 

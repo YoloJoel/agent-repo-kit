@@ -22,7 +22,7 @@ Astra 独立批准的产品头为 `3ddd2c7078f6c69b7e0093270b2ead1d07081e95`。L
 
 复审 `5817de21c9d89878a10ca58e543c1ca5009c5574` 确认上述八项，退回仅机器级 `core.autocrlf` 或 `core.eol` 可使同一暂存树在工作区与干净克隆结论不同的问题。本轮暂存证明独立重建版本化字节和模式。机器设置造成受检字节不符时待核，字节可重建或已版本化的 CRLF 可验证。I3 旧档继续使用历史指纹恢复入口及其原有回退规则。随候选保留安装红绿、嵌套属性、原生 Change 和历史恢复的实跑记录。
 
-**消费仓决定登记写权（第一切片，已合入并验收，2026-11-27）。** [PR #68](https://github.com/YoloJoel/agent-repo-kit/pull/68) 的三个远端提交已由 Astra 逐个独立批准。审查头为 `13e715076ac9e839064f3a32ea5fd1d48069800c`，合并提交为 `bf914673c54f55098d473d038136197f9b4dd598`。初始化只为 Kit 自己创建的源及派生视图建立写入凭证。原生及归属未明的决定源可读，写操作在预检时退出。旧 Kit v1 用 `ark decision migrate` 查看确切路径和原字节摘要，经维护者确认后采用。写失败恢复本次部分更新并保全人工编辑。验收入口见[回归测试](tests/test_decision_ownership.py)及[归档设计](openspec/changes/archive/2026-11-27-preserve-native-decision-ownership/design.md)。
+**消费仓决定登记写权（第一切片，已合入并验收，2026-11-27）。** [PR #68](https://github.com/YoloJoel/agent-repo-kit/pull/68) 的三个远端提交由 Astra 逐个独立审查，最终头 `13e715076ac9e839064f3a32ea5fd1d48069800c` 获批，合并提交为 `bf914673c54f55098d473d038136197f9b4dd598`。初始化只为 Kit 自己创建的源及派生视图建立写入凭证。原生及归属未明的决定源可读，写操作在预检时退出。旧 Kit v1 用 `ark decision migrate` 查看确切路径和原字节摘要，经维护者确认后采用。写失败恢复本次部分更新并保全人工编辑。验收入口见[回归测试](tests/test_decision_ownership.py)及[归档设计](openspec/changes/archive/2026-11-27-preserve-native-decision-ownership/design.md)。
 
 Astra 对 `9f26ad9b1ebd4ad5e5da5d327d5f289c7f287480` 复现三项 P1。本次修订在发布和回滚时保留实际移出的文件，以不覆盖已有文件的方式发布。人工编辑保留在原位或错误报告所指的恢复位置。受保护目录中的合法 Baseline 可继续安装，跳过可选决定写入器。干净 LF 和 CRLF 检出按已提交对象、匹配的暂存条目及版本化属性核验确切字节。实际手改及无法验证的转换保留原件。复验覆盖安装 Skill 和 wheel、发布边界上的人工保存和故障、目录映射及无缓存检出。
 
@@ -32,9 +32,11 @@ Astra 对 `dbe8d09916a3057b9f3d43f69202112ee4bd89ac` 发现一处剩余 P1。编
 
 #68 最终版以显式指定的 OpenSpec 2.0.0 实跑原生全量 **512/512**、定向 **31/31**。安装 Skill 和 wheel 各重放最终核对与清单 I/O 失败两条分支，均用提示中的路径和摘要恢复未提交的旧台账并成功重试。两种入口还实跑六个发布、八个检出及三个目录用例。多文件编辑、原位与暂存冲突及干净回滚收尾通过回归。分发一致性、新 Change 和当前 Toolkit 严格校验通过，归档重放逐字一致。全仓历史 9 个失败目标和模拟归档 `spec-repeated-purpose` 与基线一致。
 
-**保护能力索引宿主与原生校验输入（第二切片，本地候选）。** `ark baseline capability-index --write` 在指定宿主是原生文档校验的精确 `also_on_paths` 输入时拒写，报告路径和检查名。工作树、暂存区和 `HEAD` 的登记均参与保护，发布前重查。预览保持只读，换用独立合格宿主仍可重复刷新。原生校验路由、执行证据及业务执行计数仍按各自入口判定。验收入口见[能力索引回归](tests/test_capability_index.py)及[归档设计](openspec/changes/archive/2026-11-27-protect-capability-index-document-inputs/design.md)。
+**保护能力索引宿主与原生校验输入（第二切片，本地候选）。** `ark baseline capability-index --write` 在指定宿主是原生文档校验的精确 `also_on_paths` 输入时拒写，报告路径和检查名。工作树、暂存区、`HEAD` 和活动 Change 的确切 Git 比较基线均参与保护，发布前重查。证据缺失或过期时，使用维护者确认的 `--base REV` 建立比较。Git 父仓中的项目按自身相对路径验证每份策略，未知策略版本保留原件。预览保持只读，独立合格宿主可重复刷新。原生校验路由、执行证据及业务执行计数仍按各自入口判定。验收入口见[能力索引回归](tests/test_capability_index.py)及[归档设计](openspec/changes/archive/2026-11-27-protect-capability-index-document-inputs/design.md)。
 
-安装 Skill 和 wheel 均复现主线的 `bound_refresh` 红例，候选保全原生宿主的 CRLF 字节且真实原生命令继续通过。换用不同目录的同名宿主可写入，第二次刷新无差异。定向覆盖已采纳宿主、删改登记、暂存独有登记、缺证、发布前复核及无 Git 仓。Linux 上显式使用 OpenSpec 2.0.0 实跑原生全量 **517/517**、定向 **45/45**、wheel 策略矩阵 **4/4**。分发、新 Change 与当前 Toolkit 严格校验通过，归档重演逐字一致。全仓历史 9 个失败目标及模拟归档 `spec-repeated-purpose` 与基线一致。
+安装 Skill 和 wheel 均复现主线的 `bound_refresh` 红例。Astra 随后在 `5aa4b6ecff6e6947982517d1c4805ea3e65a874f` 发现活动 Change 比较基线、Git 子目录和策略版本三项缺口。两种安装入口各重放六个反例，每次均改写原件并使原生校验从通过变为失败。修订后每种入口通过 24 个复审矩阵用例、4 个交互回归及旧收据升级和多重 Git 比较对照。拒写时原件逐字保留。原生校验如实返回 PASS 或 FAIL，业务执行数为零。独立宿主可重复刷新。
+
+Linux 上先核对 OpenSpec 2.0.0，再显式设置 `ARK_I2_NATIVE_OPENSPEC`，实跑原生全量 **519/519**、定向 **47/47**。分发检查、新 Change 与当前 Toolkit Spec 严格校验通过，归档重演逐字生成同一份当前 Spec。全仓严格扫描与主线同为 3/12，九项历史失败目标及诊断逐条一致。未启用原生工具的模拟归档在两树均单独复现 `spec-repeated-purpose`。本地候选交由 Astra 独立复查。
 
 | 项目 | 当前记录 |
 | --- | --- |

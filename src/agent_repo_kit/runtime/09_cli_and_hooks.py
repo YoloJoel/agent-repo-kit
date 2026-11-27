@@ -435,6 +435,7 @@ def parser():
     baseline.add_parser("inventory")
     capability = baseline.add_parser("capability-index", help="Read the reviewed business capability index")
     capability.add_argument("--write", action="store_true", help="Refresh the adopted Markdown block")
+    capability.add_argument("--base", help="Use an explicit Git comparison baseline for document input protection")
     baseline.add_parser("discover")
     baseline.add_parser("counterexamples", help="Preview behavior challenge, assertion and native case mappings")
     baseline_verify_parser = baseline.add_parser("verify")
@@ -683,7 +684,7 @@ def main(argv=None):
                 with lock(root):
                     result = note_change(root, p, args.scope, args.kind, args.reason, args.reviewer, args.base)
             elif args.command == "baseline" and args.operation == "capability-index":
-                result = capability_index(root, p, args.write)
+                result = capability_index(root, p, args.write, args.base)
             elif args.command == "baseline" and args.operation == "verify":
                 result = baseline_verify(root, p, args.selected, args.counterexamples)
             elif args.command == "baseline" and args.operation == "counterexamples":

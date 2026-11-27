@@ -28,3 +28,12 @@ Inspection SHALL be read-only. Explicit refresh SHALL render the view in one man
 - **AND** removing the binding from only the worktree or index does not authorize a write while a checked policy still binds the input
 - **AND** missing registration proof blocks publication and a separately selected eligible host can be refreshed idempotently
 - **AND** these operations do not supply a native check result or business execution credit
+
+#### Scenario: Establish the active comparison and project policy identity
+
+- **GIVEN** an activated Change removes a native input registration from its candidate policy
+- **WHEN** the maintainer previews or explicitly refreshes the capability index
+- **THEN** the intended Git comparison policy also protects the exact input whether the project is at the Git root or beneath it
+- **AND** the comparison is established by current matching verification receipts or an explicit resolvable base that agrees with any current receipt
+- **AND** missing or ambiguous comparison evidence blocks the write and gives the maintainer a way to establish the comparison
+- **AND** a visible policy copy with an unsupported or missing schema blocks publication without altering the original files
