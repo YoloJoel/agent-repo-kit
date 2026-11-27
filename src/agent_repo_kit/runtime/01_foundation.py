@@ -14,6 +14,7 @@ from collections import Counter
 from urllib.parse import quote
 import posixpath
 import contextlib
+from contextvars import ContextVar
 import fnmatch
 from functools import lru_cache
 import hashlib
@@ -210,7 +211,17 @@ def block(text, body):
     return text[:begin] + generated + text[finish:]
 
 
+LOCAL_CHECK_COMPARISON = ContextVar("local_check_comparison", default=False)
+
+
 def git(root, *arguments, optional=False, env=None):
+    if LOCAL_CHECK_COMPARISON.get() and (arguments[0] in {"diff", "diff-files"} or "--intent-to-add" in arguments
+                                         or "--filters" in arguments):
+        raw = git(root, "config", "--null", "--name-only", "--get-regexp",
+                  r"^filter\..*\.(clean|smudge|process|required)$", optional=True, env=env) or b""
+        drivers = {key.rsplit(".", 1)[0] for key in os.fsdecode(raw).split("\0") if key}
+        arguments = tuple(item for name in sorted(drivers) for setting in ("clean=", "smudge=", "process=", "required=false")
+                          for item in ("-c", f"{name}.{setting}")) + arguments
     try:
         result = subprocess.run(["git", "-C", str(root), *arguments], capture_output=True, timeout=20, check=False, env=env)
     except (OSError, subprocess.TimeoutExpired) as exc:

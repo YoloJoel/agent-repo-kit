@@ -23,10 +23,12 @@ removes or expands a matching registration needs independent review before it ca
 Inspect `document_checks` for matched paths, the current run and its log. Documentation-only
 execution leaves the business count unchanged. Unbound inputs and unavailable tools stay
 visible in the local result. List supporting inputs explicitly when the validator reads them.
-The check distinguishes committed, staged and worktree changes. A staged input that differs
-from the bytes checked on disk remains pending. A newly matched registration discovered after
-execution needs a fresh check on the final diff. Retain native case reports with the current
-run and its original log. Without a Git comparison, document routing stays pending and
+The check distinguishes committed, staged and worktree changes. A relevant staged change
+requires a matching index checkout of every known command input. The comparison uses the
+index's versioned attributes in an isolated Git view with external filters disabled, and
+leaves unknown or divergent inputs pending. The final diff is checked against the normal
+business scope gates. A newly matched registration needs a fresh check. Retain native case
+reports with the current run and its original log. Without a Git comparison, document routing stays pending and
 independently runnable business checks retain their results.
 When file routing is active, `check` reports local evidence only. Use the project's existing
 explicit delivery and close entries to record its approval and archive inputs.

@@ -39,6 +39,14 @@ def impact(root, p, base=None):
 
 
 def local_check(root, p, base=None, local=True):
+    token = LOCAL_CHECK_COMPARISON.set(local)
+    try:
+        return scoped_local_check(root, p, base, local)
+    finally:
+        LOCAL_CHECK_COMPARISON.reset(token)
+
+
+def scoped_local_check(root, p, base, local):
     findings = structure_findings(root, p)
     documents = DocumentChecks(root, p, base) if local else None
     missing_base = documents and documents.comparison is None and documents.findings
@@ -49,8 +57,18 @@ def local_check(root, p, base=None, local=True):
     result.setdefault("findings", findings)
     result.update(created_at=now(), execution="local" if local else "ci", base=base)
     result["business_checks_executed"] = bool(result.get("executed_check_count", 0))
+    if documents:
+        documents.report(result, can_run=not blocked)
+        if documents.final_diff is not None and documents.routing is not None and documents.jobs:
+            try:
+                recheck_local_routing(root, p, documents, result)
+            except (KitError, OSError, TypeError, ValueError) as exc:
+                finding = {"status": "PENDING", "code": "routing-inputs-changed",
+                           "message": f"Cannot verify business scope on the final diff: {exc}"}
+                result.setdefault("changes", []).append(finding)
+                result["status"] = overall([{"status": result["status"]}, finding], [])
     if documents and documents.diff is not None:
-        changed = documents.diff[0]
+        changed = (documents.final_diff or documents.diff)[0]
     else:
         changed = [] if documents and documents.findings else changed_files(root, base)
     result["knowledge_review_candidates"] = knowledge_navigation(root, p, changed)
@@ -61,8 +79,6 @@ def local_check(root, p, base=None, local=True):
         result["status"] = overall([{"status": result["status"]}, *scoped], [])
     delivery = any(item.get("phase") == "delivery" for item in result.get("changes", []))
     result["stage"] = "candidate-delivery" if delivery or result.get("behavior_files") or result.get("lightweight_files") else "structure-or-documents"
-    if documents:
-        documents.report(result, can_run=not blocked)
     atomic(safe(root, ".ai/runtime/last-check.json"), dump(result))
     return result
 
@@ -99,21 +115,13 @@ def lightweight_input_signature(root, p, base):
     return {"fingerprint": fingerprint(root, p), "inputs": inputs}
 
 
-def ci_verify(root, p, base, local=False, documents=None):
-    """Re-execute candidate changes; never trust committed verification reports."""
-    if (not base or set(base) == {"0"}) and not local:
-        raise KitError("CI requires a real comparison base; configure the main-branch base for an initial push.")
-    changed, renames = documents.diff if documents and documents.diff is not None else changed_diff(root, base)
-    without_git = git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None
-    if local and without_git:
-        changed = local_verification_paths(root, p)
+def local_verification_routing(root, p, changed, renames, comparison):
+    """Resolve local scope and current gates without running or publishing checks."""
     accepted = stored_consumer_acceptances(root)
     active = (read_json(directory / "ark.json") if (directory / "ark.json").is_file()
               else file_change_metadata(root, p, directory) for directory in change_directories(root, p))
     changed, renames = delivery_consumer_diff(root, p, active, (changed, renames), accepted)
     immutable = []
-    comparison = (documents.comparison if documents and documents.diff is not None else
-                  git(root, "merge-base", base, "HEAD").decode().strip() if base else "HEAD")
     for relative in changed:
         old = git(root, "show", f"{comparison}:{relative}", optional=True)
         if old is None:
@@ -126,7 +134,6 @@ def ci_verify(root, p, base, local=False, documents=None):
             immutable.append({"status": "FAIL", "code": "raw-history", "message": f"Historical raw evidence changed: {relative}"})
     immutable.extend(accepted_adr_findings(root, p, changed))
     authority = performance_authority(root, p, comparison)
-    existing_performance, current_performance, _ = authority
     plans = active_performance_paths(root, p, changed)
     performance_paths_changed = performance_changed_paths(p, authority, changed, renames, plans)
     consumer_history, verified = continuity_global_findings(root, p, changed, accepted)
@@ -157,6 +164,73 @@ def ci_verify(root, p, base, local=False, documents=None):
     candidates = [item["id"] for item in selection["candidates"]]
     uncovered = [path for path in behavior if not any(path in item["files"] for item in selection["candidates"])]
     results = list(immutable) + delivery_knowledge_findings(root, p, changed)
+    return {"changed": changed, "accepted": accepted, "authority": authority, "drift": drift,
+            "behavior": behavior, "lightweight": lightweight, "selection": selection,
+            "candidates": candidates, "uncovered": uncovered, "findings": results}
+
+
+def local_routing_binding(root, routing):
+    scope_inputs = {path for path in routing["changed"]
+                    if any(under(path, candidate["path"]) for candidate in routing["selection"]["candidates"])}
+    files = set(routing["behavior"]) | routing["lightweight"] | scope_inputs
+    return {"inputs": {path: document_file_state(root, path) for path in files},
+            "candidates": routing["selection"]["candidates"], "overlaps": routing["selection"]["overlaps"],
+            "drift": routing["drift"]}
+
+
+def uncovered_behavior_findings(routing):
+    if not routing["uncovered"]:
+        return []
+    return [{"status": "FAIL", "code": "untracked-behavior-change", "message":
+             f"Behavior/configuration changes need a scoped active or newly archived change: {routing['uncovered']}"}]
+
+
+def wrong_classification(root, p, candidate):
+    change = candidate["id"]
+    if candidate["files"] and change_at(root, p, change)[1]["kind"] == "docs":
+        return {"status": "FAIL", "code": "classification", "message":
+                f"{change} is marked docs but intersects behavior/configuration changes."}
+    return None
+
+
+def recheck_local_routing(root, p, documents, result):
+    """Reapply the business gates to final files while keeping actual runs intact."""
+    changed, renames = documents.final_diff
+    routing = local_verification_routing(root, p, changed, renames, documents.comparison)
+    findings = routing["findings"]
+    selection = routing["selection"]
+    if selection["ambiguous"]:
+        result.update(code="ambiguous-change", candidates=routing["candidates"], overlaps=selection["overlaps"])
+        findings.append({"status": "PENDING", "code": "ambiguous-change",
+                         "message": "Overlapping work scopes match the final diff; clarify associations without guessing."})
+    else:
+        findings += uncovered_behavior_findings(routing)
+        findings += [finding for candidate in selection["candidates"] if (finding := wrong_classification(root, p, candidate))]
+    if local_routing_binding(root, routing) != documents.routing:
+        findings.append({"status": "PENDING", "code": "routing-inputs-changed",
+                         "message": "Business verification inputs or scope changed during local checks; verify the final diff."})
+    result.update(behavior_files=routing["behavior"], status=overall([{"status": result["status"]}, *findings], []))
+    previous = result.setdefault("changes", [])
+    previous.extend(finding for finding in findings if finding not in previous)
+
+
+def ci_verify(root, p, base, local=False, documents=None):
+    """Re-execute candidate changes; never trust committed verification reports."""
+    if (not base or set(base) == {"0"}) and not local:
+        raise KitError("CI requires a real comparison base; configure the main-branch base for an initial push.")
+    changed, renames = documents.diff if documents and documents.diff is not None else changed_diff(root, base)
+    without_git = git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None
+    if local and without_git:
+        changed = local_verification_paths(root, p)
+    comparison = (documents.comparison if documents and documents.diff is not None else
+                  git(root, "merge-base", base, "HEAD").decode().strip() if base else "HEAD")
+    routing = local_verification_routing(root, p, changed, renames, comparison)
+    changed, accepted, authority, drift = (routing[key] for key in ("changed", "accepted", "authority", "drift"))
+    behavior, lightweight, selection, candidates, results = (routing[key] for key in
+        ("behavior", "lightweight", "selection", "candidates", "findings"))
+    existing_performance, current_performance, _ = authority
+    if documents and documents.diff is not None:
+        documents.routing = local_routing_binding(root, routing)
     if selection["ambiguous"]:
         return {"status": overall(results + [{"status": "PENDING"}], []), "code": "ambiguous-change",
                 "message": "Overlapping work scopes match the same real diff; clarify associations without guessing.",
@@ -164,13 +238,12 @@ def ci_verify(root, p, base, local=False, documents=None):
                 "behavior_files": behavior, "executed_check_count": 0}
     executed_count = 0
     handled_drift = set()
-    if uncovered:
-        results.append({"status": "FAIL", "code": "untracked-behavior-change", "message": f"Behavior/configuration changes need a scoped active or newly archived change: {uncovered}"})
+    results += uncovered_behavior_findings(routing)
     for candidate in selection["candidates"]:
         change = candidate["id"]
         affects_behavior = bool(candidate["files"])
-        if affects_behavior and change_at(root, p, change)[1]["kind"] == "docs":
-            results.append({"status": "FAIL", "code": "classification", "message": f"{change} is marked docs but intersects behavior/configuration changes."})
+        if finding := wrong_classification(root, p, candidate):
+            results.append(finding)
         else:
             peers = [item for item in selection["candidates"] if item["id"] != change]
             plan = behavior_plan(root, p, change)

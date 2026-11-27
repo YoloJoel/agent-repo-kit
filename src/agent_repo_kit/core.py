@@ -14,6 +14,7 @@ from collections import Counter
 from urllib.parse import quote
 import posixpath
 import contextlib
+from contextvars import ContextVar
 import fnmatch
 from functools import lru_cache
 import hashlib
@@ -210,7 +211,17 @@ def block(text, body):
     return text[:begin] + generated + text[finish:]
 
 
+LOCAL_CHECK_COMPARISON = ContextVar("local_check_comparison", default=False)
+
+
 def git(root, *arguments, optional=False, env=None):
+    if LOCAL_CHECK_COMPARISON.get() and (arguments[0] in {"diff", "diff-files"} or "--intent-to-add" in arguments
+                                         or "--filters" in arguments):
+        raw = git(root, "config", "--null", "--name-only", "--get-regexp",
+                  r"^filter\..*\.(clean|smudge|process|required)$", optional=True, env=env) or b""
+        drivers = {key.rsplit(".", 1)[0] for key in os.fsdecode(raw).split("\0") if key}
+        arguments = tuple(item for name in sorted(drivers) for setting in ("clean=", "smudge=", "process=", "required=false")
+                          for item in ("-c", f"{name}.{setting}")) + arguments
     try:
         result = subprocess.run(["git", "-C", str(root), *arguments], capture_output=True, timeout=20, check=False, env=env)
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -5150,7 +5161,7 @@ class LegacyFingerprintUnavailable(Exception):
 class LegacyFingerprintTree:
     regular = {b"100644", b"100755"}
 
-    def __init__(self, root, revision, temporary):
+    def __init__(self, root, revision, temporary, *, index_paths=None):
         self.directory = temporary / "inputs"
         self.git_root = temporary / "conversion"
         self.directory.mkdir()
@@ -5162,11 +5173,27 @@ class LegacyFingerprintTree:
         git(self.git_root, "init", "--quiet", "--template=", f"--object-format={object_format}", env=self.env)
         self.env["GIT_OBJECT_DIRECTORY"] = str(objects.resolve())
         self.entries = {}
-        for entry in git(self.git_root, "ls-tree", "-r", "-z", revision, env=self.env).split(b"\0"):
+        self.config = ("-c", f"core.attributesFile={os.devnull}", "-c", "core.autocrlf=false")
+        self.indexed = index_paths is not None
+        if self.indexed:
+            for name in ("core.autocrlf", "core.eol"):
+                if value := git(root, "config", "--get", name, optional=True):
+                    self.config += ("-c", f"{name}=" + os.fsdecode(value.rstrip(b"\n")))
+            raw = git(root, "--literal-pathspecs", "ls-files", "--stage", "-z", "--", *sorted(index_paths))
+        else:
+            raw = git(self.git_root, "ls-tree", "-r", "-z", revision, env=self.env)
+        for entry in raw.split(b"\0"):
             if entry:
                 header, name = entry.split(b"\t", 1)
-                mode, _, object_id = header.split()
-                self.entries[name.decode()] = (mode, object_id)
+                if self.indexed:
+                    mode, object_id, stage = header.split()
+                    if stage != b"0":
+                        mode = b"unverified"
+                else:
+                    mode, _, object_id = header.split()
+                path = os.fsdecode(name)
+                if not self.indexed or path in index_paths:
+                    self.entries[path] = (mode, object_id)
 
     def __fspath__(self):
         return str(self.directory)
@@ -5197,7 +5224,7 @@ class LegacyFingerprintTree:
             raise LegacyFingerprintUnavailable("Incomplete historical fingerprint input")
         return content
 
-    def checkout_bytes(self, relative, object_id):
+    def prepare_attributes(self, relative):
         versioned_attributes = False
         for parent in PurePosixPath(relative).parents:
             name = (parent / ".gitattributes").as_posix()
@@ -5211,14 +5238,22 @@ class LegacyFingerprintTree:
             if not attributes.is_file():
                 attributes.parent.mkdir(parents=True, exist_ok=True)
                 attributes.write_bytes(self.raw_blob(blob))
-        if not versioned_attributes:
+        return versioned_attributes
+
+    def checkout_attributes(self, relative):
+        self.prepare_attributes(relative)
+        attributes = git(self.git_root, *self.config, "check-attr", "--all", "-z", "--", relative, env=self.env).split(b"\0")
+        return dict(zip(attributes[1::3], attributes[2::3]))
+
+    def checkout_bytes(self, relative, object_id, *, attributes=None):
+        if not self.indexed and not self.prepare_attributes(relative):
             return self.raw_blob(object_id)
-        config = ("-c", f"core.attributesFile={os.devnull}", "-c", "core.autocrlf=false")
         try:
-            attributes = git(self.git_root, *config, "check-attr", "--all", "-z", "--", relative, env=self.env).split(b"\0")
-            if any(key == b"filter" and value != b"unset" for key, value in zip(attributes[1::3], attributes[2::3])):
+            if attributes is None:
+                attributes = self.checkout_attributes(relative)
+            if attributes.get(b"filter", b"unset") != b"unset":
                 raise LegacyFingerprintUnavailable("Historical fingerprint input declares a checkout filter")
-            return git(self.git_root, *config, "cat-file", "--filters", f"--path={relative}", object_id.decode(), env=self.env)
+            return git(self.git_root, *self.config, "cat-file", "--filters", f"--path={relative}", object_id.decode(), env=self.env)
         except KitError as exc:
             raise LegacyFingerprintUnavailable(f"Cannot reconstruct historical checkout bytes for {relative}") from exc
 
@@ -9074,25 +9109,52 @@ def document_file_state(root, relative):
 
 
 def document_index_divergence(root, files, staged):
-    scoped = files.keys() & staged
-    if not scoped:
+    attributes = {(parent / ".gitattributes").as_posix() for path in files for parent in PurePosixPath(path).parents}
+    if not staged.intersection(files.keys() | attributes):
         return []
-    raw = git(root, "--literal-pathspecs", "ls-files", "--stage", "-z", "--", *sorted(scoped))
-    index = {}
-    for entry in raw.split(b"\0"):
-        if not entry:
-            continue
-        metadata, path = entry.split(b"\t", 1)
-        relative = os.fsdecode(path)
-        mode, blob, stage = metadata.decode().split()
-        index[relative] = ({"sha256": digest(git(root, "cat-file", "blob", blob)), "executable": mode == "100755"}
-                           if stage == "0" and mode in {"100644", "100755"} else "unverified")
-    return sorted(path for path in scoped if index.get(path) != files[path])
+    differences = set()
+    with tempfile.TemporaryDirectory(prefix="ark-index-proof-") as temporary:
+        snapshot = LegacyFingerprintTree(root, None, Path(temporary), index_paths=files.keys() | attributes)
+        with snapshot.read_inputs():
+            for path in attributes:
+                mode, blob = snapshot.entries.get(path, (None, None))
+                live = safe(root, path)
+                if mode not in snapshot.regular | {None} or (mode is None) != (not live.exists()):
+                    differences.add(path)
+                elif mode is not None and (not live.is_file() or snapshot.raw_blob(blob).replace(b"\r\n", b"\n")
+                                           != live.read_bytes().replace(b"\r\n", b"\n")):
+                    differences.add(path)
+            if differences:
+                return sorted(differences)
+            raw = git(root, "check-attr", "--all", "-z", "--", *sorted(files)).split(b"\0")
+            effective = {}
+            for name, key, value in zip(raw[::3], raw[1::3], raw[2::3]):
+                effective.setdefault(os.fsdecode(name), {})[key] = value
+            conversion = {b"filter", b"text", b"crlf", b"eol", b"ident", b"working-tree-encoding"}
+            for path, state in files.items():
+                mode, blob = snapshot.entries.get(path, (None, None))
+                if mode is None and state is None:
+                    continue
+                if mode not in snapshot.regular or state is None:
+                    differences.add(path)
+                    continue
+                try:
+                    actual = snapshot.checkout_attributes(path)
+                    if any(actual.get(key) != effective.get(path, {}).get(key) for key in conversion):
+                        raise LegacyFingerprintUnavailable("Checkout attributes differ from the index")
+                    checkout = snapshot.checkout_bytes(path, blob, attributes=actual)
+                except LegacyFingerprintUnavailable:
+                    differences.add(path)
+                    continue
+                if {"sha256": digest(checkout), "executable": mode == b"100755"} != state:
+                    differences.add(path)
+    return sorted(differences)
 
 
-def document_check_inputs(root, check, paths, comparison, staged):
+def document_check_inputs(root, check, paths, comparison, staged, known_files):
     command_paths = consumer_command_inputs(root, check, resolve_aliases=True)[0]
-    command_paths |= direct_command_inputs(root, check)
+    command_paths |= direct_command_inputs(root, check, resolve_aliases=True, known_files=known_files)
+    command_paths |= direct_command_inputs(root, check, known_files=known_files)
     executable = check["argv"][0]
     if executable != "{python}" and "/" not in executable and "\\" not in executable:
         cwd = root / check.get("cwd", ".")
@@ -9115,6 +9177,8 @@ class DocumentChecks:
         self.has_worktree = document_worktree(root)
         self.comparison = document_comparison(root, base) if self.has_worktree else None
         self.diff = None
+        self.final_diff = None
+        self.routing = None
         self.staged = set()
         self.findings = []
         self.jobs = {}
@@ -9182,8 +9246,9 @@ class DocumentChecks:
 
     def snapshot(self, check, paths):
         try:
-            return document_check_inputs(self.root, check, paths, self.comparison, self.staged)
-        except (KitError, OSError, ValueError, TypeError):
+            return document_check_inputs(self.root, check, paths, self.comparison, self.staged,
+                                         set(self.diff[0]) | self.staged)
+        except (LegacyFingerprintUnavailable, KitError, OSError, ValueError, TypeError):
             return None
 
     def run(self, check, run_dir, observations=None, test_paths=None, *, reuse=False):
@@ -9247,6 +9312,8 @@ class DocumentChecks:
             return
         try:
             final = DocumentChecks(self.root, policy_at(self.root), self.base)
+            if final.comparison == self.comparison and not final.findings:
+                self.final_diff = final.diff or changed_diff(self.root, comparison=self.comparison, required=True)
         except (KitError, OSError, TypeError, ValueError) as exc:
             self.unavailable(f"Cannot recheck document selection after execution: {exc}")
             final = None
@@ -9805,7 +9872,7 @@ def command_input_path(path, *, resolve_aliases):
         return None
 
 
-def direct_command_inputs(root, check, start=0, *, missing_scripts=True, resolve_aliases=False):
+def direct_command_inputs(root, check, start=0, *, missing_scripts=True, resolve_aliases=False, known_files=()):
     """Identify literal file arguments in the repository, including the executable itself."""
     cwd = root / check.get("cwd", ".")
     tokens = check["argv"][start:]
@@ -9819,7 +9886,8 @@ def direct_command_inputs(root, check, start=0, *, missing_scripts=True, resolve
             continue
         path = command_input_path(cwd / value, resolve_aliases=resolve_aliases)
         if (path is not None and path.is_relative_to(root)
-                and (path.is_file() or missing_scripts and path.suffix.lower() in {".py", ".sh", ".js", ".rb", ".pl", ".ps1"})):
+                and (path.is_file() or path.relative_to(root).as_posix() in known_files
+                     or missing_scripts and path.suffix.lower() in {".py", ".sh", ".js", ".rb", ".pl", ".ps1"})):
             paths.add(path.relative_to(root).as_posix())
     return paths
 
@@ -11721,6 +11789,14 @@ def impact(root, p, base=None):
 
 
 def local_check(root, p, base=None, local=True):
+    token = LOCAL_CHECK_COMPARISON.set(local)
+    try:
+        return scoped_local_check(root, p, base, local)
+    finally:
+        LOCAL_CHECK_COMPARISON.reset(token)
+
+
+def scoped_local_check(root, p, base, local):
     findings = structure_findings(root, p)
     documents = DocumentChecks(root, p, base) if local else None
     missing_base = documents and documents.comparison is None and documents.findings
@@ -11731,8 +11807,18 @@ def local_check(root, p, base=None, local=True):
     result.setdefault("findings", findings)
     result.update(created_at=now(), execution="local" if local else "ci", base=base)
     result["business_checks_executed"] = bool(result.get("executed_check_count", 0))
+    if documents:
+        documents.report(result, can_run=not blocked)
+        if documents.final_diff is not None and documents.routing is not None and documents.jobs:
+            try:
+                recheck_local_routing(root, p, documents, result)
+            except (KitError, OSError, TypeError, ValueError) as exc:
+                finding = {"status": "PENDING", "code": "routing-inputs-changed",
+                           "message": f"Cannot verify business scope on the final diff: {exc}"}
+                result.setdefault("changes", []).append(finding)
+                result["status"] = overall([{"status": result["status"]}, finding], [])
     if documents and documents.diff is not None:
-        changed = documents.diff[0]
+        changed = (documents.final_diff or documents.diff)[0]
     else:
         changed = [] if documents and documents.findings else changed_files(root, base)
     result["knowledge_review_candidates"] = knowledge_navigation(root, p, changed)
@@ -11743,8 +11829,6 @@ def local_check(root, p, base=None, local=True):
         result["status"] = overall([{"status": result["status"]}, *scoped], [])
     delivery = any(item.get("phase") == "delivery" for item in result.get("changes", []))
     result["stage"] = "candidate-delivery" if delivery or result.get("behavior_files") or result.get("lightweight_files") else "structure-or-documents"
-    if documents:
-        documents.report(result, can_run=not blocked)
     atomic(safe(root, ".ai/runtime/last-check.json"), dump(result))
     return result
 
@@ -11781,21 +11865,13 @@ def lightweight_input_signature(root, p, base):
     return {"fingerprint": fingerprint(root, p), "inputs": inputs}
 
 
-def ci_verify(root, p, base, local=False, documents=None):
-    """Re-execute candidate changes; never trust committed verification reports."""
-    if (not base or set(base) == {"0"}) and not local:
-        raise KitError("CI requires a real comparison base; configure the main-branch base for an initial push.")
-    changed, renames = documents.diff if documents and documents.diff is not None else changed_diff(root, base)
-    without_git = git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None
-    if local and without_git:
-        changed = local_verification_paths(root, p)
+def local_verification_routing(root, p, changed, renames, comparison):
+    """Resolve local scope and current gates without running or publishing checks."""
     accepted = stored_consumer_acceptances(root)
     active = (read_json(directory / "ark.json") if (directory / "ark.json").is_file()
               else file_change_metadata(root, p, directory) for directory in change_directories(root, p))
     changed, renames = delivery_consumer_diff(root, p, active, (changed, renames), accepted)
     immutable = []
-    comparison = (documents.comparison if documents and documents.diff is not None else
-                  git(root, "merge-base", base, "HEAD").decode().strip() if base else "HEAD")
     for relative in changed:
         old = git(root, "show", f"{comparison}:{relative}", optional=True)
         if old is None:
@@ -11808,7 +11884,6 @@ def ci_verify(root, p, base, local=False, documents=None):
             immutable.append({"status": "FAIL", "code": "raw-history", "message": f"Historical raw evidence changed: {relative}"})
     immutable.extend(accepted_adr_findings(root, p, changed))
     authority = performance_authority(root, p, comparison)
-    existing_performance, current_performance, _ = authority
     plans = active_performance_paths(root, p, changed)
     performance_paths_changed = performance_changed_paths(p, authority, changed, renames, plans)
     consumer_history, verified = continuity_global_findings(root, p, changed, accepted)
@@ -11839,6 +11914,73 @@ def ci_verify(root, p, base, local=False, documents=None):
     candidates = [item["id"] for item in selection["candidates"]]
     uncovered = [path for path in behavior if not any(path in item["files"] for item in selection["candidates"])]
     results = list(immutable) + delivery_knowledge_findings(root, p, changed)
+    return {"changed": changed, "accepted": accepted, "authority": authority, "drift": drift,
+            "behavior": behavior, "lightweight": lightweight, "selection": selection,
+            "candidates": candidates, "uncovered": uncovered, "findings": results}
+
+
+def local_routing_binding(root, routing):
+    scope_inputs = {path for path in routing["changed"]
+                    if any(under(path, candidate["path"]) for candidate in routing["selection"]["candidates"])}
+    files = set(routing["behavior"]) | routing["lightweight"] | scope_inputs
+    return {"inputs": {path: document_file_state(root, path) for path in files},
+            "candidates": routing["selection"]["candidates"], "overlaps": routing["selection"]["overlaps"],
+            "drift": routing["drift"]}
+
+
+def uncovered_behavior_findings(routing):
+    if not routing["uncovered"]:
+        return []
+    return [{"status": "FAIL", "code": "untracked-behavior-change", "message":
+             f"Behavior/configuration changes need a scoped active or newly archived change: {routing['uncovered']}"}]
+
+
+def wrong_classification(root, p, candidate):
+    change = candidate["id"]
+    if candidate["files"] and change_at(root, p, change)[1]["kind"] == "docs":
+        return {"status": "FAIL", "code": "classification", "message":
+                f"{change} is marked docs but intersects behavior/configuration changes."}
+    return None
+
+
+def recheck_local_routing(root, p, documents, result):
+    """Reapply the business gates to final files while keeping actual runs intact."""
+    changed, renames = documents.final_diff
+    routing = local_verification_routing(root, p, changed, renames, documents.comparison)
+    findings = routing["findings"]
+    selection = routing["selection"]
+    if selection["ambiguous"]:
+        result.update(code="ambiguous-change", candidates=routing["candidates"], overlaps=selection["overlaps"])
+        findings.append({"status": "PENDING", "code": "ambiguous-change",
+                         "message": "Overlapping work scopes match the final diff; clarify associations without guessing."})
+    else:
+        findings += uncovered_behavior_findings(routing)
+        findings += [finding for candidate in selection["candidates"] if (finding := wrong_classification(root, p, candidate))]
+    if local_routing_binding(root, routing) != documents.routing:
+        findings.append({"status": "PENDING", "code": "routing-inputs-changed",
+                         "message": "Business verification inputs or scope changed during local checks; verify the final diff."})
+    result.update(behavior_files=routing["behavior"], status=overall([{"status": result["status"]}, *findings], []))
+    previous = result.setdefault("changes", [])
+    previous.extend(finding for finding in findings if finding not in previous)
+
+
+def ci_verify(root, p, base, local=False, documents=None):
+    """Re-execute candidate changes; never trust committed verification reports."""
+    if (not base or set(base) == {"0"}) and not local:
+        raise KitError("CI requires a real comparison base; configure the main-branch base for an initial push.")
+    changed, renames = documents.diff if documents and documents.diff is not None else changed_diff(root, base)
+    without_git = git(root, "rev-parse", "--is-inside-work-tree", optional=True) is None
+    if local and without_git:
+        changed = local_verification_paths(root, p)
+    comparison = (documents.comparison if documents and documents.diff is not None else
+                  git(root, "merge-base", base, "HEAD").decode().strip() if base else "HEAD")
+    routing = local_verification_routing(root, p, changed, renames, comparison)
+    changed, accepted, authority, drift = (routing[key] for key in ("changed", "accepted", "authority", "drift"))
+    behavior, lightweight, selection, candidates, results = (routing[key] for key in
+        ("behavior", "lightweight", "selection", "candidates", "findings"))
+    existing_performance, current_performance, _ = authority
+    if documents and documents.diff is not None:
+        documents.routing = local_routing_binding(root, routing)
     if selection["ambiguous"]:
         return {"status": overall(results + [{"status": "PENDING"}], []), "code": "ambiguous-change",
                 "message": "Overlapping work scopes match the same real diff; clarify associations without guessing.",
@@ -11846,13 +11988,12 @@ def ci_verify(root, p, base, local=False, documents=None):
                 "behavior_files": behavior, "executed_check_count": 0}
     executed_count = 0
     handled_drift = set()
-    if uncovered:
-        results.append({"status": "FAIL", "code": "untracked-behavior-change", "message": f"Behavior/configuration changes need a scoped active or newly archived change: {uncovered}"})
+    results += uncovered_behavior_findings(routing)
     for candidate in selection["candidates"]:
         change = candidate["id"]
         affects_behavior = bool(candidate["files"])
-        if affects_behavior and change_at(root, p, change)[1]["kind"] == "docs":
-            results.append({"status": "FAIL", "code": "classification", "message": f"{change} is marked docs but intersects behavior/configuration changes."})
+        if finding := wrong_classification(root, p, candidate):
+            results.append(finding)
         else:
             peers = [item for item in selection["candidates"] if item["id"] != change]
             plan = behavior_plan(root, p, change)

@@ -125,7 +125,7 @@ class LegacyFingerprintUnavailable(Exception):
 class LegacyFingerprintTree:
     regular = {b"100644", b"100755"}
 
-    def __init__(self, root, revision, temporary):
+    def __init__(self, root, revision, temporary, *, index_paths=None):
         self.directory = temporary / "inputs"
         self.git_root = temporary / "conversion"
         self.directory.mkdir()
@@ -137,11 +137,27 @@ class LegacyFingerprintTree:
         git(self.git_root, "init", "--quiet", "--template=", f"--object-format={object_format}", env=self.env)
         self.env["GIT_OBJECT_DIRECTORY"] = str(objects.resolve())
         self.entries = {}
-        for entry in git(self.git_root, "ls-tree", "-r", "-z", revision, env=self.env).split(b"\0"):
+        self.config = ("-c", f"core.attributesFile={os.devnull}", "-c", "core.autocrlf=false")
+        self.indexed = index_paths is not None
+        if self.indexed:
+            for name in ("core.autocrlf", "core.eol"):
+                if value := git(root, "config", "--get", name, optional=True):
+                    self.config += ("-c", f"{name}=" + os.fsdecode(value.rstrip(b"\n")))
+            raw = git(root, "--literal-pathspecs", "ls-files", "--stage", "-z", "--", *sorted(index_paths))
+        else:
+            raw = git(self.git_root, "ls-tree", "-r", "-z", revision, env=self.env)
+        for entry in raw.split(b"\0"):
             if entry:
                 header, name = entry.split(b"\t", 1)
-                mode, _, object_id = header.split()
-                self.entries[name.decode()] = (mode, object_id)
+                if self.indexed:
+                    mode, object_id, stage = header.split()
+                    if stage != b"0":
+                        mode = b"unverified"
+                else:
+                    mode, _, object_id = header.split()
+                path = os.fsdecode(name)
+                if not self.indexed or path in index_paths:
+                    self.entries[path] = (mode, object_id)
 
     def __fspath__(self):
         return str(self.directory)
@@ -172,7 +188,7 @@ class LegacyFingerprintTree:
             raise LegacyFingerprintUnavailable("Incomplete historical fingerprint input")
         return content
 
-    def checkout_bytes(self, relative, object_id):
+    def prepare_attributes(self, relative):
         versioned_attributes = False
         for parent in PurePosixPath(relative).parents:
             name = (parent / ".gitattributes").as_posix()
@@ -186,14 +202,22 @@ class LegacyFingerprintTree:
             if not attributes.is_file():
                 attributes.parent.mkdir(parents=True, exist_ok=True)
                 attributes.write_bytes(self.raw_blob(blob))
-        if not versioned_attributes:
+        return versioned_attributes
+
+    def checkout_attributes(self, relative):
+        self.prepare_attributes(relative)
+        attributes = git(self.git_root, *self.config, "check-attr", "--all", "-z", "--", relative, env=self.env).split(b"\0")
+        return dict(zip(attributes[1::3], attributes[2::3]))
+
+    def checkout_bytes(self, relative, object_id, *, attributes=None):
+        if not self.indexed and not self.prepare_attributes(relative):
             return self.raw_blob(object_id)
-        config = ("-c", f"core.attributesFile={os.devnull}", "-c", "core.autocrlf=false")
         try:
-            attributes = git(self.git_root, *config, "check-attr", "--all", "-z", "--", relative, env=self.env).split(b"\0")
-            if any(key == b"filter" and value != b"unset" for key, value in zip(attributes[1::3], attributes[2::3])):
+            if attributes is None:
+                attributes = self.checkout_attributes(relative)
+            if attributes.get(b"filter", b"unset") != b"unset":
                 raise LegacyFingerprintUnavailable("Historical fingerprint input declares a checkout filter")
-            return git(self.git_root, *config, "cat-file", "--filters", f"--path={relative}", object_id.decode(), env=self.env)
+            return git(self.git_root, *self.config, "cat-file", "--filters", f"--path={relative}", object_id.decode(), env=self.env)
         except KitError as exc:
             raise LegacyFingerprintUnavailable(f"Cannot reconstruct historical checkout bytes for {relative}") from exc
 

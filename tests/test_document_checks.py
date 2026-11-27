@@ -347,7 +347,7 @@ raise SystemExit(0 if a.is_file() and b.is_file() and a.read_bytes() == b.read_b
         self.git('add', checker)
         self.write(checker, self.validator)
         row = self.document_row(self.check('PENDING'), 'PENDING')
-        self.assertEqual(row['index_divergent_paths'], [checker])
+        self.assertEqual(row['index_divergent_paths'], [*self.paths, checker])
         self.assertEqual(len(self.executions()), 1)
 
     def test_running_command_cannot_create_an_unchecked_new_match(self):
@@ -471,3 +471,82 @@ raise SystemExit(0 if a.is_file() and b.is_file() and a.read_bytes() == b.read_b
                 self.assertEqual(row['exit_code'], int(value == 'failed'))
                 self.assertEqual(row['log_sha256'], hashlib.sha256((self.repo / row['log']).read_bytes()).hexdigest())
                 self.assertEqual(row['case_execution']['status'], 'PASS' if mode == 'retain' else 'PENDING')
+
+    def test_staging_checks_the_complete_bound_checkout(self):
+        a, b = self.paths
+        support = 'native/validator-data.json'
+        self.write(support, '{}\n')
+        self.register(argv=['{python}', 'native/verify_docs.py', '--rules=' + support])
+        self.base = self.commit('Register direct checker input')
+        for path in self.paths:
+            self.write(path, 'candidate\n')
+        self.document_row(self.check(), 'PASS')
+        self.git('add', a)
+        row = self.document_row(self.check('PENDING'), 'PENDING')
+        self.assertEqual(row['index_divergent_paths'], [b])
+        self.assertEqual(len(self.executions()), 1)
+        self.git('add', b)
+        self.document_row(self.check(), 'PASS')
+        self.write('native/verify_docs.py', self.validator + '\n# Unstaged checker implementation.\n')
+        row = self.document_row(self.check('FAIL'), 'PENDING')
+        self.assertEqual(row['index_divergent_paths'], ['native/verify_docs.py'])
+        (self.repo / b).unlink()
+        row = self.document_row(self.check('FAIL'), 'PENDING')
+        self.assertEqual(row['index_divergent_paths'], [b, 'native/verify_docs.py'])
+        self.assertEqual(len(self.executions()), 2)
+        self.write(b, 'candidate\n')
+        self.write('native/verify_docs.py', self.validator)
+        (self.repo / a).chmod(0o755)
+        row = self.document_row(self.check('PENDING'), 'PENDING')
+        self.assertEqual(row['index_divergent_paths'], [a])
+        (self.repo / a).chmod(0o644)
+        (self.repo / support).unlink()
+        row = self.document_row(self.check('FAIL'), 'PENDING')
+        self.assertEqual(row['index_divergent_paths'], [support])
+
+    def test_staged_checkout_uses_versioned_attributes_without_running_filters(self):
+        self.write('.gitattributes', 'manual/*.md text eol=crlf\n')
+        self.base = self.commit('Review repository checkout attributes')
+        self.git('checkout-index', '-af')
+        for path in self.paths:
+            (self.repo / path).write_bytes(b'candidate\r\n')
+        self.git('add', *self.paths)
+        self.assertEqual(self.git('diff', '--name-only'), '')
+        index = self.repo / '.git/index'
+        before = index.read_bytes()
+        self.document_row(self.check(), 'PASS')
+        self.assertEqual(index.read_bytes(), before)
+
+        self.write('.gitattributes', 'manual/*.md text eol=lf filter=unreviewed\n')
+        self.git('config', 'filter.unreviewed.clean', f'touch {self.workspace / "filter-ran"}; cat')
+        self.git('config', 'filter.unreviewed.smudge', f'touch {self.workspace / "filter-ran"}; cat')
+        row = self.document_row(self.check('FAIL'), 'PENDING')
+        self.assertIn('.gitattributes', row['index_divergent_paths'])
+        self.assertFalse((self.workspace / 'filter-ran').exists())
+        self.assertEqual(index.read_bytes(), before)
+        self.git('-c', 'filter.unreviewed.clean=', 'add', '.gitattributes')
+        self.assertFalse((self.workspace / 'filter-ran').exists())
+        staged = index.read_bytes()
+        row = self.document_row(self.check('FAIL'), 'PENDING')
+        self.assertEqual(row['index_divergent_paths'], list(self.paths))
+        self.assertFalse((self.workspace / 'filter-ran').exists())
+        self.assertEqual(index.read_bytes(), staged)
+
+    def test_final_diff_reapplies_existing_business_gates_without_rerunning(self):
+        for path, state in (('generated-notes.md', 'PASS'), ('generated.py', 'FAIL')):
+            with self.subTest(path=path):
+                self.git('reset', '--hard', self.base)
+                self.write('native/verify_docs.py', self.validator.partition('raise SystemExit')[0]
+                           + f"Path({path!r}).write_text('VALUE = 2\\n')\n")
+                self.base = self.commit('Review generator used by the documentation validator')
+                self.write(self.paths[0], 'changed\n')
+                before = len(self.executions())
+                result = self.check(state)
+                row = self.document_row(result, 'PASS')
+                self.assertEqual(row['exit_code'], 0)
+                self.assertEqual(len(self.executions()), before + 1)
+                self.assertEqual(result['executed_check_count'], 0)
+                if state == 'FAIL':
+                    self.assertIn(path, result['behavior_files'])
+                    self.assertTrue(any(f['code'] == 'untracked-behavior-change' and path in f['message']
+                                        for f in result['changes']))

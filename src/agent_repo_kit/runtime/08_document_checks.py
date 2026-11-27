@@ -47,25 +47,52 @@ def document_file_state(root, relative):
 
 
 def document_index_divergence(root, files, staged):
-    scoped = files.keys() & staged
-    if not scoped:
+    attributes = {(parent / ".gitattributes").as_posix() for path in files for parent in PurePosixPath(path).parents}
+    if not staged.intersection(files.keys() | attributes):
         return []
-    raw = git(root, "--literal-pathspecs", "ls-files", "--stage", "-z", "--", *sorted(scoped))
-    index = {}
-    for entry in raw.split(b"\0"):
-        if not entry:
-            continue
-        metadata, path = entry.split(b"\t", 1)
-        relative = os.fsdecode(path)
-        mode, blob, stage = metadata.decode().split()
-        index[relative] = ({"sha256": digest(git(root, "cat-file", "blob", blob)), "executable": mode == "100755"}
-                           if stage == "0" and mode in {"100644", "100755"} else "unverified")
-    return sorted(path for path in scoped if index.get(path) != files[path])
+    differences = set()
+    with tempfile.TemporaryDirectory(prefix="ark-index-proof-") as temporary:
+        snapshot = LegacyFingerprintTree(root, None, Path(temporary), index_paths=files.keys() | attributes)
+        with snapshot.read_inputs():
+            for path in attributes:
+                mode, blob = snapshot.entries.get(path, (None, None))
+                live = safe(root, path)
+                if mode not in snapshot.regular | {None} or (mode is None) != (not live.exists()):
+                    differences.add(path)
+                elif mode is not None and (not live.is_file() or snapshot.raw_blob(blob).replace(b"\r\n", b"\n")
+                                           != live.read_bytes().replace(b"\r\n", b"\n")):
+                    differences.add(path)
+            if differences:
+                return sorted(differences)
+            raw = git(root, "check-attr", "--all", "-z", "--", *sorted(files)).split(b"\0")
+            effective = {}
+            for name, key, value in zip(raw[::3], raw[1::3], raw[2::3]):
+                effective.setdefault(os.fsdecode(name), {})[key] = value
+            conversion = {b"filter", b"text", b"crlf", b"eol", b"ident", b"working-tree-encoding"}
+            for path, state in files.items():
+                mode, blob = snapshot.entries.get(path, (None, None))
+                if mode is None and state is None:
+                    continue
+                if mode not in snapshot.regular or state is None:
+                    differences.add(path)
+                    continue
+                try:
+                    actual = snapshot.checkout_attributes(path)
+                    if any(actual.get(key) != effective.get(path, {}).get(key) for key in conversion):
+                        raise LegacyFingerprintUnavailable("Checkout attributes differ from the index")
+                    checkout = snapshot.checkout_bytes(path, blob, attributes=actual)
+                except LegacyFingerprintUnavailable:
+                    differences.add(path)
+                    continue
+                if {"sha256": digest(checkout), "executable": mode == b"100755"} != state:
+                    differences.add(path)
+    return sorted(differences)
 
 
-def document_check_inputs(root, check, paths, comparison, staged):
+def document_check_inputs(root, check, paths, comparison, staged, known_files):
     command_paths = consumer_command_inputs(root, check, resolve_aliases=True)[0]
-    command_paths |= direct_command_inputs(root, check)
+    command_paths |= direct_command_inputs(root, check, resolve_aliases=True, known_files=known_files)
+    command_paths |= direct_command_inputs(root, check, known_files=known_files)
     executable = check["argv"][0]
     if executable != "{python}" and "/" not in executable and "\\" not in executable:
         cwd = root / check.get("cwd", ".")
@@ -88,6 +115,8 @@ class DocumentChecks:
         self.has_worktree = document_worktree(root)
         self.comparison = document_comparison(root, base) if self.has_worktree else None
         self.diff = None
+        self.final_diff = None
+        self.routing = None
         self.staged = set()
         self.findings = []
         self.jobs = {}
@@ -155,8 +184,9 @@ class DocumentChecks:
 
     def snapshot(self, check, paths):
         try:
-            return document_check_inputs(self.root, check, paths, self.comparison, self.staged)
-        except (KitError, OSError, ValueError, TypeError):
+            return document_check_inputs(self.root, check, paths, self.comparison, self.staged,
+                                         set(self.diff[0]) | self.staged)
+        except (LegacyFingerprintUnavailable, KitError, OSError, ValueError, TypeError):
             return None
 
     def run(self, check, run_dir, observations=None, test_paths=None, *, reuse=False):
@@ -220,6 +250,8 @@ class DocumentChecks:
             return
         try:
             final = DocumentChecks(self.root, policy_at(self.root), self.base)
+            if final.comparison == self.comparison and not final.findings:
+                self.final_diff = final.diff or changed_diff(self.root, comparison=self.comparison, required=True)
         except (KitError, OSError, TypeError, ValueError) as exc:
             self.unavailable(f"Cannot recheck document selection after execution: {exc}")
             final = None
