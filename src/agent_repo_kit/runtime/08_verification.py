@@ -1156,6 +1156,14 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         affected = scoped_performance_diff(metadata, selected_paths, performance_paths, candidate_paths)
         performance, baseline_writes = verify_performance(root, p, directory, metadata, phase, refs, affected,
                                                           authority, start_fingerprint, run_dir, selected, findings, rename_pairs)
+    if documents:
+        checks = documents.retain_checks(checks, run_id)
+        if phase == "delivery" and documents.diff is not None and not read_only_change:
+            documents.refresh_selection()
+            read_only_change = bool(documents.jobs or documents.findings)
+            if read_only_change:
+                findings.append({"status": "PENDING", "code": "document-check-selection",
+                                 "message": "Document selection needs verification on the final diff before publishing delivery."})
     if fingerprint(root, p, change) != start_fingerprint or native_scope_revision(root) != source_ref:
         findings.append({"status": "FAIL", "code": "inputs-changed", "message": "Verification inputs changed while checks were running; inspect generated files and rerun."})
     if change and phase in {"ready", "delivery"} and (inherited or enrollment):

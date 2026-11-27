@@ -9,13 +9,27 @@ def document_policy_bindings(policy, root=None):
     return bindings
 
 
+def document_worktree(root):
+    inside = git(root, "rev-parse", "--show-toplevel", optional=True)
+    return bool(inside and Path(os.fsdecode(inside.rstrip(b"\n"))).resolve() == root)
+
+
 def document_comparison(root, base):
     args = ("merge-base", base, "HEAD") if base else ("rev-parse", "--verify", "HEAD^{commit}")
-    inside = git(root, "rev-parse", "--show-toplevel", optional=True)
-    if not inside or Path(os.fsdecode(inside.rstrip(b"\n"))).resolve() != root:
-        return None
     revision = git(root, *args, optional=True)
     return revision.decode().strip() if revision else None
+
+
+def document_policy_json(raw):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise KitError(f"Ambiguous duplicate policy key: {key}")
+            result[key] = value
+        return result
+
+    return json.loads(raw, object_pairs_hook=unique)
 
 
 def document_binding_equal(old, current):
@@ -23,7 +37,33 @@ def document_binding_equal(old, current):
         k: v for k, v in current[0].items() if k != "also_on_paths"}
 
 
-def document_check_inputs(root, check, paths, comparison):
+def document_file_state(root, relative):
+    path = safe(root, relative)
+    if path.is_file():
+        return {"sha256": digest(path.read_bytes()), "executable": bool(path.stat().st_mode & 0o111)}
+    if path.exists():
+        raise KitError(f"Expected a document check input file: {relative}")
+    return None
+
+
+def document_index_divergence(root, files, staged):
+    scoped = files.keys() & staged
+    if not scoped:
+        return []
+    raw = git(root, "--literal-pathspecs", "ls-files", "--stage", "-z", "--", *sorted(scoped))
+    index = {}
+    for entry in raw.split(b"\0"):
+        if not entry:
+            continue
+        metadata, path = entry.split(b"\t", 1)
+        relative = os.fsdecode(path)
+        mode, blob, stage = metadata.decode().split()
+        index[relative] = ({"sha256": digest(git(root, "cat-file", "blob", blob)), "executable": mode == "100755"}
+                           if stage == "0" and mode in {"100644", "100755"} else "unverified")
+    return sorted(path for path in scoped if index.get(path) != files[path])
+
+
+def document_check_inputs(root, check, paths, comparison, staged):
     command_paths = consumer_command_inputs(root, check, resolve_aliases=True)[0]
     command_paths |= direct_command_inputs(root, check)
     executable = check["argv"][0]
@@ -34,16 +74,9 @@ def document_check_inputs(root, check, paths, comparison):
             target = Path(found).resolve()
             if target.is_relative_to(root):
                 command_paths.add(target.relative_to(root).as_posix())
-    inputs = {}
-    for relative in sorted(paths | command_paths | {POLICY}):
-        path = safe(root, relative)
-        if path.is_file():
-            inputs[relative] = {"sha256": digest(path.read_bytes()), "executable": bool(path.stat().st_mode & 0o111)}
-        elif path.exists():
-            raise KitError(f"Expected a document check input file: {relative}")
-        else:
-            inputs[relative] = None
-    return {"comparison": comparison, "candidate": native_scope_revision(root), "check": check, "files": inputs}
+    inputs = {path: document_file_state(root, path) for path in sorted(paths | command_paths | {POLICY})}
+    return {"comparison": comparison, "candidate": native_scope_revision(root), "check": check, "files": inputs,
+            "index_divergent_paths": document_index_divergence(root, inputs, staged)}
 
 
 class DocumentChecks:
@@ -52,8 +85,10 @@ class DocumentChecks:
     def __init__(self, root, p, base):
         self.root = root
         self.base = base
-        self.comparison = document_comparison(root, base)
+        self.has_worktree = document_worktree(root)
+        self.comparison = document_comparison(root, base) if self.has_worktree else None
         self.diff = None
+        self.staged = set()
         self.findings = []
         self.jobs = {}
         self.untrusted_commands = set()
@@ -63,37 +98,51 @@ class DocumentChecks:
             if adopted:
                 self.unavailable()
             return
-        old = git(root, "show", f"{self.comparison}:{POLICY}", optional=True)
-        if not adopted and (not old or b'also_on_paths' not in old):
-            return
         try:
-            previous = document_policy_bindings(json.loads(old)) if old else {}
+            old = git(root, "show", f"{self.comparison}:{POLICY}", optional=True)
+            indexed = git(root, "show", f":{POLICY}", optional=True)
+            previous = document_policy_bindings(document_policy_json(old)) if old is not None else {}
+            indexed_bindings = document_policy_bindings(document_policy_json(indexed)) if indexed is not None else {}
+            policy_bytes = safe(root, POLICY).read_bytes()
+            current_policy = document_policy_json(policy_bytes) == p
+            if not adopted and not any(paths for _, paths in (*previous.values(), *indexed_bindings.values())):
+                return
             self.diff = changed_diff(root, comparison=self.comparison, required=True)
-        except (KitError, ValueError, OSError, UnicodeError) as exc:
+            staged = git_diff_entries(root, "--cached", "--ita-invisible-in-index", "HEAD")
+            self.staged = {path for _, paths in staged for path in paths}
+        except (KitError, ValueError, OSError, TypeError) as exc:
+            self.untrusted_commands = {name for name, (_, paths) in current.items() if paths}
             self.unavailable(str(exc))
             return
         changed, renames = self.diff
-        policy_bytes = safe(root, POLICY).read_bytes()
-        current_policy = json.loads(policy_bytes) == p
+        changed = set(changed) | self.staged
+        renames = set(renames) | {paths for status, paths in staged if status == "R"}
         comparison_changed = False
-        for name in sorted(previous.keys() | current.keys()):
+        for name in sorted(previous.keys() | current.keys() | indexed_bindings.keys()):
             before = previous.get(name, ({}, frozenset()))
             after = current.get(name, ({}, frozenset()))
+            index = indexed_bindings.get(name, ({}, frozenset()))
             old_hits, new_hits = before[1].intersection(changed), after[1].intersection(changed)
-            hits = old_hits | new_hits
+            index_hits = index[1].intersection(changed)
+            hits = old_hits | new_hits | index_hits
             if not hits:
                 continue
-            row = {"name": name, "required": any(check.get("required", True) for check, paths in (before, after) if paths),
+            row = {"name": name, "required": any(check.get("required", True) for check, paths in (before, after, index) if paths),
                    "matched_paths": sorted(hits), "previous_paths": sorted(old_hits), "current_paths": sorted(new_hits),
-                   "renames": [list(pair) for pair in renames if hits.intersection(pair)],
+                   "staged_paths": sorted(hits & self.staged),
+                   "renames": [list(pair) for pair in sorted(renames) if hits.intersection(pair)],
                    "base": base, "comparison": self.comparison}
             signature = None
             if current_policy and before[1] and document_binding_equal(before, after):
                 signature = self.snapshot(after[0], after[1])
                 if signature and (signature["files"][POLICY] or {}).get("sha256") != digest(policy_bytes):
                     signature = None
+                if signature and signature["index_divergent_paths"]:
+                    row["index_divergent_paths"] = signature["index_divergent_paths"]
+                    row["binding_reason"] = "The staged and worktree inputs differ; the index candidate has not been verified."
+                    signature = None
             if signature is None:
-                row["binding_reason"] = "The comparison does not authorize this exact current command and path binding, or its inputs cannot be verified."
+                row.setdefault("binding_reason", "The comparison does not authorize this exact current command and path binding, or its inputs cannot be verified.")
                 comparison_changed |= not document_binding_equal(before, after)
             self.jobs[name] = {"row": row, "check": after[0], "paths": after[1], "inputs": signature, "runs": []}
         if comparison_changed:
@@ -106,7 +155,7 @@ class DocumentChecks:
 
     def snapshot(self, check, paths):
         try:
-            return document_check_inputs(self.root, check, paths, self.comparison)
+            return document_check_inputs(self.root, check, paths, self.comparison, self.staged)
         except (KitError, OSError, ValueError, TypeError):
             return None
 
@@ -133,24 +182,71 @@ class DocumentChecks:
         return result
 
     @staticmethod
-    def invalidate(result):
+    def invalidate(result, reason="Declared inputs changed during local verification; rerun on the reviewed bytes."):
         return dict(result, status="FAIL" if result["status"] == "FAIL" else "PENDING",
-                    binding_reason="Declared inputs changed during local verification; rerun on the reviewed bytes.")
+                    binding_reason=reason)
 
-    def retained_run(self, run):
+    def retained_run(self, run, run_id=None):
         if "executed_argv" not in run:
             return run
         try:
             valid = digest(safe(self.root, run["log"]).read_bytes()) == run["log_sha256"]
         except (KitError, OSError):
             valid = False
-        if valid:
-            return run
-        return dict(run, status="FAIL" if run["status"] == "FAIL" else "PENDING",
-                    binding_reason="The command's current output log could not be verified.")
+        if not valid:
+            run = self.invalidate(run, "The command's current output log could not be verified.")
+        case = run.get("case_execution", {})
+        if case.get("report"):
+            run_id = run_id or run["run_id"]
+            try:
+                kind = case["format"]
+                suffix = "xml" if kind == "junit" else "json"
+                expected = f".ai/runtime/runs/{run_id}/{run['name']}.cases.{suffix}"
+                if case["run_id"] != run_id or case["report"] != expected or not case["sha256"]:
+                    raise KitError("Case report identity does not match the invocation")
+                execution_cases(safe(self.root, expected), kind, run_id, expected_sha=case["sha256"])
+            except (KitError, OSError, ValueError, TypeError, KeyError, ET.ParseError):
+                run = self.invalidate(run, "The command's current case report could not be verified.")
+                run["case_execution"] = dict(case, observed_status=case.get("observed_status", case["status"]),
+                                             status="PENDING", reason=run["binding_reason"])
+        return run
+
+    def retain_checks(self, checks, run_id):
+        return [self.retained_run(check, check.get("reused_run_id", run_id)) if check["name"] in self.jobs else check
+                for check in checks]
+
+    def refresh_selection(self):
+        if self.diff is None:
+            return
+        try:
+            final = DocumentChecks(self.root, policy_at(self.root), self.base)
+        except (KitError, OSError, TypeError, ValueError) as exc:
+            self.unavailable(f"Cannot recheck document selection after execution: {exc}")
+            final = None
+        stable_comparison = final and self.comparison == final.comparison and not final.findings
+        if final and not stable_comparison:
+            self.unavailable("The document comparison could not be reconfirmed after execution.")
+        if stable_comparison:
+            for name in final.jobs.keys() - self.jobs.keys():
+                job = final.jobs[name]
+                job["row"]["binding_reason"] = "The document check became applicable during verification; rerun on the resulting diff."
+                job["inputs"] = None
+                self.jobs[name] = job
+        for name, job in self.jobs.items():
+            if not job["runs"]:
+                continue
+            after = final.jobs.get(name) if stable_comparison else None
+            row = job["row"]
+            if not after or any(row[key] != after["row"][key] for key in ("matched_paths", "staged_paths", "renames")):
+                row["final_matched_paths"] = after["row"]["matched_paths"] if after else []
+                row["binding_reason"] = "Document diff selection changed during verification; rerun on the resulting diff."
+            elif job["inputs"] != after["inputs"]:
+                row["binding_reason"] = "Declared inputs changed during local verification; rerun on the reviewed bytes."
+                if reason := after["row"].get("binding_reason"):
+                    row["binding_reason"] += " " + reason
 
     def report(self, result, *, can_run):
-        if not (self.jobs or self.findings):
+        if self.diff is None and not (self.jobs or self.findings):
             return
         run_dir = None
         can_run = can_run and result.get("code") != "ambiguous-change" and not any(
@@ -162,16 +258,20 @@ class DocumentChecks:
                     run_dir = safe(self.root, ".ai/runtime/runs/documents-" + uuid.uuid4().hex[:12])
                     run_dir.mkdir(parents=True)
                 self.run(job["check"], run_dir)
+        self.refresh_selection()
+        if not (self.jobs or self.findings):
+            return
         rows = []
-        for job in self.jobs.values():
+        for name in sorted(self.jobs):
+            job = self.jobs[name]
             row = job["row"]
             required = row["required"]
             runs = job["runs"]
             if not runs:
                 row.update(status="PENDING", reason=row.get("binding_reason", "Candidate routing blocked the document check."))
             else:
-                if self.snapshot(job["check"], job["paths"]) != job["inputs"]:
-                    runs[:] = [self.invalidate(run) for run in runs]
+                if row.get("binding_reason"):
+                    runs[:] = [self.invalidate(run, row["binding_reason"]) for run in runs]
                 runs[:] = [self.retained_run(run) for run in runs]
                 state = overall(runs, []) if any(run["status"] != "NOT_RUN" for run in runs) else "NOT_RUN"
                 representative = next((run for run in runs if run["status"] == state), runs[0])

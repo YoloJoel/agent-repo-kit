@@ -203,9 +203,10 @@ raise SystemExit(0 if a.is_file() and b.is_file() and a.read_bytes() == b.read_b
     def test_checkout_without_git_does_not_infer_a_diff(self):
         (self.repo / '.git').rename(self.workspace / 'git-backup')
         self.write(self.paths[1], 'changed\n')
-        report = self.ark('check', codes=(2,))
+        report = self.ark('check', codes=(1,))
         self.assertEqual(report['document_checks'], [])
         self.assertEqual(report['document_check_findings'][0]['code'], 'document-check-comparison')
+        self.assertIn('untracked-behavior-change', {row.get('code') for row in report['changes']})
         self.assertEqual(self.executions(), [])
 
     def test_input_mutation_during_success_invalidates_the_execution(self):
@@ -315,3 +316,158 @@ raise SystemExit(0 if a.is_file() and b.is_file() and a.read_bytes() == b.read_b
                              for p in (self.repo / 'openspec/changes/archive').rglob('*') if p.is_file()}
                 self.assertTrue(published)
                 first_run = fixed['run_id']
+
+    def test_index_and_worktree_are_distinct_candidate_views(self):
+        path = self.paths[1]
+        for action in ('edit', 'delete', 'rename'):
+            with self.subTest(action=action):
+                if action == 'edit':
+                    self.write(path, 'staged breakage\n')
+                    self.git('add', path)
+                elif action == 'delete':
+                    self.git('rm', path)
+                else:
+                    self.git('mv', path, 'manual/renamed.md')
+                self.write(path, 'accepted\n')
+                row = self.document_row(self.check('PENDING'), 'PENDING')
+                self.assertIn(path, row['index_divergent_paths'])
+                self.assertIn(path, row['matched_paths'])
+                if action == 'rename':
+                    self.assertIn([path, 'manual/renamed.md'], row['renames'])
+                self.assertEqual(self.executions(), [])
+                self.git('reset', '--hard', self.base)
+        self.write('README.md', '# Independent staged change\n')
+        self.git('add', 'README.md')
+        self.write('README.md', '# Independent worktree change\n')
+        for path in self.paths:
+            self.write(path, 'matching current candidate\n')
+        self.document_row(self.check(), 'PASS')
+        checker = 'native/verify_docs.py'
+        self.write(checker, 'raise SystemExit(1)\n')
+        self.git('add', checker)
+        self.write(checker, self.validator)
+        row = self.document_row(self.check('PENDING'), 'PENDING')
+        self.assertEqual(row['index_divergent_paths'], [checker])
+        self.assertEqual(len(self.executions()), 1)
+
+    def test_running_command_cannot_create_an_unchecked_new_match(self):
+        other = 'manual/retention.md'
+        self.write(other, 'accepted\n')
+        self.write('native/verify_docs.py', self.validator.partition('raise SystemExit')[0]
+                   + "Path('manual/retention.md').write_text('invalid')\n")
+        self.write('native/check_retention.py', "from pathlib import Path\n"
+                   "raise SystemExit(Path('manual/retention.md').read_text() == 'invalid')\n")
+        path = self.repo / '.ai/policy.json'
+        policy = json.loads(path.read_bytes())
+        policy['checks'].append({'name': 'verify-retention', 'argv': ['{python}', 'native/check_retention.py'],
+                                 'also_on_paths': [other]})
+        self.write('.ai/policy.json', json.dumps(policy))
+        self.base = self.commit('Authorize independent document registrations')
+        self.write(self.paths[0], 'changed\n')
+        first = self.check('PENDING')
+        rows = {row['name']: row for row in first['document_checks']}
+        self.assertEqual(rows['verify-docs']['exit_code'], 0)
+        self.assertEqual(rows['verify-retention']['status'], 'PENDING')
+        self.assertEqual(rows['verify-retention']['matched_paths'], [other])
+        self.assertNotIn('log', rows['verify-retention'])
+        self.assertFalse(first['business_checks_executed'])
+        second = self.check('FAIL')
+        self.assertEqual({r['name']: r['status'] for r in second['document_checks']}['verify-retention'], 'FAIL')
+
+        self.git('reset', '--hard', self.base)
+        self.write('native/verify_docs.py', self.validator)
+        self.write('tests/service.py', "from pathlib import Path\n"
+                   "Path('manual/retention.md').write_text('invalid')\n")
+        policy['checks'][1], policy['checks'][2] = policy['checks'][2], policy['checks'][1]
+        policy['exclude'].append(other)
+        self.write('.ai/policy.json', json.dumps(policy))
+        self.base = self.commit('Validator runs before the business command that changes its input')
+        self.change('late-match', 'feature.py', kind='maintenance')
+        self.write('feature.py', 'VALUE = 2\n')
+        ledger = (self.repo / '.ai/established.json').read_bytes()
+        result = self.check('PENDING')
+        delivery, = result['changes']
+        self.assertEqual(delivery['status'], 'PENDING')
+        self.assertIn('document-check-selection', {f['code'] for f in delivery['findings']})
+        self.assertEqual((self.repo / '.ai/established.json').read_bytes(), ledger)
+        self.assertFalse((self.repo / 'openspec/changes/late-match/verification.json').exists())
+
+    def test_no_git_business_failure_and_success_still_execute(self):
+        from test_portable_workflows import PortableWorkflowTests
+
+        fixture = PortableWorkflowTests('test_local_directory_without_git_still_executes_business_checks')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        policy, _, _ = fixture.native()
+        original_repo = self.repo
+        self.repo = fixture.root
+        self.addCleanup(setattr, self, 'repo', original_repo)
+        self.write('manual/topic.md', 'native documents\n')
+        policy['checks'].append({'name': 'verify-docs', 'argv': ['{python}', '-c', 'print("docs consistency")'],
+                                 'also_on_paths': ['manual/topic.md']})
+        self.write('.ai/policy.json', json.dumps(policy))
+        (self.repo / '.git').rename(self.workspace / 'detached-git')
+        for number, exit_code, state, unit, args in ((4, 1, 'FAIL', 'FAIL', ('--base', 'unavailable')),
+                                                     (3, 2, 'PENDING', 'PASS', ())):
+            with self.subTest(number=number):
+                self.write('app.py', f'def scale(value):\n    return value * {number}\n')
+                result = self.ark('check', *args, codes=(exit_code,))
+                self.assertEqual(result['status'], state)
+                self.assertTrue(result['business_checks_executed'])
+                self.assertGreaterEqual(result['executed_check_count'], 1)
+                outcomes = [c['status'] for row in result['changes'] for c in row.get('checks', []) if c['name'] == 'unit']
+                self.assertEqual(outcomes, [unit])
+                self.assertEqual(result['document_check_findings'][0]['code'], 'document-check-comparison')
+
+    def test_equivalent_encoded_prior_binding_cannot_be_silently_removed(self):
+        raw = (self.repo / '.ai/policy.json').read_text()
+        self.write('.ai/policy.json', raw.replace('also_on_paths', r'also_on_\u0070aths'))
+        self.base = self.commit('Confirm the escaped but semantically identical JSON key')
+        self.write(self.paths[1], 'invalid\n')
+        first = self.document_row(self.check('FAIL'), 'FAIL')
+        self.register(None)
+        self.document_row(self.check('PENDING'), 'PENDING')
+        self.assertEqual(self.executions(), [first['run_id']])
+        ambiguous = (self.repo / '.ai/policy.json').read_text().replace(
+            '"name": "verify-docs"', '"name": "verify-docs", "also_on_paths": ["manual/events.md"], '
+            r'"also_on_\u0070aths": ["manual/subscribers.md"]')
+        self.write('.ai/policy.json', ambiguous)
+        self.base = self.commit('Fixture with ambiguous equivalent keys')
+        self.register(None)
+        self.write(self.paths[1], 'changed again\n')
+        invalid = self.check('PENDING')
+        self.assertIn('duplicate policy key', invalid['document_check_findings'][0]['message'])
+        self.assertEqual(self.executions(), [first['run_id']])
+
+    def test_required_case_evidence_remains_readable_and_bound(self):
+        self.write('native/verify_docs.py', self.validator.partition('raise SystemExit')[0]
+                   + "import json\nstatus = 'FAIL' if b.read_text() == 'failed' else 'PASS'\n"
+                   "Path(os.environ['ARK_CASE_REPORT']).write_text(json.dumps({'schema_version': 1,\n"
+                   "    'run_id': os.environ['ARK_RUN_ID'], 'cases': [{'id': 'agreement', 'status': status}]}))\n"
+                   "raise SystemExit(status == 'FAIL')\n")
+        self.write('native/finalizer.py', "import json, os\nfrom pathlib import Path\n"
+                   "path = Path(os.environ['ARK_CASE_REPORT']).with_name('verify-docs.cases.json')\n"
+                   "mode = Path('manual/mode.md').read_text()\n"
+                   "if mode == 'remove': path.unlink()\n"
+                   "if mode == 'replace':\n"
+                   "    data = json.loads(path.read_bytes())\n    data['run_id'] = 'prior'\n"
+                   "    path.write_text(json.dumps(data))\n")
+        self.register(case_report={'format': 'ark-json', 'required_cases': ['agreement']})
+        policy = json.loads((self.repo / '.ai/policy.json').read_bytes())
+        policy['checks'].append({'name': 'verify-retention', 'argv': ['{python}', 'native/finalizer.py'],
+                                 'also_on_paths': [self.paths[0]]})
+        self.write('manual/mode.md', 'retain')
+        self.write('.ai/policy.json', json.dumps(policy))
+        self.base = self.commit('Confirm the original mandatory case-report protocol')
+        self.write(self.paths[0], 'changed\n')
+        for mode, value, state in (('retain', 'fine', 'PASS'), ('remove', 'fine', 'PENDING'),
+                                   ('replace', 'fine', 'PENDING'), ('remove', 'failed', 'FAIL')):
+            with self.subTest(mode=mode, value=value):
+                self.write('manual/mode.md', mode)
+                self.write(self.paths[1], value)
+                report = self.check(state)
+                row = next(row for row in report['document_checks'] if row['name'] == 'verify-docs')
+                self.assertEqual(row['status'], state)
+                self.assertEqual(row['exit_code'], int(value == 'failed'))
+                self.assertEqual(row['log_sha256'], hashlib.sha256((self.repo / row['log']).read_bytes()).hexdigest())
+                self.assertEqual(row['case_execution']['status'], 'PASS' if mode == 'retain' else 'PENDING')

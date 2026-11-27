@@ -41,9 +41,11 @@ def impact(root, p, base=None):
 def local_check(root, p, base=None, local=True):
     findings = structure_findings(root, p)
     documents = DocumentChecks(root, p, base) if local else None
-    blocked = overall(findings, []) != "PASS" or bool(documents and documents.diff is None and documents.findings)
+    missing_base = documents and documents.comparison is None and documents.findings
+    blocked = overall(findings, []) != "PASS" or bool(missing_base and documents.has_worktree)
+    routing_base = None if missing_base and not documents.has_worktree else base
     result = ({"status": overall(findings, []), "findings": findings} if blocked
-              else ci_verify(root, p, base, local=local, documents=documents))
+              else ci_verify(root, p, routing_base, local=local, documents=documents))
     result.setdefault("findings", findings)
     result.update(created_at=now(), execution="local" if local else "ci", base=base)
     result["business_checks_executed"] = bool(result.get("executed_check_count", 0))
@@ -213,6 +215,8 @@ def ci_verify(root, p, base, local=False, documents=None):
                 light_checks.append(documents.run(check, run_dir, reuse=True) if documents else run_check(root, check, run_dir))
             elif check.get("required", True):
                 light_checks.append({"name": check["name"], "required": True, "status": "NOT_RUN", "reason": "Required outside verification needs a scoped change/evidence record."})
+        if documents:
+            light_checks = documents.retain_checks(light_checks, run_dir.name)
         if lightweight_input_signature(root, p, base) != start_signature:
             light_findings.append({"status": "FAIL", "code": "inputs-changed",
                                    "message": "Lightweight verification inputs changed while checks were running; inspect the resulting diff and rerun on the reviewed inputs."})
