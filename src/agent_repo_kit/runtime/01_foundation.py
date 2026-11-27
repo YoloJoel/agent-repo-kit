@@ -139,7 +139,7 @@ def read_json(path, default=None):
         raise KitError(f"Invalid JSON in {path}: {exc}") from exc
 
 
-def atomic(path, data, *, expected=None, expect_missing=False):
+def atomic(path, data, *, expected=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     content = data.encode("utf-8") if isinstance(data, str) else data
     fd, temporary = tempfile.mkstemp(prefix=".ark-", dir=path.parent)
@@ -150,13 +150,7 @@ def atomic(path, data, *, expected=None, expect_missing=False):
             if path.is_symlink() or not path.is_file() or path.read_bytes() != expected:
                 raise KitError(f"Concurrent content change at {path.name}; retry after reviewing the host")
             os.chmod(temporary, path.stat().st_mode & 0o777)
-        if expect_missing:
-            try:
-                os.link(temporary, path)
-            except FileExistsError as exc:
-                raise KitError(f"Concurrent content change at {path.name}; the target now exists") from exc
-        else:
-            os.replace(temporary, path)
+        os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -178,17 +172,94 @@ def lock(root, name="mutation"):
         path.unlink(missing_ok=True)
 
 
+class GuardedPublication:
+    """Park the inode actually displaced, then fill the vacant path without clobbering."""
+
+    def __init__(self, path, before, content):
+        self.path = path
+        self.before = before
+        self.content = content
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.holding = Path(tempfile.mkdtemp(prefix=".ark-recovery-", dir=path.parent))
+        self.previous = self.holding / "previous"
+        self.candidate = self.holding / "candidate" if content is not None else None
+        self.keep = False
+
+    def replace(self, expected, replacement, parked, *, generated=False):
+        moved = False
+        try:
+            if expected is not None:
+                os.replace(self.path, parked)
+                moved = True
+                if not self.matches(parked, expected):
+                    if generated:
+                        reviewed = self.holding / "reviewed"
+                        reviewed.write_bytes(expected)
+                        self.keep = True
+                        raise KitError(f"Concurrent content change at {self.path}; the reviewed version is at {reviewed}")
+                    raise KitError(f"Concurrent content change at {self.path}")
+                if generated:
+                    replacement.chmod(parked.stat().st_mode & 0o777)
+            if replacement is not None:
+                os.link(replacement, self.path, follow_symlinks=False)
+        except BaseException as error:
+            if moved:
+                try:
+                    os.link(parked, self.path, follow_symlinks=False)
+                    parked.unlink()
+                except OSError:
+                    self.keep = True
+                    raise KitError(f"Publication conflict at {self.path}; recover the displaced version from {parked}") from error
+            if isinstance(error, (FileExistsError, FileNotFoundError)):
+                raise KitError(f"Concurrent content change at {self.path}; review the current file") from error
+            raise
+
+    @staticmethod
+    def matches(path, expected):
+        return not path.is_symlink() and path.is_file() and path.read_bytes() == expected
+
+    def publish(self):
+        if self.candidate is not None:
+            fd = os.open(self.candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(self.content)
+        self.replace(self.before, self.candidate, self.previous, generated=self.candidate is not None)
+
+    def verify_displaced(self):
+        if self.before is not None and not self.matches(self.previous, self.before):
+            raise KitError(f"Concurrent edit to the displaced version of {self.path}; restoring it")
+
+    def rollback(self):
+        original = self.previous if self.before is not None else None
+        try:
+            self.replace(self.content, original, self.holding / "outgoing")
+        except (KitError, OSError) as error:
+            if original is not None:
+                self.keep = True
+            location = str(self.holding) if self.keep else str(self.path)
+            raise KitError(f"Review {self.path}; recovery material is at {location}") from error
+
+    def close(self):
+        if self.keep:
+            if self.candidate is not None:
+                self.candidate.unlink(missing_ok=True)
+        else:
+            shutil.rmtree(self.holding)
+
+
 def transact(root, writes, *, expected=None):
     """Preflight all destinations and restore only this operation on write failure."""
     paths = {relative: safe(root, relative) for relative in writes}
-    before = {}
+    guards = dict(expected or {})
+    before = dict(guards)
     for relative, path in paths.items():
         if path.exists() and not path.is_file():
             raise KitError(f"Expected a file at {relative}")
-        before[relative] = path.read_bytes() if path.exists() else None
+        if relative not in before:
+            before[relative] = path.read_bytes() if path.exists() else None
     changed = []
-    guards = dict(expected or {})
-    applied = {}
+    publications = {}
+    other_writes = {}
 
     def check_guards():
         for relative, content in guards.items():
@@ -204,41 +275,48 @@ def transact(root, writes, *, expected=None):
                 check_guards()
             content = data.encode("utf-8") if isinstance(data, str) else data
             if before[relative] != content:
-                if content is None:
+                if relative in guards:
+                    publication = publications[relative] = GuardedPublication(paths[relative], before[relative], content)
+                    publication.publish()
+                    guards[relative] = content
+                elif content is None:
                     paths[relative].unlink(missing_ok=True)
-                elif relative in guards:
-                    atomic(paths[relative], content, expected=guards[relative], expect_missing=guards[relative] is None)
                 else:
                     atomic(paths[relative], content)
+                if expected is not None and relative not in publications:
+                    other_writes[relative] = content
                 changed.append(relative)
-                applied[relative] = content
-                if relative in guards:
-                    guards[relative] = content
         check_guards()
+        for publication in publications.values():
+            publication.verify_displaced()
     except BaseException as error:
         unresolved = []
         for relative in reversed(changed):
-            if expected is not None:
-                try:
-                    path = safe(root, relative)
-                    current = path.read_bytes() if path.is_file() else None
-                    if current != applied[relative] or (current is None and path.exists()):
-                        unresolved.append(relative)
-                    elif before[relative] is None:
-                        path.unlink(missing_ok=True)
-                    else:
-                        atomic(path, before[relative], expected=current, expect_missing=current is None)
-                except (OSError, KitError):
+            try:
+                if relative in publications:
+                    safe(root, relative)
+                    publications[relative].rollback()
+                elif relative in other_writes:
+                    recovery = publications[relative] = GuardedPublication(
+                        safe(root, relative), other_writes[relative], before[relative])
+                    recovery.publish()
+                elif before[relative] is None:
+                    paths[relative].unlink(missing_ok=True)
+                else:
+                    atomic(paths[relative], before[relative])
+            except (OSError, KitError) as recovery:
+                if relative in publications:
+                    publication = publications[relative]
+                    publication.keep = publication.keep or publication.previous.exists()
+                    unresolved.append(f"{relative} ({publication.holding if publication.keep else recovery})")
+                else:
                     unresolved.append(relative)
-                continue
-            if before[relative] is None:
-                paths[relative].unlink(missing_ok=True)
-            else:
-                atomic(paths[relative], before[relative])
         if unresolved:
-            raise KitError(f"Write failed and these files need recovery: {', '.join(unresolved)}. "
-                           "Concurrent edits were preserved. Restore the reviewed versions and retry.") from error
+            raise KitError(f"Write failed ({error}); review these recovery paths: {', '.join(unresolved)}") from error
         raise
+    finally:
+        for publication in publications.values():
+            publication.close()
     return changed
 
 

@@ -139,7 +139,7 @@ def read_json(path, default=None):
         raise KitError(f"Invalid JSON in {path}: {exc}") from exc
 
 
-def atomic(path, data, *, expected=None, expect_missing=False):
+def atomic(path, data, *, expected=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     content = data.encode("utf-8") if isinstance(data, str) else data
     fd, temporary = tempfile.mkstemp(prefix=".ark-", dir=path.parent)
@@ -150,13 +150,7 @@ def atomic(path, data, *, expected=None, expect_missing=False):
             if path.is_symlink() or not path.is_file() or path.read_bytes() != expected:
                 raise KitError(f"Concurrent content change at {path.name}; retry after reviewing the host")
             os.chmod(temporary, path.stat().st_mode & 0o777)
-        if expect_missing:
-            try:
-                os.link(temporary, path)
-            except FileExistsError as exc:
-                raise KitError(f"Concurrent content change at {path.name}; the target now exists") from exc
-        else:
-            os.replace(temporary, path)
+        os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -178,17 +172,94 @@ def lock(root, name="mutation"):
         path.unlink(missing_ok=True)
 
 
+class GuardedPublication:
+    """Park the inode actually displaced, then fill the vacant path without clobbering."""
+
+    def __init__(self, path, before, content):
+        self.path = path
+        self.before = before
+        self.content = content
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.holding = Path(tempfile.mkdtemp(prefix=".ark-recovery-", dir=path.parent))
+        self.previous = self.holding / "previous"
+        self.candidate = self.holding / "candidate" if content is not None else None
+        self.keep = False
+
+    def replace(self, expected, replacement, parked, *, generated=False):
+        moved = False
+        try:
+            if expected is not None:
+                os.replace(self.path, parked)
+                moved = True
+                if not self.matches(parked, expected):
+                    if generated:
+                        reviewed = self.holding / "reviewed"
+                        reviewed.write_bytes(expected)
+                        self.keep = True
+                        raise KitError(f"Concurrent content change at {self.path}; the reviewed version is at {reviewed}")
+                    raise KitError(f"Concurrent content change at {self.path}")
+                if generated:
+                    replacement.chmod(parked.stat().st_mode & 0o777)
+            if replacement is not None:
+                os.link(replacement, self.path, follow_symlinks=False)
+        except BaseException as error:
+            if moved:
+                try:
+                    os.link(parked, self.path, follow_symlinks=False)
+                    parked.unlink()
+                except OSError:
+                    self.keep = True
+                    raise KitError(f"Publication conflict at {self.path}; recover the displaced version from {parked}") from error
+            if isinstance(error, (FileExistsError, FileNotFoundError)):
+                raise KitError(f"Concurrent content change at {self.path}; review the current file") from error
+            raise
+
+    @staticmethod
+    def matches(path, expected):
+        return not path.is_symlink() and path.is_file() and path.read_bytes() == expected
+
+    def publish(self):
+        if self.candidate is not None:
+            fd = os.open(self.candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(self.content)
+        self.replace(self.before, self.candidate, self.previous, generated=self.candidate is not None)
+
+    def verify_displaced(self):
+        if self.before is not None and not self.matches(self.previous, self.before):
+            raise KitError(f"Concurrent edit to the displaced version of {self.path}; restoring it")
+
+    def rollback(self):
+        original = self.previous if self.before is not None else None
+        try:
+            self.replace(self.content, original, self.holding / "outgoing")
+        except (KitError, OSError) as error:
+            if original is not None:
+                self.keep = True
+            location = str(self.holding) if self.keep else str(self.path)
+            raise KitError(f"Review {self.path}; recovery material is at {location}") from error
+
+    def close(self):
+        if self.keep:
+            if self.candidate is not None:
+                self.candidate.unlink(missing_ok=True)
+        else:
+            shutil.rmtree(self.holding)
+
+
 def transact(root, writes, *, expected=None):
     """Preflight all destinations and restore only this operation on write failure."""
     paths = {relative: safe(root, relative) for relative in writes}
-    before = {}
+    guards = dict(expected or {})
+    before = dict(guards)
     for relative, path in paths.items():
         if path.exists() and not path.is_file():
             raise KitError(f"Expected a file at {relative}")
-        before[relative] = path.read_bytes() if path.exists() else None
+        if relative not in before:
+            before[relative] = path.read_bytes() if path.exists() else None
     changed = []
-    guards = dict(expected or {})
-    applied = {}
+    publications = {}
+    other_writes = {}
 
     def check_guards():
         for relative, content in guards.items():
@@ -204,41 +275,48 @@ def transact(root, writes, *, expected=None):
                 check_guards()
             content = data.encode("utf-8") if isinstance(data, str) else data
             if before[relative] != content:
-                if content is None:
+                if relative in guards:
+                    publication = publications[relative] = GuardedPublication(paths[relative], before[relative], content)
+                    publication.publish()
+                    guards[relative] = content
+                elif content is None:
                     paths[relative].unlink(missing_ok=True)
-                elif relative in guards:
-                    atomic(paths[relative], content, expected=guards[relative], expect_missing=guards[relative] is None)
                 else:
                     atomic(paths[relative], content)
+                if expected is not None and relative not in publications:
+                    other_writes[relative] = content
                 changed.append(relative)
-                applied[relative] = content
-                if relative in guards:
-                    guards[relative] = content
         check_guards()
+        for publication in publications.values():
+            publication.verify_displaced()
     except BaseException as error:
         unresolved = []
         for relative in reversed(changed):
-            if expected is not None:
-                try:
-                    path = safe(root, relative)
-                    current = path.read_bytes() if path.is_file() else None
-                    if current != applied[relative] or (current is None and path.exists()):
-                        unresolved.append(relative)
-                    elif before[relative] is None:
-                        path.unlink(missing_ok=True)
-                    else:
-                        atomic(path, before[relative], expected=current, expect_missing=current is None)
-                except (OSError, KitError):
+            try:
+                if relative in publications:
+                    safe(root, relative)
+                    publications[relative].rollback()
+                elif relative in other_writes:
+                    recovery = publications[relative] = GuardedPublication(
+                        safe(root, relative), other_writes[relative], before[relative])
+                    recovery.publish()
+                elif before[relative] is None:
+                    paths[relative].unlink(missing_ok=True)
+                else:
+                    atomic(paths[relative], before[relative])
+            except (OSError, KitError) as recovery:
+                if relative in publications:
+                    publication = publications[relative]
+                    publication.keep = publication.keep or publication.previous.exists()
+                    unresolved.append(f"{relative} ({publication.holding if publication.keep else recovery})")
+                else:
                     unresolved.append(relative)
-                continue
-            if before[relative] is None:
-                paths[relative].unlink(missing_ok=True)
-            else:
-                atomic(paths[relative], before[relative])
         if unresolved:
-            raise KitError(f"Write failed and these files need recovery: {', '.join(unresolved)}. "
-                           "Concurrent edits were preserved. Restore the reviewed versions and retry.") from error
+            raise KitError(f"Write failed ({error}); review these recovery paths: {', '.join(unresolved)}") from error
         raise
+    finally:
+        for publication in publications.values():
+            publication.close()
     return changed
 
 
@@ -910,12 +988,13 @@ def init_repo(root, mode="auto", agents=None, hooks=False, ci=False, upgrade=Fal
             manifest[DECISION_WRITER] = old_manifest[DECISION_WRITER]
         elif (first_install and not {"questions", "decision_view", "decision_details"}.intersection(p["paths"])
               and not any(safe(root, path).exists() for path in roles.values())):
-            roles = decision_destinations(root, p)
-            guards = dict.fromkeys((*roles.values(), POLICY, MANIFEST))
-            empty = dump({"schema_version": 1, "questions": []})
-            writes[roles["source"]] = empty
-            manifest[DECISION_WRITER] = decision_manifest_record(
-                "installation", roles, {**guards, roles["source"]: empty.encode("utf-8")})
+            eligible = decision_destinations(root, p, optional=True)
+            if eligible is not None:
+                guards = dict.fromkeys((*eligible.values(), POLICY, MANIFEST))
+                empty = dump({"schema_version": 1, "questions": []})
+                writes[eligible["source"]] = empty
+                manifest[DECISION_WRITER] = decision_manifest_record(
+                    "installation", eligible, {**guards, eligible["source"]: empty.encode("utf-8")})
         writes[MANIFEST] = dump(manifest)
         changed = transact(root, writes, expected=guards)
         if p["mode"] == "existing":
@@ -4760,7 +4839,7 @@ def decision_paths(p):
                                        ("details", "decision_details", "decision-details.md"))}
 
 
-def decision_destinations(root, p):
+def decision_destinations(root, p, *, optional=False):
     roles = decision_paths(p)
     paths = tuple(roles.values())
     for index, path in enumerate(paths):
@@ -4777,6 +4856,8 @@ def decision_destinations(root, p):
     protected = {repository_path(path).as_posix() for path in protected}
     for role, relative in roles.items():
         if any(under(relative, path) or under(path, relative) for path in protected):
+            if optional:
+                return None
             raise KitError(f"Decision {role} targets a protected project asset: {relative}")
         path = safe(root, relative)
         if (path.exists() and (not path.is_file() or path.stat().st_nlink != 1)
@@ -4881,7 +4962,64 @@ def decision_manifest_record(origin, roles, snapshot):
     return {"origin": origin, "files": decision_bindings(roles, snapshot)}
 
 
-def require_decision_writer(manifest, roles, snapshot):
+def decision_checkout_matches(root, snapshot, bindings):
+    """Prove an exact EOL conversion of an authorized blob using committed attributes."""
+    if any(snapshot[path] is None or not isinstance(sha, str) for path, sha in bindings.items()):
+        return False
+    attributes = {(parent / ".gitattributes").as_posix()
+                  for path in bindings for parent in PurePosixPath(path).parents}
+    paths = bindings.keys() | attributes
+    revision = native_scope_revision(root)
+    if not revision:
+        return False
+    try:
+        committed = {}
+        entries = git(root, "--literal-pathspecs", "ls-tree", "-r", "-z", revision, "--", *sorted(paths))
+        for entry in entries.split(b"\0"):
+            if entry:
+                header, name = entry.split(b"\t", 1)
+                mode, _, object_id = header.split()
+                committed[os.fsdecode(name)] = (mode, object_id)
+        with tempfile.TemporaryDirectory(prefix="ark-decision-checkout-") as temporary:
+            index = StagedCheckoutTree(root, Path(temporary), paths)
+            if committed != index.entries:
+                return False
+            attribute_bytes = {path: decision_file_bytes(root, path) for path in attributes}
+            with index.read_inputs():
+                for path, content in attribute_bytes.items():
+                    mode, object_id = committed.get(path, (None, None))
+                    if mode is None and content is None:
+                        continue
+                    if mode not in index.regular:
+                        return False
+                    raw = index.raw_blob(object_id)
+                    if raw != content and (b"\r" in raw or raw.replace(b"\n", b"\r\n") != content
+                                           or index.checkout_attributes(path).get(b"eol") != b"crlf"
+                                           or index.checkout_bytes(path, object_id) != content):
+                        return False
+                for path, approved in bindings.items():
+                    mode, object_id = committed.get(path, (None, None))
+                    if mode not in index.regular or (mode == b"100755") != bool(safe(root, path).stat().st_mode & 0o111):
+                        return False
+                    blob = index.raw_blob(object_id)
+                    if b"\r" in blob or b"\n" not in blob:
+                        return False
+                    crlf = blob.replace(b"\n", b"\r\n")
+                    checkout = index.checkout_attributes(path)
+                    pair = {b"crlf": (blob, crlf), b"lf": (crlf, blob)}.get(checkout.get(b"eol"))
+                    if (checkout.get(b"text") == b"unset" or pair is None or digest(pair[0]) != approved
+                            or pair[1] != snapshot[path]
+                            or index.checkout_bytes(path, object_id) != snapshot[path]):
+                        return False
+        if native_scope_revision(root) != revision:
+            return False
+    except (KitError, LegacyFingerprintUnavailable, OSError, ValueError):
+        return False
+    snapshot.update(attribute_bytes)
+    return True
+
+
+def require_decision_writer(root, manifest, roles, snapshot):
     record = manifest.get(DECISION_WRITER)
     if not isinstance(record, dict) or record.get("origin") not in ("installation", "explicit-migration"):
         raise decision_unowned(roles["source"])
@@ -4889,13 +5027,18 @@ def require_decision_writer(manifest, roles, snapshot):
     if not isinstance(bound, dict) or set(bound) != set(roles):
         raise decision_unowned(roles["source"])
     expected = decision_bindings(roles, snapshot)
+    conversions = {}
     for role, binding in expected.items():
         actual = bound[role]
-        if not isinstance(actual, dict) or actual.get("path") != binding["path"]:
+        if not isinstance(actual, dict) or set(actual) != {"path", "sha256"} or actual["path"] != binding["path"]:
             raise KitError(f"Decision {role} mapping no longer matches the installed write authorization: {binding['path']}")
         if actual != binding or role == "source" and binding["sha256"] is None:
-            raise KitError(f"Decision {role} changed or its reviewed bytes are unavailable: {binding['path']}. "
-                           "Preserve the file and restore the authorized version before retrying.")
+            conversions[role] = actual
+    if conversions and not decision_checkout_matches(root, snapshot, {binding["path"]: binding["sha256"]
+                                                                        for binding in conversions.values()}):
+        role, binding = next(iter(conversions.items()))
+        raise KitError(f"Decision {role} changed or its reviewed bytes are unavailable: {binding['path']}. "
+                       "Preserve the file and restore the authorized version before retrying.")
     return record["origin"]
 
 
@@ -4912,13 +5055,14 @@ def decision_migrate(root, p, confirmation=None):
             raise KitError(f"Decision migration for {source} is stale; inspect ark decision migrate again")
         changed = False
         if DECISION_WRITER in manifest:
-            require_decision_writer(manifest, roles, snapshot)
+            require_decision_writer(root, manifest, roles, snapshot)
         else:
-            views = render_decision_views(source, ledger)
-            for role, content in views.items():
-                path = roles[role]
-                if snapshot[path] is not None and snapshot[path] != content.encode("utf-8"):
-                    raise KitError(f"Preserve the existing view at {path}; choose an unused mapped path before migration")
+            views = {roles[role]: content.encode("utf-8") for role, content in render_decision_views(source, ledger).items()}
+            conversions = {path: digest(content) for path, content in views.items()
+                           if snapshot[path] is not None and snapshot[path] != content}
+            if conversions and not decision_checkout_matches(root, snapshot, conversions):
+                raise KitError(f"Preserve the existing views at {', '.join(conversions)}; "
+                               "choose unused mapped paths before migration")
             if confirmation is not None:
                 manifest[DECISION_WRITER] = decision_manifest_record("explicit-migration", roles, snapshot)
                 transact(root, {MANIFEST: dump(manifest)}, expected=snapshot)
@@ -4950,7 +5094,7 @@ def decision_record(root, p, identity, category=None, question=None, scope=None,
     with lock(root):
         roles, snapshot, manifest = decision_snapshot(root, p)
         path = roles["source"]
-        origin = require_decision_writer(manifest, roles, snapshot)
+        origin = require_decision_writer(root, manifest, roles, snapshot)
         ledger = kit_decision_ledger(snapshot[path]) if path.endswith(".json") else None
         if ledger is None:
             raise decision_unowned(path)

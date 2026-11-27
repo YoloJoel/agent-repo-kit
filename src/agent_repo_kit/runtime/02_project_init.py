@@ -470,12 +470,13 @@ def init_repo(root, mode="auto", agents=None, hooks=False, ci=False, upgrade=Fal
             manifest[DECISION_WRITER] = old_manifest[DECISION_WRITER]
         elif (first_install and not {"questions", "decision_view", "decision_details"}.intersection(p["paths"])
               and not any(safe(root, path).exists() for path in roles.values())):
-            roles = decision_destinations(root, p)
-            guards = dict.fromkeys((*roles.values(), POLICY, MANIFEST))
-            empty = dump({"schema_version": 1, "questions": []})
-            writes[roles["source"]] = empty
-            manifest[DECISION_WRITER] = decision_manifest_record(
-                "installation", roles, {**guards, roles["source"]: empty.encode("utf-8")})
+            eligible = decision_destinations(root, p, optional=True)
+            if eligible is not None:
+                guards = dict.fromkeys((*eligible.values(), POLICY, MANIFEST))
+                empty = dump({"schema_version": 1, "questions": []})
+                writes[eligible["source"]] = empty
+                manifest[DECISION_WRITER] = decision_manifest_record(
+                    "installation", eligible, {**guards, eligible["source"]: empty.encode("utf-8")})
         writes[MANIFEST] = dump(manifest)
         changed = transact(root, writes, expected=guards)
         if p["mode"] == "existing":

@@ -10,7 +10,7 @@ def decision_paths(p):
                                        ("details", "decision_details", "decision-details.md"))}
 
 
-def decision_destinations(root, p):
+def decision_destinations(root, p, *, optional=False):
     roles = decision_paths(p)
     paths = tuple(roles.values())
     for index, path in enumerate(paths):
@@ -27,6 +27,8 @@ def decision_destinations(root, p):
     protected = {repository_path(path).as_posix() for path in protected}
     for role, relative in roles.items():
         if any(under(relative, path) or under(path, relative) for path in protected):
+            if optional:
+                return None
             raise KitError(f"Decision {role} targets a protected project asset: {relative}")
         path = safe(root, relative)
         if (path.exists() and (not path.is_file() or path.stat().st_nlink != 1)
@@ -131,7 +133,64 @@ def decision_manifest_record(origin, roles, snapshot):
     return {"origin": origin, "files": decision_bindings(roles, snapshot)}
 
 
-def require_decision_writer(manifest, roles, snapshot):
+def decision_checkout_matches(root, snapshot, bindings):
+    """Prove an exact EOL conversion of an authorized blob using committed attributes."""
+    if any(snapshot[path] is None or not isinstance(sha, str) for path, sha in bindings.items()):
+        return False
+    attributes = {(parent / ".gitattributes").as_posix()
+                  for path in bindings for parent in PurePosixPath(path).parents}
+    paths = bindings.keys() | attributes
+    revision = native_scope_revision(root)
+    if not revision:
+        return False
+    try:
+        committed = {}
+        entries = git(root, "--literal-pathspecs", "ls-tree", "-r", "-z", revision, "--", *sorted(paths))
+        for entry in entries.split(b"\0"):
+            if entry:
+                header, name = entry.split(b"\t", 1)
+                mode, _, object_id = header.split()
+                committed[os.fsdecode(name)] = (mode, object_id)
+        with tempfile.TemporaryDirectory(prefix="ark-decision-checkout-") as temporary:
+            index = StagedCheckoutTree(root, Path(temporary), paths)
+            if committed != index.entries:
+                return False
+            attribute_bytes = {path: decision_file_bytes(root, path) for path in attributes}
+            with index.read_inputs():
+                for path, content in attribute_bytes.items():
+                    mode, object_id = committed.get(path, (None, None))
+                    if mode is None and content is None:
+                        continue
+                    if mode not in index.regular:
+                        return False
+                    raw = index.raw_blob(object_id)
+                    if raw != content and (b"\r" in raw or raw.replace(b"\n", b"\r\n") != content
+                                           or index.checkout_attributes(path).get(b"eol") != b"crlf"
+                                           or index.checkout_bytes(path, object_id) != content):
+                        return False
+                for path, approved in bindings.items():
+                    mode, object_id = committed.get(path, (None, None))
+                    if mode not in index.regular or (mode == b"100755") != bool(safe(root, path).stat().st_mode & 0o111):
+                        return False
+                    blob = index.raw_blob(object_id)
+                    if b"\r" in blob or b"\n" not in blob:
+                        return False
+                    crlf = blob.replace(b"\n", b"\r\n")
+                    checkout = index.checkout_attributes(path)
+                    pair = {b"crlf": (blob, crlf), b"lf": (crlf, blob)}.get(checkout.get(b"eol"))
+                    if (checkout.get(b"text") == b"unset" or pair is None or digest(pair[0]) != approved
+                            or pair[1] != snapshot[path]
+                            or index.checkout_bytes(path, object_id) != snapshot[path]):
+                        return False
+        if native_scope_revision(root) != revision:
+            return False
+    except (KitError, LegacyFingerprintUnavailable, OSError, ValueError):
+        return False
+    snapshot.update(attribute_bytes)
+    return True
+
+
+def require_decision_writer(root, manifest, roles, snapshot):
     record = manifest.get(DECISION_WRITER)
     if not isinstance(record, dict) or record.get("origin") not in ("installation", "explicit-migration"):
         raise decision_unowned(roles["source"])
@@ -139,13 +198,18 @@ def require_decision_writer(manifest, roles, snapshot):
     if not isinstance(bound, dict) or set(bound) != set(roles):
         raise decision_unowned(roles["source"])
     expected = decision_bindings(roles, snapshot)
+    conversions = {}
     for role, binding in expected.items():
         actual = bound[role]
-        if not isinstance(actual, dict) or actual.get("path") != binding["path"]:
+        if not isinstance(actual, dict) or set(actual) != {"path", "sha256"} or actual["path"] != binding["path"]:
             raise KitError(f"Decision {role} mapping no longer matches the installed write authorization: {binding['path']}")
         if actual != binding or role == "source" and binding["sha256"] is None:
-            raise KitError(f"Decision {role} changed or its reviewed bytes are unavailable: {binding['path']}. "
-                           "Preserve the file and restore the authorized version before retrying.")
+            conversions[role] = actual
+    if conversions and not decision_checkout_matches(root, snapshot, {binding["path"]: binding["sha256"]
+                                                                        for binding in conversions.values()}):
+        role, binding = next(iter(conversions.items()))
+        raise KitError(f"Decision {role} changed or its reviewed bytes are unavailable: {binding['path']}. "
+                       "Preserve the file and restore the authorized version before retrying.")
     return record["origin"]
 
 
@@ -162,13 +226,14 @@ def decision_migrate(root, p, confirmation=None):
             raise KitError(f"Decision migration for {source} is stale; inspect ark decision migrate again")
         changed = False
         if DECISION_WRITER in manifest:
-            require_decision_writer(manifest, roles, snapshot)
+            require_decision_writer(root, manifest, roles, snapshot)
         else:
-            views = render_decision_views(source, ledger)
-            for role, content in views.items():
-                path = roles[role]
-                if snapshot[path] is not None and snapshot[path] != content.encode("utf-8"):
-                    raise KitError(f"Preserve the existing view at {path}; choose an unused mapped path before migration")
+            views = {roles[role]: content.encode("utf-8") for role, content in render_decision_views(source, ledger).items()}
+            conversions = {path: digest(content) for path, content in views.items()
+                           if snapshot[path] is not None and snapshot[path] != content}
+            if conversions and not decision_checkout_matches(root, snapshot, conversions):
+                raise KitError(f"Preserve the existing views at {', '.join(conversions)}; "
+                               "choose unused mapped paths before migration")
             if confirmation is not None:
                 manifest[DECISION_WRITER] = decision_manifest_record("explicit-migration", roles, snapshot)
                 transact(root, {MANIFEST: dump(manifest)}, expected=snapshot)
@@ -200,7 +265,7 @@ def decision_record(root, p, identity, category=None, question=None, scope=None,
     with lock(root):
         roles, snapshot, manifest = decision_snapshot(root, p)
         path = roles["source"]
-        origin = require_decision_writer(manifest, roles, snapshot)
+        origin = require_decision_writer(root, manifest, roles, snapshot)
         ledger = kit_decision_ledger(snapshot[path]) if path.endswith(".json") else None
         if ledger is None:
             raise decision_unowned(path)

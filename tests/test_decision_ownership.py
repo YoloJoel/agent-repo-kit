@@ -30,8 +30,8 @@ class DecisionOwnershipTests(RepositoryCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(json.loads(result.stdout)['entry'], 'installed-skill')
 
-    def ark(self, *args, exit_code=0):
-        result = subprocess.run((sys.executable, '-I', '-S', 'hack/ai/ark.py', *args), cwd=self.root,
+    def ark(self, *args, exit_code=0, root=None):
+        result = subprocess.run((sys.executable, '-I', '-S', 'hack/ai/ark.py', *args), cwd=root or self.root,
                                 capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, exit_code, result.stdout + result.stderr)
         return json.loads(result.stdout)
@@ -188,16 +188,176 @@ class DecisionOwnershipTests(RepositoryCase):
         self.assertIn('Q-8', (self.root / alternate).read_text())
         self.assertEqual((self.root / self.roles[1]).read_bytes(), manual)
 
+    def test_protected_baseline_installs_without_opt_in_to_decision_writes(self):
+        source = 'docs/decisions/evidence/questions.json'
+        for explicit in (False, True):
+            with self.subTest(explicit=explicit), TemporaryDirectory() as folder:
+                original = self.root
+                self.root = Path(folder)
+                try:
+                    self.write('app.py', 'VALUE = 2\n')
+                    baseline = self.write('docs/decisions/evidence/note.md', 'Existing facts')
+                    adr_text = ('# ADR-0001 Native decision\n\nStatus: Accepted\n\n## Context\nProject facts.\n\n'
+                                '## Decision\nKeep review.\n\n## Alternatives\nInline.\n\n## Consequences\nRetain evidence.\n')
+                    adr = self.write('architecture/adr/0001.md', adr_text)
+                    mappings = ['--path', 'baseline=docs/decisions/evidence', '--path', 'adr=architecture/adr']
+                    if explicit:
+                        mappings += ['--path', 'questions=' + source]
+                    self.install(*mappings)
+                    self.assertEqual(baseline.read_bytes(), b'Existing facts')
+                    self.assertEqual(adr.read_bytes(), adr_text.encode())
+                    self.assertFalse((self.root / source).exists())
+                    self.assertNotIn('decision_writer', kit.read_json(self.root / kit.MANIFEST))
+                    self.assertEqual(self.ark('decision', 'list', exit_code=2)['path'], source)
+                    self.assertIn('protected project asset', self.ark(*self.add, exit_code=1)['error'])
+                finally:
+                    self.root = original
+
+    def test_cold_versioned_eol_uses_exact_checkout_bytes_and_rejects_an_edit(self):
+        self.git_start()
+        self.write('app.py', 'VALUE = 2\n')
+        self.write('.gitattributes', '* text eol=crlf\n')
+        self.run_git('add', '.')
+        self.run_git('commit', '-qm', 'Version the checkout attributes')
+        self.install()
+        self.ark(*self.add)
+        self.run_git('add', '.')
+        self.run_git('commit', '-qm', 'Record decision')
+        with TemporaryDirectory() as folder:
+            cold = Path(folder) / 'cold'
+            self.run_git('clone', '--quiet', '--no-local', str(self.root), str(cold))
+            self.assertFalse((cold / '.ai/runtime').exists())
+            self.assertEqual(subprocess.check_output(['git', '-C', str(cold), 'status', '--porcelain']), b'')
+            summary = cold / self.roles[1]
+            crlf = summary.read_bytes()
+            self.assertIn(b'\r\n', crlf)
+            plan = self.ark('decision', 'migrate', root=cold)
+            self.assertFalse(plan['changed'])
+            manifest = (cold / kit.MANIFEST).read_bytes()
+            attrs = cold / '.gitattributes'
+            original_attrs = attrs.read_bytes()
+            attrs.write_bytes(original_attrs + b'# uncommitted policy\n')
+            self.ark(*self.resolve, root=cold, exit_code=1)
+            self.assertEqual(summary.read_bytes(), crlf)
+            attrs.write_bytes(original_attrs)
+            summary.write_bytes(crlf + b'Staged human edit\r\n')
+            subprocess.run(['git', '-C', str(cold), 'add', self.roles[1]], check=True)
+            summary.write_bytes(crlf)
+            self.ark(*self.resolve, root=cold, exit_code=1)
+            self.assertEqual(summary.read_bytes(), crlf)
+            subprocess.run(['git', '-C', str(cold), 'reset', '--quiet', 'HEAD', '--', self.roles[1]], check=True)
+            legacy = json.loads(manifest)
+            legacy.pop('decision_writer')
+            (cold / kit.MANIFEST).write_text(kit.dump(legacy), encoding='utf-8')
+            adoption = self.ark('decision', 'migrate', root=cold)
+            self.assertTrue(self.ark('decision', 'migrate', '--confirm', adoption['confirmation'], root=cold)['changed'])
+            self.assertEqual(summary.read_bytes(), crlf)
+            (cold / kit.MANIFEST).write_bytes(manifest)
+            edited = crlf + b'Human edit\r\n'
+            summary.write_bytes(edited)
+            self.ark(*self.resolve, root=cold, exit_code=1)
+            self.assertEqual(summary.read_bytes(), edited)
+            summary.write_bytes(crlf)
+            self.ark(*self.resolve, root=cold)
+            self.assertEqual(self.ark('decision', 'list', root=cold)['questions'][0]['status'], 'resolved')
+
+    def test_actual_displacement_and_rollback_never_discard_editor_bytes(self):
+        self.write('app.py', 'VALUE = 2\n')
+        p = self.initialize()
+        kit.decision_record(self.root, p, 'Q-8', 'fact', 'Which order?', ['app.py'])
+        before = self.snapshot()
+        summary = self.root / self.roles[1]
+        manifest = self.root / kit.MANIFEST
+        manual = b'Editor saved at the publication boundary\r\n'
+        real_replace = os.replace
+        real_link = os.link
+
+        for during_rollback in (False, True):
+            with self.subTest(during_rollback=during_rollback):
+                trace = []
+
+                def edit_before_move(source, target):
+                    if (summary in (Path(source), Path(target)) and 'edit' not in trace
+                            and ('failed' in trace) == during_rollback):
+                        summary.write_bytes(manual)
+                        trace.append('edit')
+                    if Path(target) == manifest and during_rollback and 'failed' not in trace:
+                        trace.append('failed')
+                        raise OSError('Injected manifest failure')
+                    return real_replace(source, target)
+
+                def fail_new_manifest(source, target, **kwargs):
+                    if Path(target) == manifest and during_rollback and 'failed' not in trace:
+                        trace.append('failed')
+                        raise OSError('Injected manifest failure')
+                    return real_link(source, target, **kwargs)
+
+                with patch.object(kit.os, 'replace', side_effect=edit_before_move), \
+                        patch.object(kit.os, 'link', side_effect=fail_new_manifest):
+                    with self.assertRaisesRegex(kit.KitError, 'Concurrent|recovery'):
+                        kit.decision_record(self.root, p, 'Q-8', outcome='Keep order', reviewer='fixture', evidence=['app.py'])
+                self.assertEqual(trace, ['failed', 'edit'] if during_rollback else ['edit'])
+                self.assertEqual(self.snapshot(), {**before, self.roles[1]: manual})
+                recovery = list(summary.parent.glob('.ark-recovery-*/previous'))
+                if during_rollback:
+                    self.assertEqual([path.read_bytes() for path in recovery], [before[self.roles[1]]])
+                else:
+                    self.assertFalse(recovery)
+                    reviewed, = summary.parent.glob('.ark-recovery-*/reviewed')
+                    self.assertEqual(reviewed.read_bytes(), before[self.roles[1]])
+                summary.write_bytes(before[self.roles[1]])
+        kit.decision_record(self.root, p, 'Q-8', outcome='Keep order', reviewer='fixture', evidence=['app.py'])
+
+    def test_new_editor_file_at_vacant_destination_keeps_both_versions(self):
+        self.write('app.py', 'VALUE = 2\n')
+        p = self.initialize()
+        kit.decision_record(self.root, p, 'Q-8', 'fact', 'Which order?', ['app.py'])
+        before = self.snapshot()
+        summary = self.root / self.roles[1]
+        manual = b'Editor recreated the vacant path\r\n'
+        real_link = os.link
+
+        def editor_creates(path, target, **kwargs):
+            if Path(target) == summary and Path(path).name == 'candidate':
+                self.assertFalse(summary.exists())
+                summary.write_bytes(manual)
+            return real_link(path, target, **kwargs)
+
+        with patch.object(kit.os, 'link', side_effect=editor_creates):
+            with self.assertRaisesRegex(kit.KitError, 'recover the displaced version'):
+                kit.decision_record(self.root, p, 'Q-8', outcome='Keep order', reviewer='fixture', evidence=['app.py'])
+        self.assertEqual(self.snapshot(), {**before, self.roles[1]: manual})
+        recovery, = summary.parent.glob('.ark-recovery-*/previous')
+        self.assertEqual(recovery.read_bytes(), before[self.roles[1]])
+
+    def test_guarded_install_rollback_preserves_edits_to_other_install_assets(self):
+        note = self.write('AGENTS.md', 'Original project instructions')
+        real_link = os.link
+
+        def failure_with_edit(source, target, **kwargs):
+            if Path(target) == self.root / kit.MANIFEST:
+                self.assertEqual(note.read_bytes(), b'Installed instructions')
+                note.write_bytes(b'User saved new instructions\r\n')
+                raise OSError('Injected manifest write failure')
+            return real_link(source, target, **kwargs)
+
+        writes = {'AGENTS.md': b'Installed instructions', kit.MANIFEST: b'New manifest'}
+        with patch.object(kit.os, 'link', side_effect=failure_with_edit):
+            with self.assertRaisesRegex(kit.KitError, 'recovery.*AGENTS.md'):
+                kit.transact(self.root, writes, expected={kit.MANIFEST: None})
+        self.assertEqual(note.read_bytes(), b'User saved new instructions\r\n')
+        self.assertFalse((self.root / kit.MANIFEST).exists())
+
     def test_write_failure_and_concurrent_edit_can_recover(self):
         self.write('app.py', 'VALUE = 2\n')
         p = self.initialize()
         initial = self.snapshot()
         real_link = os.link
 
-        def fail_first_view(source, target):
+        def fail_first_view(source, target, **kwargs):
             if Path(target) == self.root / self.roles[2]:
                 raise OSError('Injected first publication error')
-            return real_link(source, target)
+            return real_link(source, target, **kwargs)
 
         with patch.object(kit.os, 'link', side_effect=fail_first_view), self.assertRaisesRegex(OSError, 'Injected'):
             kit.decision_record(self.root, p, 'Q-8', 'fact', 'Which order?', ['app.py'])
@@ -209,23 +369,21 @@ class DecisionOwnershipTests(RepositoryCase):
         before = self.snapshot()
         real_replace = os.replace
 
-        def fail_manifest(source, target):
-            if Path(target) == self.root / kit.MANIFEST:
+        def fail_manifest(source, target, **kwargs):
+            if Path(target) == self.root / kit.MANIFEST and Path(source).name == 'candidate':
                 raise OSError('Injected manifest replacement error')
-            return real_replace(source, target)
+            return real_link(source, target, **kwargs)
 
-        with patch.object(kit.os, 'replace', side_effect=fail_manifest), self.assertRaisesRegex(OSError, 'Injected'):
+        with patch.object(kit.os, 'link', side_effect=fail_manifest), self.assertRaisesRegex(OSError, 'Injected'):
             kit.decision_record(self.root, p, 'Q-8', outcome='Keep order', reviewer='fixture', evidence=['app.py'])
         self.assertEqual(self.snapshot(), before)
 
-        real_atomic = kit.atomic
-
-        def edit_while_writing(path, *args, **kwargs):
-            if path == self.root / self.roles[0] and (self.root / self.roles[1]).read_bytes() == before[self.roles[1]]:
+        def edit_while_writing(source, target):
+            if Path(source) == self.root / self.roles[0] and (self.root / self.roles[1]).read_bytes() == before[self.roles[1]]:
                 (self.root / self.roles[1]).write_bytes(b'Concurrent editor\r\n')
-            return real_atomic(path, *args, **kwargs)
+            return real_replace(source, target)
 
-        with patch.object(kit, 'atomic', side_effect=edit_while_writing), self.assertRaisesRegex(kit.KitError, 'Concurrent'):
+        with patch.object(kit.os, 'replace', side_effect=edit_while_writing), self.assertRaisesRegex(kit.KitError, 'Concurrent'):
             kit.decision_record(self.root, p, 'Q-8', outcome='Keep order', reviewer='fixture', evidence=['app.py'])
         expected = {**before, self.roles[1]: b'Concurrent editor\r\n'}
         self.assertEqual(self.snapshot(), expected)

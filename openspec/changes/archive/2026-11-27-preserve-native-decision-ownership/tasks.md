@@ -8,3 +8,4 @@
 
 - [x] 2.1 Verify official Skill and wheel entries, legacy migration and local rollback.
 - [x] 2.2 Run native full regression, distribution consistency and strict validation.
+- [x] 2.3 Reproduce and exercise the three review cases through the installed Skill and wheel, including publication conflicts, optional-writer fallback and versioned checkout bytes.

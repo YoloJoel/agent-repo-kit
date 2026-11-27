@@ -24,14 +24,16 @@ Astra 独立批准的产品头为 `3ddd2c7078f6c69b7e0093270b2ead1d07081e95`。L
 
 **消费仓决定登记写权（第一切片）。** 从 #67 的合并提交实施。初始化只为 Kit 自己创建的源及派生视图建立写入凭证。原生及归属未明的决定源可读，写操作在预检时退出。旧 Kit v1 用 `ark decision migrate` 查看确切路径和原字节摘要，经维护者确认后采用。写失败恢复本次部分更新并保全人工编辑。验收入口见[回归测试](tests/test_decision_ownership.py)及[归档设计](openspec/changes/archive/2026-11-27-preserve-native-decision-ownership/design.md)。已用官方安装 Skill 重放主线红例和候选绿例，并用主线和本轮构建的 wheel 验证旧仓升级、显式迁移和当前历史接续。
 
-Linux x86_64、Python 3.12.14 和显式指定的 OpenSpec 2.0.0 上原生全量 **506/506**、定向 **25/25**。分发一致性、新 Change 和当前 Toolkit Spec 的严格校验通过。跨检出回读、Marketplace 固定版 wheel 的升级及两种写入故障均已实测。相同的 9 个历史全仓严格校验失败目标和模拟归档 `spec-repeated-purpose` 单列。
+Astra 对 `9f26ad9b1ebd4ad5e5da5d327d5f289c7f287480` 复现三项 P1。本次修订在发布和回滚时保留实际移出的文件，以不覆盖已有文件的方式发布。人工编辑保留在原位或错误报告所指的恢复位置。受保护目录中的合法 Baseline 可继续安装，跳过可选决定写入器。干净 LF 和 CRLF 检出按已提交对象、匹配的暂存条目及版本化属性核验确切字节。实际手改及无法验证的转换保留原件。复验覆盖安装 Skill 和 wheel、发布边界上的人工保存和故障、目录映射及无缓存检出。
+
+本次修订在 Linux x86_64、Python 3.12.14 和显式指定的 OpenSpec 2.0.0 上原生全量 **511/511**、定向 **30/30**。两种安装入口各实跑六个发布与回滚、七个检出和三个目录用例，均验证 Marketplace 固定版 wheel 的 CRLF 旧仓升级与显式迁移。分发一致性、新 Change 和当前 Toolkit Spec 严格校验通过，原生归档重放得到逐字相同的当前 Spec。基线和候选仍有相同的 9 个历史全仓严格校验失败目标，模拟归档 `spec-repeated-purpose` 单列。
 
 | 项目 | 当前记录 |
 | --- | --- |
 | 最近合入 | [PR #67](https://github.com/YoloJoel/agent-repo-kit/pull/67) 的原生文档校验路由已合入 `main@f373e00`。[PR #66](https://github.com/YoloJoel/agent-repo-kit/pull/66) 的消费仓能力索引已合入 `main@145e7b6`。 |
 | 前序交付 | [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的审查头为 `1332a8d6590eb5ed8b8bda5d321c50bc03d241e9`，合并提交为 `32a2f791dde9a315d22b5f3d2e982a76307b480e`。[I2 验收](docs/iterations/i2-performance-evidence.md#pr-64-首次同步的文件基线)在主线保留。[PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 已在 `main@1e2c4a2` 合入。 |
 | I3 验收 | 已发 main 的旧档依据历史指纹实际读取的输入复算，按版本化 Git 属性恢复检出字节。旧读取会跳过的文件无需物化，显式指纹输入仍须验证。12 个检出对照和前轮 27 个历史回放符合预期，469 项本地测试通过，I3 安装入口完成 169 次运行。[本轮验收](docs/iterations/i3-cross-component-continuity.md#pr-65-旧档检出字节与指纹输入)记录实际旧安装对照及回归证据。 |
-| 下一步 | 从 `f373e004591a7b3afc0f1058220ef0ad51c029fb` 恢复决定登记写权候选，按候选证据核对精确对象，由设计者逐提交独立复核。若本轮已合入，从最新 `main` 接手第二切片的索引宿主保护，随后分别实施未决问题投影与已采纳索引的只读刷新提示。四切片齐备后进行两轮原生 Change 的整体联验。 |
+| 下一步 | 从 `f373e004591a7b3afc0f1058220ef0ad51c029fb` 用候选 bundle 恢复 `work/decision-write-authority`，按交付证据核对两个提交的精确对象，由设计者逐提交独立复核。若本轮已合入，从最新 `main` 接手第二切片的索引宿主保护，随后分别实施未决问题投影与已采纳索引的只读刷新提示。四切片齐备后进行两轮原生 Change 的整体联验。 |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1，按负责人要求由不同 Work 对话依次执行。I4 汇合两条能力线，I5 单独处理分发与发布资格。 |
 | 阻碍与授权 | 原 `schedule` 134 项缺原题包及对应评估环境，保留 `NOT_RUN`。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |
 | I3 已知限制 | 并行分支各自封存同一验收序号时，合流后会拒绝该顺序，需独立核对并协调。设计复审提及的两项过渡版异常诊断留待单列复核，本轮保留 `ef7b8e9` 合法接续。 |
