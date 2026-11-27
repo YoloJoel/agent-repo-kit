@@ -117,4 +117,18 @@ After code changes, update only related current explanations and re-record evide
 raw snapshots remain unchanged. Link cases, accepted requirements and actual tests without
 copying entire business descriptions into every asset. Save checkpoints during long work.
 
-Map existing decision sources with policy.paths.questions. Existing Markdown/native ledgers stay in their original format and workflow; the built-in JSON writer refuses to create a competing source. Optional decision_view/decision_details paths select generated JSON-ledger views.
+Map the existing source with `policy.paths.questions`. Use `ark decision list` to read the
+ledger or locate the original. Record changes to a native ledger through the project's own
+workflow and read the outcome back. The built-in `add` and `resolve` commands require
+installation records for the exact ledger and both view paths and their last written bytes.
+
+After upgrading an older Kit project, run `ark decision migrate` to inspect the three paths
+and byte digests for the v1 ledger and its views. A maintainer can choose the Kit writer with
+`ark decision migrate --confirm <confirmation>` after reviewing that output. This records the
+choice without rewriting the three files. Preserve any manual views and select unused
+`policy.paths.decision_view` or `policy.paths.decision_details` paths before migration. If an
+authorized file was subsequently edited, preserve the edit and recover its reviewed bytes
+before retrying. If an editor saves while the writer runs, preserve the live or parked
+edits at the reported paths. Verify the SHA-256 of the separate reviewed copy against the
+reported digest, then restore that copy to the given path and retry. A clean Git checkout
+can use an exact LF or CRLF conversion proven from its committed attributes and tracked file bytes.

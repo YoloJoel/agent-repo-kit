@@ -553,6 +553,7 @@ def parser():
     resolution.add_argument("--reviewer", required=True)
     resolution.add_argument("--evidence", nargs="+", required=True)
     decision.add_parser("list")
+    decision.add_parser("migrate", help="Inspect or explicitly authorize exact existing Kit v1 decision files").add_argument("--confirm")
     change = sub.add_parser("change").add_subparsers(dest="operation", required=True)
     new = change.add_parser("new")
     new.add_argument("id")
@@ -758,14 +759,14 @@ def main(argv=None):
                         findings += [{"status": "PENDING", "code": "knowledge-stale", "message": f"Refresh affected knowledge: {item['document']} ({item['changed']})"} for item in knowledge_status(root, p)["documents"] if item["freshness"] == "stale"]
                         result = {"status": overall(findings, []), "findings": findings, "meaning": "Static evidence freshness only; not proof of complete behavioral understanding."}
             elif args.command == "decision":
-                with lock(root):
-                    if args.operation == "list":
-                        ledger_path = p["paths"].get("questions", p["paths"]["baseline"] + "/questions.json")
-                        result = read_json(safe(root, ledger_path)) if ledger_path.endswith(".json") else {"status": "PASS", "provider": "native-file", "path": ledger_path, "content": safe(root, ledger_path).read_text(encoding="utf-8")}
-                    elif args.operation == "add":
-                        result = decision_record(root, p, args.id, args.category, args.question, args.scope, options=args.options, recommendation=args.recommendation, owner=args.owner)
-                    else:
-                        result = decision_record(root, p, args.id, outcome=args.outcome, reviewer=args.reviewer, evidence=args.evidence)
+                if args.operation == "list":
+                    result = decision_listing(root, p)
+                elif args.operation == "migrate":
+                    result = decision_migrate(root, p, args.confirm)
+                elif args.operation == "add":
+                    result = decision_record(root, p, args.id, args.category, args.question, args.scope, options=args.options, recommendation=args.recommendation, owner=args.owner)
+                else:
+                    result = decision_record(root, p, args.id, outcome=args.outcome, reviewer=args.reviewer, evidence=args.evidence)
             elif args.command == "change":
                 with lock(root):
                     if args.operation == "new":

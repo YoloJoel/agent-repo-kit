@@ -908,48 +908,6 @@ def knowledge_transition(root, p, document, reviewer, decision, requirements=Non
     return {"status": "PASS", "state": item["state"], "document": document, "meaning": event["meaning"]}
 
 
-def decision_record(root, p, identity, category=None, question=None, scope=None, evidence=None, outcome=None, reviewer=None, options=None, recommendation=None, owner=None):
-    path = p["paths"].get("questions", p["paths"]["baseline"] + "/questions.json")
-    if not path.endswith(".json"):
-        raise KitError("The mapped decision ledger uses its native file format. Update it with the existing workflow; no parallel ledger will be created.")
-    ledger = read_json(safe(root, path), {"schema_version": 1, "questions": []})
-    if not isinstance(ledger.get("questions"), list):
-        raise KitError("Map the existing decision ledger before updating its schema")
-    if not re.fullmatch(r"[A-Z][A-Z0-9-]*", identity):
-        raise KitError("Use an existing stable uppercase decision ID")
-    existing = next((item for item in ledger["questions"] if item.get("id") == identity), None)
-    if outcome is None:
-        if existing or not question or not scope:
-            raise KitError("A new question needs a unique ID, concrete question and scope")
-        for relative in scope:
-            if relative != ".": safe(root, relative)
-        existing = {"id": identity, "category": category, "question": question, "scope": scope, "status": "open", "history": [], "options": options or [], "recommendation": recommendation, "owner": owner}
-        ledger["questions"].append(existing)
-    else:
-        if not existing or not reviewer or not evidence:
-            raise KitError("Resolve an existing item with an actual reviewer and evidence")
-        for relative in evidence:
-            if not safe(root, relative).is_file(): raise KitError(f"Decision evidence missing: {relative}")
-        existing.setdefault("history", []).append({key: value for key, value in existing.items() if key != "history"})
-        existing.update(status="resolved", outcome=outcome, reviewer=reviewer,
-                        evidence={relative: digest(safe(root, relative).read_bytes()) for relative in evidence})
-    rows = ["# Questions and decisions", "", f"Generated from `{path}`; edit the ledger through explicit records, not this view.", "", "| ID | Category | Status | Question | Outcome |", "| --- | --- | --- | --- | --- |"]
-    for item in ledger["questions"]:
-        cells = [str(item.get(key, "")).replace('|', '\\|').replace('\n', ' ') for key in ("id", "category", "status", "question", "outcome")]
-        rows.append("| " + " | ".join(cells) + " |")
-    cards = ["# Decision details", "", f"Generated from `{path}`; this view is not a second status source.", ""]
-    for item in ledger["questions"]:
-        cards += ["## " + item['id'], item.get('question', ''), "", "Status: " + item.get('status', 'unknown'), "Owner: " + str(item.get('owner') or 'not assigned')]
-        cards += ["- " + option for option in item.get('options', [])]
-        cards += ["Recommendation: " + str(item.get('recommendation') or 'not established'), "Outcome: " + str(item.get('outcome') or 'unresolved'), ""]
-    summary_path = p["paths"].get("decision_view", p["paths"]["baseline"] + "/questions.md")
-    details_path = p["paths"].get("decision_details", p["paths"]["baseline"] + "/decision-details.md")
-    if len({path, summary_path, details_path}) != 3:
-        raise KitError("Decision source and generated view paths must be distinct")
-    transact(root, {path: dump(ledger), summary_path: "\n".join(rows) + "\n", details_path: "\n".join(cards)})
-    return {"status": "PASS", "id": identity, "state": existing["status"], "meaning": "Decision declaration recorded; not independent approval"}
-
-
 def baseline_findings(root, p, scope=None):
     if p["mode"] == "new" and not safe(root, p["paths"]["baseline"] + "/coverage.json").exists():
         return []

@@ -22,7 +22,9 @@ choose doc/specs versus OpenSpec. Honor an explicitly narrower user request.
    arguments, for example `--path questions=docs/baseline/open-questions.md` and
    `--path evidence=docs/agent-evidence` when the native raw-batch schema is restrictive.
    Reuse existing report/front-matter templates. Do not manufacture a parallel ledger or
-   insert generic material that fails an existing native validator. The helper
+   insert generic material that fails an existing native validator. Decision mappings
+   provide read access. Use the project's native workflow for writes to native ledgers.
+   The helper
    and resources are bundled inside this Skill; do not fetch a repository, ask the user to
    read a URL, install a Python package or run bootstrap.py. Installation is already complete.
    It creates project rules/checks and keeps using the installed Skills without duplicating

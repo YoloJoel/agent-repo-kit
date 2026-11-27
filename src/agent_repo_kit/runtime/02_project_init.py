@@ -294,7 +294,9 @@ def init_repo(root, mode="auto", agents=None, hooks=False, ci=False, upgrade=Fal
     if agents is not None and (not agents or any(a not in AGENT_DIRS for a in agents)):
         raise KitError("Supported adapters: codex, claude, opencode")
     with lock(root):
-        old_manifest = read_json(safe(root, MANIFEST), {})
+        manifest_path = safe(root, MANIFEST)
+        first_install = not manifest_path.exists() and not safe(root, POLICY).exists()
+        old_manifest = read_json(manifest_path, {})
         if old_manifest and old_manifest.get("kit_version") != VERSION and not upgrade:
             raise KitError("Toolkit version differs; explicitly run init --upgrade after reviewing the migration.")
         if safe(root, POLICY).exists():
@@ -408,7 +410,6 @@ def init_repo(root, mode="auto", agents=None, hooks=False, ci=False, upgrade=Fal
             context_path: project_context(profile),
             standard_path: (ASSETS / "engineering-standard.md").read_text(encoding="utf-8").replace("docs/project-context.md", context_path),
             p["paths"]["baseline"] + "/README.md": "# Baseline\n\n" + ("Existing repository: inventory is pending review. Use baseline-repo; inventory alone is not an approved baseline.\n" if p["mode"] == "existing" else "New repository: no historical system is asserted. Build specifications from real requirements.\n"),
-            p["paths"].get("questions", p["paths"]["baseline"] + "/questions.json"): dump({"schema_version": 1, "questions": []}) if p["paths"].get("questions", "questions.json").endswith(".json") else "# Questions and decisions\n\nMaintain the existing native ledger format and decision identifiers.\n",
             p["paths"]["adr"] + "/README.md": "# Architecture decisions\n\nRecord consequential, long-lived choices using docs/templates/adr.md. Preserve accepted history and link superseding decisions.\n",
         }
         for relative, content in defaults.items():
@@ -458,8 +459,26 @@ def init_repo(root, mode="auto", agents=None, hooks=False, ci=False, upgrade=Fal
             migrations.append({"from": old_manifest.get("kit_version"), "to": VERSION, "retired": retired, "preserved_custom": preserved_custom})
         if migrations:
             manifest["migrations"] = migrations
+        roles = decision_paths(p)
+        installing = writes.keys() | {MANIFEST}
+        conflict = {path for path in roles.values()
+                    if any(under(path, asset) or under(asset, path) for asset in installing)}
+        if conflict:
+            raise KitError(f"Decision source or view overlaps an installation asset: {', '.join(sorted(conflict))}")
+        guards = None
+        if DECISION_WRITER in old_manifest:
+            manifest[DECISION_WRITER] = old_manifest[DECISION_WRITER]
+        elif (first_install and not {"questions", "decision_view", "decision_details"}.intersection(p["paths"])
+              and not any(safe(root, path).exists() for path in roles.values())):
+            eligible = decision_destinations(root, p, optional=True)
+            if eligible is not None:
+                guards = dict.fromkeys((*eligible.values(), POLICY, MANIFEST))
+                empty = dump({"schema_version": 1, "questions": []})
+                writes[eligible["source"]] = empty
+                manifest[DECISION_WRITER] = decision_manifest_record(
+                    "installation", eligible, {**guards, eligible["source"]: empty.encode("utf-8")})
         writes[MANIFEST] = dump(manifest)
-        changed = transact(root, writes)
+        changed = transact(root, writes, expected=guards)
         if p["mode"] == "existing":
             baseline_inventory(root, p)
         baseline_status = "NOT_APPLICABLE" if p["mode"] == "new" else ("PENDING" if baseline_findings(root, p) else "STATIC_REVIEW_CURRENT")
