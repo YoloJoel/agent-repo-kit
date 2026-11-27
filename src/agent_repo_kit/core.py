@@ -8075,7 +8075,7 @@ def capability_index_open_questions(root, p, capabilities, map_current):
     if map_current:
         for cap in capabilities:
             for source in cap["sources"]:
-                owners.setdefault(source, set()).add(cap["id"])
+                owners.setdefault(repository_path(source).as_posix(), set()).add(cap["id"])
     unattributed, count = [], 0
     for index, item in sorted(enumerate(listing["questions"]), key=lambda entry: entry[1]["id"]):
         if item["status"] != "open":

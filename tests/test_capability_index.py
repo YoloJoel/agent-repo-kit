@@ -181,6 +181,53 @@ raise SystemExit(0 if passed else 1)
         self.assertEqual((original["id"], original["status"], original["history"][0]["status"]),
                          ("Q-ORDER-17", "resolved", "open"))
 
+    def test_question_view_matches_reviewed_map_and_scope_path_spellings(self):
+        self.write("shared.py", "MODE = 'normal'\n")
+        self.init()
+        self.register(shared=True)
+        module = "docs/baseline/modules/shared.md"
+        self.write(module, "# Module\n## Purpose\nProvide primary and secondary values with a declared normal mode.\n"
+                   "## Flow\nEach entry reads its own literal.\n## State and failure\nNo persistent state.\n"
+                   "## Evidence\na.py:L1\nb.py:L1\nshared.py:L1\n## Gaps\nStatic observation only.\n")
+        self.ark("baseline", "review", "--document", module, "--files", "a.py", "b.py", "shared.py",
+                 "--reviewer", "Fixture maintainer")
+        document = "docs/baseline/capabilities.json"
+        mapping = self.read_json(document)
+        next(cap for cap in mapping["capabilities"] if cap["id"] == "B")["sources"] = ["b.py", "./shared.py"]
+        self.write_json(document, mapping)
+        registered = self.ark("baseline", "coverage-record", "--document", document, "--reviewer", "Fixture maintainer")
+        self.assertEqual((registered["mapped_files"], registered["unmapped_files"], registered["findings"]), (3, 0, []))
+        ledger = "docs/baseline/questions.json"
+        spellings = {"Q-SHARED": ["shared.py"], "Q-SPELL": ["./shared.py"]}
+        for identity, scope in spellings.items():
+            self.ark("decision", "add", "--id", identity, "--category", "behavior-decision",
+                     "--question", "What must callers observe?", "--scope", *scope)
+        before = files_hash(self.root)
+        result = self.index()
+        self.assertEqual(files_hash(self.root), before)
+        self.assertEqual(result["decision_questions"]["unattributed"], [])
+        for row in result["rows"]:
+            items = row["open_questions"]
+            self.assertEqual([item["id"] for item in items], list(spellings))
+            for number, item in enumerate(items):
+                self.assertEqual((item["scope"], item["matched_scope"], item["path"], item["pointer"]),
+                                 (spellings[item["id"]], ["shared.py"], ledger, f"/questions/{number}"))
+        self.assertTrue(self.index("--write")["changed"])
+        host = result["host"]
+        after = files_hash(self.root)
+        self.assertEqual({path for path in before.keys() | after.keys() if before.get(path) != after.get(path)}, {host})
+        for line in (self.root / host).read_text().splitlines():
+            if line.startswith(("| A ", "| B ")):
+                self.assertTrue(all(f"[{identity} (open)](baseline/questions.json)" in line for identity in spellings))
+        self.assertFalse(self.index("--write")["changed"])
+        self.assertEqual(self.read_json(document), mapping)
+
+        (self.root / "shared.py").unlink()
+        missing = self.index()
+        self.assertTrue(all(not row["open_questions"] for row in missing["rows"]))
+        self.assertEqual([item["scope"] for item in missing["decision_questions"]["unattributed"]],
+                         list(spellings.values()))
+
     def test_question_view_reports_unknown_sources_and_unreviewed_scopes(self):
         source = "manual/questions.json"
         self.write(source, '{"schema_version":"native","questions":[]}\n')
