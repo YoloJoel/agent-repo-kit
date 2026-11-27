@@ -568,5 +568,3 @@ def capability_index(root, p, write=False):
                                        "findings": coverage["findings"]},
             "findings": findings, "rows": rows,
             "meaning": "Recorded capability navigation with separate source freshness and scoped execution. Candidate delivery uses the existing full verification rules."}
-
-
