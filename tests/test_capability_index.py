@@ -82,10 +82,12 @@ raise SystemExit(0 if passed else 1)
 
     def register(self, specs="openspec/specs", document="docs/baseline/capabilities.json", shared=False):
         checks, requirements, capabilities = [], {}, []
+        purposes = {"a": "Provide the primary value that callers use when initializing the project.",
+                    "b": "Expose a separate fallback value when consumers choose the secondary mode."}
         for name in ("b", "a"):
             requirement = f"REQ-{name.upper()}-001"
             self.write(f"{specs}/{name}/spec.md",
-                       f"# {name}\n\n## Purpose\nRetain the published value for consumers that read the capability.\n\n"
+                       f"# {name}\n\n## Purpose\n{purposes[name]}\n\n"
                        f"## Requirements\n\n### Requirement: {requirement} Value\n"
                        f"The repository SHALL retain {name}'s value.\n\n#### Scenario: Read value\n"
                        f"- **WHEN** {name} is read\n- **THEN** its stable value is returned\n")
@@ -113,6 +115,8 @@ raise SystemExit(0 if passed else 1)
         self.write_json("docs/baseline/knowledge.json", {"documents": {}})
         self.init()
         revision = self.commit("Freeze project checks and reviewed capability map")
+        knowledge = self.ark("baseline", "status")
+        self.assertEqual((knowledge["status"], knowledge["documents"]), ("PASS", []))
         structure = self.ark("spec", "validate")
         self.assertEqual(structure["status"], "PASS")
         self.assertFalse(structure["business_checks_executed"])
@@ -136,13 +140,14 @@ raise SystemExit(0 if passed else 1)
         self.assertEqual(host.read_bytes(), rendered)
         self.assertEqual(self.index()["rows"][0]["candidate"]["status"], "PASS")
         b_result = self.ark("baseline", "verify", "--check", "check-b", codes=(2,))
+        b_observation = self.index()["rows"][1]["latest_execution"]
         self.write("a.py", "VALUE = 0\n")
         a, b = self.index()["rows"]
         self.assertEqual(a["freshness"]["changed"], ["a.py"])
         self.assertEqual(b["freshness"]["status"], "current")
         self.assertEqual(b["candidate"]["status"], "PASS")
         self.assertFalse(b["candidate"]["full_inputs_current"])
-        self.assertEqual(b["latest_execution"]["run_id"], b_result["run_id"])
+        self.assertEqual(b["latest_execution"], b_observation)
         self.assertEqual(a["candidate"]["status"], "STALE")
         self.assertEqual(a["latest_execution"]["source_ref"], revision)
         failed_revision = self.commit("Inject a failing value")
@@ -158,6 +163,8 @@ raise SystemExit(0 if passed else 1)
         case_proof = next(check for check in failure["checks"] if check["name"] == "check-a")["case_execution"]
         proof = case_proof["report"]
         old_proof = next(check["case_execution"]["report"] for check in result["checks"] if check["name"] == "check-a")
+        (self.root / proof).unlink()
+        self.assertNotIn(self.index()["rows"][0]["candidate"]["status"], {"PASS", "FAIL"})
         self.write(proof, (self.root / old_proof).read_bytes())
         forged = self.read_json(failure["result"])
         forged["status"] = "PASS"

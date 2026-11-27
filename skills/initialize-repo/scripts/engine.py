@@ -7206,7 +7206,9 @@ def capability_index_execution(required, unmapped, histories, runs, other_inputs
     if any(previous[1] >= next_run[0] for previous, next_run in zip(candidates, candidates[1:])):
         return {"status": "PENDING", "reason": "Execution attempts overlap; run the capability checks again."}, historical
     _, _, _, current, latest = candidates[-1]
-    actual = next((row for _, _, ran, _, row in reversed(candidates) if ran), historical)
+    observed = next((row for _, _, ran, _, row in reversed(candidates) if ran), None)
+    actual = ({key: value for key, value in observed.items() if key not in {"changed_inputs", "full_inputs_current"}}
+              if observed is not None else historical)
     candidate = {**latest, "status": (latest["status"] if current else "STALE")}
     return candidate, actual
 
