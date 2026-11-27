@@ -4,6 +4,10 @@
 
 ## 接力进度
 
+**独立兼容性 Change（设计分支，2026-11-27）。** 已核对 #65 合入 `main@1e2c4a2`。消费仓能力索引的工作从[设计与验收](openspec/changes/add-consumer-capability-index/design.md)及[未完成任务](openspec/changes/add-consumer-capability-index/tasks.md)接手。先实现普通仓与原生治理仓共用的只读查询和显式刷新，再验证连续 Change。当前分支仅交付设计，归档与资格判定分别在实际验收后进行。
+
+本地设计核验环境为 Linux x86_64、Python 3.12.14、OpenSpec 2.0.0。`openspec validate add-consumer-capability-index --type change --strict` 与现行 `toolkit` Spec 严格校验均通过。`PYTHONPATH=src:tests python3 -m unittest test_knowledge.KnowledgeTests test_consumer_continuity.ConsumerContinuityTests` 的 17 项既有回归通过。新增能力的 A–E 验收、全量运行时和宿主验证须在实现阶段记录。
+
 | 项目 | 当前记录 |
 | --- | --- |
 | 最近交付 | [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的独立设计复审批准 `1332a8d6590eb5ed8b8bda5d321c50bc03d241e9`。负责人合入 `32a2f791dde9a315d22b5f3d2e982a76307b480e`，本轮已向 GitHub 核验批准头、合并提交及主线。[I2 验收](docs/iterations/i2-performance-evidence.md#pr-64-首次同步的文件基线)在主线保留。 |
