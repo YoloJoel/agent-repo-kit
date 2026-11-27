@@ -258,6 +258,184 @@ raise SystemExit(0 if passed else 1)
         self.assertFalse(any(row["open_questions"] for row in changed["rows"]))
         self.assertEqual(changed["decision_questions"]["unattributed"][0]["id"], "Q-EXACT")
 
+    def test_adopted_refresh_compares_persistent_rendering_and_preserves_ordinary_runs(self):
+        self.init()
+        self.register()
+        self.commit("Record a reviewed ordinary project")
+        preview = self.index()
+        host = preview["host"]
+        target = self.root / host
+        original = target.read_bytes()
+        self.assertEqual(preview["refresh"]["status"], "not_adopted")
+        self.assertFalse(preview["changed"])
+        manifest = self.root / ".ai/manifest.json"
+        valid = manifest.read_bytes()
+        manifest.write_bytes(b"{")
+        self.assertEqual(self.index()["refresh"]["status"], "comparison_unavailable")
+        self.assertEqual(target.read_bytes(), original)
+        manifest.write_bytes(valid)
+        self.assertTrue(self.index("--write")["changed"])
+        base = self.commit("Adopt the independent host")
+        first = self.ark("baseline", "verify")
+        self.assertEqual(self.index()["refresh"]["status"], "current")
+        self.write("a.py", "VALUE = 0\n")
+        adopted = target.read_bytes()
+        changed = self.index()
+        a, b = changed["rows"]
+        self.assertEqual((a["candidate"]["status"], a["candidate"]["run_id"]), ("STALE", first["run_id"]))
+        self.assertEqual((b["candidate"]["status"], b["candidate"]["run_id"]), ("PASS", first["run_id"]))
+        self.assertEqual((changed["refresh"]["status"], changed["refresh"]["host"]), ("refresh_needed", host))
+        self.assertFalse(changed["changed"])
+        self.assertEqual(target.read_bytes(), adopted)
+        checked = self.ark("check", "--base", base, codes=(1,))
+        self.assertEqual(checked["capability_index_refresh"]["status"], "refresh_needed")
+        self.assertEqual(checked["capability_index_refresh"]["host"], host)
+        self.assertEqual(checked["capability_index_refresh"]["command"], ["ark", "baseline", "capability-index", "--write", "--base", base])
+        self.assertFalse(checked["business_checks_executed"])
+        self.assertEqual(target.read_bytes(), adopted)
+
+        self.write("notes.md", "A separate documentation update.\n")
+        note = self.ark("note", "--scope", "notes.md", "--kind", "docs", "--reason", "Documentation only.",
+                        "--reviewer", "Fixture owner", "--base", base)
+        checked = self.ark("check", "--base", base, codes=(1,))
+        self.assertEqual((checked["status"], checked["executed_check_count"]), ("FAIL", 2))
+        self.assertEqual({item["name"]: item["command_status"] for item in checked["lightweight_checks"]},
+                         {"check-a": "FAIL", "check-b": "PASS"})
+        self.assertEqual(checked["capability_index_refresh"]["status"], "refresh_needed")
+        self.assertEqual(target.read_bytes(), adopted)
+        (self.root / note["note"]).unlink()
+        (self.root / "notes.md").unlink()
+        failed = self.ark("baseline", "verify", codes=(1,))
+        row = self.index()["rows"][0]
+        self.assertEqual((row["candidate"]["status"], row["candidate"]["run_id"]), ("FAIL", failed["run_id"]))
+        self.assertEqual(target.read_bytes(), adopted)
+
+        stale_revision = self.commit("Keep the previously adopted rendering while one source changes")
+        cold = self.workspace / "cold-stale"
+        self.git("worktree", "add", "-q", "--detach", str(cold), stale_revision)
+        live_root = self.root
+        self.root = cold
+        try:
+            self.assertFalse((cold / ".ai/runtime/runs").exists())
+            self.assertEqual(self.index()["refresh"]["status"], "refresh_needed")
+        finally:
+            self.root = live_root
+
+        before = files_hash(self.root)
+        refreshed = self.index("--write")
+        self.assertTrue(refreshed["changed"])
+        self.assertEqual({path for path, sha in files_hash(self.root).items() if before.get(path) != sha}, {host})
+        self.assertTrue(target.read_bytes().startswith(original))
+        self.assertIn(b"Review a.py", target.read_bytes())
+        self.assertNotIn(first["run_id"].encode(), target.read_bytes())
+        self.assertNotIn(failed["run_id"].encode(), target.read_bytes())
+        self.assertEqual(self.index()["refresh"]["status"], "current")
+        self.assertFalse(self.index("--write")["changed"])
+        fresh_revision = self.commit("Persist the refreshed managed block")
+        fresh = self.workspace / "cold-current"
+        self.git("worktree", "add", "-q", "--detach", str(fresh), fresh_revision)
+        self.root = fresh
+        self.assertFalse((fresh / ".ai/runtime/runs").exists())
+        self.assertEqual(self.index()["refresh"]["status"], "current")
+        self.assertFalse(self.index("--write")["changed"])
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_refresh_reports_existing_conflicts_and_protections_without_writing(self):
+        host = "manual/navigation.md"
+        original = b"# Human navigation\r\n"
+        self.write(host, original)
+        self.init("--path", "capability_index=" + host)
+        self.register()
+        self.index("--write")
+        base = self.commit("Adopt a versioned human entrance")
+        target = self.root / host
+        adopted = target.read_bytes()
+
+        for variant, reason in ((adopted.replace(b"## Capability index", b"## Edited by hand"), "edited"),
+                                (adopted + adopted, "duplicate"), (original, "removed")):
+            with self.subTest(reason=reason):
+                target.write_bytes(variant)
+                preview = self.index()["refresh"]
+                self.assertEqual((preview["status"], preview["host"], preview["command"]), ("conflict", host, None))
+                self.assertIn(reason, preview["reason"])
+                self.index("--write", codes=(1,))
+                self.assertEqual(target.read_bytes(), variant)
+        target.write_bytes(adopted)
+        unavailable = self.index("--base", "missing-comparison")["refresh"]
+        self.assertEqual((unavailable["status"], unavailable["host"], unavailable["command"]),
+                         ("comparison_unavailable", host, None))
+        self.assertIn("merge base", unavailable["reason"])
+        self.assertEqual(target.read_bytes(), adopted)
+
+        policy = self.read_json(".ai/policy.json")
+        self.write("manual/other.md", "# Other entrance\n")
+        self.write_json(".ai/policy.json", {**policy, "paths": {**policy["paths"], "capability_index": "manual/other.md"}})
+        moved = self.index()["refresh"]
+        self.assertEqual((moved["status"], moved["host"]), ("conflict", host))
+        self.assertEqual(moved["configured_host"], "manual/other.md")
+        self.assertEqual(target.read_bytes(), adopted)
+
+        self.write_json(".ai/policy.json", self.document_binding(policy, host, adopted))
+        guarded = self.index("--base", base)["refresh"]
+        self.assertEqual((guarded["status"], guarded["host"], guarded["command"]), ("protected", host, None))
+        self.assertIn("native-rules", guarded["reason"])
+        self.assert_document_host_protected(host, adopted, "--base", base)
+
+    def test_check_refresh_uses_final_diff_and_preserves_actual_native_failure(self):
+        self.init()
+        self.register()
+        self.write("manual/trigger.md", "Trigger\n")
+        counter = self.workspace / "calls"
+        self.write("native/update.py", "from pathlib import Path\n"
+                   f"with Path({str(counter)!r}).open('a') as mark: mark.write('ran\\n')\n"
+                   "Path('a.py').write_text('VALUE = 0\\n')\nraise SystemExit(1)\n")
+        policy = self.read_json(".ai/policy.json")
+        policy["checks"].append({"name": "native-doc", "argv": ["{python}", "native/update.py"],
+                                 "also_on_paths": ["manual/trigger.md"]})
+        self.write_json(".ai/policy.json", policy)
+        adopted = self.index("--write")
+        host = self.root / adopted["host"]
+        current = host.read_bytes()
+        base = self.commit("Register the native validator and adopt the index")
+        self.write("manual/trigger.md", "Check now\n")
+        report = self.ark("check", "--base", base, codes=(1,))
+        self.assertEqual(report["status"], "FAIL")
+        self.assertEqual(counter.read_text(), "ran\n")
+        self.assertEqual(report["document_checks"][0]["command_status"], "FAIL")
+        self.assertFalse(report["business_checks_executed"])
+        self.assertIn("a.py", report["behavior_files"])
+        self.assertEqual(report["capability_index_refresh"]["status"], "refresh_needed")
+        self.assertEqual(host.read_bytes(), current)
+
+    def test_check_skips_unadopted_or_unrelated_index_projection(self):
+        from agent_repo_kit import core
+
+        self.init()
+        self.register()
+        base = self.commit("Record an ordinary unadopted index")
+        self.write("a.py", "VALUE = 0\n")
+        with patch.object(core, "capability_index", side_effect=AssertionError("Unexpected index reconstruction")):
+            report = core.local_check(self.root, core.policy_at(self.root), base)
+        self.assertNotIn("capability_index_refresh", report)
+        self.git("restore", "--", "a.py")
+        self.index("--write")
+        base = self.commit("Adopt the independent host for the unrelated diff control")
+        self.write("unrelated.md", "Unrelated documentation.\n")
+        with patch.object(core, "capability_index", side_effect=AssertionError("Unexpected index reconstruction")):
+            report = core.local_check(self.root, core.policy_at(self.root), base)
+        self.assertEqual(report["status"], "PASS")
+        self.assertNotIn("capability_index_refresh", report)
+
+        review_path = ".ai/capability-coverage-review.json"
+        older = self.read_json(review_path)
+        del older["declared_sources"]
+        self.write_json(review_path, older)
+        old_base = self.commit("Capture the older map receipt shape")
+        self.write("a.py", "VALUE = 0\n")
+        with patch.object(core, "capability_index_local_runs", side_effect=AssertionError("Unexpected run projection")):
+            report = core.local_check(self.root, core.policy_at(self.root), old_base)
+        self.assertEqual(report["capability_index_refresh"]["status"], "refresh_needed")
+
     def test_registered_document_input_protects_exact_host_and_an_independent_host_is_idempotent(self):
         host = "manual/route-policy.md"
         separate = "manual/navigation/route-policy.md"

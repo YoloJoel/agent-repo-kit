@@ -775,8 +775,7 @@ def capability_index_document_checks(root, p, host, base):
         root, p, host, comparison_for_head=lambda head: capability_index_comparison(root, p, head, base))
 
 
-def capability_index_write(root, p, host, rows, registered, questions, *, bound_checks, base=None, evidence_missing=False):
-    capability_index_require_document_host(host, bound_checks)
+def capability_index_destination(root, p, host, registered):
     path = safe(root, host)
     paths = p["paths"]
     if (path.relative_to(root).as_posix() != host or PurePosixPath(host).suffix.lower() != ".md" or not path.is_file()
@@ -787,19 +786,37 @@ def capability_index_write(root, p, host, rows, registered, questions, *, bound_
         raise KitError(f"Capability-index host must be an existing Markdown entrance outside registered evidence and runtime inputs: {host}")
     if git(root, "--literal-pathspecs", "check-ignore", "-q", "--", host, optional=True) is not None:
         raise KitError(f"Capability-index host is ignored by Git: {host}")
-    raw = path.read_bytes()
+    return path
+
+
+def capability_index_committed_host(root, host):
+    top = document_worktree_top(root)
+    return git_file(top, "HEAD", (root.relative_to(top) / repository_path(host)).as_posix()) if top else None
+
+
+def capability_index_has_marker(raw):
+    return raw is not None and (CAPABILITY_INDEX_START in raw or CAPABILITY_INDEX_END in raw)
+
+
+def capability_index_existing_block(raw, committed):
     raw.decode("utf-8")
     block = capability_index_block(raw)
-    committed = git_file(root, "HEAD", host)
     if not block and committed and capability_index_block(committed):
         raise KitError("The committed capability-index block was removed; restore it before refreshing")
-    if not block and "capability_index" not in paths:
-        install = read_json(safe(root, MANIFEST), {}).get("context_scaffold")
-        profile = read_json(safe(root, ".ai/project.json"), {})
-        if not install and profile:
-            install = {"path": host, "sha256": digest(project_context(profile).encode())}
-        if install != {"path": host, "sha256": digest(raw.replace(b"\r\n", b"\n"))}:
-            return False, "Select this human-maintained host explicitly with paths.capability_index."
+    return block
+
+
+def capability_index_can_adopt(root, p, host, raw):
+    if "capability_index" in p["paths"]:
+        return True
+    install = read_json(safe(root, MANIFEST), {}).get("context_scaffold")
+    profile = read_json(safe(root, ".ai/project.json"), {})
+    if not install and profile:
+        install = {"path": host, "sha256": digest(project_context(profile).encode())}
+    return install == {"path": host, "sha256": digest(raw.replace(b"\r\n", b"\n"))}
+
+
+def capability_index_other_hosts(root, host):
     listed = git(root, "ls-files", "-co", "--exclude-standard", "-z", optional=True)
     names = listed.decode().split("\0") if listed is not None else inventory_files(root, {"paths": {}, "exclude": []})
     for name in sorted(set(names)):
@@ -815,11 +832,10 @@ def capability_index_write(root, p, host, rows, registered, questions, *, bound_
         if CAPABILITY_INDEX_START in prior or CAPABILITY_INDEX_END in prior:
             # The kit's own instructions and tests may quote markers inline.
             if re.search(rb"(?m)^<!-- ark:capability-index:(?:start|end)\b", prior):
-                raise KitError(f"Capability index already belongs to {name}; resolve the existing block before changing host")
-    if evidence_missing:
-        return False, "Restore the accepted consumer evidence before refreshing the index."
-    if not rows:
-        return False, "Register a reviewed capability map before writing the index."
+                yield name
+
+
+def capability_index_replacement(host, rows, questions, raw, block):
     if block:
         begin, end, gap, newline = block
     else:
@@ -828,7 +844,23 @@ def capability_index_write(root, p, host, rows, registered, questions, *, bound_
         begin = end = len(raw)
     body = capability_index_markdown(host, rows, questions)
     marker = CAPABILITY_INDEX_START + f" sha256={digest(body)} gap={gap} -->".encode()
-    replacement = raw[:begin] + newline * gap + newline.join((marker, body.replace(b"\n", newline) + CAPABILITY_INDEX_END, b"")) + raw[end:]
+    return raw[:begin] + newline * gap + newline.join((marker, body.replace(b"\n", newline) + CAPABILITY_INDEX_END, b"")) + raw[end:]
+
+
+def capability_index_write(root, p, host, rows, registered, questions, *, bound_checks, base=None, evidence_missing=False):
+    capability_index_require_document_host(host, bound_checks)
+    path = capability_index_destination(root, p, host, registered)
+    raw = path.read_bytes()
+    block = capability_index_existing_block(raw, capability_index_committed_host(root, host))
+    if not block and not capability_index_can_adopt(root, p, host, raw):
+        return False, "Select this human-maintained host explicitly with paths.capability_index."
+    if other := next(capability_index_other_hosts(root, host), None):
+        raise KitError(f"Capability index already belongs to {other}; resolve the existing block before changing host")
+    if evidence_missing:
+        return False, "Restore the accepted consumer evidence before refreshing the index."
+    if not rows:
+        return False, "Register a reviewed capability map before writing the index."
+    replacement = capability_index_replacement(host, rows, questions, raw, block)
     if replacement == raw:
         return False, None
     with lock(root, "verification"), lock(root):
@@ -837,6 +869,51 @@ def capability_index_write(root, p, host, rows, registered, questions, *, bound_
         capability_index_require_document_host(host, capability_index_document_checks(root, p, host, base))
         atomic(safe(root, host), replacement, expected=raw)
     return True, None
+
+
+def capability_index_refresh(root, p, host, rows, registered, questions, *, base, bound_checks, registration_error,
+                             evidence_missing):
+    command = ["ark", "baseline", "capability-index", "--write"] + (["--base", base] if base is not None else [])
+    reply = {"host": host, "adopted": False, "command": None}
+
+    def status(state, reason, refresh_command=None):
+        return {**reply, "status": state, "reason": reason, "command": refresh_command}
+
+    try:
+        committed = capability_index_committed_host(root, host)
+        reply["adopted"] = capability_index_has_marker(committed)
+        path = safe(root, host)
+        raw = path.read_bytes() if path.is_file() else None
+        reply["adopted"] |= capability_index_has_marker(raw)
+        if other := next(capability_index_other_hosts(root, host), None):
+            if not reply["adopted"]:
+                reply.update(host=other, adopted=True, configured_host=host)
+            return status("conflict", f"An existing capability-index block belongs to {other}; resolve the host before refreshing.")
+        block = capability_index_existing_block(raw or b"", committed)
+    except (KitError, OSError, UnicodeError) as exc:
+        return status("conflict", str(exc))
+    if registration_error:
+        return status("comparison_unavailable", registration_error)
+    try:
+        capability_index_require_document_host(host, bound_checks)
+        capability_index_destination(root, p, host, registered)
+    except (KitError, OSError) as exc:
+        return status("protected", str(exc))
+    if not block:
+        try:
+            can_adopt = capability_index_can_adopt(root, p, host, raw)
+        except (KitError, OSError, AttributeError, TypeError) as exc:
+            return status("comparison_unavailable", f"Cannot verify the proposed index entrance: {exc}")
+        if not can_adopt:
+            return status("not_adopted", "Select this human-maintained host explicitly with paths.capability_index.")
+        if not rows or evidence_missing:
+            return status("not_adopted", "Register a reviewed capability map and restore any missing accepted evidence before adopting.")
+        return status("not_adopted", "Use an explicit refresh to adopt the managed block.", command)
+    if evidence_missing or not rows:
+        return status("comparison_unavailable", "Restore the reviewed capability map and accepted evidence before refreshing the index.")
+    if capability_index_replacement(host, rows, questions, raw, block) == raw:
+        return status("current", "The adopted block matches the current persistent index rendering.", command)
+    return status("refresh_needed", "The adopted block differs from the current persistent index rendering.", command)
 
 
 def capability_index_registered(root, p, host, map_record, behavior_record, capabilities, knowledge, accepted, check_inputs,
@@ -866,7 +943,72 @@ def capability_index_registered(root, p, host, map_record, behavior_record, capa
     return registered
 
 
-def capability_index(root, p, write=False, base=None):
+def capability_index_adoption_present(root, host):
+    try:
+        path = safe(root, host)
+        if path.is_file() and capability_index_has_marker(path.read_bytes()):
+            return True
+    except (KitError, OSError):
+        pass
+    return capability_index_has_marker(capability_index_committed_host(root, host))
+
+
+def capability_index_relevant_paths(root, p, host, changed):
+    """Select durable index inputs without reconstructing local runs or archives."""
+    paths = p["paths"]
+    map_path, behavior_path = ".ai/capability-coverage-review.json", ".ai/behavior-review.json"
+    knowledge_path = paths["baseline"] + "/knowledge.json"
+    direct = {host, POLICY, MANIFEST, map_path, behavior_path, knowledge_path, decision_paths(p)["source"],
+              ".ai/project-entry.json", ".ai/openspec-review.json", ".ai/rule-review.json"}
+    prefixes = (paths["changes"] + "/archive", CONSUMER_RECEIPTS, evidence_root(p) + "/capabilities")
+    if direct.intersection(changed) or any(under(name, prefix) for name in changed for prefix in prefixes):
+        return True
+    if any(under(name, paths["specs"]) and name.endswith(".md") for name in changed):
+        return True
+    review = read_json(safe(root, map_path), {})
+    data = read_json(safe(root, behavior_path), {})
+    reviewed_sources = review.get("declared_sources", review.get("sources", ()))
+    inputs = {review.get("document"), data.get("document"), *reviewed_sources,
+              *(name for unit in data.get("unit_inputs", {}).values() for name in unit)}
+    if changed.intersection(PurePosixPath(name).as_posix() for name in inputs if isinstance(name, str)):
+        return True
+    knowledge = read_json(safe(root, knowledge_path), {}).get("documents", {})
+    inputs = {name for key, item in knowledge.items() for name in (key, item.get("decision"), *item.get("sources", ()))}
+    if changed.intersection(PurePosixPath(name).as_posix() for name in inputs if isinstance(name, str)):
+        return True
+    for path in safe(root, CONSUMER_RECEIPTS).glob("*.json"):
+        record = read_json(safe(root, path.relative_to(root).as_posix()), {}).get("record")
+        if record and registered_consumer_paths(changed, accepted_consumer_paths(record)):
+            return True
+    return False
+
+
+def capability_index_check_refresh(root, p, base, changed):
+    """Read the adopted view only when the final local diff intersects its inputs."""
+    if changed == []:
+        return None
+    host = capability_index_host(p)
+    adopted, relevant = False, False
+    try:
+        if changed is None:
+            changed = changed_diff(root, base, required=True)[0]
+        changed = set(changed)
+        if POLICY in changed:
+            p = policy_at(root)
+            host = capability_index_host(p)
+        adopted = capability_index_adoption_present(root, host) or (
+            POLICY in changed and next(capability_index_other_hosts(root, host), None) is not None)
+        relevant = adopted and capability_index_relevant_paths(root, p, host, changed)
+        if relevant:
+            return capability_index(root, p, base=base, refresh_only=True)
+    except (KitError, OSError, TypeError, ValueError, KeyError, AttributeError) as exc:
+        if relevant:
+            return {"host": host, "adopted": True, "status": "comparison_unavailable", "command": None,
+                    "reason": f"Cannot compare the adopted capability index: {exc}"}
+    return None
+
+
+def capability_index(root, p, write=False, base=None, *, refresh_only=False):
     host = capability_index_host(p)
     specs = capability_index_requirements(root, p)
     map_record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
@@ -885,6 +1027,7 @@ def capability_index(root, p, write=False, base=None):
         findings.append({"code": "capability-map-unreadable", "message": "Restore the registered map or its reviewed snapshot."})
     knowledge = knowledge_status(root, p)["documents"]
     check_inputs = capability_index_check_inputs(root, p)
+    bound_checks, registration_error = (), None
     try:
         bound_checks = capability_index_document_checks(root, p, host, base)
         registered = capability_index_registered(root, p, host, map_record, behavior_record,
@@ -893,9 +1036,10 @@ def capability_index(root, p, write=False, base=None):
         if write:
             raise
         registered = {host}
+        registration_error = str(exc)
         findings.append({"code": "capability-input-registration", "message": str(exc)})
     host_input = capability_index_host_input(root, p) if host not in registered and not is_behavior(host, p) else None
-    runs = capability_index_local_runs(root, p, host_input, accepted) if capabilities else []
+    runs = capability_index_local_runs(root, p, host_input, accepted) if capabilities and not refresh_only else []
     scoped_inputs = {}
     declared_sources = {**map_record.get("sources", {}), **map_record.get("declared_sources", {})}
     rows = []
@@ -957,6 +1101,14 @@ def capability_index(root, p, write=False, base=None):
                      "missing_requirement_mappings": missing_requirements,
                      "freshness": {"status": "stale" if changed else "pending" if unmapped_sources else "current",
                                    "changed": changed}, "history": histories[cap["id"]], "gaps": gaps})
+    projected, questions = capability_index_open_questions(root, p, capabilities, map_current)
+    for row in rows:
+        row["open_questions"] = projected[row["id"]]
+    refresh = (capability_index_refresh(root, p, host, rows, registered, questions, base=base, bound_checks=bound_checks,
+                                        registration_error=registration_error, evidence_missing=archive_incomplete)
+               if not write else None)
+    if refresh_only:
+        return refresh
     all_inputs = set().union(*scoped_inputs.values())
     for row in rows:
         identity = row["id"]
@@ -979,14 +1131,11 @@ def capability_index(root, p, write=False, base=None):
                             "next": f"{item['path']}/tasks.md"}
                            for item in work["candidates"] if not change_is_archived(root, p, root / item["path"])]}
     changed, message = False, None
-    projected, questions = capability_index_open_questions(root, p, capabilities, map_current)
-    for row in rows:
-        row["open_questions"] = projected[row["id"]]
     if write:
         changed, message = capability_index_write(root, p, host, rows, registered, questions, bound_checks=bound_checks,
                                                    base=base, evidence_missing=archive_incomplete)
     return {"status": "PASS" if rows and not findings and not message else "PENDING", "host": host, "changed": changed,
-            "work": work,
+            "work": work, **({"refresh": refresh} if refresh is not None else {}),
             "message": message, "map": {"path": map_record.get("document"), "sha256": map_record.get("sha256"),
                                        "status": coverage["status"], "reviewed_bytes_current": map_current,
                                        "findings": coverage["findings"]},

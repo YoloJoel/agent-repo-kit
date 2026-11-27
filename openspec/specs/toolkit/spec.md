@@ -1239,6 +1239,24 @@ Inspection SHALL be read-only. Explicit refresh SHALL render the view in one man
 - **AND** a present but invalid activation identity blocks publication
 - **AND** navigation and the index use the configured Change root to distinguish active work from its archive child
 
+#### Scenario: Compare the adopted block without publishing
+
+- **GIVEN** the project has an adopted capability-index block and its approved input records
+- **WHEN** a maintainer inspects the index
+- **THEN** the query compares the actual managed block with the existing persistent rendering and identifies its host, reason, and applicable explicit refresh command
+- **AND** it distinguishes unadopted, current, refresh needed, conflict, protected, and unavailable comparison conditions
+- **AND** the rendered block includes sealed evidence and leaves local unsealed executions in the query
+- **AND** only an actual explicit write reports a change, with the surrounding human bytes preserved and an identical second refresh reporting no change
+- **AND** malformed or duplicate markers, a missing committed block, and protected inputs retain the existing write safeguards
+
+#### Scenario: Show advice after local verification
+
+- **GIVEN** a maintainer runs a local check with an explicit comparison base
+- **WHEN** the final actual diff intersects inputs of an adopted index
+- **THEN** the result may carry the read-only refresh advice separately from checks and findings
+- **AND** the advice starts no project commands and leaves native and business results, evidence, and exit status unchanged
+- **AND** unadopted hosts and unrelated changes skip persistent index reconstruction
+
 ### Requirement: REQ-WORKFLOW-013 Path-triggered project document checks
 
 The local check SHALL use the actual Git comparison to run an eligible project delivery command when a changed path matches its reviewed `also_on_paths` registration. The check SHALL accept only explicit repository file paths and SHALL retain normal Change routing, scope constraints and delivery obligations.
