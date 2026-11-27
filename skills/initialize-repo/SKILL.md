@@ -33,6 +33,7 @@ reproducible environment evidence. Run `engineering-status`; readiness is not ex
 
 4. Read generated policy and observed project context. Verify project boundaries, versions and roots; fill source-backed context and explicit gaps. Reuse existing human documents. Confirm actual check commands from project configuration and
    execution before adding them to `checks`. Candidates are suggestions, not gates.
+   When a reviewed capability map exists, preview `python hack/ai/ark.py baseline capability-index` and use `--write` when adopting or refreshing the navigation block. Map a human-maintained entrance explicitly with `paths.capability_index`.
    Read `references/onboarding.md` for configuration, discovery and upgrade details.
    Read `references/project-entry.md` and curate .ai/project-entry.json from source evidence,
    then run `entry refresh`. Translate project-specific Spec/Design/ADR triggers into policy.artifact_rules using project-entry.md. Verify that the same rule reaches OpenSpec, Superpowers and a direct request. Read `references/configuration.md`; generate or reconcile

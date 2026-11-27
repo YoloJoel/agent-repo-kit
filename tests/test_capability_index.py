@@ -1,0 +1,804 @@
+"""Installed consumer acceptance for the derived capability index."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from test_native_distribution import ROOT, files_hash
+
+
+class CapabilityIndexTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="capability-index-")
+        self.addCleanup(temp.cleanup)
+        self.workspace = Path(temp.name)
+        self.root = self.workspace / "consumer"
+        self.root.mkdir()
+        self.commands = []
+        self.installed = self.workspace / "installed"
+        shutil.copytree(ROOT / "skills/initialize-repo", self.installed)
+        self.git("init", "-q")
+        self.git("config", "user.name", "Capability fixture")
+        self.git("config", "user.email", "capability@example.invalid")
+        for name in ("a", "b"):
+            self.write(f"{name}.py", f"VALUE = {ord(name)}\n")
+            self.write(f"tests/{name}.py", f"""import json
+import os
+from pathlib import Path
+import runpy
+
+actual = runpy.run_path('{name}.py')['VALUE']
+passed = actual == {ord(name)}
+report = {{'schema_version': 1, 'run_id': os.environ['ARK_RUN_ID'],
+          'cases': [{{'id': '{name}-value', 'status': 'PASS' if passed else 'FAIL'}}]}}
+Path(os.environ['ARK_CASE_REPORT']).write_text(json.dumps(report))
+raise SystemExit(0 if passed else 1)
+""")
+
+    def run_command(self, *argv, codes=(0,), cwd=None):
+        result = subprocess.run(argv, cwd=cwd or self.root, text=True, capture_output=True, timeout=60,
+                                env={**os.environ, "OPENSPEC_TELEMETRY": "0", "DO_NOT_TRACK": "1"})
+        self.commands.append({"argv": [str(arg) for arg in argv], "exit_code": result.returncode})
+        self.assertIn(result.returncode, codes, f"{argv}\n{result.stdout}\n{result.stderr}")
+        return result.stdout.strip()
+
+    def git(self, *args):
+        return self.run_command("git", *args)
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-qm", message)
+        return self.git("rev-parse", "HEAD")
+
+    def write(self, name, content):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content.encode() if isinstance(content, str) else content)
+
+    def write_json(self, name, data):
+        self.write(name, json.dumps(data, indent=2, sort_keys=True) + "\n")
+
+    def read_json(self, name):
+        return json.loads((self.root / name).read_bytes())
+
+    def init(self, *args):
+        report = json.loads(self.run_command(sys.executable, "-I", "-S", str(self.installed / "scripts/initialize.py"),
+                                             str(self.root), "--no-hooks", *args))
+        self.assertEqual(report["entry"], "installed-skill")
+        return report
+
+    def ark(self, *args, codes=(0,)):
+        return json.loads(self.run_command(sys.executable, "-I", "-S", "hack/ai/ark.py", *args, codes=codes))
+
+    def index(self, *args, codes=(0, 2)):
+        return self.ark("baseline", "capability-index", *args, codes=codes)
+
+    def policy(self, **updates):
+        policy = self.read_json(".ai/policy.json")
+        policy.update(updates)
+        self.write_json(".ai/policy.json", policy)
+        return policy
+
+    def save_fixture_evidence(self, profile, **results):
+        if not (destination := os.environ.get("ARK_CAPABILITY_TEST_EVIDENCE")):
+            return
+        path = Path(destination)
+        data = {"profile": profile, "commands": self.commands, **results}
+        path.with_name(f"{path.stem}-{profile}.json").write_text(json.dumps(data, indent=2) + "\n")
+
+    def register(self, specs="openspec/specs", document="docs/baseline/capabilities.json", shared=False):
+        checks, requirements, capabilities = [], {}, []
+        purposes = {"a": "Provide the primary value that callers use when initializing the project.",
+                    "b": "Expose a separate fallback value when consumers choose the secondary mode."}
+        for name in ("b", "a"):
+            requirement = f"REQ-{name.upper()}-001"
+            self.write(f"{specs}/{name}/spec.md",
+                       f"# {name}\n\n## Purpose\n{purposes[name]}\n\n"
+                       f"## Requirements\n\n### Requirement: {requirement} Value\n"
+                       f"The repository SHALL retain {name}'s value.\n\n#### Scenario: Read value\n"
+                       f"- **WHEN** {name} is read\n- **THEN** its stable value is returned\n")
+            checks.append({"name": f"check-{name}", "argv": ["{python}", f"tests/{name}.py"],
+                           "case_report": {"format": "ark-json", "required_cases": [f"{name}-value"]}})
+            requirements[requirement] = {"type": "automated", "checks": [f"check-{name}"]}
+            capabilities.append({"id": name.upper(), "kind": "business", "status": "specified",
+                                 "purpose": f"Provide {name} | [primary]", "requirements": [requirement],
+                                 "sources": [f"{name}.py"] + (["shared.py"] if shared else [])})
+        self.policy(checks=checks, requirements=requirements, source_paths=["a.py", "b.py", "shared.py"])
+        if shared:
+            self.write("shared.py", "MODE = 'normal'\n")
+        self.write_json(document, {"capabilities": capabilities})
+        self.ark("baseline", "coverage-record", "--document", document, "--reviewer", "fixture reviewer", codes=(0, 2))
+
+    def test_native_command_inputs_refuse_adoption_and_keep_exact_bytes(self):
+        host = "manual/rules.md"
+        original = b"# Production input\nallowed=true\n"
+        self.write(host, original)
+        self.init("--path", "capability_index=" + host)
+        self.register()
+        (self.root / "alias").symlink_to("manual", target_is_directory=True)
+        (self.root / "manual/nested").mkdir()
+        (self.root / "nested-alias").symlink_to("manual/nested", target_is_directory=True)
+        self.write("tests/read_rules.py", """import json
+import os
+from pathlib import Path
+import sys
+
+path = sys.argv[-1].partition("=")[2] or sys.argv[-1]
+passed = Path(path).read_bytes() == b"# Production input\\nallowed=true\\n"
+report = {"schema_version": 1, "run_id": os.environ["ARK_RUN_ID"],
+          "cases": [{"id": "a-value", "status": "PASS" if passed else "FAIL"}]}
+Path(os.environ["ARK_CASE_REPORT"]).write_text(json.dumps(report))
+raise SystemExit(0 if passed else 1)
+""")
+        forms = (
+            (".", ["--rules=" + host]),
+            (".", ["--rules", "./manual/./rules.md"]),
+            ("tests", ["--rules=../manual/rules.md"]),
+            (".", [str(self.root / host)]),
+            (".", ["--rules=alias/rules.md"]),
+            (".", ["--rules=nested-alias/../rules.md"]),
+            (".", ["-r=manual/rules.md"]),
+        )
+        policy = self.read_json(".ai/policy.json")
+        policy["exclude"].append("manual")
+        check = next(item for item in policy["checks"] if item["name"] == "check-a")
+        for cwd, arguments in forms:
+            with self.subTest(cwd=cwd, arguments=arguments):
+                check["cwd"] = cwd
+                script = "read_rules.py" if cwd == "tests" else "tests/read_rules.py"
+                check["argv"] = ["{python}", script, *arguments]
+                self.write_json(".ai/policy.json", policy)
+                run = self.ark("baseline", "verify", "--check", "check-a", codes=(2,))
+                result = self.index("--write", codes=(1,))
+                self.assertIn("runtime input", result["error"])
+                self.assertEqual((self.root / host).read_bytes(), original)
+                self.assertEqual(self.index()["rows"][0]["candidate"]["run_id"], run["run_id"])
+                self.assertEqual(self.index()["rows"][0]["candidate"]["status"], "PASS")
+                rerun = self.ark("baseline", "verify", "--check", "check-a", codes=(2,))
+                a_result = next(item for item in rerun["checks"] if item["name"] == "check-a")
+                self.assertEqual(a_result["command_status"], "PASS")
+        self.write(host, b"# Change an excluded, explicitly invoked input\n")
+        a = self.index()["rows"][0]
+        self.assertEqual(a["candidate"]["status"], "STALE")
+        self.assertIn(host, a["candidate"]["changed_inputs"])
+
+    def test_missing_latest_binding_blocks_only_its_known_scope(self):
+        self.init()
+        self.register()
+        script = (self.root / "tests/a.py").read_text()
+        self.write("tests/a.py", script.replace("passed = actual == 97",
+                   'passed = actual == 97 and os.environ.get("CAPABILITY_FIXTURE_SERVICE") == "up"'))
+        revision = self.commit("Freeze inputs for distinct service outcomes")
+        with patch.dict(os.environ, {"CAPABILITY_FIXTURE_SERVICE": "up"}):
+            passed = self.ark("baseline", "verify", "--check", "check-a", codes=(2,))
+            other = self.ark("baseline", "verify", "--check", "check-b", codes=(2,))
+        with patch.dict(os.environ, {"CAPABILITY_FIXTURE_SERVICE": "down"}):
+            failed = self.ark("baseline", "verify", "--check", "check-a", codes=(1,))
+        a, b = self.index()["rows"]
+        self.assertEqual((a["candidate"]["status"], a["candidate"]["source_ref"]), ("FAIL", revision))
+        self.assertEqual(b["candidate"]["run_id"], other["run_id"])
+        retained_b = b["latest_execution"]
+        envelope = self.root / failed["inputs"]["path"]
+        data = envelope.read_bytes()
+        for binding in (None, b"{bad json", b"{}"):
+            with self.subTest(binding=binding):
+                envelope.unlink(missing_ok=True)
+                if binding is not None:
+                    envelope.write_bytes(binding)
+                a, b = self.index()["rows"]
+                self.assertEqual((a["candidate"]["status"], a["candidate"]["run_id"]), ("PENDING", failed["run_id"]))
+                self.assertEqual(a["latest_execution"]["run_id"], passed["run_id"])
+                self.assertEqual(b["candidate"]["status"], "PASS")
+                self.assertEqual(b["latest_execution"], retained_b)
+                self.assertEqual(b["freshness"]["status"], "current")
+        envelope.write_bytes(data)
+        result_path = self.root / failed["result"]
+        result_bytes = result_path.read_bytes()
+        result_path.unlink()
+        a, b = self.index()["rows"]
+        self.assertEqual((a["candidate"]["status"], b["candidate"]["status"]), ("PENDING", "PENDING"))
+        self.assertEqual(b["latest_execution"], retained_b)
+        self.assertEqual(b["freshness"]["status"], "current")
+        result_path.write_bytes(result_bytes)
+        with patch.dict(os.environ, {"CAPABILITY_FIXTURE_SERVICE": "up"}):
+            fresh = self.ark("baseline", "verify", "--check", "check-a", codes=(2,))
+        self.assertEqual(self.index()["rows"][0]["candidate"]["run_id"], fresh["run_id"])
+        self.assertEqual(self.index()["rows"][0]["candidate"]["status"], "PASS")
+
+    def test_each_current_requirement_needs_its_own_case_mapping(self):
+        self.init()
+        self.register()
+        spec = "openspec/specs/a/spec.md"
+        self.write(spec, (self.root / spec).read_text() + """
+### Requirement: REQ-A-002 Notify the subscriber
+
+The component SHALL notify its downstream subscriber.
+
+#### Scenario: New value
+- **WHEN** a new value arrives
+- **THEN** it notifies the subscriber.
+""")
+        document = "docs/baseline/capabilities.json"
+        mapping = self.read_json(document)
+        next(item for item in mapping["capabilities"] if item["id"] == "A")["requirements"].append("REQ-A-002")
+        self.write_json(document, mapping)
+        self.ark("baseline", "coverage-record", "--document", document, "--reviewer", "fixture reviewer", codes=(0, 2))
+        self.ark("baseline", "verify", "--check", "check-a", codes=(2,))
+        a = self.index()["rows"][0]
+        self.assertEqual(a["candidate"]["status"], "PENDING")
+        self.assertEqual(a["candidate"]["cases"], [{"check": "check-a", "id": "a-value", "status": "PASS"}])
+        self.assertEqual(a["missing_requirement_mappings"], ["REQ-A-002"])
+        self.assertTrue(any("REQ-A-002" in gap for gap in a["gaps"]))
+        policy = self.read_json(".ai/policy.json")
+        policy["requirements"]["REQ-A-002"] = {"type": "automated", "checks": ["check-a"]}
+        self.write_json(".ai/policy.json", policy)
+        self.ark("baseline", "verify", "--check", "check-a", codes=(2,))
+        self.assertEqual(self.index()["rows"][0]["candidate"]["status"], "PENDING")
+        policy["requirements"]["REQ-A-002"]["checks"] = ["notify"]
+        policy["checks"].append({"name": "notify", "argv": ["{python}", "tests/notify.py"],
+                                 "case_report": {"format": "ark-json", "required_cases": ["notification"]}})
+        self.write_json(".ai/policy.json", policy)
+        script = (self.root / "tests/a.py").read_text()
+        self.write("tests/notify.py", script.replace("a-value", "notification"))
+        self.commit("Bind a native case to each requirement")
+        self.ark("baseline", "verify", codes=(0,))
+        self.assertEqual(self.index()["rows"][0]["candidate"]["status"], "PASS")
+        self.write("tests/notify.py", script.replace("a-value", "notification").replace("actual == 97", "actual == 0"))
+        self.ark("baseline", "verify", "--check", "notify", codes=(1,))
+        a = self.index()["rows"][0]
+        self.assertEqual(a["candidate"]["status"], "FAIL")
+        self.assertEqual({case["id"]: case["status"] for case in a["candidate"]["cases"]},
+                         {"a-value": "NOT_RUN", "notification": "FAIL"})
+
+    def test_navigation_targets_the_existing_document_before_and_after_adoption(self):
+        self.init()
+        entry = self.root / "AGENTS.md"
+        host = self.root / "docs/project-context.md"
+        link = "[Capability index](docs/project-context.md)"
+        self.assertIn(link, entry.read_text())
+        self.assertNotIn("#capability-index", entry.read_text())
+        self.assertNotIn("## Capability index", host.read_text())
+        self.register()
+        self.assertTrue(self.index("--write")["changed"])
+        self.assertIn(link, entry.read_text())
+        self.assertIn("## Capability index", host.read_text())
+
+    def test_installed_projection_keeps_execution_and_input_currency_distinct(self):
+        self.init()
+        host = self.root / "docs/project-context.md"
+        original = host.read_bytes()
+        before = files_hash(self.root)
+        empty = self.index("--write")
+        self.assertEqual(empty["rows"], [])
+        self.assertEqual(files_hash(self.root), before)
+        self.register(shared=True)
+        self.write_json("docs/baseline/knowledge.json", {"documents": {}})
+        self.init()
+        revision = self.commit("Freeze project checks and reviewed capability map")
+        knowledge = self.ark("baseline", "status")
+        self.assertEqual((knowledge["status"], knowledge["documents"]), ("PASS", []))
+        structure = self.ark("spec", "validate")
+        self.assertEqual(structure["status"], "PASS")
+        self.assertFalse(structure["business_checks_executed"])
+        self.assertTrue(all(r["candidate"]["status"] == "NOT_RUN" for r in self.index()["rows"]))
+        result = self.ark("baseline", "verify", "--check", "check-a", codes=(2,))
+        a, b = self.index()["rows"]
+        self.assertEqual([a["id"], b["id"]], ["A", "B"])
+        self.assertEqual(a["candidate"]["status"], "PASS")
+        self.assertEqual(a["latest_execution"]["run_id"], result["run_id"])
+        self.assertEqual(a["latest_execution"]["source_ref"], revision)
+        self.assertEqual(b["candidate"]["status"], "NOT_RUN")
+        self.assertIsNone(b["latest_execution"])
+        self.index("--write")
+        rendered = host.read_bytes()
+        self.assertTrue(rendered.startswith(original))
+        self.assertIn(b"../openspec/specs/a/spec.md#L8", rendered)
+        self.assertNotIn(result["run_id"].encode(), rendered)
+        self.assertEqual(self.index()["rows"][0]["candidate"]["status"], "PASS")
+        self.assertFalse(self.index("--write")["changed"])
+        self.init()
+        self.assertEqual(host.read_bytes(), rendered)
+        self.assertEqual(self.index()["rows"][0]["candidate"]["status"], "PASS")
+        b_result = self.ark("baseline", "verify", "--check", "check-b", codes=(2,))
+        b_observation = self.index()["rows"][1]["latest_execution"]
+        self.write("a.py", "VALUE = 0\n")
+        a, b = self.index()["rows"]
+        self.assertEqual(a["freshness"]["changed"], ["a.py"])
+        self.assertEqual(b["freshness"]["status"], "current")
+        self.assertEqual(b["candidate"]["status"], "PASS")
+        self.assertFalse(b["candidate"]["full_inputs_current"])
+        self.assertEqual(b["latest_execution"], b_observation)
+        self.assertEqual(a["candidate"]["status"], "STALE")
+        self.assertEqual(a["latest_execution"]["source_ref"], revision)
+        failed_revision = self.commit("Inject a failing value")
+        failure = self.ark("baseline", "verify", "--check", "check-a", codes=(1,))
+        a, b = self.index()["rows"]
+        self.assertEqual(a["candidate"]["status"], "FAIL")
+        self.assertEqual(a["latest_execution"]["source_ref"], failed_revision)
+        self.assertEqual(a["latest_execution"]["run_id"], failure["run_id"])
+        self.assertEqual(b["latest_execution"]["run_id"], b_result["run_id"])
+        self.write("shared.py", "MODE = 'alternate'\n")
+        self.assertEqual([r["freshness"]["changed"] for r in self.index()["rows"]],
+                         [["a.py", "shared.py"], ["shared.py"]])
+        case_proof = next(check for check in failure["checks"] if check["name"] == "check-a")["case_execution"]
+        proof = case_proof["report"]
+        old_proof = next(check["case_execution"]["report"] for check in result["checks"] if check["name"] == "check-a")
+        (self.root / proof).unlink()
+        self.assertNotIn(self.index()["rows"][0]["candidate"]["status"], {"PASS", "FAIL"})
+        self.write(proof, (self.root / old_proof).read_bytes())
+        forged = self.read_json(failure["result"])
+        forged["status"] = "PASS"
+        self.write_json(failure["result"], forged)
+        self.assertNotIn(self.index()["rows"][0]["candidate"]["status"], {"PASS", "FAIL"})
+        self.write("a.py", "VALUE = 97\n")
+        self.write("shared.py", "MODE = 'normal'\n")
+        policy = self.read_json(".ai/policy.json")
+        policy["checks"][1]["case_report"]["required_cases"].append("a-unobserved")
+        self.write_json(".ai/policy.json", policy)
+        partial = self.ark("baseline", "verify", "--check", "check-a", codes=(2,))
+        a = self.index()["rows"][0]
+        self.assertEqual(a["candidate"]["run_id"], partial["run_id"])
+        self.assertEqual(a["candidate"]["status"], "PENDING")
+        self.assertEqual({case["id"]: case["status"] for case in a["candidate"]["cases"]},
+                         {"a-unobserved": "PENDING", "a-value": "PASS"})
+        self.save_fixture_evidence("ordinary", baseline=revision, failed_candidate=failed_revision,
+                                   kernel_sha256=files_hash(self.root / "hack/ai")["ark.py"],
+                                   knowledge=knowledge, structure=structure, a_run=result, b_run=b_result,
+                                   failed_run=failure, partial_run=partial)
+
+    def test_governed_host_preserves_native_bytes_and_rebuilds_without_runtime(self):
+        host = "manual/entrance.md"
+        original = b"# Native handbook\r\nReferences BQ-027.  "
+        self.write(host, original)
+        self.write("manual/decisions.md", "BQ-027: preserve public values. Approved by fixture owner.\n")
+        self.write("governance/openspec/specs/archive-policy.md", "# Local specification rule\n")
+        self.write("openspec/changes/archive/2026-11-26-original/proposal.md", "# Frozen native history\n")
+        self.write("openspec/config.yaml", "schema: spec-driven\ncontext: Native rules retained\n")
+        self.init("--path", "context=" + host, "--path", "questions=manual/decisions.md",
+                  "--path", "specs=governance/openspec/specs")
+        self.register(specs="governance/openspec/specs", document="manual/capabilities.json")
+        baseline = self.commit("Set up native governance")
+        self.write("manual/dirty.md", "Preserve uncommitted native notes.\n")
+        before = files_hash(self.root)
+        self.assertEqual(self.index()["host"], host)
+        self.assertFalse(self.index("--write")["changed"])
+        self.assertEqual(files_hash(self.root), before)
+        policy = self.read_json(".ai/policy.json")
+        policy["paths"]["capability_index"] = host
+        self.write_json(".ai/policy.json", policy)
+        self.assertTrue(self.index("--write")["changed"])
+        rendered = (self.root / host).read_bytes()
+        self.assertTrue(rendered.startswith(original))
+        self.assertIn(b"../governance/openspec/specs/a/spec.md#L8", rendered)
+        after = files_hash(self.root)
+        for path in before.keys() - {host, ".ai/policy.json", ".git/index"}:
+            self.assertEqual(after[path], before[path], path)
+        self.assertFalse((self.root / "docs/baseline/questions.json").exists())
+        self.assertFalse((self.root / "docs/project-context.md").exists())
+        if cli := shutil.which("openspec"):
+            for name in ("a", "b"):
+                self.run_command(cli, "validate", name, "--type", "spec", "--strict", "--no-interactive",
+                                 cwd=self.root / "governance")
+        adopted = self.commit("Adopt one index in the native handbook")
+        source = self.root
+        clone = self.workspace / "clean"
+        self.git("clone", "-q", str(source), str(clone))
+        self.root = clone
+        self.assertFalse((clone / ".ai/runtime").exists())
+        for _ in range(2):
+            self.assertFalse(self.index("--write")["changed"])
+            self.assertEqual((clone / host).read_bytes(), rendered)
+            self.assertEqual(self.git("status", "--porcelain"), "")
+        self.root = source
+        self.write(host, rendered.replace(b"primary", b"altered"))
+        conflict = (source / host).read_bytes()
+        self.assertIn("edited", self.index("--write", codes=(1,))["error"].lower())
+        self.assertEqual((source / host).read_bytes(), conflict)
+        self.write(host, rendered + rendered)
+        self.assertIn("duplicate", self.index("--write", codes=(1,))["error"].lower())
+        self.assertEqual((source / host).read_bytes(), rendered + rendered)
+        self.write(host, rendered)
+        self.write("manual/another.md", "# Alternate entrance\n")
+        policy["paths"]["capability_index"] = "manual/another.md"
+        self.write_json(".ai/policy.json", policy)
+        self.assertIn("already belongs", self.index("--write", codes=(1,))["error"])
+        self.assertEqual((source / "manual/another.md").read_bytes(), b"# Alternate entrance\n")
+        for unsafe in ("governance/openspec/specs/a/spec.md", "manual/decisions.md", "outside.md"):
+            if unsafe == "outside.md":
+                (source / unsafe).symlink_to(source / host)
+            policy["paths"]["capability_index"] = unsafe
+            self.write_json(".ai/policy.json", policy)
+            self.index("--write", codes=(1,))
+            self.assertEqual((source / host).read_bytes(), rendered)
+        policy["paths"]["capability_index"] = host
+        policy["behavior_paths"] = [host]
+        self.write_json(".ai/policy.json", policy)
+        self.index("--write", codes=(1,))
+        self.assertEqual((source / host).read_bytes(), rendered)
+        self.save_fixture_evidence("governed", baseline=baseline, adopted=adopted,
+                                   kernel_sha256=files_hash(self.root / "hack/ai")["ark.py"],
+                                   host=host, business_checks_executed=0, clean_rebuilds=True)
+
+    def add_independent_native_check(self):
+        self.write("openspec/specs/independent/spec.md", """# Independent value
+
+## Purpose
+Expose a separate local value that does not depend on relay state or subscriber output.
+
+## Requirements
+
+### Requirement: REQ-INDEPENDENT-001 Return the configured value
+
+The component SHALL return the configured value.
+
+#### Scenario: Read the local value
+- **WHEN** a caller reads the value
+- **THEN** the independent value is returned
+""")
+        policy = self.read_json(".ai/policy.json")
+        policy["checks"].append({"name": "check-b", "argv": ["{python}", "tests/b.py"],
+                                 "case_report": {"format": "ark-json", "required_cases": ["b-value"]}})
+        policy["requirements"]["REQ-INDEPENDENT-001"] = {"type": "automated", "checks": ["check-b"]}
+        policy["requirements"]["REQ-RELAY-001"]["checks"] = ["ingress"]
+        self.write_json(".ai/policy.json", policy)
+        document = "docs/baseline/capabilities.json"
+        mapping = self.read_json(document)
+        mapping["capabilities"].append({"id": "z-independent", "kind": "business", "status": "specified",
+                                        "purpose": "Return the local value", "sources": ["b.py"],
+                                        "requirements": ["REQ-INDEPENDENT-001"]})
+        self.write_json(document, mapping)
+        self.ark("baseline", "coverage-record", "--document", document, "--reviewer", "fixture", codes=(0, 2))
+        self.commit("Register independent behavior and the native entry check")
+
+    @unittest.skipUnless(shutil.which("openspec"), "native OpenSpec executable unavailable")
+    def test_incomplete_native_evidence_retains_obligations_and_attempts(self):
+        self.test_two_native_changes_preserve_downstream_and_clean_handoff()
+        source = self.root
+        first = self.git("log", "-1", "--format=%H", "--grep=^Archive the accepted subscriber observation$")
+        second = self.git("log", "-1", "--format=%H", "--grep=^Freeze the repaired batch candidate$")
+        archived = self.workspace / "archive-evidence"
+        self.git("worktree", "add", "--detach", str(archived), first)
+        self.root = archived
+        self.add_independent_native_check()
+        receipt, = (archived / ".ai/consumer-acceptance").glob("*.json")
+        archive, = (archived / "openspec/changes/archive").glob("*-extract-sequence-owner")
+        with patch.dict(os.environ, {"PYTHONPATH": str(archived)}):
+            complete = self.ark("baseline", "verify")
+            both = self.index()["rows"]
+            self.assertEqual([row["candidate"]["status"] for row in both], ["PASS", "PASS"])
+            known = both[0]["consumers"][0]
+            host = archived / self.index("--write")["host"]
+            rendered = host.read_bytes()
+            for path, variants in ((receipt, (None, b"{broken", b"{}")),
+                                   (archive / "behavior-plan.json", (None, b"{}")),
+                                   (archive / "native-delivery.json", (None, b"{}"))):
+                recorded = path.read_bytes()
+                for data in variants:
+                    with self.subTest(file=path.name, data=data):
+                        path.unlink(missing_ok=True)
+                        if data is not None:
+                            path.write_bytes(data)
+                        index = self.index()
+                        relay, independent = index["rows"]
+                        self.assertEqual(relay["candidate"]["status"], "PENDING")
+                        self.assertEqual(relay["candidate"]["run_id"], complete["run_id"])
+                        self.assertEqual(relay["consumers"][0]["archives"], known["archives"])
+                        self.assertEqual(independent["candidate"]["status"], "PASS")
+                        self.assertTrue(index["findings"])
+                        self.assertFalse(self.index("--write")["changed"])
+                        self.assertEqual(host.read_bytes(), rendered)
+                path.write_bytes(recorded)
+                self.assertEqual(self.index()["rows"][0]["candidate"]["status"], "PASS")
+
+            unknown = receipt.parent / "unreadable.json"
+            unknown.write_bytes(b"{broken")
+            index = self.index()
+            self.assertEqual([row["candidate"]["status"] for row in index["rows"]], ["PENDING", "PENDING"])
+            self.assertEqual(index["rows"][0]["consumers"][0]["archives"], known["archives"])
+            self.assertFalse(self.index("--write")["changed"])
+            self.assertEqual(host.read_bytes(), rendered)
+            unknown.unlink()
+
+            original_receipt = receipt.read_bytes()
+            receipt.unlink()
+            observer = archived / "tests/observe.py"
+            observer.write_bytes(observer.read_bytes().replace(b"result = relay.output == [3, 1, 2]",
+                                                               b"result = relay.output == [44]"))
+            failed = self.ark("baseline", "verify", "--check", "transport", codes=(1,))
+            relay, independent = self.index()["rows"]
+            self.assertEqual((relay["candidate"]["status"], relay["candidate"]["run_id"]), ("FAIL", failed["run_id"]))
+            self.assertEqual(independent["candidate"]["status"], "PASS")
+            evidence = next(item for item in failed["checks"] if item["name"] == "transport")
+            (archived / evidence["case_execution"]["report"]).unlink()
+            self.assertEqual(self.index()["rows"][0]["candidate"]["status"], "FAIL")
+            (archived / evidence["log"]).unlink()
+            self.assertEqual(self.index()["rows"][0]["candidate"]["status"], "PENDING")
+            receipt.write_bytes(original_receipt)
+
+        self.root = source
+        active = self.workspace / "active-evidence"
+        self.git("worktree", "add", "--detach", str(active), second)
+        self.root = active
+        self.add_independent_native_check()
+        change = "add-batch-ingress"
+        args = ("verify", "--phase", "delivery", "--change", change, "--base", first)
+        with patch.dict(os.environ, {"PYTHONPATH": str(active)}):
+            before = self.ark("baseline", "verify")
+            self.assertEqual([row["candidate"]["status"] for row in self.index()["rows"]], ["PASS", "PASS"])
+            with patch.dict(os.environ, {"CAPABILITY_FIXTURE_REUSE": str(self.workspace / "first-case.json")}):
+                newer = self.ark(*args, "--check", "ingress", "--check", "transport", "--check", "batch", codes=(2,))
+            mirror = active / f"openspec/changes/{change}/verification.json"
+            result = active / f".ai/runtime/runs/{newer['run_id']}/result.json"
+            verified = mirror.read_bytes()
+            self.assertEqual(result.read_bytes(), verified)
+            altered = {**json.loads(verified), "fingerprint": "0" * 64}
+            mismatch = json.dumps(altered).encode()
+            for path in (mirror, result):
+                for data in (None, b"{broken", b"{}", mismatch):
+                    with self.subTest(evidence=path.name, data=data):
+                        path.unlink(missing_ok=True)
+                        if data is not None:
+                            path.write_bytes(data)
+                        relay, independent = self.index()["rows"]
+                        self.assertEqual((relay["candidate"]["status"], relay["candidate"]["run_id"]),
+                                         ("PENDING", newer["run_id"]))
+                        self.assertEqual(relay["candidate"]["input_binding"], "UNVERIFIED")
+                        self.assertEqual(relay["latest_execution"]["run_id"], before["run_id"])
+                        self.assertEqual(independent["candidate"]["status"], "PASS")
+                path.write_bytes(verified)
+                self.assertEqual(self.index()["rows"][0]["candidate"]["run_id"], newer["run_id"])
+            mirror.unlink()
+            wrong_owner = {**json.loads(verified), "change": "extract-sequence-owner"}
+            result.write_text(json.dumps(wrong_owner))
+            relay, independent = self.index()["rows"]
+            self.assertEqual([row["candidate"]["status"] for row in (relay, independent)], ["PENDING", "PENDING"])
+            self.assertEqual(relay["candidate"]["run_id"], newer["run_id"])
+            self.assertEqual(relay["candidate"]["scope"], "UNKNOWN")
+            result.unlink()
+            relay, independent = self.index()["rows"]
+            self.assertEqual([row["candidate"]["status"] for row in (relay, independent)], ["PENDING", "PENDING"])
+            self.assertEqual(independent["latest_execution"]["run_id"], before["run_id"])
+            result.write_bytes(verified)
+            fresh = self.ark(*args)
+            row = self.index()["rows"][0]
+            self.assertEqual((row["candidate"]["status"], row["candidate"]["run_id"]), ("PASS", fresh["run_id"]))
+
+    @unittest.skipUnless(shutil.which("openspec"), "native OpenSpec executable unavailable")
+    def test_two_native_changes_preserve_downstream_and_clean_handoff(self):
+        from tools.qualify_refactor_continuity import Consumer, adr, check, work
+
+        self.init()
+        native = Consumer(self.root, shutil.which("openspec"))
+        native.native("init", "--tools", "none", "--no-animation", "--no-copilot-cloud")
+        self.write("docs/adr/0001-extract-state.md", adr("Extract sequence ownership",
+                   "One state owner preserves deduplication and subscriber order."))
+        self.write("relay.py", """class Relay:
+    def __init__(self):
+        self.seen = set()
+        self.output = []
+
+    def accept(self, sequence):
+        if sequence in self.seen:
+            return False
+        self.seen.add(sequence)
+        self.output.append(sequence)
+        return True
+""")
+        self.write("tests/observe.py", """import json
+import os
+from pathlib import Path
+import sys
+from relay import Relay
+
+name = sys.argv[1]
+relay = Relay()
+if name == "transport":
+    for sequence in (3, 1, 3, 2):
+        relay.accept(sequence)
+    result = relay.output == [3, 1, 2]
+elif name == "ingress":
+    result = relay.accept(3) and not relay.accept(3)
+else:
+    result = relay.accept_many([3, 3, 2]) == [True, False, True]
+case = {"id": name + "-case", "status": "PASS" if result else "FAIL"}
+run_id = os.environ["ARK_RUN_ID"]
+if os.environ.get("CAPABILITY_FIXTURE_REUSE"):
+    Path(sys.argv[2]).write_bytes(Path(os.environ["CAPABILITY_FIXTURE_REUSE"]).read_bytes())
+else:
+    Path(sys.argv[2]).write_text(json.dumps({"schema_version": 1, "run_id": run_id, "cases": [case]}))
+raise SystemExit(0 if result else 1)
+""")
+        self.write("tests/subscriber.md", "# Subscriber\nPreserve ordered, deduplicated delivery.\n")
+        checks = [{**check(name), "case_report": {"format": "ark-json", "required_cases": [name + "-case"]}}
+                  for name in ("ingress", "transport")]
+        requirements = {"REQ-RELAY-001": {"type": "automated", "checks": ["transport"]}}
+        self.policy(checks=checks, requirements=requirements, source_paths=["relay.py", "state.py", "a.py", "b.py"])
+        native.review_original(["relay.py"])
+        base = self.commit("Freeze original relay and subscriber observation")
+        first = "extract-sequence-owner"
+        first_path = work(native, first, "refactor", "Move sequence state into one owner.", ["relay.py", "state.py"],
+                          "relay", "Ordered subscription (REQ-RELAY-001)",
+                          ("The relay SHALL deliver distinct sequences in arrival order.", "Repeated sequences",
+                           "sequences 3, 1, 3, 2 arrive", "the subscriber receives 3, 1, 2 in order"))
+        delta = self.root / first_path / "specs/relay/spec.md"
+        delta.write_text("## Purpose\nPreserve arrival order while removing duplicate sequences.\n\n" + delta.read_text())
+        with (self.root / first_path / "proposal.md").open("a") as proposal:
+            proposal.write("\nADR: docs/adr/0001-extract-state.md\n")
+        case = {"id": "ORDER-01", "effect": "preserve", "source": "REQ-RELAY-001",
+                "expected": "Subscriber retains arrival order after sequence deduplication.",
+                "checks": ["transport"], "fixtures": ["tests/observe.py"],
+                "observation_inputs": ["tests/subscriber.md"], "observations": {"transport": ["transport-case"]}}
+        plan = {"continuity": ["relay.py", "state.py"], "consumers": {"subscriber": [case["id"]]}, "cases": [case]}
+        self.write_json(first_path + "/behavior-plan.json", plan)
+        original = native.verify("original", first, "ready", base)
+        self.write("state.py", """class SequenceState:
+    def __init__(self):
+        self.seen = set()
+
+    def accept(self, sequence):
+        if sequence in self.seen:
+            return False
+        self.seen.add(sequence)
+        return True
+""")
+        self.write("relay.py", """from state import SequenceState
+
+
+class Relay:
+    def __init__(self):
+        self.state = SequenceState()
+        self.output = []
+
+    def accept(self, sequence):
+        if not self.state.accept(sequence):
+            return False
+        self.output.append(sequence)
+        return True
+""")
+        first_revision = self.commit("Freeze the state extraction candidate")
+        first_run = native.verify("first candidate", first, "delivery", base)
+        self.assertEqual(first_run["source_ref"], first_revision)
+        self.assertNotEqual(first_run["run_id"], original["run_id"])
+        first_raw = next(row["case_execution"]["report"] for row in first_run["checks"] if row["name"] == "transport")
+        old_result = self.workspace / "first-case.json"
+        old_result.write_bytes((self.root / first_raw).read_bytes())
+        first_archive = native.archive(first)
+        native.native("validate", "relay", "--type", "spec", "--strict", "--no-interactive")
+        native.review_original(["relay.py", "state.py"])
+        self.write_json("docs/baseline/capabilities.json", {"capabilities": [
+            {"id": "relay", "kind": "business", "purpose": "Deliver ordered subscriptions",
+             "status": "specified", "sources": ["relay.py", "state.py"], "requirements": ["REQ-RELAY-001"]}]})
+        self.ark("baseline", "coverage-record", "--document", "docs/baseline/capabilities.json",
+                 "--reviewer", "fixture owner", codes=(0, 2))
+        old = self.commit("Archive the accepted subscriber observation")
+        frozen_archive = files_hash(self.root / first_archive)
+        clean = self.workspace / "second-worktree"
+        self.git("worktree", "add", "--detach", str(clean), old)
+        native.root = self.root = clean
+        self.assertFalse((clean / ".ai/runtime").exists())
+        relay, = self.index()["rows"]
+        self.assertEqual(relay["consumers"][0]["id"], "subscriber")
+        self.assertEqual(relay["history"][0]["run_id"], first_run["run_id"])
+        self.assertEqual(relay["history"][0]["source_ref"], first_revision)
+        self.assertNotEqual(relay["candidate"]["status"], "PASS")
+
+        second = "add-batch-ingress"
+        second_path = work(native, second, "feature", "Provide a batch entry over scalar ingress.", ["relay.py"],
+                           "batch", "Batch observations (REQ-RELAY-002)",
+                           ("The relay SHALL retain scalar decisions in a batch.", "A repeated sequence",
+                            "a batch includes one duplicate", "the second input is rejected"), feature_only=True)
+        delta = self.root / second_path / "specs/batch/spec.md"
+        delta.write_text("## Purpose\nExpose ordered scalar outcomes when several inputs arrive through the batch interface.\n\n" + delta.read_text())
+        discovery = native.ark("check", "--base", old)
+        self.assertFalse(discovery["business_checks_executed"])
+        self.assertEqual(self.index()["rows"][0]["history"][0]["run_id"], first_run["run_id"])
+        self.assertNotEqual(self.index()["rows"][0]["candidate"]["status"], "PASS")
+        self.assertEqual(self.ark("context")["active_change"], second)
+        self.assertEqual(self.index()["work"]["candidates"][0]["next"], second_path + "/tasks.md")
+        batch = {**check("batch", "delivery"), "case_report": {"format": "ark-json", "required_cases": ["batch-case"]}}
+        requirements["REQ-RELAY-002"] = {"type": "automated", "checks": ["batch"]}
+        self.policy(checks=[*checks, batch], requirements=requirements)
+        target = {"id": "BATCH-01", "effect": "target", "source": "REQ-RELAY-002",
+                  "expected": "Scalar decisions remain valid in a batch.", "checks": ["batch"],
+                  "observations": {"batch": ["batch-case"]}}
+        self.write_json(second_path + "/behavior-plan.json", {**plan, "cases": [case, target]})
+        self.write(second_path + "/tasks.md", "## Implementation\n- [x] Run ingress and subscriber observations.\n")
+        native.verify("second original", second, "ready", old)
+        scalar = (clean / "relay.py").read_text()
+        implemented = scalar + "\n    def accept_many(self, sequences):\n        return [self.accept(item) for item in sequences]\n"
+        self.write("relay.py", implemented.replace("        self.output.append(sequence)", "        self.output.insert(0, sequence)"))
+        regression = native.ark("check", "--base", old, state="FAIL")
+        self.assertTrue(regression["business_checks_executed"])
+        failed, = [item for item in regression["changes"] if item.get("change") == second]
+        self.assertEqual({row["name"]: row["status"] for row in failed["checks"]},
+                         {"ingress": "PASS", "transport": "FAIL", "batch": "PASS"})
+        self.assertTrue(failed["inherited_consumers"])
+        self.assertEqual(self.index()["rows"][0]["latest_execution"]["status"], "FAIL")
+        self.write("relay.py", implemented)
+        second_revision = self.commit("Freeze the repaired batch candidate")
+        native.environment["CAPABILITY_FIXTURE_REUSE"] = str(old_result)
+        stale = native.ark("check", "--base", old, state="PENDING")
+        del native.environment["CAPABILITY_FIXTURE_REUSE"]
+        stale_change, = [item for item in stale["changes"] if item.get("change") == second]
+        self.assertNotEqual(stale_change["status"], "PASS")
+        recovered = native.ark("check", "--base", old)
+        fresh_run, = [item for item in recovered["changes"] if item.get("change") == second]
+        self.assertNotIn(fresh_run["run_id"], {first_run["run_id"], failed["run_id"], stale_change["run_id"]})
+        self.assertEqual(recovered["executed_check_count"], 3)
+        self.assertEqual(self.read_json(second_path + "/verification.json")["source_ref"], second_revision)
+        self.assertEqual(self.index()["rows"][0]["latest_execution"]["source_ref"], second_revision)
+        second_archive = native.archive(second)
+        native.native("validate", "batch", "--type", "spec", "--strict", "--no-interactive")
+        self.assertEqual(files_hash(clean / first_archive), frozen_archive)
+        archive_revision = self.commit("Archive the batch Change and its new downstream check")
+        outputs = []
+        for index in range(2):
+            fresh = self.workspace / f"rebuild-{index}"
+            self.git("worktree", "add", "--detach", str(fresh), archive_revision)
+            self.root = fresh
+            self.assertFalse((fresh / ".ai/runtime").exists())
+            self.assertTrue(self.index("--write")["changed"])
+            outputs.append((fresh / "docs/project-context.md").read_bytes())
+            self.assertEqual(self.git("status", "--porcelain"), "M docs/project-context.md")
+            self.root = clean
+        self.assertEqual(outputs[0], outputs[1])
+        self.index("--write")
+        self.commit("Persist rebuildable capability navigation")
+        clone = self.workspace / "handoff"
+        self.git("clone", "-q", str(clean), str(clone))
+        native.root = self.root = clone
+        self.assertFalse((clone / ".ai/runtime").exists())
+        relay, = self.index()["rows"]
+        self.assertEqual([item["run_id"] for item in relay["history"]], [first_run["run_id"], fresh_run["run_id"]])
+        self.assertTrue(any(path.startswith(second_archive) for path in relay["consumers"][0]["archives"]))
+        self.assertIn("docs/adr/0001-extract-state.md", relay["evidence"])
+        for _ in range(2):
+            self.assertFalse(self.index("--write")["changed"])
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.assertEqual(files_hash(clone / first_archive), frozen_archive)
+        obligations_root = self.workspace / "obligations"
+        self.git("clone", "-q", str(clone), str(obligations_root))
+        self.root = obligations_root
+        policy = self.read_json(".ai/policy.json")
+        policy["requirements"]["REQ-RELAY-001"]["checks"] = ["ingress"]
+        self.write_json(".ai/policy.json", policy)
+        self.ark("baseline", "coverage-record", "--document", "docs/baseline/capabilities.json",
+                 "--reviewer", "fixture owner", codes=(0, 2))
+        self.commit("Map the entry requirement separately from the accepted subscriber")
+        with patch.dict(os.environ, {"PYTHONPATH": str(obligations_root)}):
+            ingress_only = self.ark("baseline", "verify", "--check", "ingress", codes=(2,))
+            row, = self.index()["rows"]
+            self.assertEqual(row["candidate"]["status"], "PENDING")
+            self.assertEqual(row["candidate"]["run_id"], ingress_only["run_id"])
+            self.assertEqual({case["check"]: case["status"] for case in row["candidate"]["cases"]},
+                             {"ingress": "PASS", "transport": "NOT_RUN"})
+            self.assertEqual(row["history"], relay["history"])
+            complete = self.ark("baseline", "verify")
+            row, = self.index()["rows"]
+            self.assertEqual((row["candidate"]["status"], row["candidate"]["run_id"]), ("PASS", complete["run_id"]))
+        self.root = clone
+        for name in ("overlap-first", "overlap-second"):
+            native.native("new", "change", name, "--json")
+            self.write(f"openspec/changes/{name}/proposal.md", "# Overlap\nKind: maintenance\nScope: `relay.py`\n")
+        self.write("relay.py", implemented + "\n# In-scope working change.\n")
+        work = self.index()["work"]
+        self.assertTrue(work["ambiguous"])
+        self.assertEqual(work["overlaps"]["relay.py"], ["overlap-first", "overlap-second"])
+        if os.environ.get("ARK_CAPABILITY_TEST_EVIDENCE"):
+            Path(os.environ["ARK_CAPABILITY_TEST_EVIDENCE"]).write_text(json.dumps({
+                "baseline": base, "first_candidate": first_revision, "second_candidate": second_revision,
+                "kernel_sha256": native.artifact("hack/ai/ark.py")["sha256"],
+                "native_openspec": native.native("--version"), "first_archive": first_archive,
+                "structure_before_candidate": discovery, "fixture_cli": self.commands,
+                "second_archive": second_archive, "native_runs": native.runs, "regression": regression,
+                "stale_report": stale, "recovery": recovered, "handoff": relay, "overlap": work,
+            }, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

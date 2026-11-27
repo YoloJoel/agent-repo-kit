@@ -1,3 +1,5 @@
+
+
 def empty_native_test_output(text):
     """Recognize explicit zero-selection output; never infer successful coverage from a count."""
     return bool(re.search(r"(?m)^\s*\[=+\]\s+Running\s+0\s+tests?\s+from\s+0\s+test\s+(?:suites?|cases?)\b", text)

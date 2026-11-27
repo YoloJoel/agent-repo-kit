@@ -481,7 +481,14 @@ def performance_findings(root, p, directory, metadata, phase, changed, previous,
     return applicable, findings
 
 
-def direct_command_inputs(root, check, start=0, *, missing_scripts=True):
+def command_input_path(path, *, resolve_aliases):
+    try:
+        return path.resolve() if resolve_aliases else Path(os.path.abspath(path))
+    except (OSError, RuntimeError):
+        return None
+
+
+def direct_command_inputs(root, check, start=0, *, missing_scripts=True, resolve_aliases=False):
     """Identify literal file arguments in the repository, including the executable itself."""
     cwd = root / check.get("cwd", ".")
     tokens = check["argv"][start:]
@@ -489,11 +496,13 @@ def direct_command_inputs(root, check, start=0, *, missing_scripts=True):
     for index, token in enumerate(tokens):
         if index and tokens[index - 1] in {"-c", "-e", "--eval", "-m"}:
             continue
-        value = token.partition("=")[2] if token.startswith("--") else token
+        option = token.startswith("--") or resolve_aliases and token.startswith("-") and "=" in token
+        value = token.partition("=")[2] if option else token
         if not value or value.startswith(("-", "{")):
             continue
-        path = Path(os.path.abspath(cwd / value))
-        if path.is_relative_to(root) and (path.is_file() or missing_scripts and path.suffix.lower() in {".py", ".sh", ".js", ".rb", ".pl", ".ps1"}):
+        path = command_input_path(cwd / value, resolve_aliases=resolve_aliases)
+        if (path is not None and path.is_relative_to(root)
+                and (path.is_file() or missing_scripts and path.suffix.lower() in {".py", ".sh", ".js", ".rb", ".pl", ".ps1"})):
             paths.add(path.relative_to(root).as_posix())
     return paths
 

@@ -11,6 +11,8 @@ import ast
 import base64
 from bisect import bisect_left, bisect_right
 from collections import Counter
+from urllib.parse import quote
+import posixpath
 import contextlib
 import fnmatch
 from functools import lru_cache
@@ -136,13 +138,17 @@ def read_json(path, default=None):
         raise KitError(f"Invalid JSON in {path}: {exc}") from exc
 
 
-def atomic(path, data):
+def atomic(path, data, *, expected=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     content = data.encode("utf-8") if isinstance(data, str) else data
     fd, temporary = tempfile.mkstemp(prefix=".ark-", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as stream:
             stream.write(content)
+        if expected is not None:
+            if path.is_symlink() or not path.is_file() or path.read_bytes() != expected:
+                raise KitError(f"Concurrent content change at {path.name}; retry after reviewing the host")
+            os.chmod(temporary, path.stat().st_mode & 0o777)
         os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):
@@ -244,7 +250,7 @@ def policy_at(root):
         raise KitError("policy.skill_delivery must be repository or installed")
     if not isinstance(p.get("agents", []), list) or any(a not in AGENT_DIRS for a in p.get("agents", [])):
         raise KitError("policy.agents must contain supported adapter IDs")
-    for key in ("baseline", "specs", "changes", "adr", "templates", *[name for name in ("context", "standard", "questions", "decision_view", "decision_details", "evidence") if name in p["paths"]]):
+    for key in ("baseline", "specs", "changes", "adr", "templates", *[name for name in ("context", "standard", "questions", "decision_view", "decision_details", "evidence", "capability_index") if name in p["paths"]]):
         safe(root, p.get("paths", {}).get(key))
     for key in ("exclude", "test_paths", "checks", "source_paths"):
         if not isinstance(p.get(key), list):
