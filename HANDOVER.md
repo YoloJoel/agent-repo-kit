@@ -12,7 +12,9 @@
 
 仓库级 `openspec validate --all --strict` 在 PR 前基线与审查头均有相同的 9 条历史诊断。未设置 `ARK_I2_NATIVE_OPENSPEC` 时，两个版本的模拟归档夹具均复现 `spec-repeated-purpose`。完整原生复验须按下文验证版本并显式设置该变量。
 
-**原生文档校验按实际差异路由（下一实施候选）。** 在 #66 的合并提交上实现项目显式配置的 `policy.checks[].also_on_paths`。本地 `ark check` 用 Git 比较选择确切文件，按既有命令执行或复用本次同输入结果，单列 `document_checks` 和日志。未获比较基线佐证的绑定、缺工具和运行中输入变化会留下待核证据。普通旧仓与无关文件保持原路由。安装回归从[消费仓测试](tests/test_document_checks.py)运行，设计和行为承诺见[OpenSpec Change](openspec/changes/archive/2026-11-27-route-native-document-checks/design.md)。验收结果随精确候选保留，待设计者逐提交独立复审。原生决定登记写适配、索引自动写入、通配路由和远端工作流留待各自批准的范围。
+**原生文档校验按实际差异路由。** 在 #66 的合并提交上实现项目显式配置的 `policy.checks[].also_on_paths`。本地 `ark check` 用 Git 比较选择确切文件，按既有命令执行或复用本次同输入结果，单列 `document_checks` 和日志。未获比较基线佐证的绑定、缺工具和运行中输入变化会留下待核证据。普通旧仓与无关文件保持原路由。原生决定登记写适配、索引自动写入、通配路由和远端工作流留待各自批准的范围。
+
+Astra 独立批准的产品头为 `3ddd2c7078f6c69b7e0093270b2ead1d07081e95`。Linux x86_64、Python 3.12.14 和原生 OpenSpec 2.0.0 上实跑全量 **499/499**、定向 **75/75**，九项反例均关闭。两轮原生 Change、安装入口、I3 六组历史检出矩阵、分发一致性及当前 Toolkit Spec 严格校验通过。复验入口见[消费仓测试](tests/test_document_checks.py)、[OpenSpec 归档](openspec/changes/archive/2026-11-27-route-native-document-checks/design.md)和[本轮 PR 的验收记录](https://github.com/YoloJoel/agent-repo-kit/pulls?q=is%3Apr+head%3Afeature%2Fnative-document-check-routing)。
 
 独立复审退回 `64039f9aed49eeea93b1e60bb46d5673a121267c` 后，安装回归覆盖暂存区与工作树分叉、运行中新命中、无 Git 的原业务门禁、语义相同的 JSON 注册键，以及运行后断言原件删除或替换。按确切暂存对象和工作树字节核对受检输入；分叉与新增而未经本次验证的文件保持待核。无 Git 继续运行原业务检查并保留真实失败。成功结果发布或复用前核对当次日志和断言报告原件。全量、两轮原生归档和历史诊断的执行记录随本地候选交付。
 
@@ -25,7 +27,7 @@
 | 最近交付 | [PR #66](https://github.com/YoloJoel/agent-repo-kit/pull/66) 的消费仓能力索引已合入 `main@145e7b6`。 |
 | 前序交付 | [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的审查头为 `1332a8d6590eb5ed8b8bda5d321c50bc03d241e9`，合并提交为 `32a2f791dde9a315d22b5f3d2e982a76307b480e`。[I2 验收](docs/iterations/i2-performance-evidence.md#pr-64-首次同步的文件基线)在主线保留。[PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 已在 `main@1e2c4a2` 合入。 |
 | I3 验收 | 已发 main 的旧档依据历史指纹实际读取的输入复算，按版本化 Git 属性恢复检出字节。旧读取会跳过的文件无需物化，显式指纹输入仍须验证。12 个检出对照和前轮 27 个历史回放符合预期，469 项本地测试通过，I3 安装入口完成 169 次运行。[本轮验收](docs/iterations/i3-cross-component-continuity.md#pr-65-旧档检出字节与指纹输入)记录实际旧安装对照及回归证据。 |
-| 下一步 | 由设计者逐提交复审精确候选，核对同一暂存树在本机与干净克隆的换行对照并复跑既有八项。执行者按结果修订，新的 SHA 重新审查。通过后再提交实施 PR，交接一并进入该 PR。 |
+| 下一步 | 读取[本轮 PR](https://github.com/YoloJoel/agent-repo-kit/pulls?q=is%3Apr+head%3Afeature%2Fnative-document-check-routing)的状态、逐提交审核与合入记录。PR 开放时按实际审核状态接续。已合并即从最新 `main` 接手后续已批准范围，沿用受验产品 SHA 的结果，产品版次变化时再复验受影响的检查。 |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1，按负责人要求由不同 Work 对话依次执行。I4 汇合两条能力线，I5 单独处理分发与发布资格。 |
 | 阻碍与授权 | 原 `schedule` 134 项缺原题包及对应评估环境，保留 `NOT_RUN`。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |
 | I3 已知限制 | 并行分支各自封存同一验收序号时，合流后会拒绝该顺序，需独立核对并协调。设计复审提及的两项过渡版异常诊断留待单列复核，本轮保留 `ef7b8e9` 合法接续。 |
