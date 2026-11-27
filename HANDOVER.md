@@ -4,20 +4,30 @@
 
 ## 接力进度
 
-**消费仓能力索引（本地候选，2026-11-27）。** 从 `main@1e2c4a2` 复原设计提交 `e6ebb2f`。在 `work/consumer-capability-index` 实现了只读 `ark baseline capability-index` 和单宿主显式 `--write`。新增承诺由 OpenSpec 原生同步到当前 `toolkit` Spec，可沿[设计与验收矩阵](openspec/changes/archive/2026-11-27-add-consumer-capability-index/design.md)及[任务](openspec/changes/archive/2026-11-27-add-consumer-capability-index/tasks.md)复核。
+**消费仓能力索引（已合入并验收，2026-11-27）。** [PR #66](https://github.com/YoloJoel/agent-repo-kit/pull/66) 经 Astra 独立审查的头为 `576b838a1318139780984ef71714019b992c2dc5`，合并提交为 `145e7b65bdec7d576de68ed00321d679995e87b2`。消费仓可用 `ark baseline capability-index` 只读查询，并以显式 `--write` 刷新已有项目上下文中的索引。新增承诺已同步到[当前工具包 Spec](openspec/specs/toolkit/spec.md)。验收依据见[归档设计与矩阵](openspec/changes/archive/2026-11-27-add-consumer-capability-index/design.md)和[任务记录](openspec/changes/archive/2026-11-27-add-consumer-capability-index/tasks.md)。
 
-使用 Linux x86_64、Python 3.12.14 和 OpenSpec 2.0.0，逐项通过[安装后消费仓测试](tests/test_capability_index.py)。空知识聚合与结构 PASS 无业务执行。A 独有输入变化时，B 的观察与范围结论保留，整次运行输入另报。两轮原生 Change 验证了下游顺序回归、旧报告拒绝、新运行和旧档保留。两个无缓存 worktree 从同一提交重建得到逐字相同的索引。复验运行 `PYTHONPATH=src python3 -m unittest discover -s tests -v`、`python3 tools/build_native.py --check` 与 `openspec validate toolkit --type spec --strict --no-interactive`，并确保 OpenSpec 2.0.0 在 PATH 中以执行连续 Change 用例。候选 Git bundle 和实际执行报告随交接提供。
+在 Linux x86_64、Python 3.12.14 上用同一 OpenSpec 2.0.0 显式运行原生复验。审查头全量 **477/477**，A–E、审查问题和证据删除与破坏的定向回归 **40/40**，PR 前基线全量 **469/469**。普通仓与原生治理仓的安装验收、分发产物一致性检查和当前 `toolkit` Spec 严格校验均通过。两个无缓存工作树从同一提交重建出逐字相同的索引。
 
-Astra 对原候选 `67183749cb08d41c205fe539b8a9f7ac44ff3206` 的复审为 `REQUEST_CHANGES`。本地修订通过同一原生参数解析保护检查读取的 Markdown，包括选项值、相对路径和别名。最新运行缺绑定时保留其身份，阻止把旧观察用作当前 PASS。完整判定同时检查各现行需求与已接受的下游用例。AGENTS 从初始化起链接实有宿主，尚无宿主时显示只读命令。新增回归及复现结果随新候选交付，等待 Astra 对精确新提交复审。
+空知识聚合或结构 PASS 无业务实跑。索引按现行需求、已接受的下游断言与候选修订的执行证据判定。归档或运行绑定缺证时保留可核验的义务、链接及较新的尝试，受影响能力显示待核验，已证实的当前失败仍显示。显式刷新保护原生业务输入。已验证 A 独有输入变更时 B 的结论保留，也验证两轮原生 Change 下的下游回归拦截与旧报告拒绝。相关回归保留在[消费仓测试](tests/test_capability_index.py)。
 
-Astra 对修订候选 `2321c089a60a45c2f6211d5720f6eb616861fde8` 确认前四项修复，并要求修复两处证据退路。本轮索引通过匹配的 Git 归档记录重建可核查的验收义务与链接。当前归档证据不完整时标出受影响能力，并保留已写入的宿主字节。活动交付按运行 ID 核对原始结果与 Change 内记录，缺一侧时保留较新尝试及待核验状态。归档名须有运行或时间边界佐证，未能归属的新记录继续待核验。确证的当前命令失败继续显示。完整验证使用 `ARK_I2_NATIVE_OPENSPEC="$(command -v openspec)"` 指向同一 OpenSpec 2.0.0，避免模拟归档夹具的既有 `spec-repeated-purpose` 差异。新候选与验收报告一并交 Astra 独立复审。
+仓库级 `openspec validate --all --strict` 在 PR 前基线与审查头均有相同的 9 条历史诊断。未设置 `ARK_I2_NATIVE_OPENSPEC` 时，两个版本的模拟归档夹具均复现 `spec-repeated-purpose`。完整原生复验须按下文验证版本并显式设置该变量。
+
+**原生文档校验按实际差异路由。** 在 #66 的合并提交上实现项目显式配置的 `policy.checks[].also_on_paths`。本地 `ark check` 用 Git 比较选择确切文件，按既有命令执行或复用本次同输入结果，单列 `document_checks` 和日志。未获比较基线佐证的绑定、缺工具和运行中输入变化会留下待核证据。普通旧仓与无关文件保持原路由。原生决定登记写适配、索引自动写入、通配路由和远端工作流留待各自批准的范围。
+
+Astra 独立批准的产品头为 `3ddd2c7078f6c69b7e0093270b2ead1d07081e95`。Linux x86_64、Python 3.12.14 和原生 OpenSpec 2.0.0 上实跑全量 **499/499**、定向 **75/75**，九项反例均关闭。两轮原生 Change、安装入口、I3 六组历史检出矩阵、分发一致性及当前 Toolkit Spec 严格校验通过。复验入口见[消费仓测试](tests/test_document_checks.py)、[OpenSpec 归档](openspec/changes/archive/2026-11-27-route-native-document-checks/design.md)和[本轮 PR 的验收记录](https://github.com/YoloJoel/agent-repo-kit/pulls?q=is%3Apr+head%3Afeature%2Fnative-document-check-routing)。
+
+独立复审退回 `64039f9aed49eeea93b1e60bb46d5673a121267c` 后，安装回归覆盖暂存区与工作树分叉、运行中新命中、无 Git 的原业务门禁、语义相同的 JSON 注册键，以及运行后断言原件删除或替换。按确切暂存对象和工作树字节核对受检输入；分叉与新增而未经本次验证的文件保持待核。无 Git 继续运行原业务检查并保留真实失败。成功结果发布或复用前核对当次日志和断言报告原件。全量、两轮原生归档和历史诊断的执行记录随本地候选交付。
+
+复审 `6777a20deaa0a54084acf828018fe5a8835aeb2b` 确认上述五项，并新增部分暂存、文档校验生成未归属源码、合法 CRLF 暂存三项反例。触发暂存证明时，在隔离 Git 视图内按暂存的版本化属性核对命令的全组输入及模式。未知或分叉的转换待核，比对期间禁用外部过滤器。最终实际差异重新经过原有业务归属与重叠门禁，保留已执行的文档结果，新增未归属源码当次即阻断。安装红绿、原生全量与已知基线诊断随修订候选交付。
+
+复审 `5817de21c9d89878a10ca58e543c1ca5009c5574` 确认上述八项，退回仅机器级 `core.autocrlf` 或 `core.eol` 可使同一暂存树在工作区与干净克隆结论不同的问题。本轮暂存证明独立重建版本化字节和模式。机器设置造成受检字节不符时待核，字节可重建或已版本化的 CRLF 可验证。I3 旧档继续使用历史指纹恢复入口及其原有回退规则。随候选保留安装红绿、嵌套属性、原生 Change 和历史恢复的实跑记录。
 
 | 项目 | 当前记录 |
 | --- | --- |
-| 最近交付 | [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的独立设计复审批准 `1332a8d6590eb5ed8b8bda5d321c50bc03d241e9`。负责人合入 `32a2f791dde9a315d22b5f3d2e982a76307b480e`，本轮已向 GitHub 核验批准头、合并提交及主线。[I2 验收](docs/iterations/i2-performance-evidence.md#pr-64-首次同步的文件基线)在主线保留。 |
-| 当前迭代 | [PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 已在 `main@1e2c4a2` 合入。消费仓能力索引是独立兼容性 Change，本地候选待独立复审。 |
+| 最近交付 | [PR #66](https://github.com/YoloJoel/agent-repo-kit/pull/66) 的消费仓能力索引已合入 `main@145e7b6`。 |
+| 前序交付 | [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的审查头为 `1332a8d6590eb5ed8b8bda5d321c50bc03d241e9`，合并提交为 `32a2f791dde9a315d22b5f3d2e982a76307b480e`。[I2 验收](docs/iterations/i2-performance-evidence.md#pr-64-首次同步的文件基线)在主线保留。[PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 已在 `main@1e2c4a2` 合入。 |
 | I3 验收 | 已发 main 的旧档依据历史指纹实际读取的输入复算，按版本化 Git 属性恢复检出字节。旧读取会跳过的文件无需物化，显式指纹输入仍须验证。12 个检出对照和前轮 27 个历史回放符合预期，469 项本地测试通过，I3 安装入口完成 169 次运行。[本轮验收](docs/iterations/i3-cross-component-continuity.md#pr-65-旧档检出字节与指纹输入)记录实际旧安装对照及回归证据。 |
-| 下一步 | 从本地候选的 Git bundle 恢复精确提交，由 Astra 独立复验 A–E 及保护边界，再由负责人决定后续动作。 |
+| 下一步 | 读取[本轮 PR](https://github.com/YoloJoel/agent-repo-kit/pulls?q=is%3Apr+head%3Afeature%2Fnative-document-check-routing)的状态、逐提交审核与合入记录。PR 开放时按实际审核状态接续。已合并即从最新 `main` 接手后续已批准范围，沿用受验产品 SHA 的结果，产品版次变化时再复验受影响的检查。 |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1，按负责人要求由不同 Work 对话依次执行。I4 汇合两条能力线，I5 单独处理分发与发布资格。 |
 | 阻碍与授权 | 原 `schedule` 134 项缺原题包及对应评估环境，保留 `NOT_RUN`。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |
 | I3 已知限制 | 并行分支各自封存同一验收序号时，合流后会拒绝该顺序，需独立核对并协调。设计复审提及的两项过渡版异常诊断留待单列复核，本轮保留 `ef7b8e9` 合法接续。 |
@@ -36,6 +46,21 @@ Astra 对修订候选 `2321c089a60a45c2f6211d5720f6eb616861fde8` 确认前四项
 ## 验证与适用边界
 
 - 后续迭代统一在本地工作区执行验证。合入依据为本轮实际执行的本地检查，PR 和交接记录注明候选提交、环境、命令、退出码与跳过项。至少按本轮范围执行适用的测试，涉及分发时运行 `python tools/build_native.py --check` 并验证安装路径。需要跨平台或特定宿主证据时，在可用的本地环境补跑，缺失环境记为 `NOT_RUN`。GitHub Actions 已改为手动触发，日常 Work 接力无需触发或等待远端作业。
+
+- 原生全量复验从仓库根目录运行以下命令。`OPENSPEC_BIN` 可指定同一个 OpenSpec 安装的可执行文件绝对路径。基线与候选使用同一文件，版本通过检查后再传给原生夹具。
+
+  ```sh
+  (
+    set -eu
+    native_openspec="${OPENSPEC_BIN:-$(command -v openspec)}"
+    test "$("$native_openspec" --version)" = 2.0.0
+    export ARK_I2_NATIVE_OPENSPEC="$native_openspec"
+    export PATH="$(dirname "$native_openspec"):$PATH"
+    PYTHONPATH=src python3 -m unittest discover -s tests -v
+    python3 tools/build_native.py --check
+    "$ARK_I2_NATIVE_OPENSPEC" validate toolkit --type spec --strict --no-interactive
+  )
+  ```
 
 - 重要代码、Skill、Spec 或实验协议变更沿用修改前、修改中、修改后三阶段校验，每阶段至少三次独立检查。按阶段分别覆盖需求和反例及基线、实现和边界及定向检查、最终差异和独立复验及全量回归。作者负责修复，审查者独立复核；记录角色与隔离范围、被测版本、命令、结果和跳过项。维护 Kit 使用 ChatGPT Work；声称支持某个内网模型或宿主时，需保留该模型或宿主自己的实测。
 - 已发布快照的入口为 `initialize-repo` 和 `baseline-repo`。主线已合入 I2 的 `optimize-performance` 及普通 Change 性能契约实测。原生宿主、迁移和发布资格分别在后续授权范围验收。[实现架构](docs/architecture.md)与[兼容范围](docs/compatibility.md)记录已交付部分。

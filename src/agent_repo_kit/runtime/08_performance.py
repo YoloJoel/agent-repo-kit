@@ -488,7 +488,7 @@ def command_input_path(path, *, resolve_aliases):
         return None
 
 
-def direct_command_inputs(root, check, start=0, *, missing_scripts=True, resolve_aliases=False):
+def direct_command_inputs(root, check, start=0, *, missing_scripts=True, resolve_aliases=False, known_files=()):
     """Identify literal file arguments in the repository, including the executable itself."""
     cwd = root / check.get("cwd", ".")
     tokens = check["argv"][start:]
@@ -502,7 +502,8 @@ def direct_command_inputs(root, check, start=0, *, missing_scripts=True, resolve
             continue
         path = command_input_path(cwd / value, resolve_aliases=resolve_aliases)
         if (path is not None and path.is_relative_to(root)
-                and (path.is_file() or missing_scripts and path.suffix.lower() in {".py", ".sh", ".js", ".rb", ".pl", ".ps1"})):
+                and (path.is_file() or path.relative_to(root).as_posix() in known_files
+                     or missing_scripts and path.suffix.lower() in {".py", ".sh", ".js", ".rb", ".pl", ".ps1"})):
             paths.add(path.relative_to(root).as_posix())
     return paths
 

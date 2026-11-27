@@ -1053,7 +1053,8 @@ def verification_diff(root, p, comparison, change=None):
     return paths, renames
 
 
-def verify(root, p, phase="structure", change=None, base=None, selected=None, peer_scopes=None, candidate_paths=None):
+def verify(root, p, phase="structure", change=None, base=None, selected=None, peer_scopes=None, candidate_paths=None,
+           *, documents=None, read_only_change=False):
     run_started = datetime.now(timezone.utc).isoformat(timespec="microseconds")
     source_ref = native_scope_revision(root)
     findings = structure_findings(root, p)
@@ -1138,7 +1139,8 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                 observations = {"cases": sorted({identity for case in relevant for identity in case.get("observations", {}).get(check["name"], [])}),
                                 "fixtures": sorted({path for case in relevant if phase == "ready" or case["effect"] == "preserve" for path in case.get("fixtures", [])}),
                                 "bound": any(case in downstream for case in relevant)} if relevant else None
-                checks.append(run_check(root, check, run_dir, observations, p["test_paths"]))
+                checks.append(documents.run(check, run_dir, observations, p["test_paths"]) if documents else
+                              run_check(root, check, run_dir, observations, p["test_paths"]))
             else:
                 evidence = external.get("checks", {}).get(check["name"], {})
                 valid = evidence.get("fingerprint") == start_fingerprint and artifact_valid(root, evidence)
@@ -1154,6 +1156,14 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         affected = scoped_performance_diff(metadata, selected_paths, performance_paths, candidate_paths)
         performance, baseline_writes = verify_performance(root, p, directory, metadata, phase, refs, affected,
                                                           authority, start_fingerprint, run_dir, selected, findings, rename_pairs)
+    if documents:
+        checks = documents.retain_checks(checks, run_id)
+        if phase == "delivery" and documents.diff is not None and not read_only_change:
+            documents.refresh_selection()
+            read_only_change = bool(documents.jobs or documents.findings)
+            if read_only_change:
+                findings.append({"status": "PENDING", "code": "document-check-selection",
+                                 "message": "Document selection needs verification on the final diff before publishing delivery."})
     if fingerprint(root, p, change) != start_fingerprint or native_scope_revision(root) != source_ref:
         findings.append({"status": "FAIL", "code": "inputs-changed", "message": "Verification inputs changed while checks were running; inspect generated files and rerun."})
     if change and phase in {"ready", "delivery"} and (inherited or enrollment):
@@ -1203,7 +1213,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         for row in performance:
             row.pop("baseline", None)
             row.pop("protocol", None)
-    if change:
+    if change and not read_only_change:
         directory, change_metadata = change_at(root, p, change)
         scope = change_metadata["scope"]
         scope_exclusions = change_metadata.get("scope_exclusions", [])

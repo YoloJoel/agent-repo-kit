@@ -1281,14 +1281,14 @@ def diff_with_untracked(root, comparison, untracked, optional):
         return worktree, combined or []
 
 
-def changed_diff(root, base=None, *, comparison=None):
+def changed_diff(root, base=None, *, comparison=None, required=False):
     """Return changed paths plus the source/destination pairs Git can substantiate."""
-    optional = not bool(base)
+    optional = not (base or required)
     if base:
         comparison = git(root, "merge-base", base, "HEAD").decode().strip()
     committed = (git_diff_entries(root, comparison, "HEAD", optional=optional) or []) if comparison else []
     worktree = worktree_diff_entries(root, optional)
-    untracked = git(root, "ls-files", "--others", "--exclude-standard", "-z", optional=True) or b""
+    untracked = git(root, "ls-files", "--others", "--exclude-standard", "-z", optional=not required) or b""
     # Adjacent comparisons preserve staged and committed changes. The combined
     # view can pair a move whose two endpoints straddle these boundaries.
     if untracked and any(status == "D" for status, _ in committed + worktree):
