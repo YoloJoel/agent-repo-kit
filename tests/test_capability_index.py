@@ -114,6 +114,350 @@ raise SystemExit(0 if passed else 1)
         self.write_json(document, {"capabilities": capabilities})
         self.ark("baseline", "coverage-record", "--document", document, "--reviewer", "fixture reviewer", codes=(0, 2))
 
+    def document_binding(self, policy, host, original):
+        self.write("native/verify_rules.py",
+                   f"from pathlib import Path\nraise SystemExit(0 if Path({host!r}).read_bytes() == {original!r} else 1)\n")
+        policy["checks"].append({"name": "native-rules", "argv": ["{python}", "native/verify_rules.py"],
+                                 "also_on_paths": [host]})
+        return policy
+
+    def assert_document_host_protected(self, host, original, *args):
+        result = self.index("--write", *args, codes=(1,))
+        self.assertIn(host, result["error"])
+        self.assertIn("native-rules", result["error"])
+        self.assertIn("paths.capability_index", result["error"])
+        self.assertEqual((self.root / host).read_bytes(), original)
+        self.run_command(sys.executable, "native/verify_rules.py")
+
+    def test_registered_document_input_protects_exact_host_and_an_independent_host_is_idempotent(self):
+        host = "manual/route-policy.md"
+        separate = "manual/navigation/route-policy.md"
+        original = b"# Native routing rules\r\nallow=true\r\n"
+        self.write(host, original)
+        self.write(separate, b"# Human entrance\n")
+        self.init("--path", "capability_index=" + host)
+        self.register()
+        policy = self.document_binding(self.read_json(".ai/policy.json"), host, original)
+        self.write_json(".ai/policy.json", policy)
+        base = self.commit("Review the native command and its exact input")
+        inputs = [self.root / name for name in (host, separate, ".ai/policy.json")]
+        before = [path.read_bytes() for path in inputs]
+        self.assertFalse(self.index()["changed"])
+        self.assertEqual([path.read_bytes() for path in inputs], before)
+        self.assert_document_host_protected(host, original)
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        checked = self.ark("check", "--base", base)
+        self.assertEqual(checked["executed_check_count"], 0)
+        self.assertFalse(checked["business_checks_executed"])
+
+        policy["paths"]["capability_index"] = separate
+        self.write_json(".ai/policy.json", policy)
+        self.assertTrue(self.index("--write")["changed"])
+        published = (self.root / separate).read_bytes()
+        self.assertFalse(self.index("--write")["changed"])
+        self.assertEqual((self.root / separate).read_bytes(), published)
+        self.assertEqual((self.root / host).read_bytes(), original)
+        self.run_command(sys.executable, "native/verify_rules.py")
+
+    def test_adopted_host_stays_protected_after_candidate_removes_committed_binding(self):
+        host = "manual/rules.md"
+        self.write(host, b"# Routing rules\n")
+        self.init("--path", "capability_index=" + host)
+        self.register()
+        self.assertTrue(self.index("--write")["changed"])
+        adopted = (self.root / host).read_bytes()
+        former = self.read_json(".ai/policy.json")
+        self.write_json(".ai/policy.json", self.document_binding(self.read_json(".ai/policy.json"), host, adopted))
+        self.commit("Review the native validator and its input after index adoption")
+        self.write("a.py", "VALUE = 123\n")
+        self.assert_document_host_protected(host, adopted)
+        self.write_json(".ai/policy.json", former)
+        self.assert_document_host_protected(host, adopted)
+        self.git("add", ".ai/policy.json")
+        self.assert_document_host_protected(host, adopted)
+
+    def test_staged_only_registration_and_unreadable_index_binding_protect_the_host(self):
+        host = "manual/rules.md"
+        original = b"# Routing rules\n"
+        self.write(host, original)
+        self.init("--path", "capability_index=" + host)
+        self.register()
+        former = self.read_json(".ai/policy.json")
+        self.commit("Ordinary project without a native document registration")
+        self.write_json(".ai/policy.json", self.document_binding(self.read_json(".ai/policy.json"), host, original))
+        self.git("add", ".ai/policy.json")
+        self.write_json(".ai/policy.json", former)
+        self.assert_document_host_protected(host, original)
+
+        self.write(".ai/policy.json", "Not a policy\n")
+        self.git("add", ".ai/policy.json")
+        self.write_json(".ai/policy.json", former)
+        preview = self.index(codes=(2,))
+        self.assertFalse(preview["changed"])
+        self.assertTrue(any(finding["code"] == "capability-input-registration" for finding in preview["findings"]))
+        error = self.index("--write", codes=(1,))["error"]
+        self.assertIn(host, error)
+        self.assertIn("document check", error)
+        self.assertEqual((self.root / host).read_bytes(), original)
+
+    def test_active_comparison_protects_nested_project_and_requires_fresh_evidence(self):
+        host = "manual/rules.md"
+        original = b"# Native rules\r\nallow=true\r\n"
+        sibling = "manual/other/rules.md"
+        (self.root / ".git").rename(self.workspace / ".git")
+        self.write(host, original)
+        self.write(sibling, b"# Human entrance\n")
+        self.init("--path", "capability_index=" + host)
+        self.register()
+        ordinary = self.read_json(".ai/policy.json")
+        bound = self.document_binding(self.read_json(".ai/policy.json"), host, original)
+        self.write_json(".ai/policy.json", bound)
+        baseline = self.commit("Reviewed exact native registration")
+        self.assertIn("native-rules", self.git("show", baseline + ":consumer/.ai/policy.json"))
+        self.git("branch", "reviewed-input", baseline)
+        self.git("switch", "-qc", "proposal")
+        self.ark("change", "new", "route-input", "--kind", "maintenance", "--scope", ".")
+        self.ark("change", "activate", "route-input")
+        self.write_json(".ai/policy.json", ordinary)
+        proposal = self.commit("Propose removing the binding")
+        report = self.ark("verify", "--phase", "structure", "--change", "route-input", "--base", "reviewed-input",
+                          codes=(0, 2))
+        self.assertEqual(report["comparison_ref"], baseline)
+        self.assertEqual(report["source_ref"], proposal)
+        self.assertEqual(report["checks"], [])
+        self.assertFalse(self.index()["changed"])
+        self.assert_document_host_protected(host, original)
+        self.assert_document_host_protected(host, original, "--base", baseline)
+        disagreements = self.index("--write", "--base", "HEAD", codes=(1,))["error"]
+        self.assertIn("disagrees with the current verification receipt", disagreements)
+
+        # The index can still report other conflicts while fresh comparison evidence exists.
+        bad_index = {**ordinary, "schema_version": 99}
+        self.write_json(".ai/policy.json", bad_index)
+        self.git("add", ".ai/policy.json")
+        self.write_json(".ai/policy.json", ordinary)
+        self.assertIn("Invalid index policy", self.index("--write", codes=(1,))["error"])
+        self.git("restore", "--staged", ".ai/policy.json")
+
+        runtime = f".ai/runtime/runs/{report['run_id']}/result.json"
+        saved = (self.root / runtime).read_bytes()
+        (self.root / runtime).unlink()
+        preview = self.index(codes=(2,))
+        self.assertIn("--base REV", preview["findings"][-1]["message"])
+        self.assertFalse(preview["changed"])
+        self.assertIn("Missing or stale", self.index("--write", codes=(1,))["error"])
+        self.assert_document_host_protected(host, original, "--base", baseline)
+        self.write(runtime, saved)
+        self.git("branch", "-f", "reviewed-input", "HEAD")
+        self.assertIn("Missing or stale", self.index("--write", codes=(1,))["error"])
+        self.assert_document_host_protected(host, original, "--base", baseline)
+        self.git("branch", "-f", "reviewed-input", baseline)
+        self.write("README.md", "# New commit after verification\n")
+        self.commit("Advance proposal beyond the verified revision")
+        self.assertIn("Missing or stale", self.index("--write", codes=(1,))["error"])
+        self.assert_document_host_protected(host, original, "--base", baseline)
+        ordinary["paths"]["capability_index"] = sibling
+        self.write_json(".ai/policy.json", ordinary)
+        self.assertTrue(self.index("--write", "--base", baseline)["changed"])
+        self.assertFalse(self.index("--write", "--base", baseline)["changed"])
+        self.assertEqual((self.root / host).read_bytes(), original)
+
+    def test_policy_schema_must_be_supported_in_every_visible_copy(self):
+        host = "manual/rules.md"
+        original = b"# Human entrance\n"
+        self.write(host, original)
+        self.init("--path", "capability_index=" + host)
+        self.register()
+        policy = self.read_json(".ai/policy.json")
+        self.write_json(".ai/policy.json", policy)
+        clean = self.commit("Supported v1 with empty bindings")
+        cases = [("worktree", 99), ("index", None), ("HEAD", True), ("comparison", 1.0)]
+        for source, schema in cases:
+            with self.subTest(source=source, schema=schema):
+                self.git("reset", "--hard", clean)
+                unsupported = {**policy, "schema_version": schema}
+                if schema is None:
+                    unsupported.pop("schema_version")
+                self.write_json(".ai/policy.json", unsupported)
+                args = []
+                if source == "index":
+                    self.git("add", ".ai/policy.json")
+                elif source in ("HEAD", "comparison"):
+                    unsupported_revision = self.commit("Policy from unsupported schema")
+                    if source == "comparison":
+                        args = ["--base", unsupported_revision]
+                if source != "worktree":
+                    self.write_json(".ai/policy.json", policy)
+                    if source == "HEAD":
+                        self.git("add", ".ai/policy.json")
+                    elif source == "comparison":
+                        self.commit("Restore supported policy in candidate")
+                    preview = self.index(*args, codes=(2,))
+                    self.assertFalse(preview["changed"])
+                    self.assertIn(f"Invalid {source} policy", preview["findings"][-1]["message"])
+                else:
+                    self.assertIn("Unsupported policy schema_version", self.index(codes=(1,))["error"])
+                error = self.index("--write", *args, codes=(1,))["error"]
+                self.assertIn("Unsupported policy schema_version", error)
+                self.assertEqual((self.root / host).read_bytes(), original)
+        self.assertTrue(self.index("--write", "--base", clean)["changed"])
+        self.assertFalse(self.index("--write", "--base", clean)["changed"])
+
+    def comparison_fixture(self, changes="openspec/changes"):
+        host = "manual/route-policy.md"
+        original = b"# Native routing rules\r\nallow=true\r\n"
+        self.write(host, original)
+        self.init("--path", "capability_index=" + host, "--path", "changes=" + changes)
+        self.register()
+        ordinary = self.read_json(".ai/policy.json")
+        older = self.commit("Ordinary policy")
+        bound = self.document_binding(self.read_json(".ai/policy.json"), host, original)
+        self.write_json(".ai/policy.json", bound)
+        reviewed = self.commit("Bind the native input")
+        self.git("switch", "-qc", "proposal")
+        self.write_json(".ai/policy.json", ordinary)
+        change = "route-input"
+        self.ark("change", "new", change, "--kind", "maintenance", "--scope", ".")
+        pointer = self.ark("change", "activate", change)["pointer"]
+        directory = f"{changes}/{change}"
+        for name in ("proposal.md", "design.md", "tasks.md"):
+            path = self.root / directory / name
+            path.write_text(path.read_text().replace("<!-- ARK:FILL -->", "Retain exact native validation inputs."))
+        head = self.commit("Propose a change to the registration")
+        return host, original, change, directory, pointer, head, older, reviewed
+
+    def test_comparison_uses_supported_phases_and_ordered_runtime_receipts(self):
+        host, original, change, directory, _, head, older, reviewed = self.comparison_fixture()
+        receipt = self.root / directory / "verification.json"
+        document = self.root / directory / "verify-report.md"
+
+        def verify(phase, base):
+            report = self.ark("verify", "--phase", phase, "--change", change, "--base", base, codes=(0, 1, 2))
+            self.assertEqual(report["source_ref"], head)
+            return report
+
+        previous = verify("structure", older)
+        retired_result = self.root / ".ai/runtime/runs" / previous["run_id"] / "result.json"
+        retired_document = document.read_bytes()
+        for phase in ("specification", "ready", "delivery", "specification"):
+            with self.subTest(phase=phase):
+                current = verify(phase, reviewed)
+                self.assertEqual(current["previous_verification_runs"], [previous["run_id"]])
+                if phase == "specification":
+                    self.assertEqual((current["status"], current["checks"]), ("PASS", []))
+                self.assert_document_host_protected(host, original)
+                self.assertIn("disagrees", self.index("--write", "--base", older, codes=(1,))["error"])
+                previous = current
+        newest_document = document.read_bytes()
+        latest_result = self.root / ".ai/runtime/runs" / current["run_id"] / "result.json"
+
+        # A valid older JSON mirror and edited timestamps cannot replace a later raw receipt.
+        retired = json.loads(retired_result.read_bytes())
+        retired["run_started"] = retired["run_finished"] = "2099-01-01T00:00:00+00:00"
+        retired_result.write_text(json.dumps(retired))
+        receipt.write_bytes(retired_result.read_bytes())
+        self.assertFalse(self.index()["changed"])
+        self.assert_document_host_protected(host, original, "--base", reviewed)
+        self.assertIn("disagrees", self.index("--write", "--base", older, codes=(1,))["error"])
+        for markdown, raw_present in ((retired_document, True), (newest_document, False)):
+            with self.subTest(raw_present=raw_present):
+                document.write_bytes(markdown)
+                if not raw_present:
+                    latest_result.unlink()
+                preview = self.index(codes=(2,))
+                self.assertIn("latest verification receipt", preview["findings"][-1]["message"])
+                self.assertIn("latest verification receipt", self.index("--write", "--base", older, codes=(1,))["error"])
+                self.assertEqual((self.root / host).read_bytes(), original)
+                self.run_command(sys.executable, "native/verify_rules.py")
+
+        # A fresh authorized verification can deliberately choose another base.
+        verify("specification", older)
+        separate = "manual/independent/route-policy.md"
+        self.write(separate, "# Independent entrance\n")
+        policy = self.read_json(".ai/policy.json")
+        policy["paths"]["capability_index"] = separate
+        self.write_json(".ai/policy.json", policy)
+        self.assertTrue(self.index("--write", "--base", older)["changed"])
+        self.assertFalse(self.index("--write", "--base", older)["changed"])
+        self.assertEqual((self.root / host).read_bytes(), original)
+
+    def test_mapped_archive_root_keeps_active_navigation_execution_and_pointer_identity(self):
+        changes = "native/archive"
+        host, original, change, directory, pointer, _, older, reviewed = self.comparison_fixture(changes)
+        run = self.ark("verify", "--phase", "delivery", "--change", change, "--base", reviewed,
+                       "--check", "check-a", codes=(0, 1, 2))
+        self.assertTrue(any(check.get("name") == "check-a" and check.get("command_status") == "PASS"
+                            for check in run["checks"]))
+        self.assertEqual(self.ark("context")["active_change"], change)
+        projection = self.index()
+        self.assertEqual(projection["rows"][0]["latest_execution"]["run_id"], run["run_id"])
+        self.assertEqual(projection["rows"][0]["latest_execution"]["change"], change)
+        self.assertIn(directory, {item["path"] for item in projection["work"]["candidates"]})
+        self.assert_document_host_protected(host, original)
+
+        valid = self.read_json(pointer)
+        for mutation in ({k: v for k, v in valid.items() if k != "change"},
+                         {**valid, "session": "other"}, {**valid, "branch": "other"}):
+            self.write_json(pointer, mutation)
+            preview = self.index(codes=(2,))
+            self.assertFalse(preview["changed"])
+            self.assertIn("pointer", preview["findings"][-1]["message"])
+            self.assertIn("pointer", self.index("--write", "--base", older, codes=(1,))["error"])
+            self.assertEqual((self.root / host).read_bytes(), original)
+        self.write_json(pointer, valid)
+        self.run_command(sys.executable, "native/verify_rules.py")
+
+        target = self.root / changes / "archive" / "2026-11-27-route-input"
+        target.parent.mkdir()
+        (self.root / directory).rename(target)
+        archived = self.index()
+        self.assertIsNone(self.ark("context")["active_change"])
+        self.assertEqual(archived["work"]["candidates"], [])
+        self.assertNotEqual(archived["rows"][0]["candidate"].get("run_id"), run["run_id"])
+        self.assertEqual((self.root / host).read_bytes(), original)
+
+    def test_document_binding_added_during_render_is_rechecked_before_publication(self):
+        from agent_repo_kit import core
+
+        host = "manual/rules.md"
+        original = b"# Routing rules\n"
+        self.write(host, original)
+        self.init("--path", "capability_index=" + host)
+        self.register()
+        self.commit("Ordinary project without a native document registration")
+        former = (self.root / ".ai/policy.json").read_bytes()
+        registered = self.document_binding(self.read_json(".ai/policy.json"), host, original)
+        p = core.policy_at(self.root)
+        render = core.capability_index_markdown
+
+        def stage_binding(*args):
+            self.write_json(".ai/policy.json", registered)
+            self.git("add", ".ai/policy.json")
+            self.write(".ai/policy.json", former)
+            return render(*args)
+
+        with patch.object(core, "capability_index_markdown", side_effect=stage_binding):
+            with self.assertRaisesRegex(core.KitError, r"manual/rules\.md.*native-rules"):
+                core.capability_index(self.root, p, write=True)
+        self.assertEqual((self.root / host).read_bytes(), original)
+
+    def test_without_git_preserves_ordinary_adoption_and_current_document_binding(self):
+        host = "manual/rules.md"
+        self.write(host, b"# Routing rules\n")
+        self.init("--path", "capability_index=" + host)
+        self.register()
+        (self.root / ".git").rename(self.workspace / "git-metadata")
+        marker = self.workspace / ".git"
+        marker.mkdir()
+        self.assertTrue(self.index("--write")["changed"])
+        adopted = (self.root / host).read_bytes()
+        (marker / "HEAD").write_text("corrupt parent Git metadata\n")
+        self.assertIn("Cannot read the project Git worktree", self.index("--write", codes=(1,))["error"])
+        self.assertEqual((self.root / host).read_bytes(), adopted)
+        (marker / "HEAD").unlink()
+        self.write_json(".ai/policy.json", self.document_binding(self.read_json(".ai/policy.json"), host, adopted))
+        self.assert_document_host_protected(host, adopted)
+
     def test_native_command_inputs_refuse_adoption_and_keep_exact_bytes(self):
         host = "manual/rules.md"
         original = b"# Production input\nallowed=true\n"

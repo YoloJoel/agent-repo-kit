@@ -51,6 +51,8 @@ REQ = re.compile(r"\bREQ-[A-Z0-9]+(?:-[A-Z0-9]+)*\b")
 DECLARED_ID = re.compile(r"\b[A-Z][A-Z0-9_]*(?:-[A-Z0-9_]+)*-\d+[A-Z0-9_]*\b")
 VERIFY_START = "<!-- agent-repo-kit:verification:start -->"
 VERIFY_END = "<!-- agent-repo-kit:verification:end -->"
+VERIFICATION_PHASES = ("structure", "specification", "ready", "delivery")
+RUN_ID = re.compile(r"[0-9]{8}T[0-9]{6}-[a-f0-9]{8}")
 ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 SKILLS = ("initialize-repo", "baseline-repo", "optimize-performance")
 AGENT_DIRS = {"codex": ".agents/skills", "claude": ".claude/skills", "opencode": ".opencode/skills"}
@@ -432,10 +434,14 @@ def document_check_paths(check, root=None):
     return frozenset(paths)
 
 
+def require_policy_schema(p):
+    if not isinstance(p, dict) or type(p.get("schema_version")) is not int or p["schema_version"] != 1:
+        raise KitError("Unsupported policy schema_version; use a compatible toolkit/migration.")
+
+
 def policy_at(root):
     p = read_json(safe(root, POLICY))
-    if not isinstance(p, dict) or p.get("schema_version") != 1:
-        raise KitError("Unsupported policy schema_version; use a compatible toolkit/migration.")
+    require_policy_schema(p)
     if p.get("mode") not in {"new", "existing"}:
         raise KitError("policy.mode must be new or existing")
     if not isinstance(p.get("paths"), dict):
@@ -4237,7 +4243,7 @@ def behavior_candidate_inputs(root, p, change, report):
 def behavior_candidate_record(root, p, change, report, reviewer):
     """A reviewed active delta may intentionally differ from the unarchived current spec."""
     directory, metadata = change_at(root, p, change)
-    if not reviewer.strip() or directory.parent.name == "archive": raise KitError("Review an actual active change")
+    if not reviewer.strip() or change_is_archived(root, p, directory): raise KitError("Review an actual active change")
     audits = baseline_audit_status(root, p, report)
     if audits["status"] != "PASS": raise KitError("Candidate review requires a current closed two-pass source audit")
     data = read_json(safe(root, report))
@@ -5373,7 +5379,7 @@ def publish_local_performance(root, p, directory, change, report, known, establi
     if not rows:
         return
     explicit = planned_performance(root, p, directory, change)
-    if directory.parent.name != "archive":
+    if not change_is_archived(root, p, directory):
         pending = {row["id"]: {"origin": local_agreement_origin(known["agreements"].get(row["id"])),
                                "sha256": explicit[row["id"]][1][2]}
                    for row in rows if row["id"] in explicit}
@@ -5494,7 +5500,7 @@ def consumer_runtime_record(directory, metadata, result, inputs, scope_binding):
 def publish_delivery(root, p, directory, metadata, report, original_ref, local_delta, changed=(), consumer_scopes=()):
     """Publish current acceptance only for active work or proved native synchronization."""
     local = governance_source(root) == "local"
-    archived_replay = local and directory.parent.name == "archive"
+    archived_replay = local and change_is_archived(root, p, directory)
     ledger_path = safe(root, ".ai/established.json")
     ledger = read_json(ledger_path, {"files": {}})
     original = dump(ledger)
@@ -5507,7 +5513,7 @@ def publish_delivery(root, p, directory, metadata, report, original_ref, local_d
         publish_local_performance(root, p, directory, metadata["id"], report, known, ledger["files"])
         ledger["governance"] = sealed_governance(known)
     inputs = {}
-    if directory.parent.name != "archive":
+    if not change_is_archived(root, p, directory):
         inputs = publish_consumer_inputs(root, p, metadata, ledger, changed, consumer_scopes)
     if dump(ledger) != original:
         atomic(ledger_path, dump(ledger))
@@ -6813,6 +6819,10 @@ def change_directories(root, p, archived=False):
                   ((path / "ark.json").is_file() or (path / "proposal.md").is_file()))
 
 
+def change_is_archived(root, p, directory):
+    return directory.parent == safe(root, p["paths"]["changes"]) / "archive"
+
+
 def proposal_field(proposal, name):
     """Read a single visible, line-oriented declaration in the native proposal."""
     visible = re.sub(r"<!--.*?(?:-->|\Z)", "", markdown_structure(proposal), flags=re.S)
@@ -6975,7 +6985,8 @@ def file_change_scope(root, p, proposal, ref=None, *, details=False):
 
 def file_change_metadata(root, p, directory, *, recovered_scope=None):
     """Read ordinary change documents; no toolkit-owned lifecycle or sidecar is needed."""
-    name = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name) if directory.parent.name == "archive" else directory.name
+    archived = change_is_archived(root, p, directory)
+    name = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name) if archived else directory.name
     proposal = (directory / "proposal.md").read_text(encoding="utf-8")
     deltas = list(directory.glob("specs/**/*.md"))
     kind = proposal_field(proposal, "Kind")
@@ -6983,7 +6994,7 @@ def file_change_metadata(root, p, directory, *, recovered_scope=None):
     removed = [item["id"] for item in records if item["section"] == "REMOVED"]
     scope, scope_unverified = recovered_scope, False
     scope_revision = native_scope_revision(root) if scope is None else None
-    if scope is None and directory.parent.name == "archive":
+    if scope is None and archived:
         relative = (directory / "proposal.md").relative_to(root).as_posix()
         ref = recorded_paths(root, relative).get(relative)
         archived_proposal = git_file(root, ref, relative) if ref else (directory / "proposal.md").read_bytes()
@@ -6996,7 +7007,7 @@ def file_change_metadata(root, p, directory, *, recovered_scope=None):
             **(scope or file_change_scope(root, p, proposal, scope_revision, details=True)),
             "scope_unverified": scope_unverified,
             "scope_revision": scope_revision, "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
-            "removed_requirements": sorted(set(removed)), "state": "complete" if directory.parent.name == "archive" else "draft", "origin": "files"}
+            "removed_requirements": sorted(set(removed)), "state": "complete" if archived else "draft", "origin": "files"}
 
 
 def change_at(root, p, change):
@@ -7006,7 +7017,7 @@ def change_at(root, p, change):
     if not directory.exists():
         matches = []
         for path in change_directories(root, p, archived=True):
-            if path.parent.name == "archive" and re.sub(r"^\d{4}-\d{2}-\d{2}-", "", path.name) == change:
+            if change_is_archived(root, p, path) and re.sub(r"^\d{4}-\d{2}-\d{2}-", "", path.name) == change:
                 matches.append(path)
         if len(matches) != 1:
             raise KitError(f"Expected one active/archived change with ID {change}; found {len(matches)}")
@@ -7149,8 +7160,20 @@ def activate(root, change, session="default"):
     return relative
 
 
-def active(root, session="default"):
-    return read_json(safe(root, f".ai/runtime/contexts/{context_key(root, session)}.json"), {}).get("change")
+def active(root, session="default", *, require_identity=False):
+    path = safe(root, f".ai/runtime/contexts/{context_key(root, session)}.json")
+    if not require_identity:
+        return read_json(path, {}).get("change")
+    try:
+        pointer = document_policy_json(path.read_bytes())
+    except FileNotFoundError:
+        return None
+    change = pointer.get("change") if isinstance(pointer, dict) else None
+    branch = (git(root, "symbolic-ref", "--short", "HEAD", optional=True) or b"detached").decode().strip()
+    if (not isinstance(change, str) or not ID.fullmatch(change)
+            or pointer.get("session") != session or pointer.get("branch") != branch):
+        raise KitError("The active Change pointer has missing or inconsistent identity. Activate the intended Change again.")
+    return change
 
 
 def specification_findings(root, p, paths=None):
@@ -7279,7 +7302,7 @@ def engineering_relations(root, p):
     findings = []
     current = current_requirement_ids(root, p)
     for directory in change_directories(root, p, archived=True):
-        if directory.parent.name != "archive":
+        if not change_is_archived(root, p, directory):
             continue
         for path in directory.glob("specs/**/*.md"):
             for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name):
@@ -7377,7 +7400,7 @@ def change_baseline_origin(root, p, directory, metadata, comparison=None, latest
         return None, False
 
     at_source = committed_accepted_sources(root, p, metadata, ref)
-    accepted = (at_source if directory.parent.name == "archive" else
+    accepted = (at_source if change_is_archived(root, p, directory) else
                 latest if latest is not None else latest_accepted_sources(root, p, metadata))
     conflict = (original_conflicts(root, p, metadata, ref, at_source)
                 or original_conflicts(root, p, metadata, ref, accepted))
@@ -7389,7 +7412,6 @@ def change_baseline_origin(root, p, directory, metadata, comparison=None, latest
     return None, conflict
 CAPABILITY_INDEX_START = b"<!-- ark:capability-index:start"
 CAPABILITY_INDEX_END = b"<!-- ark:capability-index:end -->"
-RUN_ID = re.compile(r"[0-9]{8}T[0-9]{6}-[a-f0-9]{8}")
 CHECK_DIGEST = re.compile(r"[0-9a-f]{64}")
 
 
@@ -7809,11 +7831,11 @@ def capability_index_delivery_attempt(root, p, run, report, mirrors, artifacts):
     return attempt
 
 
-def capability_index_archived_deliveries(root, directories, accepted):
+def capability_index_archived_deliveries(root, p, directories, accepted):
     """Locate historical run boundaries from published or independently mirrored evidence."""
     archived = {}
     for directory in directories:
-        if directory.parent.name != "archive":
+        if not change_is_archived(root, p, directory):
             continue
         change = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name)
         if change in archived:
@@ -7851,7 +7873,7 @@ def capability_index_local_runs(root, p, host_input, accepted):
     directory = safe(root, ".ai/runtime/runs")
     runs, bound = [], []
     directories = change_directories(root, p, archived=True)
-    active = {path.name: path for path in directories if path.parent.name != "archive"}
+    active = {path.name: path for path in directories if not change_is_archived(root, p, path)}
     archived = None
     mirrors = {}
     for change, path in active.items():
@@ -7884,7 +7906,7 @@ def capability_index_local_runs(root, p, host_input, accepted):
                 continue
             if phase == "delivery":
                 if archived is None:
-                    archived = capability_index_archived_deliveries(root, directories, accepted)
+                    archived = capability_index_archived_deliveries(root, p, directories, accepted)
                 if capability_index_is_archived_delivery(report, run, archived):
                     continue
         selected = capability_index_baseline_scope(report, run, result, artifacts)
@@ -8056,7 +8078,69 @@ def capability_index_markdown(host, rows):
     return ("\n".join(out) + "\n").encode()
 
 
-def capability_index_write(root, p, host, rows, registered, *, evidence_missing=False):
+def capability_index_require_document_host(host, bound_checks):
+    if bound_checks:
+        raise KitError(f"Capability-index host {host} is a registered document input for {', '.join(bound_checks)}. "
+                       "Choose an independent existing Markdown entrance with paths.capability_index.")
+
+
+def capability_index_merge_base(root, ref, head):
+    if not ref or not head:
+        return None
+    target = git(root, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}", optional=True)
+    if not target:
+        return None
+    bases = git(root, "merge-base", "--all", target.decode().strip(), head, optional=True)
+    revisions = bases.decode().splitlines() if bases else []
+    return revisions[0] if len(revisions) == 1 else None
+
+
+def capability_index_recorded_base(root, directory, change, head):
+    report = current_verification_comparison(root, directory, change, head)
+    base = report.get("base")
+    if not isinstance(base, str) or not base:
+        return None
+    comparison = capability_index_merge_base(root, base, head)
+    if "comparison_ref" in report:
+        return comparison if report["comparison_ref"] == comparison else None
+    # Legacy receipts can prove an immutable commit, but did not pin moving refs.
+    return comparison if valid_capability_revision(base) else None
+
+
+def capability_index_comparison(root, p, head, base):
+    hint = "Supply the intended comparison with ark baseline capability-index --base REV."
+    explicit = capability_index_merge_base(root, base, head)
+    if base is not None and explicit is None:
+        raise KitError(f"Cannot resolve a unique Git merge base for {base!r}. {hint}")
+    if not head:
+        return explicit
+    try:
+        change = active(root, require_identity=True)
+        if change is None:
+            return explicit
+        if not isinstance(change, str):
+            raise KitError("The active Change ID is invalid")
+        directory, _ = change_at(root, p, change)
+    except (OSError, ValueError, AttributeError, KitError) as exc:
+        raise KitError(f"Cannot identify the active Change comparison. {hint} {exc}") from exc
+    if change_is_archived(root, p, directory):
+        return explicit
+    recorded = capability_index_recorded_base(root, directory, change, head)
+    if explicit and recorded and explicit != recorded:
+        raise KitError(f"The supplied comparison disagrees with the current verification receipt for {change}. "
+                       "Verify the Change with the intended --base before refreshing.")
+    if not (explicit or recorded):
+        raise KitError(f"Missing or stale comparison evidence for active Change {change}. {hint}")
+    return explicit or recorded
+
+
+def capability_index_document_checks(root, p, host, base):
+    return document_checks_bound_to_path(
+        root, p, host, comparison_for_head=lambda head: capability_index_comparison(root, p, head, base))
+
+
+def capability_index_write(root, p, host, rows, registered, *, bound_checks, base=None, evidence_missing=False):
+    capability_index_require_document_host(host, bound_checks)
     path = safe(root, host)
     paths = p["paths"]
     if (path.relative_to(root).as_posix() != host or PurePosixPath(host).suffix.lower() != ".md" or not path.is_file()
@@ -8111,19 +8195,23 @@ def capability_index_write(root, p, host, rows, registered, *, evidence_missing=
     replacement = raw[:begin] + newline * gap + newline.join((marker, body.replace(b"\n", newline) + CAPABILITY_INDEX_END, b"")) + raw[end:]
     if replacement == raw:
         return False, None
-    with lock(root):
+    with lock(root, "verification"), lock(root):
         if policy_at(root) != p:
             raise KitError("Policy changed while rendering the capability index; rerun the refresh")
+        capability_index_require_document_host(host, capability_index_document_checks(root, p, host, base))
         atomic(safe(root, host), replacement, expected=raw)
     return True, None
 
 
-def capability_index_registered(root, p, host, map_record, behavior_record, capabilities, knowledge, accepted, check_inputs):
+def capability_index_registered(root, p, host, map_record, behavior_record, capabilities, knowledge, accepted, check_inputs,
+                                *, bound_checks):
     registered = {map_record.get("document"), *map_record.get("sources", {}), behavior_record.get("document"),
                   *behavior_record.get("inputs", {}), *(name for cap in capabilities for name in cap["sources"]),
                   *(doc["document"] for doc in knowledge), *(doc.get("decision") for doc in knowledge),
                   *(source for doc in knowledge for source in doc["sources"]),
                   *(rule["source"] for rule in p.get("artifact_rules", {}).values())}
+    if bound_checks:
+        registered.add(host)
     for record, _, _ in accepted.values():
         if registered_consumer_paths([host], accepted_consumer_paths(record)):
             registered.add(host)
@@ -8142,7 +8230,7 @@ def capability_index_registered(root, p, host, map_record, behavior_record, capa
     return registered
 
 
-def capability_index(root, p, write=False):
+def capability_index(root, p, write=False, base=None):
     host = capability_index_host(p)
     specs = capability_index_requirements(root, p)
     map_record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
@@ -8162,8 +8250,9 @@ def capability_index(root, p, write=False):
     knowledge = knowledge_status(root, p)["documents"]
     check_inputs = capability_index_check_inputs(root, p)
     try:
+        bound_checks = capability_index_document_checks(root, p, host, base)
         registered = capability_index_registered(root, p, host, map_record, behavior_record,
-                                                 capabilities, knowledge, accepted, check_inputs)
+                                                 capabilities, knowledge, accepted, check_inputs, bound_checks=bound_checks)
     except KitError as exc:
         if write:
             raise
@@ -8252,10 +8341,11 @@ def capability_index(root, p, write=False):
     work = {"ambiguous": work["ambiguous"], "overlaps": work["overlaps"],
             "candidates": [{"id": item["id"], "path": item["path"], "files": item["files"],
                             "next": f"{item['path']}/tasks.md"}
-                           for item in work["candidates"] if "/archive/" not in item["path"]]}
+                           for item in work["candidates"] if not change_is_archived(root, p, root / item["path"])]}
     changed, message = False, None
     if write:
-        changed, message = capability_index_write(root, p, host, rows, registered, evidence_missing=archive_incomplete)
+        changed, message = capability_index_write(root, p, host, rows, registered, bound_checks=bound_checks, base=base,
+                                                   evidence_missing=archive_incomplete)
     return {"status": "PASS" if rows and not findings and not message else "PENDING", "host": host, "changed": changed,
             "work": work,
             "message": message, "map": {"path": map_record.get("document"), "sha256": map_record.get("sha256"),
@@ -8694,8 +8784,6 @@ def stored_consumer_acceptances(root, *, problems=None):
 
 
 def archived_consumer_receipt(root, directory, change):
-    if directory.parent.name != "archive":
-        return None
     relative = f"{CONSUMER_RECEIPTS}/{change}.json"
     proposal = (directory / "proposal.md").relative_to(root).as_posix()
     revision = recorded_paths(root, proposal).get(proposal)
@@ -8809,7 +8897,7 @@ def legacy_continuity_inputs(root, p, accepted):
     for relative, revision in recorded_paths(root, archive + "/*/proposal.md").items():
         history.setdefault(relative.removesuffix("proposal.md") + "behavior-plan.json", revision)
     for directory in change_directories(root, p, archived=True):
-        if directory.parent.name != "archive":
+        if not change_is_archived(root, p, directory):
             continue
         change = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name)
         if change not in accepted:
@@ -8937,7 +9025,7 @@ def continuity_findings(root, p, directory, metadata, changed, accepted, phase, 
     change = metadata["id"]
     comparison, original, trusted_origin = refs
     findings, verified_archives = continuity_global_findings(root, p, changed, accepted, metadata)
-    if directory.parent.name == "archive" and change in accepted:
+    if change_is_archived(root, p, directory) and change in accepted:
         preceding = list(accepted).index(change)
         accepted = dict(list(accepted.items())[:preceding + 1])
     plan = behavior_plan(root, p, change)
@@ -8959,7 +9047,7 @@ def continuity_findings(root, p, directory, metadata, changed, accepted, phase, 
     relevant = set()
     claims = scoped_observation_replacements(root, p, metadata, changed, consumers) if declared else set()
     for old_change, (record, revision, _) in accepted.items():
-        same_archive = old_change == change and directory.parent.name == "archive"
+        same_archive = old_change == change and change_is_archived(root, p, directory)
         if not same_archive and (old_change == change or not consumer_record_applies(metadata, changed, record, claims)):
             continue
         if same_archive:
@@ -9003,7 +9091,7 @@ def continuity_findings(root, p, directory, metadata, changed, accepted, phase, 
         else:
             findings.append({"status": "FAIL", "code": "inherited-consumer", "message":
                              f"Preserve the verified observation of {name} case {identity}, or approve an exact replacement."})
-    if not declared or directory.parent.name == "archive":
+    if not declared or change_is_archived(root, p, directory):
         return findings, inherited, None, [], None
     for (name, identity), row in current.items():
         case = consumers[name][identity]
@@ -9234,7 +9322,7 @@ def consumer_runtime_authority(root, p, change, scopes, accepted, verified, *, p
     if local:
         covered.update(scopes)  # The original local inventory also proves absent paths.
         native_archives = {re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name)
-                           for directory in change_directories(root, p, archived=True) if directory.parent.name == "archive"}
+                           for directory in change_directories(root, p, archived=True) if change_is_archived(root, p, directory)}
         for path in registered_consumer_paths(local["files"], scopes):
             entry = local_file_record(local["files"][path])
             if entry.get("change") and (entry["change"] == change or entry["change"] not in native_archives):
@@ -9509,7 +9597,8 @@ def consumer_acceptance_writes(root, p, directory, enrollment, result, observati
         writes[snapshot.relative_to(root).as_posix()] = raw
     return writes
 def document_policy_bindings(policy, root=None):
-    if not isinstance(policy, dict) or not isinstance(policy.get("checks"), list):
+    require_policy_schema(policy)
+    if not isinstance(policy.get("checks"), list):
         raise KitError("Cannot read the comparison policy's checks")
     bindings = {}
     for check in policy["checks"]:
@@ -9519,9 +9608,13 @@ def document_policy_bindings(policy, root=None):
     return bindings
 
 
-def document_worktree(root):
+def document_worktree_top(root):
     inside = git(root, "rev-parse", "--show-toplevel", optional=True)
-    return bool(inside and Path(os.fsdecode(inside.rstrip(b"\n"))).resolve() == root)
+    return Path(os.fsdecode(inside.removesuffix(b"\n"))).resolve() if inside else None
+
+
+def document_worktree(root):
+    return document_worktree_top(root) == root
 
 
 def document_comparison(root, base):
@@ -9540,6 +9633,67 @@ def document_policy_json(raw):
         return result
 
     return json.loads(raw, object_pairs_hook=unique)
+
+
+def document_policy_git_copies(root, comparison_for_head=None):
+    """Read this project's policy blobs from the containing worktree."""
+    top = document_worktree_top(root)
+    if top is None:
+        markers = (parent / ".git" for parent in root.parents)
+        # An empty directory above the project can be a sandbox placeholder.
+        # A pointer or any actual metadata still requires a readable Git view.
+        if os.path.lexists(root / ".git") or any(
+                marker.is_symlink() or os.path.lexists(marker) and (not marker.is_dir() or any(marker.iterdir()))
+                for marker in markers):
+            raise KitError("Cannot read the project Git worktree")
+        if comparison_for_head:
+            comparison_for_head(None)
+        return {}
+
+    relative_policy = (root.relative_to(top) / POLICY).as_posix()
+    index = git(top, "--literal-pathspecs", "ls-files", "--stage", "-z", "--", relative_policy)
+    copies = {}
+    if index:
+        entries = index.rstrip(b"\0").split(b"\0")
+        if len(entries) != 1:
+            raise KitError("The index has conflicting policy entries")
+        fields, path = entries[0].split(b"\t", 1)
+        mode, blob, stage = fields.split()
+        if mode not in (b"100644", b"100755") or stage != b"0" or os.fsdecode(path) != relative_policy:
+            raise KitError("The index policy is not a resolved regular file")
+        copies["index"] = git(top, "cat-file", "blob", blob.decode())
+    head = document_comparison(top, None)
+    if head is None:
+        ref = git(top, "symbolic-ref", "HEAD").decode().strip()
+        if git(top, "for-each-ref", "--format=%(refname)", ref).strip():
+            raise KitError("Cannot read the committed policy at HEAD")
+    comparison = comparison_for_head(head) if comparison_for_head else None
+    for source, revision in (("HEAD", head), ("comparison", comparison if comparison != head else None)):
+        if revision and (entry := git(top, "--literal-pathspecs", "ls-tree", "-z", revision, "--", relative_policy)):
+            mode, kind, blob = entry.split(b"\t", 1)[0].split()
+            if mode not in (b"100644", b"100755") or kind != b"blob":
+                raise KitError(f"The {source} policy is not a regular file")
+            copies[source] = git(top, "cat-file", "blob", blob.decode())
+    return copies
+
+
+def document_checks_bound_to_path(root, policy, path, *, comparison_for_head=None):
+    """Protect the same exact registered paths used by document_check_inputs."""
+    try:
+        live = safe(root, POLICY).read_bytes()
+        if document_policy_json(live) != policy:
+            raise KitError("The working policy changed while reading its registrations")
+        copies = {"worktree": live, **document_policy_git_copies(root, comparison_for_head)}
+        names = set()
+        for source, raw in copies.items():
+            try:
+                bindings = document_policy_bindings(document_policy_json(raw))
+                names.update(name for name, (_, paths) in bindings.items() if path in paths)
+            except (KitError, TypeError, ValueError) as exc:
+                raise KitError(f"Invalid {source} policy: {exc}") from exc
+        return sorted(names)
+    except (KitError, OSError, ValueError) as exc:
+        raise KitError(f"Cannot verify document check inputs for capability-index host {path}: {exc}") from exc
 
 
 def document_binding_equal(old, current):
@@ -10175,7 +10329,7 @@ def performance_reference(root, p, directory, change, relative):
     """Resolve inputs attached to a native Change after its directory is archived."""
     safe(root, relative)
     active = p["paths"]["changes"] + "/" + change + "/"
-    if directory.parent.name == "archive" and relative.startswith(active):
+    if change_is_archived(root, p, directory) and relative.startswith(active):
         return (directory.relative_to(root) / relative[len(active):]).as_posix()
     return relative
 
@@ -10207,7 +10361,7 @@ def active_performance_paths(root, p, changed):
     """Discover applicable plan scopes before the common change selector runs."""
     catalogs = []
     for directory in change_directories(root, p, archived=True):
-        archive = directory.parent.name == "archive"
+        archive = change_is_archived(root, p, directory)
         if archive and not any(under(path, directory.relative_to(root).as_posix()) for path in changed):
             continue
         metadata = read_json(directory / "ark.json") if (directory / "ark.json").is_file() else file_change_metadata(root, p, directory)
@@ -10264,7 +10418,7 @@ def performance_findings(root, p, directory, metadata, phase, changed, previous,
                   for identity in obligations & (previous.keys() | current.keys())}
     authorized = set()
     archived_publication = set()
-    archive = directory.parent.name == "archive"
+    archive = change_is_archived(root, p, directory)
     known = local_governance(root) if archive and source == "local" else None
     for identity, (item, target) in plans.items():
         incumbent = previous.get(identity)
@@ -10735,15 +10889,6 @@ def apply_format_exceptions(root, p, findings):
     return result
 
 
-def verification_document(existing, generated):
-    managed = VERIFY_START + "\n" + generated.rstrip() + "\n" + VERIFY_END
-    if VERIFY_START not in existing and VERIFY_END not in existing:
-        return existing + ("\n\n" if existing else "") + managed + "\n"
-    if existing.count(VERIFY_START) != 1 or existing.count(VERIFY_END) != 1 or existing.index(VERIFY_END) < existing.index(VERIFY_START):
-        return existing
-    return existing[:existing.index(VERIFY_START)] + managed + existing[existing.index(VERIFY_END) + len(VERIFY_END):]
-
-
 def structure_findings(root, p):
     findings = []
     manifest = read_json(safe(root, MANIFEST))
@@ -10973,7 +11118,7 @@ def change_verification_refs(root, p, directory, metadata, phase, base, target_o
 
 def behavior_plan(root, p, change, *, directory=None, legacy=False):
     directory = directory or change_at(root, p, change)[0]
-    receipt = None if legacy else archived_consumer_receipt(root, directory, change)
+    receipt = archived_consumer_receipt(root, directory, change) if not legacy and change_is_archived(root, p, directory) else None
     path = behavior_plan_file(root, p, change, directory) if not receipt else None
     if legacy:
         root.materialize(path)
@@ -11349,7 +11494,7 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
             if requirement not in declared:
                 findings.append({"status": "FAIL", "code": "requirement-spec", "message": f"{requirement} has no specification reference."})
         findings += requirement_test_findings(root, p, records, change=change)
-        if deltas and metadata.get("origin") == "files" and directory.parent.name == "archive":
+        if deltas and metadata.get("origin") == "files" and change_is_archived(root, p, directory):
             current_blocks = {re.sub(r"\s+", " ", block).strip() for path in safe(root, p["paths"]["specs"]).glob("**/*.md")
                               for block in requirement_blocks(path.read_text(encoding="utf-8"))}
             for path in deltas:
@@ -11777,7 +11922,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
     scope_inputs = None
     if change:
         directory, metadata = change_at(root, p, change)
-        if phase == "delivery" and metadata.get("origin") == "files" and directory.parent.name != "archive":
+        if phase == "delivery" and metadata.get("origin") == "files" and not change_is_archived(root, p, directory):
             scope_inputs = native_scope_inputs(p, metadata, metadata["scope_revision"], (directory / "proposal.md").read_bytes())
         target_origin = target_original(root, p, directory, metadata)
         refs = change_verification_refs(root, p, directory, metadata, phase, base, target_origin)
@@ -11787,7 +11932,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         actual_diff = ((list(local_delta), []) if scope_complete else verification_diff(root, p, comparison, change)
                        if comparison or candidate_paths is None else ([], []))
         accepted = stored_consumer_acceptances(root) if phase in {"ready", "delivery"} else {}
-        if phase == "delivery" and directory.parent.name != "archive":
+        if phase == "delivery" and not change_is_archived(root, p, directory):
             actual_diff = delivery_consumer_diff(root, p, (metadata,), actual_diff, accepted)
             findings += consumer_rename_findings(metadata, actual_diff[1], consumer_runtime_scopes(root, p, change, accepted))
         authority, performance_paths, rename_pairs = (performance_context(root, p, directory, metadata, base, actual_diff)
@@ -11884,6 +12029,12 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
             findings.append({"status": "FAIL", "code": "consumer-continuity-history", "message": "Consumer acceptance inputs changed during verification."})
     report = {"schema_version": 1, "run_id": run_id, "phase": phase, "change": change, "created_at": now(), "kit_version": VERSION, "python": sys.version.split()[0], "platform": sys.platform, "source_ref": source_ref, "run_started": run_started,
               "run_finished": datetime.now(timezone.utc).isoformat(timespec="microseconds"), "fingerprint": start_fingerprint, "base": base, "findings": findings, "checks": checks, "status": overall(findings, checks)}
+    if change and base:
+        report["comparison_ref"] = comparison
+    if change:
+        report["change_path"] = directory.relative_to(root).as_posix()
+        if read_only_change:
+            report["read_only_change"] = True
     if performance:
         report["performance"] = {"schema_version": 1, "contracts": performance, "status": overall(performance, [])}
         report["status"] = overall([{"status": report["status"]}, report["performance"]], [])
@@ -11899,7 +12050,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         report["scope"] = "Asset integrity and declared specification structure/mapping only; empty specifications do not establish onboarding completion."
         report["onboarding_complete"] = False
     if change and metadata.get("origin") == "files":
-        report["specification_state"] = "current-after-archive" if change_at(root, p, change)[0].parent.name == "archive" else "proposed; native tool owns synchronization and archive"
+        report["specification_state"] = "current-after-archive" if change_is_archived(root, p, directory) else "proposed; native tool owns synchronization and archive"
     if change:
         report["behavior"] = behavior_results(root, p, change, checks, phase, transitions if original_proof else ())
         consumers = behavior_plan(root, p, change).get("consumers")
@@ -11969,8 +12120,12 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                 report["scope_inputs"] = scope_inputs
         prefix = directory.relative_to(root).as_posix()
         report_writes = {}
+        if source_ref and not change_is_archived(root, p, directory):
+            prior = verification_comparison_records(root, directory, change, source_ref)
+            tips, _ = verification_comparison_tips(prior)
+            report["previous_verification_runs"] = sorted(tips or prior.keys())
         if change_metadata.get("origin") == "files":
-            live_delivery = phase == "delivery" and directory.parent.name != "archive"
+            live_delivery = phase == "delivery" and not change_is_archived(root, p, directory)
             if (live_delivery and needs_native_scope_acceptance(root, (), enrollment)
                     or "scope_inputs" in report or native_delivery_expected(root, directory)):
                 report["native_scope_version"] = NATIVE_SCOPE_VERSION
@@ -12025,7 +12180,7 @@ def close_change(root, p, change):
     refs = change_verification_refs(root, p, directory, metadata, "delivery", result.get("base"), target_original(root, p, directory, metadata))
     actual = verification_diff(root, p, refs[0], change)
     accepted = stored_consumer_acceptances(root)
-    if directory.parent.name != "archive":
+    if not change_is_archived(root, p, directory):
         actual = delivery_consumer_diff(root, p, (metadata,), actual, accepted)
         scope_findings = consumer_rename_findings(metadata, actual[1], consumer_runtime_scopes(root, p, change, accepted))
         if scope_findings:
@@ -12037,7 +12192,7 @@ def close_change(root, p, change):
     if findings:
         raise KitError("Change completion conditions no longer hold: " + findings[0]["message"])
     runtime_inputs = {}
-    if directory.parent.name != "archive":
+    if not change_is_archived(root, p, directory):
         runtime_inputs = require_published_consumer_inputs(root, p, metadata, actual[0],
                                                            accepted_runtime_scopes(accepted, excluding=change))
         if runtime_inputs != result.get("consumer_runtime_inputs", {}):
@@ -12051,11 +12206,11 @@ def close_change(root, p, change):
     observations = close_consumer_observations(root, behavior_plan(root, p, change), result)
     performance_close(root, p, directory, metadata, result, refs, actual)
     scope_binding, scope_report = (None, None)
-    if (metadata.get("origin") == "files" and directory.parent.name != "archive"
+    if (metadata.get("origin") == "files" and not change_is_archived(root, p, directory)
             and needs_native_scope_acceptance(root, runtime_inputs, enrollment)):
         scope_binding, scope_report = prepare_native_scope_acceptance(root, p, directory, metadata, result)
     writes = consumer_acceptance_writes(root, p, directory, enrollment, result, observations, scope_binding)
-    if directory.parent.name != "archive":
+    if not change_is_archived(root, p, directory):
         prefix = directory.relative_to(root).as_posix()
         writes[f"{prefix}/{CONSUMER_RUNTIME_RECEIPT}"] = consumer_runtime_record(
             directory, metadata, result, runtime_inputs, scope_binding)
@@ -12071,7 +12226,7 @@ def close_change(root, p, change):
     archive = safe(root, p["paths"]["changes"] + "/archive/" + datetime.now(timezone.utc).strftime("%Y-%m-%d-") + change)
     if archive.exists():
         raise KitError("Archive destination already exists")
-    if directory.parent.name == "archive":
+    if change_is_archived(root, p, directory):
         raise KitError("Change is already archived")
     metadata["state"] = "complete"
     metadata["completed_at"] = now()
@@ -12149,7 +12304,7 @@ def work_selection(root, p, changed=None, behavior=None, renames=(), consumer_ch
     for directory in change_directories(root, p, archived=True):
         metadata = read_json(directory / "ark.json") if (directory / "ark.json").is_file() else file_change_metadata(root, p, directory)
         relative = directory.relative_to(root).as_posix()
-        active = directory.parent.name != "archive"
+        active = not change_is_archived(root, p, directory)
         if active:
             catalog.append(metadata["id"])
         elif not any(under(path, relative) for path in changed):
@@ -12193,18 +12348,116 @@ def knowledge_navigation(root, p, changed):
                                                      or any(path in changed for path in item.get("sources", {})))]
 
 
+def verification_document(existing, generated):
+    managed = VERIFY_START + "\n" + generated.rstrip() + "\n" + VERIFY_END
+    if VERIFY_START not in existing and VERIFY_END not in existing:
+        return existing + ("\n\n" if existing else "") + managed + "\n"
+    if existing.count(VERIFY_START) != 1 or existing.count(VERIFY_END) != 1 or existing.index(VERIFY_END) < existing.index(VERIFY_START):
+        return existing
+    return existing[:existing.index(VERIFY_START)] + managed + existing[existing.index(VERIFY_END) + len(VERIFY_END):]
+
+
+def verification_comparison_result(root, path):
+    try:
+        raw = safe(root, path).read_bytes()
+        report = document_policy_json(raw)
+        require_policy_schema(report)
+    except (KitError, OSError, ValueError):
+        return b"", {}
+    return raw, report
+
+
+def verification_comparison_records(root, directory, change, head):
+    relative = directory.relative_to(root).as_posix()
+    runs = safe(root, ".ai/runtime/runs")
+    records = {}
+    for folder in runs.iterdir() if runs.is_dir() else ():
+        run = folder.name
+        if not RUN_ID.fullmatch(run) or folder.is_symlink() or not folder.is_dir():
+            continue
+        raw, report = verification_comparison_result(root, f".ai/runtime/runs/{run}/result.json")
+        if (report.get("run_id") != run or report.get("phase") not in VERIFICATION_PHASES
+                or report.get("change") != change or report.get("source_ref") != head):
+            continue
+        if "change_path" in report and (report["change_path"] != relative or report.get("read_only_change") is True):
+            continue  # Different Change location or a read-only verification.
+        records[run] = (raw, report)
+    return records
+
+
+def verification_comparison_predecessors(run, report):
+    previous = report.get("previous_verification_runs", [])
+    if ("previous_verification_runs" in report) != ("change_path" in report):
+        return None
+    if (isinstance(previous, list)
+            and all(isinstance(item, str) and RUN_ID.fullmatch(item) and item != run for item in previous)):
+        return set(previous)
+    return None
+
+
+def verification_comparison_tips(records):
+    edges = {run: verification_comparison_predecessors(run, report) or set() for run, (_, report) in records.items()}
+    superseded = set().union(*edges.values())
+    tips = set(records) - superseded
+    reachable, pending = set(tips), list(tips)
+    while pending:
+        for previous in edges[pending.pop()] & records.keys() - reachable:
+            reachable.add(previous)
+            pending.append(previous)
+    return tips if reachable == records.keys() else set(), superseded
+
+
+def verification_document_run(root, directory, change):
+    path = safe(root, (directory / "verify-report.md").relative_to(root).as_posix())
+    if not path.is_file():
+        return None
+    text = path.read_text(encoding="utf-8")
+    if VERIFY_START not in text and VERIFY_END not in text:
+        return None
+    _, _, tail = text.partition(VERIFY_START)
+    block, _, _ = tail.partition(VERIFY_END)
+    runs = re.findall(rf"(?m)^Run: ({RUN_ID.pattern})$", block)
+    links = re.findall(rf"(?m)^Runtime evidence: `\.ai/runtime/runs/({RUN_ID.pattern})/result\.json`\.", block)
+    if (text.count(VERIFY_START) != 1 or text.count(VERIFY_END) != 1
+            or f"# Verification: {change}" not in block.splitlines() or len(runs) != 1 or runs != links):
+        raise KitError(f"The managed verification document has an invalid run identity for {change}.")
+    return runs[0]
+
+
+def current_verification_comparison(root, directory, change, head):
+    """Rejoin current verification projections with the surviving original receipts."""
+    records = verification_comparison_records(root, directory, change, head)
+    relative = (directory / "verification.json").relative_to(root).as_posix()
+    mirror_bytes, mirror = verification_comparison_result(root, relative)
+    mirror_run = mirror.get("run_id") if mirror.get("source_ref") == head and mirror.get("change") == change else None
+    document_run = verification_document_run(root, directory, change)
+    if not records and not (mirror_run and document_run and mirror_run != document_run):
+        return {}
+    tips, superseded = verification_comparison_tips(records)
+    if len(tips) == 1:
+        run, = tips
+        raw, report = records[run]
+        previously_seen = records.keys() | superseded
+        # The raw receipt orders attempts. A surviving publication projection must
+        # still identify its current tip, and an unknown competing reference blocks it.
+        if (verification_comparison_predecessors(run, report) is not None
+                and (mirror_bytes == raw or document_run == run)
+                and all(reference is None or isinstance(reference, str) and reference in previously_seen
+                        for reference in (mirror_run, document_run))):
+            return report
+    raise KitError(f"Cannot establish the latest verification receipt for {change}. Verify the Change again with the intended --base.")
 def context(root, p, session="default"):
     selection = work_selection(root, p)
     declared = active(root, session)
     change = None
     if not selection["ambiguous"]:
-        candidates = [item for item in selection["candidates"] if "/archive/" not in item["path"]]
+        candidates = [item for item in selection["candidates"] if not change_is_archived(root, p, root / item["path"])]
         if len(candidates) == 1:
             change = candidates[0]["id"]
         elif declared:
             try:
                 directory, metadata = change_at(root, p, declared)
-                if directory.parent.name != "archive" and metadata.get("state") != "complete" and not candidates:
+                if not change_is_archived(root, p, directory) and metadata.get("state") != "complete" and not candidates:
                     change = declared
             except KitError:
                 pass
@@ -12457,7 +12710,7 @@ def ci_verify(root, p, base, local=False, documents=None):
                 row.update(performance=report["performance"], fingerprint=report["fingerprint"])
             if "inherited_consumers" in report:
                 row["inherited_consumers"] = report["inherited_consumers"]
-            if report["status"] == "PASS" and report.get("consumer_original_sha256") and directory.parent.name != "archive":
+            if report["status"] == "PASS" and report.get("consumer_original_sha256") and not change_is_archived(root, p, directory):
                 handled_drift.update(tuple(item["old"]) for item in report["consumer_transitions"])
             results.append(row)
     for consumer, case, identity in sorted(drift.keys() - handled_drift):
@@ -12630,6 +12883,7 @@ def parser():
     baseline.add_parser("inventory")
     capability = baseline.add_parser("capability-index", help="Read the reviewed business capability index")
     capability.add_argument("--write", action="store_true", help="Refresh the adopted Markdown block")
+    capability.add_argument("--base", help="Use an explicit Git comparison baseline for document input protection")
     baseline.add_parser("discover")
     baseline.add_parser("counterexamples", help="Preview behavior challenge, assertion and native case mappings")
     baseline_verify_parser = baseline.add_parser("verify")
@@ -12768,7 +13022,7 @@ def parser():
             item.add_argument("--reviewer", required=True)
             item.add_argument("--method", choices=["native", "reviewed"], default="reviewed")
     verify_parser = sub.add_parser("verify")
-    verify_parser.add_argument("--phase", choices=["structure", "specification", "ready", "delivery"], default="structure")
+    verify_parser.add_argument("--phase", choices=VERIFICATION_PHASES, default="structure")
     verify_parser.add_argument("--change")
     verify_parser.add_argument("--base")
     verify_parser.add_argument("--check", action="append", dest="selected")
@@ -12878,7 +13132,7 @@ def main(argv=None):
                 with lock(root):
                     result = note_change(root, p, args.scope, args.kind, args.reason, args.reviewer, args.base)
             elif args.command == "baseline" and args.operation == "capability-index":
-                result = capability_index(root, p, args.write)
+                result = capability_index(root, p, args.write, args.base)
             elif args.command == "baseline" and args.operation == "verify":
                 result = baseline_verify(root, p, args.selected, args.counterexamples)
             elif args.command == "baseline" and args.operation == "counterexamples":

@@ -346,7 +346,7 @@ def performance_reference(root, p, directory, change, relative):
     """Resolve inputs attached to a native Change after its directory is archived."""
     safe(root, relative)
     active = p["paths"]["changes"] + "/" + change + "/"
-    if directory.parent.name == "archive" and relative.startswith(active):
+    if change_is_archived(root, p, directory) and relative.startswith(active):
         return (directory.relative_to(root) / relative[len(active):]).as_posix()
     return relative
 
@@ -378,7 +378,7 @@ def active_performance_paths(root, p, changed):
     """Discover applicable plan scopes before the common change selector runs."""
     catalogs = []
     for directory in change_directories(root, p, archived=True):
-        archive = directory.parent.name == "archive"
+        archive = change_is_archived(root, p, directory)
         if archive and not any(under(path, directory.relative_to(root).as_posix()) for path in changed):
             continue
         metadata = read_json(directory / "ark.json") if (directory / "ark.json").is_file() else file_change_metadata(root, p, directory)
@@ -435,7 +435,7 @@ def performance_findings(root, p, directory, metadata, phase, changed, previous,
                   for identity in obligations & (previous.keys() | current.keys())}
     authorized = set()
     archived_publication = set()
-    archive = directory.parent.name == "archive"
+    archive = change_is_archived(root, p, directory)
     known = local_governance(root) if archive and source == "local" else None
     for identity, (item, target) in plans.items():
         incumbent = previous.get(identity)

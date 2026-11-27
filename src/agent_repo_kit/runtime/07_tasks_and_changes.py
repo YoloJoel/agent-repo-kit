@@ -941,6 +941,10 @@ def change_directories(root, p, archived=False):
                   ((path / "ark.json").is_file() or (path / "proposal.md").is_file()))
 
 
+def change_is_archived(root, p, directory):
+    return directory.parent == safe(root, p["paths"]["changes"]) / "archive"
+
+
 def proposal_field(proposal, name):
     """Read a single visible, line-oriented declaration in the native proposal."""
     visible = re.sub(r"<!--.*?(?:-->|\Z)", "", markdown_structure(proposal), flags=re.S)
@@ -1103,7 +1107,8 @@ def file_change_scope(root, p, proposal, ref=None, *, details=False):
 
 def file_change_metadata(root, p, directory, *, recovered_scope=None):
     """Read ordinary change documents; no toolkit-owned lifecycle or sidecar is needed."""
-    name = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name) if directory.parent.name == "archive" else directory.name
+    archived = change_is_archived(root, p, directory)
+    name = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name) if archived else directory.name
     proposal = (directory / "proposal.md").read_text(encoding="utf-8")
     deltas = list(directory.glob("specs/**/*.md"))
     kind = proposal_field(proposal, "Kind")
@@ -1111,7 +1116,7 @@ def file_change_metadata(root, p, directory, *, recovered_scope=None):
     removed = [item["id"] for item in records if item["section"] == "REMOVED"]
     scope, scope_unverified = recovered_scope, False
     scope_revision = native_scope_revision(root) if scope is None else None
-    if scope is None and directory.parent.name == "archive":
+    if scope is None and archived:
         relative = (directory / "proposal.md").relative_to(root).as_posix()
         ref = recorded_paths(root, relative).get(relative)
         archived_proposal = git_file(root, ref, relative) if ref else (directory / "proposal.md").read_bytes()
@@ -1124,7 +1129,7 @@ def file_change_metadata(root, p, directory, *, recovered_scope=None):
             **(scope or file_change_scope(root, p, proposal, scope_revision, details=True)),
             "scope_unverified": scope_unverified,
             "scope_revision": scope_revision, "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
-            "removed_requirements": sorted(set(removed)), "state": "complete" if directory.parent.name == "archive" else "draft", "origin": "files"}
+            "removed_requirements": sorted(set(removed)), "state": "complete" if archived else "draft", "origin": "files"}
 
 
 def change_at(root, p, change):
@@ -1134,7 +1139,7 @@ def change_at(root, p, change):
     if not directory.exists():
         matches = []
         for path in change_directories(root, p, archived=True):
-            if path.parent.name == "archive" and re.sub(r"^\d{4}-\d{2}-\d{2}-", "", path.name) == change:
+            if change_is_archived(root, p, path) and re.sub(r"^\d{4}-\d{2}-\d{2}-", "", path.name) == change:
                 matches.append(path)
         if len(matches) != 1:
             raise KitError(f"Expected one active/archived change with ID {change}; found {len(matches)}")
@@ -1277,8 +1282,20 @@ def activate(root, change, session="default"):
     return relative
 
 
-def active(root, session="default"):
-    return read_json(safe(root, f".ai/runtime/contexts/{context_key(root, session)}.json"), {}).get("change")
+def active(root, session="default", *, require_identity=False):
+    path = safe(root, f".ai/runtime/contexts/{context_key(root, session)}.json")
+    if not require_identity:
+        return read_json(path, {}).get("change")
+    try:
+        pointer = document_policy_json(path.read_bytes())
+    except FileNotFoundError:
+        return None
+    change = pointer.get("change") if isinstance(pointer, dict) else None
+    branch = (git(root, "symbolic-ref", "--short", "HEAD", optional=True) or b"detached").decode().strip()
+    if (not isinstance(change, str) or not ID.fullmatch(change)
+            or pointer.get("session") != session or pointer.get("branch") != branch):
+        raise KitError("The active Change pointer has missing or inconsistent identity. Activate the intended Change again.")
+    return change
 
 
 def specification_findings(root, p, paths=None):
@@ -1407,7 +1424,7 @@ def engineering_relations(root, p):
     findings = []
     current = current_requirement_ids(root, p)
     for directory in change_directories(root, p, archived=True):
-        if directory.parent.name != "archive":
+        if not change_is_archived(root, p, directory):
             continue
         for path in directory.glob("specs/**/*.md"):
             for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name):

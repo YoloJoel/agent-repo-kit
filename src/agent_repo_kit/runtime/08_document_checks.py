@@ -1,5 +1,6 @@
 def document_policy_bindings(policy, root=None):
-    if not isinstance(policy, dict) or not isinstance(policy.get("checks"), list):
+    require_policy_schema(policy)
+    if not isinstance(policy.get("checks"), list):
         raise KitError("Cannot read the comparison policy's checks")
     bindings = {}
     for check in policy["checks"]:
@@ -9,9 +10,13 @@ def document_policy_bindings(policy, root=None):
     return bindings
 
 
-def document_worktree(root):
+def document_worktree_top(root):
     inside = git(root, "rev-parse", "--show-toplevel", optional=True)
-    return bool(inside and Path(os.fsdecode(inside.rstrip(b"\n"))).resolve() == root)
+    return Path(os.fsdecode(inside.removesuffix(b"\n"))).resolve() if inside else None
+
+
+def document_worktree(root):
+    return document_worktree_top(root) == root
 
 
 def document_comparison(root, base):
@@ -30,6 +35,67 @@ def document_policy_json(raw):
         return result
 
     return json.loads(raw, object_pairs_hook=unique)
+
+
+def document_policy_git_copies(root, comparison_for_head=None):
+    """Read this project's policy blobs from the containing worktree."""
+    top = document_worktree_top(root)
+    if top is None:
+        markers = (parent / ".git" for parent in root.parents)
+        # An empty directory above the project can be a sandbox placeholder.
+        # A pointer or any actual metadata still requires a readable Git view.
+        if os.path.lexists(root / ".git") or any(
+                marker.is_symlink() or os.path.lexists(marker) and (not marker.is_dir() or any(marker.iterdir()))
+                for marker in markers):
+            raise KitError("Cannot read the project Git worktree")
+        if comparison_for_head:
+            comparison_for_head(None)
+        return {}
+
+    relative_policy = (root.relative_to(top) / POLICY).as_posix()
+    index = git(top, "--literal-pathspecs", "ls-files", "--stage", "-z", "--", relative_policy)
+    copies = {}
+    if index:
+        entries = index.rstrip(b"\0").split(b"\0")
+        if len(entries) != 1:
+            raise KitError("The index has conflicting policy entries")
+        fields, path = entries[0].split(b"\t", 1)
+        mode, blob, stage = fields.split()
+        if mode not in (b"100644", b"100755") or stage != b"0" or os.fsdecode(path) != relative_policy:
+            raise KitError("The index policy is not a resolved regular file")
+        copies["index"] = git(top, "cat-file", "blob", blob.decode())
+    head = document_comparison(top, None)
+    if head is None:
+        ref = git(top, "symbolic-ref", "HEAD").decode().strip()
+        if git(top, "for-each-ref", "--format=%(refname)", ref).strip():
+            raise KitError("Cannot read the committed policy at HEAD")
+    comparison = comparison_for_head(head) if comparison_for_head else None
+    for source, revision in (("HEAD", head), ("comparison", comparison if comparison != head else None)):
+        if revision and (entry := git(top, "--literal-pathspecs", "ls-tree", "-z", revision, "--", relative_policy)):
+            mode, kind, blob = entry.split(b"\t", 1)[0].split()
+            if mode not in (b"100644", b"100755") or kind != b"blob":
+                raise KitError(f"The {source} policy is not a regular file")
+            copies[source] = git(top, "cat-file", "blob", blob.decode())
+    return copies
+
+
+def document_checks_bound_to_path(root, policy, path, *, comparison_for_head=None):
+    """Protect the same exact registered paths used by document_check_inputs."""
+    try:
+        live = safe(root, POLICY).read_bytes()
+        if document_policy_json(live) != policy:
+            raise KitError("The working policy changed while reading its registrations")
+        copies = {"worktree": live, **document_policy_git_copies(root, comparison_for_head)}
+        names = set()
+        for source, raw in copies.items():
+            try:
+                bindings = document_policy_bindings(document_policy_json(raw))
+                names.update(name for name, (_, paths) in bindings.items() if path in paths)
+            except (KitError, TypeError, ValueError) as exc:
+                raise KitError(f"Invalid {source} policy: {exc}") from exc
+        return sorted(names)
+    except (KitError, OSError, ValueError) as exc:
+        raise KitError(f"Cannot verify document check inputs for capability-index host {path}: {exc}") from exc
 
 
 def document_binding_equal(old, current):

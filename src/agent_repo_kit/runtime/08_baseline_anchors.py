@@ -67,7 +67,7 @@ def change_baseline_origin(root, p, directory, metadata, comparison=None, latest
         return None, False
 
     at_source = committed_accepted_sources(root, p, metadata, ref)
-    accepted = (at_source if directory.parent.name == "archive" else
+    accepted = (at_source if change_is_archived(root, p, directory) else
                 latest if latest is not None else latest_accepted_sources(root, p, metadata))
     conflict = (original_conflicts(root, p, metadata, ref, at_source)
                 or original_conflicts(root, p, metadata, ref, accepted))

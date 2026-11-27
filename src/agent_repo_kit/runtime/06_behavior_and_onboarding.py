@@ -407,7 +407,7 @@ def behavior_candidate_inputs(root, p, change, report):
 def behavior_candidate_record(root, p, change, report, reviewer):
     """A reviewed active delta may intentionally differ from the unarchived current spec."""
     directory, metadata = change_at(root, p, change)
-    if not reviewer.strip() or directory.parent.name == "archive": raise KitError("Review an actual active change")
+    if not reviewer.strip() or change_is_archived(root, p, directory): raise KitError("Review an actual active change")
     audits = baseline_audit_status(root, p, report)
     if audits["status"] != "PASS": raise KitError("Candidate review requires a current closed two-pass source audit")
     data = read_json(safe(root, report))

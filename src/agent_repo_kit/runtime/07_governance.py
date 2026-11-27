@@ -205,7 +205,7 @@ def publish_local_performance(root, p, directory, change, report, known, establi
     if not rows:
         return
     explicit = planned_performance(root, p, directory, change)
-    if directory.parent.name != "archive":
+    if not change_is_archived(root, p, directory):
         pending = {row["id"]: {"origin": local_agreement_origin(known["agreements"].get(row["id"])),
                                "sha256": explicit[row["id"]][1][2]}
                    for row in rows if row["id"] in explicit}
@@ -326,7 +326,7 @@ def consumer_runtime_record(directory, metadata, result, inputs, scope_binding):
 def publish_delivery(root, p, directory, metadata, report, original_ref, local_delta, changed=(), consumer_scopes=()):
     """Publish current acceptance only for active work or proved native synchronization."""
     local = governance_source(root) == "local"
-    archived_replay = local and directory.parent.name == "archive"
+    archived_replay = local and change_is_archived(root, p, directory)
     ledger_path = safe(root, ".ai/established.json")
     ledger = read_json(ledger_path, {"files": {}})
     original = dump(ledger)
@@ -339,7 +339,7 @@ def publish_delivery(root, p, directory, metadata, report, original_ref, local_d
         publish_local_performance(root, p, directory, metadata["id"], report, known, ledger["files"])
         ledger["governance"] = sealed_governance(known)
     inputs = {}
-    if directory.parent.name != "archive":
+    if not change_is_archived(root, p, directory):
         inputs = publish_consumer_inputs(root, p, metadata, ledger, changed, consumer_scopes)
     if dump(ledger) != original:
         atomic(ledger_path, dump(ledger))

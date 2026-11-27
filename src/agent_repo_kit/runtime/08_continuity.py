@@ -245,8 +245,6 @@ def stored_consumer_acceptances(root, *, problems=None):
 
 
 def archived_consumer_receipt(root, directory, change):
-    if directory.parent.name != "archive":
-        return None
     relative = f"{CONSUMER_RECEIPTS}/{change}.json"
     proposal = (directory / "proposal.md").relative_to(root).as_posix()
     revision = recorded_paths(root, proposal).get(proposal)
@@ -360,7 +358,7 @@ def legacy_continuity_inputs(root, p, accepted):
     for relative, revision in recorded_paths(root, archive + "/*/proposal.md").items():
         history.setdefault(relative.removesuffix("proposal.md") + "behavior-plan.json", revision)
     for directory in change_directories(root, p, archived=True):
-        if directory.parent.name != "archive":
+        if not change_is_archived(root, p, directory):
             continue
         change = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name)
         if change not in accepted:
@@ -488,7 +486,7 @@ def continuity_findings(root, p, directory, metadata, changed, accepted, phase, 
     change = metadata["id"]
     comparison, original, trusted_origin = refs
     findings, verified_archives = continuity_global_findings(root, p, changed, accepted, metadata)
-    if directory.parent.name == "archive" and change in accepted:
+    if change_is_archived(root, p, directory) and change in accepted:
         preceding = list(accepted).index(change)
         accepted = dict(list(accepted.items())[:preceding + 1])
     plan = behavior_plan(root, p, change)
@@ -510,7 +508,7 @@ def continuity_findings(root, p, directory, metadata, changed, accepted, phase, 
     relevant = set()
     claims = scoped_observation_replacements(root, p, metadata, changed, consumers) if declared else set()
     for old_change, (record, revision, _) in accepted.items():
-        same_archive = old_change == change and directory.parent.name == "archive"
+        same_archive = old_change == change and change_is_archived(root, p, directory)
         if not same_archive and (old_change == change or not consumer_record_applies(metadata, changed, record, claims)):
             continue
         if same_archive:
@@ -554,7 +552,7 @@ def continuity_findings(root, p, directory, metadata, changed, accepted, phase, 
         else:
             findings.append({"status": "FAIL", "code": "inherited-consumer", "message":
                              f"Preserve the verified observation of {name} case {identity}, or approve an exact replacement."})
-    if not declared or directory.parent.name == "archive":
+    if not declared or change_is_archived(root, p, directory):
         return findings, inherited, None, [], None
     for (name, identity), row in current.items():
         case = consumers[name][identity]
@@ -785,7 +783,7 @@ def consumer_runtime_authority(root, p, change, scopes, accepted, verified, *, p
     if local:
         covered.update(scopes)  # The original local inventory also proves absent paths.
         native_archives = {re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name)
-                           for directory in change_directories(root, p, archived=True) if directory.parent.name == "archive"}
+                           for directory in change_directories(root, p, archived=True) if change_is_archived(root, p, directory)}
         for path in registered_consumer_paths(local["files"], scopes):
             entry = local_file_record(local["files"][path])
             if entry.get("change") and (entry["change"] == change or entry["change"] not in native_archives):

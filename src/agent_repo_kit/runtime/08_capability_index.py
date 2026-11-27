@@ -1,6 +1,5 @@
 CAPABILITY_INDEX_START = b"<!-- ark:capability-index:start"
 CAPABILITY_INDEX_END = b"<!-- ark:capability-index:end -->"
-RUN_ID = re.compile(r"[0-9]{8}T[0-9]{6}-[a-f0-9]{8}")
 CHECK_DIGEST = re.compile(r"[0-9a-f]{64}")
 
 
@@ -420,11 +419,11 @@ def capability_index_delivery_attempt(root, p, run, report, mirrors, artifacts):
     return attempt
 
 
-def capability_index_archived_deliveries(root, directories, accepted):
+def capability_index_archived_deliveries(root, p, directories, accepted):
     """Locate historical run boundaries from published or independently mirrored evidence."""
     archived = {}
     for directory in directories:
-        if directory.parent.name != "archive":
+        if not change_is_archived(root, p, directory):
             continue
         change = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name)
         if change in archived:
@@ -462,7 +461,7 @@ def capability_index_local_runs(root, p, host_input, accepted):
     directory = safe(root, ".ai/runtime/runs")
     runs, bound = [], []
     directories = change_directories(root, p, archived=True)
-    active = {path.name: path for path in directories if path.parent.name != "archive"}
+    active = {path.name: path for path in directories if not change_is_archived(root, p, path)}
     archived = None
     mirrors = {}
     for change, path in active.items():
@@ -495,7 +494,7 @@ def capability_index_local_runs(root, p, host_input, accepted):
                 continue
             if phase == "delivery":
                 if archived is None:
-                    archived = capability_index_archived_deliveries(root, directories, accepted)
+                    archived = capability_index_archived_deliveries(root, p, directories, accepted)
                 if capability_index_is_archived_delivery(report, run, archived):
                     continue
         selected = capability_index_baseline_scope(report, run, result, artifacts)
@@ -667,7 +666,69 @@ def capability_index_markdown(host, rows):
     return ("\n".join(out) + "\n").encode()
 
 
-def capability_index_write(root, p, host, rows, registered, *, evidence_missing=False):
+def capability_index_require_document_host(host, bound_checks):
+    if bound_checks:
+        raise KitError(f"Capability-index host {host} is a registered document input for {', '.join(bound_checks)}. "
+                       "Choose an independent existing Markdown entrance with paths.capability_index.")
+
+
+def capability_index_merge_base(root, ref, head):
+    if not ref or not head:
+        return None
+    target = git(root, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}", optional=True)
+    if not target:
+        return None
+    bases = git(root, "merge-base", "--all", target.decode().strip(), head, optional=True)
+    revisions = bases.decode().splitlines() if bases else []
+    return revisions[0] if len(revisions) == 1 else None
+
+
+def capability_index_recorded_base(root, directory, change, head):
+    report = current_verification_comparison(root, directory, change, head)
+    base = report.get("base")
+    if not isinstance(base, str) or not base:
+        return None
+    comparison = capability_index_merge_base(root, base, head)
+    if "comparison_ref" in report:
+        return comparison if report["comparison_ref"] == comparison else None
+    # Legacy receipts can prove an immutable commit, but did not pin moving refs.
+    return comparison if valid_capability_revision(base) else None
+
+
+def capability_index_comparison(root, p, head, base):
+    hint = "Supply the intended comparison with ark baseline capability-index --base REV."
+    explicit = capability_index_merge_base(root, base, head)
+    if base is not None and explicit is None:
+        raise KitError(f"Cannot resolve a unique Git merge base for {base!r}. {hint}")
+    if not head:
+        return explicit
+    try:
+        change = active(root, require_identity=True)
+        if change is None:
+            return explicit
+        if not isinstance(change, str):
+            raise KitError("The active Change ID is invalid")
+        directory, _ = change_at(root, p, change)
+    except (OSError, ValueError, AttributeError, KitError) as exc:
+        raise KitError(f"Cannot identify the active Change comparison. {hint} {exc}") from exc
+    if change_is_archived(root, p, directory):
+        return explicit
+    recorded = capability_index_recorded_base(root, directory, change, head)
+    if explicit and recorded and explicit != recorded:
+        raise KitError(f"The supplied comparison disagrees with the current verification receipt for {change}. "
+                       "Verify the Change with the intended --base before refreshing.")
+    if not (explicit or recorded):
+        raise KitError(f"Missing or stale comparison evidence for active Change {change}. {hint}")
+    return explicit or recorded
+
+
+def capability_index_document_checks(root, p, host, base):
+    return document_checks_bound_to_path(
+        root, p, host, comparison_for_head=lambda head: capability_index_comparison(root, p, head, base))
+
+
+def capability_index_write(root, p, host, rows, registered, *, bound_checks, base=None, evidence_missing=False):
+    capability_index_require_document_host(host, bound_checks)
     path = safe(root, host)
     paths = p["paths"]
     if (path.relative_to(root).as_posix() != host or PurePosixPath(host).suffix.lower() != ".md" or not path.is_file()
@@ -722,19 +783,23 @@ def capability_index_write(root, p, host, rows, registered, *, evidence_missing=
     replacement = raw[:begin] + newline * gap + newline.join((marker, body.replace(b"\n", newline) + CAPABILITY_INDEX_END, b"")) + raw[end:]
     if replacement == raw:
         return False, None
-    with lock(root):
+    with lock(root, "verification"), lock(root):
         if policy_at(root) != p:
             raise KitError("Policy changed while rendering the capability index; rerun the refresh")
+        capability_index_require_document_host(host, capability_index_document_checks(root, p, host, base))
         atomic(safe(root, host), replacement, expected=raw)
     return True, None
 
 
-def capability_index_registered(root, p, host, map_record, behavior_record, capabilities, knowledge, accepted, check_inputs):
+def capability_index_registered(root, p, host, map_record, behavior_record, capabilities, knowledge, accepted, check_inputs,
+                                *, bound_checks):
     registered = {map_record.get("document"), *map_record.get("sources", {}), behavior_record.get("document"),
                   *behavior_record.get("inputs", {}), *(name for cap in capabilities for name in cap["sources"]),
                   *(doc["document"] for doc in knowledge), *(doc.get("decision") for doc in knowledge),
                   *(source for doc in knowledge for source in doc["sources"]),
                   *(rule["source"] for rule in p.get("artifact_rules", {}).values())}
+    if bound_checks:
+        registered.add(host)
     for record, _, _ in accepted.values():
         if registered_consumer_paths([host], accepted_consumer_paths(record)):
             registered.add(host)
@@ -753,7 +818,7 @@ def capability_index_registered(root, p, host, map_record, behavior_record, capa
     return registered
 
 
-def capability_index(root, p, write=False):
+def capability_index(root, p, write=False, base=None):
     host = capability_index_host(p)
     specs = capability_index_requirements(root, p)
     map_record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
@@ -773,8 +838,9 @@ def capability_index(root, p, write=False):
     knowledge = knowledge_status(root, p)["documents"]
     check_inputs = capability_index_check_inputs(root, p)
     try:
+        bound_checks = capability_index_document_checks(root, p, host, base)
         registered = capability_index_registered(root, p, host, map_record, behavior_record,
-                                                 capabilities, knowledge, accepted, check_inputs)
+                                                 capabilities, knowledge, accepted, check_inputs, bound_checks=bound_checks)
     except KitError as exc:
         if write:
             raise
@@ -863,10 +929,11 @@ def capability_index(root, p, write=False):
     work = {"ambiguous": work["ambiguous"], "overlaps": work["overlaps"],
             "candidates": [{"id": item["id"], "path": item["path"], "files": item["files"],
                             "next": f"{item['path']}/tasks.md"}
-                           for item in work["candidates"] if "/archive/" not in item["path"]]}
+                           for item in work["candidates"] if not change_is_archived(root, p, root / item["path"])]}
     changed, message = False, None
     if write:
-        changed, message = capability_index_write(root, p, host, rows, registered, evidence_missing=archive_incomplete)
+        changed, message = capability_index_write(root, p, host, rows, registered, bound_checks=bound_checks, base=base,
+                                                   evidence_missing=archive_incomplete)
     return {"status": "PASS" if rows and not findings and not message else "PENDING", "host": host, "changed": changed,
             "work": work,
             "message": message, "map": {"path": map_record.get("document"), "sha256": map_record.get("sha256"),
