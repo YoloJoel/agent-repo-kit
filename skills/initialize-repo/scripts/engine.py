@@ -522,8 +522,10 @@ def project_entry(root, p, profile, existing=""):
                     "OpenSpec, Superpowers and direct requests share the same Change, current specs and ADRs. "
                     "See `hack/ai/assets/engineering-standard.md` for design and plan references. Verify delivery with `python hack/ai/ark.py check`.")
     host = p["paths"].get("capability_index", context)
-    index_link = capability_index_link("能力索引" if data.get("language") == "zh" else "Capability index",
-                                       host, "AGENTS.md", section="capability-index")
+    index_label = "能力索引" if data.get("language") == "zh" else "Capability index"
+    index_link = (capability_index_link(index_label, host, "AGENTS.md")
+                  if host == context or safe(root, host).is_file()
+                  else f"{index_label} · `python hack/ai/ark.py baseline capability-index`")
     return text.rstrip() + "\n\n" + routing_note + "\n\n" + index_link + "\n"
 
 
@@ -6902,6 +6904,12 @@ def capability_index_block(raw):
     return start - len(removed_prefix), end + len(newline), int(gap), newline
 
 
+def capability_index_check_inputs(root, p):
+    """Resolve the repository files selected by native command arguments and entry points."""
+    return {check["name"]: consumer_command_inputs(root, check, resolve_aliases=True)[0]
+            for check in p["checks"] if check.get("type", "command") == "command"}
+
+
 def capability_index_host_input(root, p):
     """Capture the host's human bytes separately from the existing full fingerprint."""
     name = capability_index_host(p)
@@ -6968,26 +6976,39 @@ def capability_index_units(record, inventory, capabilities, specs):
 
 
 def capability_index_obligations(p, capabilities, specs, units, linked, probes):
+    identities = {key: refs[0]["id"] for key, refs in specs.items() if len(refs) == 1}
     check_users, declared = {}, {}
     for identity, mapping in p.get("requirements", {}).items():
-        matches = specs.get(identity, [])
-        canonical = matches[0]["id"] if len(matches) == 1 else identity
+        canonical = identities.get(identity, identity)
         for check in mapping.get("checks", []):
             check_users.setdefault(check, set()).add(canonical)
         declared.setdefault(canonical, set()).update(mapping.get("checks", []))
+    mapped = [row for row in probes if row["mapped"]]
+    for row in mapped:
+        if requirement := identities.get(row["requirement"]):
+            check_users.setdefault(row["check"], set()).add(requirement)
+
     output = {}
     for cap in capabilities:
-        names = {specs[key][0]["id"] for key in cap.get("requirements", []) if len(specs.get(key, [])) == 1}
+        names = {identities[key] for key in cap.get("requirements", []) if key in identities}
         direct, _ = linked[cap["id"]]
-        exact = {(row["check"], row["case"]) for row in probes if row["mapped"] and row["unit"] in direct}
+        rows = [row for row in mapped if row["unit"] in direct]
+        exact = {(row["check"], row["case"]) for row in rows}
+        mapped_requirements = {identities.get(row["requirement"]) for row in rows}
         for check in p["checks"]:
             name = check["name"]
-            if check_users.get(name) and check_users[name] <= names:
-                exact.update((name, case) for case in check.get("case_report", {}).get("required_cases", []))
+            users = check_users.get(name, set())
+            cases = check.get("case_report", {}).get("required_cases", [])
+            # The configured case list can be attributed to a single requirement.
+            # A shared check needs explicit case-to-requirement mappings.
+            if cases and len(users) == 1 and users <= names:
+                exact.update((name, case) for case in cases)
+                mapped_requirements.update(users)
         checks = set().union(*(declared.get(name, set()) for name in names))
         for name in direct:
             checks.update(check for test in units[name].get("tests", []) for check in test.get("checks", []))
-        output[cap["id"]] = (exact, checks - {check for check, _ in exact}, names)
+        output[cap["id"]] = {"cases": exact, "checks_without_cases": checks - {check for check, _ in exact},
+                             "requirements": names, "missing_requirements": names - mapped_requirements}
     return output
 
 
@@ -7037,10 +7058,10 @@ def capability_index_archives(root, p, obligations):
             key = consumer_row_key(assertion)
             observed = {(check, case) for check, cases in assertion["assertion"]["observations"].items() for case in cases}
             source = cases.get(assertion["id"], {}).get("source")
-            for capability, (required, _, spec_ids) in obligations.items():
-                related = sorted(observed if source in spec_ids else observed & required)
-                if not related:
+            for capability, obligation in obligations.items():
+                if source not in obligation["requirements"] and not observed.intersection(obligation["cases"]):
                     continue
+                related = sorted(observed)
                 if key in catalog:
                     active = next((item for item in consumers[capability]
                                    if (item["id"], item["case"], item["identity"]) == key), None)
@@ -7066,39 +7087,100 @@ def valid_capability_revision(value):
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", value)
 
 
+def capability_index_run_json(root, path):
+    try:
+        data = read_json(safe(root, path), {})
+        return data if isinstance(data, dict) else {}
+    except (KitError, OSError, ValueError):
+        return {}
+
+
+def capability_index_run_interval(run, report):
+    """Fall back to the run identity's second when exact execution timing is unavailable."""
+    try:
+        second = datetime.strptime(run.split("-", 1)[0], "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc).timestamp()
+    except ValueError:
+        return None
+    try:
+        started = datetime.fromisoformat(report["run_started"])
+        finished = datetime.fromisoformat(report["run_finished"])
+        if started.tzinfo is not None and finished.tzinfo is not None:
+            first, last = started.timestamp(), finished.timestamp()
+            if first <= last and first < second + 1 and last >= second:
+                return first, last
+    except (ValueError, TypeError, KeyError, OSError, OverflowError):
+        pass
+    return second, second + 1
+
+
+def capability_index_baseline_scope(report, run, result, artifacts):
+    """Use a consistent selection record, corroborated by any surviving check artifacts."""
+    if (report.get("schema_version") != 1 or report.get("report_kind") != "baseline-check-execution"
+            or report.get("phase") != "baseline" or report.get("run_id") != run or report.get("result") != result):
+        return None
+    selected, configured, checks = (report.get(key) for key in ("selected_checks", "configured_checks", "checks"))
+    if (not isinstance(selected, list) or not isinstance(configured, list) or not isinstance(checks, list)
+            or any(not isinstance(name, str) or not ID.fullmatch(name) for name in selected + configured)
+            or any(not isinstance(check, dict) or check.get("name") not in configured for check in checks)):
+        return None
+    selected_names = set(selected)
+    if len(selected_names) != len(selected) or not selected_names <= set(configured) or not artifacts <= selected_names:
+        return None
+    if any(check["name"] not in selected_names and check.get("command_status") != "NOT_RUN" for check in checks):
+        return None
+    return selected_names
+
+
+def capability_index_baseline_bound(report, inputs, path):
+    binding = report.get("inputs")
+    revision = report.get("source_ref")
+    if (not isinstance(binding, dict) or inputs.get("schema_version") != 1
+            or not isinstance(inputs.get("files"), dict) or not isinstance(inputs.get("policy"), dict)
+            or (revision is not None and not valid_capability_revision(revision))
+            or ("source_ref" in inputs and inputs["source_ref"] != revision)
+            or report.get("business_checks_executed") is False
+            or binding.get("path") != path or binding.get("binding") != "UNCHANGED_DURING_RUN"):
+        return False
+    signature = digest(dump(inputs).encode())
+    return binding.get("sha256") == signature == binding.get("after_sha256")
+
+
 def capability_index_local_runs(root, p, host_input):
-    """Read baseline execution envelopes and validate each exact native case artifact once."""
+    """Retain attempted runs even when the artifacts needed to verify them have gone missing."""
     directory = safe(root, ".ai/runtime/runs")
-    runs = []
-    for path in sorted(directory.glob("*/inputs.json")):
-        run = path.parent.name
-        if not RUN_ID.fullmatch(run) or path.parent.is_symlink():
+    runs, bound = [], []
+    for folder in sorted(directory.iterdir()) if directory.is_dir() else []:
+        run = folder.name
+        if not RUN_ID.fullmatch(run) or folder.is_symlink() or not folder.is_dir():
             continue
-        try:
-            after = f".ai/runtime/runs/{run}/result.json"
-            report = read_json(safe(root, after))
-            inputs = read_json(safe(root, path.relative_to(root).as_posix()))
-            binding = report["inputs"]
-            signature = digest(dump(inputs).encode())
-            revision = report.get("source_ref")
-            if (report.get("schema_version") != 1 or inputs.get("schema_version") != 1
-                    or report.get("report_kind") != "baseline-check-execution" or report.get("run_id") != run
-                    or (revision is not None and not valid_capability_revision(revision))
-                    or report.get("result") != after or report.get("business_checks_executed") is False
-                    or binding.get("path") != path.relative_to(root).as_posix()
-                    or binding["sha256"] != signature or binding.get("after_sha256") != signature
-                    or binding["binding"] != "UNCHANGED_DURING_RUN"
-                    or ("source_ref" in inputs and inputs["source_ref"] != report.get("source_ref"))
-                    or not isinstance(inputs.get("files"), dict) or not isinstance(inputs.get("policy"), dict)
-                    or not isinstance(report.get("checks"), list)
-                    or not isinstance(report.get("selected_checks"), list)):
-                continue
-            runs.append((report, inputs))
-        except (KitError, OSError, ValueError, TypeError, KeyError):
+        names = {path.name for path in folder.iterdir()}
+        artifacts = {check for name in names for check, _, suffix in [name.partition(".")]
+                     if suffix in {"log", "cases.json", "cases.xml"} and ID.fullmatch(check)}
+        if not artifacts and not names.intersection({"inputs.json", "result.json"}):
             continue
+        prefix = folder.relative_to(root).as_posix()
+        result, input_path = prefix + "/result.json", prefix + "/inputs.json"
+        report = capability_index_run_json(root, result)
+        phase = report.get("phase")
+        if ("inputs.json" not in names and report.get("schema_version") == 1 and report.get("run_id") == run
+                and (phase in {"ready", "delivery"} or phase in {"structure", "specification"} and not artifacts)):
+            continue
+        selected = capability_index_baseline_scope(report, run, result, artifacts)
+        interval = capability_index_run_interval(run, report if selected is not None else {})
+        if interval is None:
+            continue
+        if selected is None or not capability_index_baseline_bound(
+                report, inputs := capability_index_run_json(root, input_path), input_path):
+            runs.append({"run_id": run, "result": result, "phase": "baseline" if selected is not None else None,
+                         "selected_checks": selected, "interval": interval, "bound": False})
+            continue
+        report.update(selected_checks=selected, interval=interval, bound=True, fingerprint=report["inputs"]["sha256"])
+        bound.append((report, inputs))
+        runs.append(report)
+
     live = {enabled: baseline_verification_inputs(root, p, enabled)
-            for enabled in {"counterexamples" in inputs for _, inputs in runs}}
-    for report, inputs in runs:
+            for enabled in {"counterexamples" in inputs for _, inputs in bound}}
+    for report, inputs in bound:
         current = live["counterexamples" in inputs]
         before_files, after_files = inputs["files"], current["files"]
         changed = {path for path in before_files.keys() | after_files.keys()
@@ -7109,27 +7191,37 @@ def capability_index_local_runs(root, p, host_input):
         if host_input is not None and inputs.get("capability_index_host") == host_input:
             changed.discard(host_input["path"])
         report["changed_inputs"] = changed
-        report["fingerprint"] = report["inputs"]["sha256"]
-        report["observed_cases"] = capability_index_observations(root, report, baseline=True)
+        report["observed_cases"], report["failed_checks"] = capability_index_observations(root, report, baseline=True)
     for directory in change_directories(root, p):
         try:
-            report = read_json(safe(root, directory.relative_to(root).as_posix() + "/verification.json"), {})
+            report = capability_index_run_json(root, directory.relative_to(root).as_posix() + "/verification.json")
             run = report.get("run_id", "")
             if (report.get("phase") != "delivery" or report.get("change") != directory.name
-                    or not RUN_ID.fullmatch(run) or not CHECK_DIGEST.fullmatch(report.get("fingerprint", ""))
-                    or any(finding.get("code") in {"inputs-changed", "consumer-continuity-history"}
-                           for finding in report["findings"])):
+                    or not RUN_ID.fullmatch(run) or not isinstance(report.get("checks"), list)):
+                continue
+            interval = capability_index_run_interval(run, report)
+            if interval is None:
                 continue
             result = f".ai/runtime/runs/{run}/result.json"
-            if read_json(safe(root, result), {}) != report:
+            selected = {check["name"] for check in report["checks"] if isinstance(check, dict)
+                        and isinstance(check.get("name"), str)
+                        and not str(check.get("reason", "")).startswith("Not selected;")}
+            if (capability_index_run_json(root, result) != report
+                    or not CHECK_DIGEST.fullmatch(report.get("fingerprint", ""))
+                    or not isinstance(report.get("findings"), list)
+                    or any(not isinstance(finding, dict)
+                           or finding.get("code") in {"inputs-changed", "consumer-continuity-history"}
+                           for finding in report["findings"])):
+                runs.append({"run_id": run, "result": result, "phase": "delivery", "selected_checks": selected,
+                             "interval": interval, "bound": False})
                 continue
             current = fingerprint(root, p, directory.name) == report["fingerprint"]
             report.update(result=result, full_inputs_current=current, same_protocol=current, changed_inputs=set(),
-                          selected_checks=[check["name"] for check in report["checks"]])
-            report["observed_cases"] = capability_index_observations(root, report)
+                          selected_checks=selected, interval=interval, bound=True)
+            report["observed_cases"], report["failed_checks"] = capability_index_observations(root, report)
             if report["status"] != "PASS":
                 report["delivery_status"] = report["status"]
-            runs.append((report, {}))
+            runs.append(report)
         except (KitError, OSError, ValueError, TypeError, KeyError):
             continue
     return runs
@@ -7137,7 +7229,7 @@ def capability_index_local_runs(root, p, host_input):
 
 def capability_index_observations(root, report, *, baseline=False):
     """Verify the native report and command log against the exact run and check."""
-    observed = {}
+    observed, failures = {}, set()
     for check in report["checks"]:
         if not isinstance(check, dict) or not isinstance(check.get("name"), str):
             continue
@@ -7146,78 +7238,102 @@ def capability_index_observations(root, report, *, baseline=False):
         if name not in report["selected_checks"] or (baseline and check.get("input_binding") != "UNCHANGED_DURING_CHECK"):
             continue
         try:
-            kind = execution.get("format")
             directory = f".ai/runtime/runs/{run}"
-            expected = f"{directory}/{name}.cases." + ("xml" if kind == "junit" else "json")
             log = f"{directory}/{name}.log"
-            if (not ID.fullmatch(name) or execution.get("report") != expected or execution.get("run_id") != run
-                    or not CHECK_DIGEST.fullmatch(execution.get("sha256", ""))
-                    or check.get("command_status") not in {"PASS", "FAIL"} or type(check.get("exit_code")) is not int
+            if (not ID.fullmatch(name) or check.get("command_status") not in {"PASS", "FAIL"}
+                    or type(check.get("exit_code")) is not int
                     or (check["exit_code"] == 0) != (check["command_status"] == "PASS")
                     or check.get("log") != log or not CHECK_DIGEST.fullmatch(check.get("log_sha256", ""))
                     or file_identity(root, log) != check["log_sha256"]):
+                continue
+            if check["command_status"] == "FAIL":
+                failures.add(name)
+            if not isinstance(execution, dict):
+                continue
+            kind = execution.get("format")
+            expected = f"{directory}/{name}.cases." + ("xml" if kind == "junit" else "json")
+            if (execution.get("report") != expected or execution.get("run_id") != run
+                    or not CHECK_DIGEST.fullmatch(execution.get("sha256", ""))):
                 continue
             cases = execution_cases(safe(root, expected), kind, run, bound=True, expected_sha=execution["sha256"])
             if cases == execution["cases"] and not check.get("empty_test_selection"):
                 observed.update({(name, case["id"]): case["status"] for case in cases})
         except (KitError, OSError, ValueError, TypeError, KeyError, ET.ParseError):
             continue
-    return observed
+    return observed, failures
 
 
-def capability_index_execution(required, unmapped, histories, runs, other_inputs):
-    candidates = []
-    historical = None
-    if histories:
-        latest = histories[-1]
-        if latest["sequence"] and sum(row["sequence"] == latest["sequence"] for row in histories) == 1:
-            historical = latest
-    if not required:
+def capability_index_execution(obligation, histories, runs, other_inputs):
+    required = obligation["cases"]
+    check_names = {check for check, _ in required} | obligation["checks_without_cases"]
+    sealed = histories[-1] if histories else None
+    historical = sealed if sealed and sealed["sequence"] and sum(
+        row["sequence"] == sealed["sequence"] for row in histories) == 1 else None
+    if not check_names:
         return {"status": "PENDING", "reason": "No attributable check and case mapping."}, historical
-    for report, _ in runs:
-        if not {check for check, _ in required}.intersection(report["selected_checks"]):
+
+    candidates, observations = [], []
+    for report in runs:
+        selected = report["selected_checks"]
+        if selected is not None and not check_names.intersection(selected):
             continue
-        cases = [{"check": check, "id": case, "status": report["observed_cases"].get((check, case), "PENDING")}
-                 for check, case in sorted(required)]
+        entry = {"run_id": report["run_id"], "report": report["result"], "phase": report["phase"]}
+        first, last = report["interval"]
+        if not report["bound"]:
+            entry.update(status="PENDING", input_binding="UNVERIFIED",
+                         reason="This execution attempt lacks a verified input binding. Restore the evidence or rerun.")
+            if selected is None:
+                entry["scope"] = "UNKNOWN"
+            candidates.append((first, last, entry))
+            continue
+
         skipped = {check.get("name") for check in report["checks"]
                    if isinstance(check, dict) and check.get("command_status") == "NOT_RUN"}
-        for case in cases:
-            if case["check"] in skipped:
-                case["status"] = "NOT_RUN"
+        cases = [{"check": check, "id": case,
+                  "status": ("NOT_RUN" if check not in selected or check in skipped
+                             else report["observed_cases"].get((check, case), "PENDING"))}
+                 for check, case in sorted(required)]
         states = {case["status"] for case in cases}
-        had_run = bool(states & {"PASS", "FAIL"})
-        command_failures = {check.get("name") for check in report["checks"]
-                            if isinstance(check, dict) and check.get("command_status") == "FAIL"}
-        blocked = unmapped or command_failures.intersection(check for check, _ in required) or report.get("delivery_status")
-        state = ("FAIL" if "FAIL" in states else "PASS" if states == {"PASS"} and not blocked
-                 else "NOT_RUN" if states == {"NOT_RUN"} else "PENDING")
-        changed = report["changed_inputs"]
-        current = report["same_protocol"] and not changed - other_inputs
-        row = {"status": state, "run_id": report["run_id"], "source_ref": report.get("source_ref"),
-               "fingerprint": report["fingerprint"], "report": report["result"], "cases": cases, "phase": report["phase"],
-               "full_inputs_current": report["full_inputs_current"], "changed_inputs": sorted(changed - other_inputs)}
-        candidates.append((report.get("run_started"), report.get("run_finished"), had_run, current, row))
+        failed_checks = sorted(report["failed_checks"] & check_names)
+        missing = obligation["missing_requirements"] or obligation["checks_without_cases"]
+        if "FAIL" in states or failed_checks:
+            state = "FAIL"
+        elif states == {"PASS"} and not missing and not report.get("delivery_status"):
+            state = "PASS"
+        elif states == {"NOT_RUN"} and not missing:
+            state = "NOT_RUN"
+        else:
+            state = "PENDING"
+        entry.update(status=state, source_ref=report.get("source_ref"), fingerprint=report["fingerprint"],
+                     cases=cases, failed_checks=failed_checks)
+        if states & {"PASS", "FAIL"} or failed_checks:
+            observations.append((first, last, entry.copy()))
+        changed = report["changed_inputs"] - other_inputs
+        current = report["same_protocol"] and not changed
+        gaps = [f"{case['check']}/{case['id']} was not executed." if case["status"] == "NOT_RUN"
+                else f"Verify {case['check']}/{case['id']}." for case in cases if case["status"] in {"NOT_RUN", "PENDING"}]
+        candidates.append((first, last, {**entry, "status": state if current else "STALE", "gaps": gaps,
+                                        "full_inputs_current": report["full_inputs_current"], "changed_inputs": sorted(changed)}))
     if not candidates:
-        return {"status": "STALE" if historical else "NOT_RUN",
-                "reason": "Run the mapped checks for the current candidate."}, historical
-    if (len(candidates) > 1 and not all(start and finish for start, finish, *_ in candidates)):
-        return {"status": "PENDING", "reason": "Execution attempts do not have a verified ordering."}, historical
-    candidates.sort(key=lambda entry: entry[0] or "")
-    if any(previous[1] >= next_run[0] for previous, next_run in zip(candidates, candidates[1:])):
-        return {"status": "PENDING", "reason": "Execution attempts overlap; run the capability checks again."}, historical
-    _, _, _, current, latest = candidates[-1]
-    observed = next((row for _, _, ran, _, row in reversed(candidates) if ran), None)
-    actual = ({key: value for key, value in observed.items() if key not in {"changed_inputs", "full_inputs_current"}}
-              if observed is not None else historical)
-    candidate = {**latest, "status": (latest["status"] if current else "STALE")}
-    return candidate, actual
+        state = "PENDING" if obligation["missing_requirements"] or not required else "STALE" if historical else "NOT_RUN"
+        return {"status": state, "reason": "Run the mapped checks for the current candidate."}, historical
+    observations.sort(key=lambda item: item[0])
+    if observations and all(item[1] < observations[-1][0] for item in observations[:-1]):
+        historical = observations[-1][2]
+    candidates.sort(key=lambda item: item[0])
+    latest = candidates[-1]
+    overlapping = [item[2]["run_id"] for item in candidates[:-1] if item[1] >= latest[0]]
+    if overlapping:
+        return {"status": "PENDING", "reason": "The latest execution attempts do not have a verified ordering.",
+                "attempts": sorted([latest[2]["run_id"], *overlapping])}, historical
+    return latest[2], historical
 
 
-def capability_index_link(label, path, host, line=None, *, section=None):
+def capability_index_link(label, path, host, line=None):
     escaped = capability_index_text(label)
     relative = posixpath.relpath(path, posixpath.dirname(host) or ".")
     url = quote(relative, safe="/-._~")
-    fragment = "#L" + str(line) if line else "#" + section if section else ""
+    fragment = "#L" + str(line) if line else ""
     return f"[{escaped}]({url}{fragment})"
 
 
@@ -7305,7 +7421,7 @@ def capability_index_write(root, p, host, rows, registered):
     return True, None
 
 
-def capability_index_registered(root, p, host, map_record, behavior_record, capabilities, knowledge, accepted):
+def capability_index_registered(root, p, host, map_record, behavior_record, capabilities, knowledge, accepted, check_inputs):
     registered = {map_record.get("document"), *map_record.get("sources", {}), behavior_record.get("document"),
                   *behavior_record.get("inputs", {}), *(name for cap in capabilities for name in cap["sources"]),
                   *(doc["document"] for doc in knowledge), *(doc.get("decision") for doc in knowledge),
@@ -7314,11 +7430,7 @@ def capability_index_registered(root, p, host, map_record, behavior_record, capa
     for record, _, _ in accepted.values():
         if registered_consumer_paths([host], accepted_consumer_paths(record)):
             registered.add(host)
-    for check in p["checks"]:
-        if check.get("type", "command") == "command":
-            cwd = PurePosixPath(check.get("cwd", "."))
-            if host in {(cwd / arg).as_posix() for arg in check["argv"][1:]}:
-                registered.add(host)
+    registered.update(set().union(*check_inputs.values()))
     registered.update(performance_binding_files(root, p, None, None, None))
     for directory in change_directories(root, p):
         plan = behavior_plan(root, p, directory.name, directory=directory)
@@ -7349,8 +7461,10 @@ def capability_index(root, p, write=False):
     if map_record and not capabilities:
         findings.append({"code": "capability-map-unreadable", "message": "Restore the registered map or its reviewed snapshot."})
     knowledge = knowledge_status(root, p)["documents"]
+    check_inputs = capability_index_check_inputs(root, p)
     try:
-        registered = capability_index_registered(root, p, host, map_record, behavior_record, capabilities, knowledge, accepted)
+        registered = capability_index_registered(root, p, host, map_record, behavior_record,
+                                                 capabilities, knowledge, accepted, check_inputs)
     except KitError as exc:
         if write:
             raise
@@ -7358,8 +7472,6 @@ def capability_index(root, p, write=False):
         findings.append({"code": "capability-input-registration", "message": str(exc)})
     host_input = capability_index_host_input(root, p) if host not in registered and not is_behavior(host, p) else None
     runs = capability_index_local_runs(root, p, host_input) if capabilities else []
-    check_inputs = {check["name"]: consumer_command_inputs(root, check)[0]
-                    for check in p["checks"] if check.get("type", "command") == "command"}
     scoped_inputs = {}
     declared_sources = {**map_record.get("sources", {}), **map_record.get("declared_sources", {})}
     rows = []
@@ -7395,7 +7507,12 @@ def capability_index(root, p, write=False):
                 + [f"No reviewed identity for {path}." for path in sorted(unmapped_sources)])
         if cap.get("reason"):
             gaps.append(cap["reason"])
-        required, unmapped, _ = obligations[cap["id"]]
+        obligation = obligations[cap["id"]]
+        required = obligation["cases"] | {tuple(pair) for consumer in consumers[cap["id"]] for pair in consumer["checks"]}
+        obligation["cases"] = required
+        unmapped = obligation["checks_without_cases"]
+        missing_requirements = sorted(obligation["missing_requirements"])
+        gaps.extend(f"{requirement} needs an attributable case mapping." for requirement in missing_requirements)
         if not required:
             gaps.append("Map exact native case identities to the capability's configured checks.")
         gaps.extend(f"{name} needs an attributable case mapping." for name in sorted(unmapped))
@@ -7411,13 +7528,14 @@ def capability_index(root, p, write=False):
         rows.append({"id": cap["id"], "kind": cap["kind"], "purpose": cap["purpose"], "disposition": cap["status"],
                      "specs": refs, "evidence": sorted(evidence), "consumers": consumers[cap["id"]],
                      "missing_specs": sorted(key for key in cap.get("requirements", []) if len(specs.get(key, [])) != 1),
+                     "missing_requirement_mappings": missing_requirements,
                      "freshness": {"status": "stale" if changed else "pending" if unmapped_sources else "current",
                                    "changed": changed}, "history": histories[cap["id"]], "gaps": gaps})
     all_inputs = set().union(*scoped_inputs.values())
     for row in rows:
         identity = row["id"]
-        required, unmapped, _ = obligations[identity]
-        candidate, latest = capability_index_execution(required, unmapped, row["history"], runs,
+        obligation = obligations[identity]
+        candidate, latest = capability_index_execution(obligation, row["history"], runs,
                                                        all_inputs - scoped_inputs[identity])
         if candidate["status"] == "PASS":
             if row["freshness"]["status"] == "stale":
@@ -7738,8 +7856,8 @@ def module_implementation(root, cwd, module, options, *, stdlib_runner=False, pr
     return relative
 
 
-def consumer_command_inputs(root, check):
-    paths = direct_command_inputs(root, check, missing_scripts=False)
+def consumer_command_inputs(root, check, *, resolve_aliases=False):
+    paths = direct_command_inputs(root, check, missing_scripts=False, resolve_aliases=resolve_aliases)
     entry, target, options = python_entry(check["argv"])
     cwd = root / check.get("cwd", ".")
     if entry == "module":
@@ -7748,8 +7866,8 @@ def consumer_command_inputs(root, check):
         modules = module_implementation(root, cwd, target, options, stdlib_runner=check["argv"][0] == "{python}", probe=probe)
         return paths | set(modules or []), modules, modules is not None
     if entry == "script" and target:
-        path = Path(os.path.abspath(cwd / target))
-        if path.is_relative_to(root):
+        path = command_input_path(cwd / target, resolve_aliases=resolve_aliases)
+        if path is not None and path.is_relative_to(root):
             return paths | {path.relative_to(root).as_posix()}, None, True
         return paths, None, False
     return paths, None, entry not in {"unknown", "script"}
@@ -9158,7 +9276,14 @@ def performance_findings(root, p, directory, metadata, phase, changed, previous,
     return applicable, findings
 
 
-def direct_command_inputs(root, check, start=0, *, missing_scripts=True):
+def command_input_path(path, *, resolve_aliases):
+    try:
+        return path.resolve() if resolve_aliases else Path(os.path.abspath(path))
+    except (OSError, RuntimeError):
+        return None
+
+
+def direct_command_inputs(root, check, start=0, *, missing_scripts=True, resolve_aliases=False):
     """Identify literal file arguments in the repository, including the executable itself."""
     cwd = root / check.get("cwd", ".")
     tokens = check["argv"][start:]
@@ -9166,11 +9291,13 @@ def direct_command_inputs(root, check, start=0, *, missing_scripts=True):
     for index, token in enumerate(tokens):
         if index and tokens[index - 1] in {"-c", "-e", "--eval", "-m"}:
             continue
-        value = token.partition("=")[2] if token.startswith("--") else token
+        option = token.startswith("--") or resolve_aliases and token.startswith("-") and "=" in token
+        value = token.partition("=")[2] if option else token
         if not value or value.startswith(("-", "{")):
             continue
-        path = Path(os.path.abspath(cwd / value))
-        if path.is_relative_to(root) and (path.is_file() or missing_scripts and path.suffix.lower() in {".py", ".sh", ".js", ".rb", ".pl", ".ps1"}):
+        path = command_input_path(cwd / value, resolve_aliases=resolve_aliases)
+        if (path is not None and path.is_relative_to(root)
+                and (path.is_file() or missing_scripts and path.suffix.lower() in {".py", ".sh", ".js", ".rb", ".pl", ".ps1"})):
             paths.add(path.relative_to(root).as_posix())
     return paths
 
@@ -10436,6 +10563,10 @@ def baseline_verification_inputs(root, p, counterexamples=False, *, bind_revisio
     """Freeze the existing ignore-aware source/test/build inventory and actual policy bytes."""
     files = {name: item["sha256"] for name, item in inventory_files(root, p).items()
              if not under(name, ".ai/runtime")}
+    command_inputs = set().union(*capability_index_check_inputs(root, p).values())
+    for name in sorted(command_inputs - files.keys()):
+        if not under(name, ".ai/runtime"):
+            files[name] = file_identity(root, name)
     observed_policy = None
     for name in (POLICY, MANIFEST):
         path = safe(root, name)
@@ -10447,7 +10578,9 @@ def baseline_verification_inputs(root, p, counterexamples=False, *, bind_revisio
     extra = {}
     if bind_revision:
         extra["source_ref"] = native_scope_revision(root)
-        extra["capability_index_host"] = capability_index_host_input(root, p)
+        host = capability_index_host(p)
+        extra["capability_index_host"] = (None if host in command_inputs or is_behavior(host, p)
+                                          else capability_index_host_input(root, p))
     if counterexamples:
         plan = counterexample_plan(root, p)
         extra["counterexamples"] = plan
@@ -10457,7 +10590,7 @@ def baseline_verification_inputs(root, p, counterexamples=False, *, bind_revisio
             path = safe(root, name)
             files[name] = digest(path.read_bytes()) if path.is_file() else None
     return {"schema_version": 1, **extra, "files": dict(sorted(files.items())), "policy": observed_policy,
-            "scope": "Repository inventory under existing ignore/exclude policy, plus policy and installation manifest. External dependencies and ignored inputs are not asserted captured."}
+            "scope": "Repository inventory under existing ignore/exclude policy, plus literal repository check inputs, policy and installation manifest. External dependencies and other ignored inputs are not asserted captured."}
 
 
 def baseline_verify(root, p, selected=None, counterexamples=False):

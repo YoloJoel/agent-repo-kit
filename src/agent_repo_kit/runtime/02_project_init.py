@@ -161,8 +161,10 @@ def project_entry(root, p, profile, existing=""):
                     "OpenSpec, Superpowers and direct requests share the same Change, current specs and ADRs. "
                     "See `hack/ai/assets/engineering-standard.md` for design and plan references. Verify delivery with `python hack/ai/ark.py check`.")
     host = p["paths"].get("capability_index", context)
-    index_link = capability_index_link("能力索引" if data.get("language") == "zh" else "Capability index",
-                                       host, "AGENTS.md", section="capability-index")
+    index_label = "能力索引" if data.get("language") == "zh" else "Capability index"
+    index_link = (capability_index_link(index_label, host, "AGENTS.md")
+                  if host == context or safe(root, host).is_file()
+                  else f"{index_label} · `python hack/ai/ark.py baseline capability-index`")
     return text.rstrip() + "\n\n" + routing_note + "\n\n" + index_link + "\n"
 
 

@@ -111,8 +111,8 @@ def module_implementation(root, cwd, module, options, *, stdlib_runner=False, pr
     return relative
 
 
-def consumer_command_inputs(root, check):
-    paths = direct_command_inputs(root, check, missing_scripts=False)
+def consumer_command_inputs(root, check, *, resolve_aliases=False):
+    paths = direct_command_inputs(root, check, missing_scripts=False, resolve_aliases=resolve_aliases)
     entry, target, options = python_entry(check["argv"])
     cwd = root / check.get("cwd", ".")
     if entry == "module":
@@ -121,8 +121,8 @@ def consumer_command_inputs(root, check):
         modules = module_implementation(root, cwd, target, options, stdlib_runner=check["argv"][0] == "{python}", probe=probe)
         return paths | set(modules or []), modules, modules is not None
     if entry == "script" and target:
-        path = Path(os.path.abspath(cwd / target))
-        if path.is_relative_to(root):
+        path = command_input_path(cwd / target, resolve_aliases=resolve_aliases)
+        if path is not None and path.is_relative_to(root):
             return paths | {path.relative_to(root).as_posix()}, None, True
         return paths, None, False
     return paths, None, entry not in {"unknown", "script"}

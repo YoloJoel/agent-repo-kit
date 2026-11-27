@@ -8,6 +8,8 @@
 
 使用 Linux x86_64、Python 3.12.14 和 OpenSpec 2.0.0，逐项通过[安装后消费仓测试](tests/test_capability_index.py)。空知识聚合与结构 PASS 无业务执行。A 独有输入变化时，B 的观察与范围结论保留，整次运行输入另报。两轮原生 Change 验证了下游顺序回归、旧报告拒绝、新运行和旧档保留。两个无缓存 worktree 从同一提交重建得到逐字相同的索引。复验运行 `PYTHONPATH=src python3 -m unittest discover -s tests -v`、`python3 tools/build_native.py --check` 与 `openspec validate toolkit --type spec --strict --no-interactive`，并确保 OpenSpec 2.0.0 在 PATH 中以执行连续 Change 用例。候选 Git bundle 和实际执行报告随交接提供。
 
+Astra 对原候选 `67183749cb08d41c205fe539b8a9f7ac44ff3206` 的复审为 `REQUEST_CHANGES`。本地修订通过同一原生参数解析保护检查读取的 Markdown，包括选项值、相对路径和别名。最新运行缺绑定时保留其身份，阻止把旧观察用作当前 PASS。完整判定同时检查各现行需求与已接受的下游用例。AGENTS 从初始化起链接实有宿主，尚无宿主时显示只读命令。新增回归及复现结果随新候选交付，等待 Astra 对精确新提交复审。
+
 | 项目 | 当前记录 |
 | --- | --- |
 | 最近交付 | [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的独立设计复审批准 `1332a8d6590eb5ed8b8bda5d321c50bc03d241e9`。负责人合入 `32a2f791dde9a315d22b5f3d2e982a76307b480e`，本轮已向 GitHub 核验批准头、合并提交及主线。[I2 验收](docs/iterations/i2-performance-evidence.md#pr-64-首次同步的文件基线)在主线保留。 |

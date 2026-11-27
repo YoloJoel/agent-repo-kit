@@ -890,6 +890,10 @@ def baseline_verification_inputs(root, p, counterexamples=False, *, bind_revisio
     """Freeze the existing ignore-aware source/test/build inventory and actual policy bytes."""
     files = {name: item["sha256"] for name, item in inventory_files(root, p).items()
              if not under(name, ".ai/runtime")}
+    command_inputs = set().union(*capability_index_check_inputs(root, p).values())
+    for name in sorted(command_inputs - files.keys()):
+        if not under(name, ".ai/runtime"):
+            files[name] = file_identity(root, name)
     observed_policy = None
     for name in (POLICY, MANIFEST):
         path = safe(root, name)
@@ -901,7 +905,9 @@ def baseline_verification_inputs(root, p, counterexamples=False, *, bind_revisio
     extra = {}
     if bind_revision:
         extra["source_ref"] = native_scope_revision(root)
-        extra["capability_index_host"] = capability_index_host_input(root, p)
+        host = capability_index_host(p)
+        extra["capability_index_host"] = (None if host in command_inputs or is_behavior(host, p)
+                                          else capability_index_host_input(root, p))
     if counterexamples:
         plan = counterexample_plan(root, p)
         extra["counterexamples"] = plan
@@ -911,7 +917,7 @@ def baseline_verification_inputs(root, p, counterexamples=False, *, bind_revisio
             path = safe(root, name)
             files[name] = digest(path.read_bytes()) if path.is_file() else None
     return {"schema_version": 1, **extra, "files": dict(sorted(files.items())), "policy": observed_policy,
-            "scope": "Repository inventory under existing ignore/exclude policy, plus policy and installation manifest. External dependencies and ignored inputs are not asserted captured."}
+            "scope": "Repository inventory under existing ignore/exclude policy, plus literal repository check inputs, policy and installation manifest. External dependencies and other ignored inputs are not asserted captured."}
 
 
 def baseline_verify(root, p, selected=None, counterexamples=False):
