@@ -18,6 +18,7 @@ class CapabilityIndexTests(unittest.TestCase):
         self.workspace = Path(temp.name)
         self.root = self.workspace / "consumer"
         self.root.mkdir()
+        self.commands = []
         self.installed = self.workspace / "installed"
         shutil.copytree(ROOT / "skills/initialize-repo", self.installed)
         self.git("init", "-q")
@@ -38,8 +39,10 @@ Path(os.environ['ARK_CASE_REPORT']).write_text(json.dumps(report))
 raise SystemExit(0 if passed else 1)
 """)
 
-    def run_command(self, *argv, codes=(0,)):
-        result = subprocess.run(argv, cwd=self.root, text=True, capture_output=True, timeout=60)
+    def run_command(self, *argv, codes=(0,), cwd=None):
+        result = subprocess.run(argv, cwd=cwd or self.root, text=True, capture_output=True, timeout=60,
+                                env={**os.environ, "OPENSPEC_TELEMETRY": "0", "DO_NOT_TRACK": "1"})
+        self.commands.append({"argv": [str(arg) for arg in argv], "exit_code": result.returncode})
         self.assertIn(result.returncode, codes, f"{argv}\n{result.stdout}\n{result.stderr}")
         return result.stdout.strip()
 
@@ -79,6 +82,13 @@ raise SystemExit(0 if passed else 1)
         policy.update(updates)
         self.write_json(".ai/policy.json", policy)
         return policy
+
+    def save_fixture_evidence(self, profile, **results):
+        if not (destination := os.environ.get("ARK_CAPABILITY_TEST_EVIDENCE")):
+            return
+        path = Path(destination)
+        data = {"profile": profile, "commands": self.commands, **results}
+        path.with_name(f"{path.stem}-{profile}.json").write_text(json.dumps(data, indent=2) + "\n")
 
     def register(self, specs="openspec/specs", document="docs/baseline/capabilities.json", shared=False):
         checks, requirements, capabilities = [], {}, []
@@ -181,6 +191,10 @@ raise SystemExit(0 if passed else 1)
         self.assertEqual(a["candidate"]["status"], "PENDING")
         self.assertEqual({case["id"]: case["status"] for case in a["candidate"]["cases"]},
                          {"a-unobserved": "PENDING", "a-value": "PASS"})
+        self.save_fixture_evidence("ordinary", baseline=revision, failed_candidate=failed_revision,
+                                   kernel_sha256=files_hash(self.root / "hack/ai")["ark.py"],
+                                   knowledge=knowledge, structure=structure, a_run=result, b_run=b_result,
+                                   failed_run=failure, partial_run=partial)
 
     def test_governed_host_preserves_native_bytes_and_rebuilds_without_runtime(self):
         host = "manual/entrance.md"
@@ -193,7 +207,7 @@ raise SystemExit(0 if passed else 1)
         self.init("--path", "context=" + host, "--path", "questions=manual/decisions.md",
                   "--path", "specs=governance/openspec/specs")
         self.register(specs="governance/openspec/specs", document="manual/capabilities.json")
-        self.commit("Set up native governance")
+        baseline = self.commit("Set up native governance")
         self.write("manual/dirty.md", "Preserve uncommitted native notes.\n")
         before = files_hash(self.root)
         self.assertEqual(self.index()["host"], host)
@@ -212,11 +226,10 @@ raise SystemExit(0 if passed else 1)
         self.assertFalse((self.root / "docs/baseline/questions.json").exists())
         self.assertFalse((self.root / "docs/project-context.md").exists())
         if cli := shutil.which("openspec"):
-            from tools.qualify_refactor_continuity import Consumer
-            validator = Consumer(self.root / "governance", cli)
             for name in ("a", "b"):
-                validator.native("validate", name, "--type", "spec", "--strict", "--no-interactive")
-        self.commit("Adopt one index in the native handbook")
+                self.run_command(cli, "validate", name, "--type", "spec", "--strict", "--no-interactive",
+                                 cwd=self.root / "governance")
+        adopted = self.commit("Adopt one index in the native handbook")
         source = self.root
         clone = self.workspace / "clean"
         self.git("clone", "-q", str(source), str(clone))
@@ -252,6 +265,9 @@ raise SystemExit(0 if passed else 1)
         self.write_json(".ai/policy.json", policy)
         self.index("--write", codes=(1,))
         self.assertEqual((source / host).read_bytes(), rendered)
+        self.save_fixture_evidence("governed", baseline=baseline, adopted=adopted,
+                                   kernel_sha256=files_hash(self.root / "hack/ai")["ark.py"],
+                                   host=host, business_checks_executed=0, clean_rebuilds=True)
 
     @unittest.skipUnless(shutil.which("openspec"), "native OpenSpec executable unavailable")
     def test_two_native_changes_preserve_downstream_and_clean_handoff(self):
@@ -458,6 +474,7 @@ class Relay:
                 "baseline": base, "first_candidate": first_revision, "second_candidate": second_revision,
                 "kernel_sha256": native.artifact("hack/ai/ark.py")["sha256"],
                 "native_openspec": native.native("--version"), "first_archive": first_archive,
+                "structure_before_candidate": discovery, "fixture_cli": self.commands,
                 "second_archive": second_archive, "native_runs": native.runs, "regression": regression,
                 "stale_report": stale, "recovery": recovered, "handoff": relay, "overlap": work,
             }, indent=2) + "\n")

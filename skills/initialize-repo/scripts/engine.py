@@ -7361,6 +7361,7 @@ def capability_index(root, p, write=False):
     check_inputs = {check["name"]: consumer_command_inputs(root, check)[0]
                     for check in p["checks"] if check.get("type", "command") == "command"}
     scoped_inputs = {}
+    declared_sources = {**map_record.get("sources", {}), **map_record.get("declared_sources", {})}
     rows = []
     for cap in capabilities:
         direct, dependencies = linked[cap["id"]]
@@ -7368,7 +7369,6 @@ def capability_index(root, p, write=False):
         requirement_ids = set(cap.get("requirements", [])) | {ref["id"] for ref in refs}
         anchors = {entry["path"] for name in direct for entry in units[name].get("evidence", [])}
         evidence = set(cap["sources"]) | anchors
-        declared_sources = {**map_record["sources"], **map_record.get("declared_sources", {})}
         checked = {name: {declared_sources[name]} for name in cap["sources"] if name in declared_sources}
         for name in dependencies:
             for path, expected in behavior_record.get("unit_inputs", {}).get(name, {}).items():

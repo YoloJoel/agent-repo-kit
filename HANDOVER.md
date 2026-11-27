@@ -4,16 +4,16 @@
 
 ## 接力进度
 
-**独立兼容性 Change（设计分支，2026-11-27）。** 已核对 #65 合入 `main@1e2c4a2`。消费仓能力索引的工作从[设计与验收](openspec/changes/add-consumer-capability-index/design.md)及[未完成任务](openspec/changes/add-consumer-capability-index/tasks.md)接手。先实现普通仓与原生治理仓共用的只读查询和显式刷新，再验证连续 Change。当前分支仅交付设计，归档与资格判定分别在实际验收后进行。
+**消费仓能力索引（本地候选，2026-11-27）。** 从 `main@1e2c4a2` 复原设计提交 `e6ebb2f`。在 `work/consumer-capability-index` 实现了只读 `ark baseline capability-index` 和单宿主显式 `--write`。新增承诺由 OpenSpec 原生同步到当前 `toolkit` Spec，可沿[设计与验收矩阵](openspec/changes/archive/2026-11-27-add-consumer-capability-index/design.md)及[任务](openspec/changes/archive/2026-11-27-add-consumer-capability-index/tasks.md)复核。
 
-本地设计核验环境为 Linux x86_64、Python 3.12.14、OpenSpec 2.0.0。`openspec validate add-consumer-capability-index --type change --strict` 与现行 `toolkit` Spec 严格校验均通过。`PYTHONPATH=src:tests python3 -m unittest test_knowledge.KnowledgeTests test_consumer_continuity.ConsumerContinuityTests` 的 17 项既有回归通过。新增能力的 A–E 验收、全量运行时和宿主验证须在实现阶段记录。
+使用 Linux x86_64、Python 3.12.14 和 OpenSpec 2.0.0，逐项通过[安装后消费仓测试](tests/test_capability_index.py)。空知识聚合与结构 PASS 无业务执行。A 独有输入变化时，B 的观察与范围结论保留，整次运行输入另报。两轮原生 Change 验证了下游顺序回归、旧报告拒绝、新运行和旧档保留。两个无缓存 worktree 从同一提交重建得到逐字相同的索引。复验运行 `PYTHONPATH=src python3 -m unittest discover -s tests -v`、`python3 tools/build_native.py --check` 与 `openspec validate toolkit --type spec --strict --no-interactive`，并确保 OpenSpec 2.0.0 在 PATH 中以执行连续 Change 用例。候选 Git bundle 和实际执行报告随交接提供。
 
 | 项目 | 当前记录 |
 | --- | --- |
 | 最近交付 | [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的独立设计复审批准 `1332a8d6590eb5ed8b8bda5d321c50bc03d241e9`。负责人合入 `32a2f791dde9a315d22b5f3d2e982a76307b480e`，本轮已向 GitHub 核验批准头、合并提交及主线。[I2 验收](docs/iterations/i2-performance-evidence.md#pr-64-首次同步的文件基线)在主线保留。 |
-| 当前迭代 | **I3 旧档指纹的 Git 检出字节与输入边界待原设计者复审。** [PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 的 `db695ac4032fadec7c7cf9a2dd551b2609d15cd6` 已独立确认裸目录、带斜杠、单树复算、缺证和现代接续。本轮继续使用 [`work/i3-cross-component-continuity`](https://github.com/YoloJoel/agent-repo-kit/tree/work/i3-cross-component-continuity)。 |
+| 当前迭代 | [PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 已在 `main@1e2c4a2` 合入。消费仓能力索引是独立兼容性 Change，本地候选待独立复审。 |
 | I3 验收 | 已发 main 的旧档依据历史指纹实际读取的输入复算，按版本化 Git 属性恢复检出字节。旧读取会跳过的文件无需物化，显式指纹输入仍须验证。12 个检出对照和前轮 27 个历史回放符合预期，469 项本地测试通过，I3 安装入口完成 169 次运行。[本轮验收](docs/iterations/i3-cross-component-continuity.md#pr-65-旧档检出字节与指纹输入)记录实际旧安装对照及回归证据。 |
-| 下一步 | 在同一 I3 PR 独立复核发布版旧档的检出字节、历史输入边界和空范围。候选状态随负责人合入生效。I4 需单独授权及独立保管的未见题。 |
+| 下一步 | 从本地候选的 Git bundle 恢复精确提交，由 Astra 独立复验 A–E 及保护边界，再由负责人决定后续动作。 |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1，按负责人要求由不同 Work 对话依次执行。I4 汇合两条能力线，I5 单独处理分发与发布资格。 |
 | 阻碍与授权 | 原 `schedule` 134 项缺原题包及对应评估环境，保留 `NOT_RUN`。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |
 | I3 已知限制 | 并行分支各自封存同一验收序号时，合流后会拒绝该顺序，需独立核对并协调。设计复审提及的两项过渡版异常诊断留待单列复核，本轮保留 `ef7b8e9` 合法接续。 |
