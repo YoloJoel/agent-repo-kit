@@ -5158,13 +5158,13 @@ class LegacyFingerprintUnavailable(Exception):
     """A tracked input cannot be read as independent historical evidence."""
 
 
-class LegacyFingerprintTree:
+class VersionedCheckoutTree:
+    """Use Git's built-in checkout conversions with an isolated config and object view."""
+
     regular = {b"100644", b"100755"}
 
-    def __init__(self, root, revision, temporary, *, index_paths=None):
-        self.directory = temporary / "inputs"
+    def __init__(self, root, temporary):
         self.git_root = temporary / "conversion"
-        self.directory.mkdir()
         self.git_root.mkdir()
         self.env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
         self.env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_ATTR_NOSYSTEM="1")
@@ -5174,29 +5174,6 @@ class LegacyFingerprintTree:
         self.env["GIT_OBJECT_DIRECTORY"] = str(objects.resolve())
         self.entries = {}
         self.config = ("-c", f"core.attributesFile={os.devnull}", "-c", "core.autocrlf=false")
-        self.indexed = index_paths is not None
-        if self.indexed:
-            for name in ("core.autocrlf", "core.eol"):
-                if value := git(root, "config", "--get", name, optional=True):
-                    self.config += ("-c", f"{name}=" + os.fsdecode(value.rstrip(b"\n")))
-            raw = git(root, "--literal-pathspecs", "ls-files", "--stage", "-z", "--", *sorted(index_paths))
-        else:
-            raw = git(self.git_root, "ls-tree", "-r", "-z", revision, env=self.env)
-        for entry in raw.split(b"\0"):
-            if entry:
-                header, name = entry.split(b"\t", 1)
-                if self.indexed:
-                    mode, object_id, stage = header.split()
-                    if stage != b"0":
-                        mode = b"unverified"
-                else:
-                    mode, _, object_id = header.split()
-                path = os.fsdecode(name)
-                if not self.indexed or path in index_paths:
-                    self.entries[path] = (mode, object_id)
-
-    def __fspath__(self):
-        return str(self.directory)
 
     @contextlib.contextmanager
     def read_inputs(self):
@@ -5207,10 +5184,6 @@ class LegacyFingerprintTree:
                 yield
             finally:
                 reader.stdin.close()
-
-    def check_path(self, part):
-        if any(self.entries.get(path.as_posix(), (None,))[0] == b"120000" for path in (part, *part.parents)):
-            raise KitError(f"Refusing a symlink in managed/evidence path: {part}")
 
     def raw_blob(self, object_id):
         self.reader.stdin.write(object_id + b"\n")
@@ -5245,17 +5218,56 @@ class LegacyFingerprintTree:
         attributes = git(self.git_root, *self.config, "check-attr", "--all", "-z", "--", relative, env=self.env).split(b"\0")
         return dict(zip(attributes[1::3], attributes[2::3]))
 
-    def checkout_bytes(self, relative, object_id, *, attributes=None):
-        if not self.indexed and not self.prepare_attributes(relative):
-            return self.raw_blob(object_id)
+    def checkout_bytes(self, relative, object_id):
         try:
-            if attributes is None:
-                attributes = self.checkout_attributes(relative)
+            attributes = self.checkout_attributes(relative)
             if attributes.get(b"filter", b"unset") != b"unset":
                 raise LegacyFingerprintUnavailable("Historical fingerprint input declares a checkout filter")
             return git(self.git_root, *self.config, "cat-file", "--filters", f"--path={relative}", object_id.decode(), env=self.env)
         except KitError as exc:
             raise LegacyFingerprintUnavailable(f"Cannot reconstruct historical checkout bytes for {relative}") from exc
+
+
+class StagedCheckoutTree(VersionedCheckoutTree):
+    """Prove staged bytes from versions and a portable default, without machine settings."""
+
+    def __init__(self, root, temporary, paths):
+        super().__init__(root, temporary)
+        self.config += ("-c", "core.eol=lf")
+        raw = git(root, "--literal-pathspecs", "ls-files", "--stage", "-z", "--", *sorted(paths))
+        for entry in raw.split(b"\0"):
+            if entry:
+                header, name = entry.split(b"\t", 1)
+                mode, object_id, stage = header.split()
+                path = os.fsdecode(name)
+                if path in paths:
+                    self.entries[path] = (mode if stage == b"0" else b"unverified", object_id)
+
+
+class LegacyFingerprintTree(VersionedCheckoutTree):
+    """Recover historical fingerprints using the original raw-blob fallback."""
+
+    def __init__(self, root, revision, temporary):
+        super().__init__(root, temporary)
+        self.directory = temporary / "inputs"
+        self.directory.mkdir()
+        for entry in git(self.git_root, "ls-tree", "-r", "-z", revision, env=self.env).split(b"\0"):
+            if entry:
+                header, name = entry.split(b"\t", 1)
+                mode, _, object_id = header.split()
+                self.entries[os.fsdecode(name)] = (mode, object_id)
+
+    def __fspath__(self):
+        return str(self.directory)
+
+    def check_path(self, part):
+        if any(self.entries.get(path.as_posix(), (None,))[0] == b"120000" for path in (part, *part.parents)):
+            raise KitError(f"Refusing a symlink in managed/evidence path: {part}")
+
+    def checkout_bytes(self, relative, object_id):
+        if not self.prepare_attributes(relative):
+            return self.raw_blob(object_id)
+        return super().checkout_bytes(relative, object_id)
 
     def materialize(self, path):
         relative = path.relative_to(self.directory).as_posix()
@@ -9114,7 +9126,7 @@ def document_index_divergence(root, files, staged):
         return []
     differences = set()
     with tempfile.TemporaryDirectory(prefix="ark-index-proof-") as temporary:
-        snapshot = LegacyFingerprintTree(root, None, Path(temporary), index_paths=files.keys() | attributes)
+        snapshot = StagedCheckoutTree(root, Path(temporary), files.keys() | attributes)
         with snapshot.read_inputs():
             for path in attributes:
                 mode, blob = snapshot.entries.get(path, (None, None))
@@ -9126,23 +9138,20 @@ def document_index_divergence(root, files, staged):
                     differences.add(path)
             if differences:
                 return sorted(differences)
-            raw = git(root, "check-attr", "--all", "-z", "--", *sorted(files)).split(b"\0")
-            effective = {}
-            for name, key, value in zip(raw[::3], raw[1::3], raw[2::3]):
-                effective.setdefault(os.fsdecode(name), {})[key] = value
-            conversion = {b"filter", b"text", b"crlf", b"eol", b"ident", b"working-tree-encoding"}
+            # A live filter can affect Git's path discovery. Built-in machine
+            # conversions are irrelevant if the isolated output matches the bytes read.
+            raw = git(root, "check-attr", "-z", "filter", "--", *sorted(files)).split(b"\0")
+            filters = {os.fsdecode(name) for name, value in zip(raw[::3], raw[2::3])
+                       if value not in {b"unset", b"unspecified"}}
             for path, state in files.items():
                 mode, blob = snapshot.entries.get(path, (None, None))
                 if mode is None and state is None:
                     continue
-                if mode not in snapshot.regular or state is None:
+                if mode not in snapshot.regular or state is None or path in filters:
                     differences.add(path)
                     continue
                 try:
-                    actual = snapshot.checkout_attributes(path)
-                    if any(actual.get(key) != effective.get(path, {}).get(key) for key in conversion):
-                        raise LegacyFingerprintUnavailable("Checkout attributes differ from the index")
-                    checkout = snapshot.checkout_bytes(path, blob, attributes=actual)
+                    checkout = snapshot.checkout_bytes(path, blob)
                 except LegacyFingerprintUnavailable:
                     differences.add(path)
                     continue

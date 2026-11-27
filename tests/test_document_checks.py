@@ -532,6 +532,45 @@ raise SystemExit(0 if a.is_file() and b.is_file() and a.read_bytes() == b.read_b
         self.assertFalse((self.workspace / 'filter-ran').exists())
         self.assertEqual(index.read_bytes(), staged)
 
+    def test_staged_checkout_does_not_certify_machine_local_conversions(self):
+        original = self.base
+        fixed = '*.py text eol=lf\n*.json text eol=lf\n'
+        cases = (
+            ('autocrlf only', {'core.autocrlf': 'true'}, '', '', b'candidate\r\n', 'PENDING'),
+            ('eol only', {'core.eol': 'crlf'}, 'manual/*.md text\n', '', b'candidate\r\n', 'PENDING'),
+            ('versioned CRLF', {'core.autocrlf': 'true'}, 'manual/*.md text eol=crlf\n', '', b'candidate\r\n', 'PASS'),
+            ('unrelated attrs', {}, 'manual/*.md text eol=lf\n', 'elsewhere/*.md text eol=crlf\n', b'candidate\n', 'PASS'),
+            ('harmless local attrs', {}, '', 'manual/*.md text eol=lf\n', b'candidate\n', 'PASS'),
+            ('local attrs alter bytes', {}, '', 'manual/*.md text eol=crlf\n', b'candidate\r\n', 'PENDING'),
+            ('local setting, same actual bytes', {'core.autocrlf': 'true'}, '', '', b'candidate\n', 'PASS'),
+        )
+        attrs = self.repo / '.git/info/attributes'
+        index = self.repo / '.git/index'
+        for label, config, versioned, local, content, status in cases:
+            with self.subTest(label=label):
+                for name in ('core.autocrlf', 'core.eol'):
+                    self.run_command('git', 'config', '--local', '--unset-all', name, codes=(0, 5))
+                attrs.unlink(missing_ok=True)
+                self.git('reset', '--hard', original)
+                self.write('.gitattributes', fixed + versioned)
+                self.base = self.commit('Review checkout attributes and checker inputs')
+                for name, value in config.items():
+                    self.git('config', '--local', name, value)
+                attrs.write_text(local, encoding='utf-8')
+                for path in self.paths:
+                    (self.repo / path).write_bytes(content)
+                self.git('add', *self.paths)
+                before, runs = index.read_bytes(), len(self.executions())
+                row = self.document_row(self.check(status), status)
+                self.assertEqual(index.read_bytes(), before)
+                self.assertEqual(len(self.executions()), runs + (status == 'PASS'))
+                self.assertEqual(row.get('index_divergent_paths', []), list(self.paths) if status == 'PENDING' else [])
+
+        self.git('config', '--local', 'core.filemode', 'false')
+        (self.repo / 'native/verify_docs.py').chmod(0o755)
+        row = self.document_row(self.check('PENDING'), 'PENDING')
+        self.assertEqual(row['index_divergent_paths'], ['native/verify_docs.py'])
+
     def test_final_diff_reapplies_existing_business_gates_without_rerunning(self):
         for path, state in (('generated-notes.md', 'PASS'), ('generated.py', 'FAIL')):
             with self.subTest(path=path):

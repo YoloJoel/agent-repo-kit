@@ -25,8 +25,10 @@ execution leaves the business count unchanged. Unbound inputs and unavailable to
 visible in the local result. List supporting inputs explicitly when the validator reads them.
 The check distinguishes committed, staged and worktree changes. A relevant staged change
 requires a matching index checkout of every known command input. The comparison uses the
-index's versioned attributes in an isolated Git view with external filters disabled, and
-leaves unknown or divergent inputs pending. The final diff is checked against the normal
+index's versioned attributes in an isolated Git view with external filters disabled. Machine
+line-ending defaults do not establish staged proof. Reproducible staged bytes use LF by
+default for text and respect explicit versioned conversions such as `text eol=crlf`.
+Inputs that cannot be reconstructed stay pending. The final diff is checked against the normal
 business scope gates. A newly matched registration needs a fresh check. Retain native case
 reports with the current run and its original log. Without a Git comparison, document routing stays pending and
 independently runnable business checks retain their results.

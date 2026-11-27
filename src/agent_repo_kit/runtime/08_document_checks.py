@@ -52,7 +52,7 @@ def document_index_divergence(root, files, staged):
         return []
     differences = set()
     with tempfile.TemporaryDirectory(prefix="ark-index-proof-") as temporary:
-        snapshot = LegacyFingerprintTree(root, None, Path(temporary), index_paths=files.keys() | attributes)
+        snapshot = StagedCheckoutTree(root, Path(temporary), files.keys() | attributes)
         with snapshot.read_inputs():
             for path in attributes:
                 mode, blob = snapshot.entries.get(path, (None, None))
@@ -64,23 +64,20 @@ def document_index_divergence(root, files, staged):
                     differences.add(path)
             if differences:
                 return sorted(differences)
-            raw = git(root, "check-attr", "--all", "-z", "--", *sorted(files)).split(b"\0")
-            effective = {}
-            for name, key, value in zip(raw[::3], raw[1::3], raw[2::3]):
-                effective.setdefault(os.fsdecode(name), {})[key] = value
-            conversion = {b"filter", b"text", b"crlf", b"eol", b"ident", b"working-tree-encoding"}
+            # A live filter can affect Git's path discovery. Built-in machine
+            # conversions are irrelevant if the isolated output matches the bytes read.
+            raw = git(root, "check-attr", "-z", "filter", "--", *sorted(files)).split(b"\0")
+            filters = {os.fsdecode(name) for name, value in zip(raw[::3], raw[2::3])
+                       if value not in {b"unset", b"unspecified"}}
             for path, state in files.items():
                 mode, blob = snapshot.entries.get(path, (None, None))
                 if mode is None and state is None:
                     continue
-                if mode not in snapshot.regular or state is None:
+                if mode not in snapshot.regular or state is None or path in filters:
                     differences.add(path)
                     continue
                 try:
-                    actual = snapshot.checkout_attributes(path)
-                    if any(actual.get(key) != effective.get(path, {}).get(key) for key in conversion):
-                        raise LegacyFingerprintUnavailable("Checkout attributes differ from the index")
-                    checkout = snapshot.checkout_bytes(path, blob, attributes=actual)
+                    checkout = snapshot.checkout_bytes(path, blob)
                 except LegacyFingerprintUnavailable:
                     differences.add(path)
                     continue
