@@ -5,3 +5,5 @@ Read the configured host and the committed block, and reuse the same marker vali
 ## Check advice
 
 The local check attaches advice after established verification, using the final available Git diff. Check adoption and intersect durable map, Spec, decision, review and acceptance inputs before reconstructing the persistent view. The advisory path skips local execution projection. It leaves command routing, results, evidence, and exit status with the existing verifier.
+
+For an adopted index, the changed Markdown paths are checked for a second managed block using the existing marker recognition. Archive paths must belong to an identified Change, including a recorded archive whose files have been removed. For a project below the Git root, the advisory path collects paths at that root and keeps only those inside the project before matching its inputs.

@@ -56,6 +56,8 @@ Astra 在 `67a8c21b83bb6c7d1e2f43449d335505b2832bb2` 实测四项写保护缺口
 
 安装 Skill 与 wheel 各通过四项验收，原始查询与检查结果同主线逐值对照，原有结论、证据和执行计数一致。A 独有源改变时旧证据过期，B 仍当前。真实业务和原生失败、执行次数、最终差异、保护状态、冷检出和只写受管块均已实跑。显式绑定 OpenSpec 2.0.0 后原生全量 **528/528**、定向 **69/69**。分发、当轮 Change 与当前 Toolkit strict、原生归档逐字重演通过。全仓九个历史 Change 诊断及模拟归档差异单列。
 
+Astra 在 `d898f2d5e087e76f3a194a8727f13358db931cfc` 的两种安装入口复现三处提示路由问题。修订后，已采纳宿主的受管块副本触发原有冲突提示，普通 Markdown 维持快路径。归档根的说明文件跳过，已识别的归档记录变化继续触发。Git 子目录只用自身的项目相对路径匹配提示输入，父仓同名文件不会串入。相关用例保留在[消费仓测试](tests/test_capability_index.py)，原有业务 FAIL 和退出状态由既有门禁给出。
+
 | 项目 | 当前记录 |
 | --- | --- |
 | 最近合入 | [PR #70](https://github.com/YoloJoel/agent-repo-kit/pull/70) 的未决问题导航已合入 `main@3b3fd24c2e35fe3b21902428ea53e2354968d1f4`。[PR #69](https://github.com/YoloJoel/agent-repo-kit/pull/69) 的索引宿主保护已合入 `main@25bfe63709ea3fd328041f95d833c8def1b8ef3c`。[PR #68](https://github.com/YoloJoel/agent-repo-kit/pull/68) 的决定登记写权已合入 `main@bf914673c54f55098d473d038136197f9b4dd598`。[PR #67](https://github.com/YoloJoel/agent-repo-kit/pull/67) 的原生文档校验路由及 [PR #66](https://github.com/YoloJoel/agent-repo-kit/pull/66) 的能力索引已在主线。 |

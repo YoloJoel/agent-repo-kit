@@ -816,9 +816,10 @@ def capability_index_can_adopt(root, p, host, raw):
     return install == {"path": host, "sha256": digest(raw.replace(b"\r\n", b"\n"))}
 
 
-def capability_index_other_hosts(root, host):
-    listed = git(root, "ls-files", "-co", "--exclude-standard", "-z", optional=True)
-    names = listed.decode().split("\0") if listed is not None else inventory_files(root, {"paths": {}, "exclude": []})
+def capability_index_other_hosts(root, host, *, names=None):
+    if names is None:
+        listed = git(root, "ls-files", "-co", "--exclude-standard", "-z", optional=True)
+        names = listed.decode().split("\0") if listed is not None else inventory_files(root, {"paths": {}, "exclude": []})
     for name in sorted(set(names)):
         if name == host or PurePosixPath(name).suffix.lower() != ".md":
             continue
@@ -953,15 +954,34 @@ def capability_index_adoption_present(root, host):
     return capability_index_has_marker(capability_index_committed_host(root, host))
 
 
-def capability_index_relevant_paths(root, p, host, changed):
+def capability_index_changed_archive(root, p, changed, top):
+    archive = PurePosixPath(p["paths"]["changes"]) / "archive"
+    members = {PurePosixPath(name).relative_to(archive) for name in changed if under(name, archive.as_posix())}
+    directories = {archive / item.parts[0] for item in members if len(item.parts) > 1}
+    if not directories:
+        return False
+    if any(not path.is_symlink() and PurePosixPath(path.relative_to(root)) in directories
+           for path in change_directories(root, p, archived=True)):
+        return True
+    # A deleted archive can still have an identified, recorded proposal or Kit Change.
+    prefix = root.relative_to(top)
+    recorded_dirs = {prefix / directory for directory in directories}
+    return any(PurePosixPath(name).parent in recorded_dirs for marker in ("proposal.md", "ark.json")
+               for name in recorded_paths(top, (prefix / archive / "*" / marker).as_posix()))
+
+
+def capability_index_relevant_paths(root, p, host, changed, top):
     """Select durable index inputs without reconstructing local runs or archives."""
     paths = p["paths"]
     map_path, behavior_path = ".ai/capability-coverage-review.json", ".ai/behavior-review.json"
     knowledge_path = paths["baseline"] + "/knowledge.json"
     direct = {host, POLICY, MANIFEST, map_path, behavior_path, knowledge_path, decision_paths(p)["source"],
               ".ai/project-entry.json", ".ai/openspec-review.json", ".ai/rule-review.json"}
-    prefixes = (paths["changes"] + "/archive", CONSUMER_RECEIPTS, evidence_root(p) + "/capabilities")
+    prefixes = (CONSUMER_RECEIPTS, evidence_root(p) + "/capabilities")
     if direct.intersection(changed) or any(under(name, prefix) for name in changed for prefix in prefixes):
+        return True
+    if (next(capability_index_other_hosts(root, host, names=changed), None)
+            or capability_index_changed_archive(root, p, changed, top)):
         return True
     if any(under(name, paths["specs"]) and name.endswith(".md") for name in changed):
         return True
@@ -990,7 +1010,13 @@ def capability_index_check_refresh(root, p, base, changed):
     host = capability_index_host(p)
     adopted, relevant = False, False
     try:
-        if changed is None:
+        top = document_worktree_top(root) or root
+        if top != root:
+            # Git diff names and untracked names agree when collected from the worktree root.
+            prefix = root.relative_to(top).as_posix() + "/"
+            changed = {name.removeprefix(prefix) for name in changed_diff(top, base, required=True)[0]
+                       if name.startswith(prefix)}
+        elif changed is None:
             changed = changed_diff(root, base, required=True)[0]
         changed = set(changed)
         if POLICY in changed:
@@ -998,7 +1024,7 @@ def capability_index_check_refresh(root, p, base, changed):
             host = capability_index_host(p)
         adopted = capability_index_adoption_present(root, host) or (
             POLICY in changed and next(capability_index_other_hosts(root, host), None) is not None)
-        relevant = adopted and capability_index_relevant_paths(root, p, host, changed)
+        relevant = adopted and capability_index_relevant_paths(root, p, host, changed, top)
         if relevant:
             return capability_index(root, p, base=base, refresh_only=True)
     except (KitError, OSError, TypeError, ValueError, KeyError, AttributeError) as exc:

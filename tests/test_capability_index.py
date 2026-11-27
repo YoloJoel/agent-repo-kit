@@ -436,6 +436,85 @@ raise SystemExit(0 if passed else 1)
             report = core.local_check(self.root, core.policy_at(self.root), old_base)
         self.assertEqual(report["capability_index_refresh"]["status"], "refresh_needed")
 
+    def test_check_advises_on_a_changed_copy_of_the_managed_block(self):
+        self.init()
+        self.register()
+        adopted = self.index("--write")
+        host = self.root / adopted["host"]
+        raw = host.read_bytes()
+        base = self.commit("Adopt the index before adding a second Markdown file")
+        copy = "docs/navigation-copy.md"
+        self.write(copy, "# Ordinary notes mention ark:capability-index:start inline.\n")
+        self.assertNotIn("capability_index_refresh", self.ark("check", "--base", base))
+
+        self.write(copy, raw)
+        preview = self.index()["refresh"]
+        report = self.ark("check", "--base", base)
+        self.assertEqual(report["status"], "PASS")
+        self.assertFalse(report["business_checks_executed"])
+        self.assertEqual(report["capability_index_refresh"], preview)
+        self.assertEqual(preview["status"], "conflict")
+        self.assertIn(copy, preview["reason"])
+        self.assertIsNone(preview["command"])
+        self.assertEqual(host.read_bytes(), raw)
+        self.assertEqual((self.root / copy).read_bytes(), raw)
+
+    def test_check_routes_known_archive_members_and_skips_archive_notes(self):
+        from agent_repo_kit import core
+
+        self.init()
+        self.register()
+        self.index("--write")
+        archive = "openspec/changes/archive"
+        proposal = f"{archive}/2026-11-27-preserve-continuity/proposal.md"
+        self.write(proposal, "# Preserve continuity\n")
+        base = self.commit("Adopt the index and record the archived proposal")
+        paths = [f"{archive}/reading-notes.md", f"{archive}/2026-11-27-not-a-change/reading-notes.md"]
+        for path in paths:
+            self.write(path, "# Human orientation only\n")
+        with patch.object(core, "capability_index", side_effect=AssertionError("Unexpected index reconstruction")):
+            check = core.local_check(self.root, core.policy_at(self.root), base)
+        self.assertNotIn("capability_index_refresh", check)
+        self.assertNotIn("capability_index_refresh", self.ark("check", "--base", base))
+
+        self.write(proposal, "# Modify archived proposal\n")
+        check = self.ark("check", "--base", base, codes=(0, 1, 2))
+        self.assertIn("capability_index_refresh", check)
+        self.git("rm", "--force", proposal)
+        check = self.ark("check", "--base", base, codes=(0, 1, 2))
+        self.assertIn("capability_index_refresh", check)
+
+    def test_check_matches_only_changed_paths_under_nested_project_root(self):
+        top = self.root
+        component = top / "component"
+        component.mkdir()
+        for name in ("a.py", "b.py", "tests"):
+            (top / name).rename(component / name)
+        for outside in ("a.py", "component-extra/a.py"):
+            self.write(outside, "VALUE = 1\n")
+        self.root = component
+        self.init()
+        self.register()
+        adopted = self.index("--write")
+        base = self.commit("Adopt the index in a Git subdirectory")
+        host = self.root / adopted["host"]
+        original = host.read_bytes()
+
+        (top / "a.py").write_text("VALUE = 9\n")
+        (top / "component-extra/a.py").write_text("VALUE = 9\n")
+        outside = self.ark("check", "--base", base, codes=(0, 1, 2))
+        self.assertNotIn("capability_index_refresh", outside)
+        self.run_command("git", "restore", "--", "a.py", "component-extra/a.py", cwd=top)
+        self.write("a.py", "VALUE = 0\n")
+        self.assertEqual(self.run_command("git", "diff", "--name-only", "HEAD", cwd=top), "component/a.py")
+        preview = self.index("--base", base)["refresh"]
+        self.assertEqual(preview["status"], "refresh_needed")
+        result = self.ark("check", "--base", base, codes=(1,))
+        self.assertEqual(result["status"], "FAIL")
+        self.assertFalse(result["business_checks_executed"])
+        self.assertEqual(result["capability_index_refresh"], preview)
+        self.assertEqual(host.read_bytes(), original)
+
     def test_registered_document_input_protects_exact_host_and_an_independent_host_is_idempotent(self):
         host = "manual/route-policy.md"
         separate = "manual/navigation/route-policy.md"

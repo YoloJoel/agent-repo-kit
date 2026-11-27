@@ -1256,6 +1256,8 @@ Inspection SHALL be read-only. Explicit refresh SHALL render the view in one man
 - **THEN** the result may carry the read-only refresh advice separately from checks and findings
 - **AND** the advice starts no project commands and leaves native and business results, evidence, and exit status unchanged
 - **AND** unadopted hosts and unrelated changes skip persistent index reconstruction
+- **AND** a changed Markdown file containing a second managed block exposes the host conflict
+- **AND** archive changes route through identified archived Change records and Git paths are scoped to the project directory
 
 ### Requirement: REQ-WORKFLOW-013 Path-triggered project document checks
 
