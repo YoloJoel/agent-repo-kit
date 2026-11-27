@@ -32,22 +32,32 @@ Astra 对 `dbe8d09916a3057b9f3d43f69202112ee4bd89ac` 发现一处剩余 P1。编
 
 #68 最终版以显式指定的 OpenSpec 2.0.0 实跑原生全量 **512/512**、定向 **31/31**。安装 Skill 和 wheel 各重放最终核对与清单 I/O 失败两条分支，均用提示中的路径和摘要恢复未提交的旧台账并成功重试。两种入口还实跑六个发布、八个检出及三个目录用例。多文件编辑、原位与暂存冲突及干净回滚收尾通过回归。分发一致性、新 Change 和当前 Toolkit 严格校验通过，归档重放逐字一致。全仓历史 9 个失败目标和模拟归档 `spec-repeated-purpose` 与基线一致。
 
-**保护能力索引宿主与原生校验输入（第二切片，本地候选）。** `ark baseline capability-index --write` 在指定宿主是原生文档校验的精确 `also_on_paths` 输入时拒写，报告路径和检查名。工作树、暂存区、`HEAD` 和活动 Change 的确切 Git 比较基线均参与保护，发布前重查。证据缺失或过期时，使用维护者确认的 `--base REV` 建立比较。Git 父仓中的项目按自身相对路径验证每份策略，未知策略版本保留原件。预览保持只读，独立合格宿主可重复刷新。原生校验路由、执行证据及业务执行计数仍按各自入口判定。验收入口见[能力索引回归](tests/test_capability_index.py)及[归档设计](openspec/changes/archive/2026-11-27-protect-capability-index-document-inputs/design.md)。
+**保护能力索引宿主与原生校验输入（第二切片，已合入）。** [PR #69](https://github.com/YoloJoel/agent-repo-kit/pull/69) 的三个远端提交已逐个审核，获批头为 `c22a6d6cf7538c42885093fb40602b38c0076b3c`，合并提交为 `25bfe63709ea3fd328041f95d833c8def1b8ef3c`。 `ark baseline capability-index --write` 在指定宿主是原生文档校验的精确 `also_on_paths` 输入时拒写，报告路径和检查名。工作树、暂存区、`HEAD` 和活动 Change 的确切 Git 比较基线均参与保护，发布前重查。证据缺失或过期时，使用维护者确认的 `--base REV` 建立比较。Git 父仓中的项目按自身相对路径验证每份策略，未知策略版本保留原件。预览保持只读，独立合格宿主可重复刷新。原生校验路由、执行证据及业务执行计数仍按各自入口判定。验收入口见[能力索引回归](tests/test_capability_index.py)及[归档设计](openspec/changes/archive/2026-11-27-protect-capability-index-document-inputs/design.md)。
 
 安装 Skill 和 wheel 均复现主线的 `bound_refresh` 红例。Astra 随后在 `5aa4b6ecff6e6947982517d1c4805ea3e65a874f` 发现活动 Change 比较基线、Git 子目录和策略版本三项缺口。两种安装入口各重放六个反例，每次均改写原件并使原生校验从通过变为失败。修订后每种入口通过 24 个复审矩阵用例、4 个交互回归及旧收据升级和多重 Git 比较对照。拒写时原件逐字保留。原生校验如实返回 PASS 或 FAIL，业务执行数为零。独立宿主可重复刷新。
 
-Linux 上先核对 OpenSpec 2.0.0，再显式设置 `ARK_I2_NATIVE_OPENSPEC`，实跑原生全量 **519/519**、定向 **47/47**。分发检查、新 Change 与当前 Toolkit Spec 严格校验通过，归档重演逐字生成同一份当前 Spec。全仓严格扫描与主线同为 3/12，九项历史失败目标及诊断逐条一致。未启用原生工具的模拟归档在两树均单独复现 `spec-repeated-purpose`。本地候选交由 Astra 独立复查。
+Linux 上先核对 OpenSpec 2.0.0，再显式设置 `ARK_I2_NATIVE_OPENSPEC`，实跑原生全量 **519/519**、定向 **47/47**。分发检查、新 Change 与当前 Toolkit Spec 严格校验通过，归档重演逐字生成同一份当前 Spec。全仓严格扫描与主线同为 3/12，九项历史失败目标及诊断逐条一致。未启用原生工具的模拟归档在两树均单独复现 `spec-repeated-purpose`。该版本随后由 Astra 独立复查。
 
-Astra 在 `67a8c21b83bb6c7d1e2f43449d335505b2832bb2` 实测四项写保护缺口。修订将公开验证阶段及验证身份用于比较判定，按同一 Change 路径和候选的原始运行替代关系、以及仍可核对的发布副本确认当前基线。恢复旧投影不能重新获得写权。活动指针存在时必须能核实身份。导航、运行投影和拒写判断按实际 Change 根区分活跃目录与归档子目录。下一步仍为独立复核第二切片的精确提交。
+Astra 在 `67a8c21b83bb6c7d1e2f43449d335505b2832bb2` 实测四项写保护缺口。修订将公开验证阶段及验证身份用于比较判定，按同一 Change 路径和候选的原始运行替代关系、以及仍可核对的发布副本确认当前基线。恢复旧投影不能重新获得写权。活动指针存在时必须能核实身份。导航、运行投影和拒写判断按实际 Change 根区分活跃目录与归档子目录。最终候选随后获批并通过 PR #69 合入。
 
 本次修订在安装 Skill 和 wheel 上各重现四项红例，修订后逐项拒写并保留原件及原生校验通过结果。两种入口各通过 24 个既有矩阵场景、11 个比较对照和 6 个交互回归。Linux 上用显式核验的 OpenSpec 2.0.0 实跑原生全量 **521/521**、定向 **49/49**。分发、当轮 Change 和当前 Toolkit 严格校验通过，原生归档重演逐字一致。全仓九项历史严格诊断和不绑定原生工具时的模拟归档差异保留前述口径。
 
+**已登记未决问题的只读视图（第三切片，本地候选）。** 从 PR #69 合并提交独立实现。预览和显式生成的 Open items 投影现有台账中可精确归属的未决问题，共享文件可关联多行。来源不透明、缺失或范围不完整时保留来源和待核说明。解决后仍可从原台账冷检出回查。登记或解决后若原规则判旧证据过期，请按原 run ID 回读，需要当前结果时运行 `ark baseline verify` 或现有 Change 验证命令。验收设计见[当轮归档](openspec/changes/archive/2026-11-27-show-registered-open-questions/design.md)。
+
+安装 Skill 与 wheel 各在同一消费仓目录对照主线与候选，九组完整原有 JSON 字段逐值相同，包括候选、最近实跑、非空归档历史、新鲜度、运行 ID 和指纹。两种入口各通过三个定向验收，覆盖问题归属、零写预览、原生宿主保护及显式写入幂等。Linux 显式绑定 OpenSpec 2.0.0 后，原生全量 **523/523**、定向 **64/64**；分发、当轮 Change 与当前 Toolkit strict、归档逐字重演通过。九个历史 Change 的全仓 strict 诊断与基线一致，模拟归档差异单列。
+
+独立复审发现，已通过覆盖检查的地图若同时用 `shared.py` 和 `./shared.py` 登记同一文件，未决问题只连到前一行。视图现按同一仓内路径键匹配地图和问题 scope，保留原始拼写、出处及文件存在检查。地图登记和证据比较沿用既有规则。
+
+修订在安装 Skill 与 wheel 上分别重放复审，两个合法拼写均关联 A、B 两行，原件和覆盖记录保留。两入口各通过四项 CLI 验收及九组同一运行证据的完整原有 JSON 对照，含非空归档历史。显式绑定 OpenSpec 2.0.0 后原生全量 **524/524**、定向 **65/65**，分发、当轮 Change 与当前 Toolkit strict、归档逐字重演通过。全仓九个历史 Change 诊断及模拟归档差异与基线一致。
+
+**已知基线局限。** 设计者确认，当前发行线可能把同一输入只归给通过 argv 声明的行，漏掉由其他行的 `observation_inputs` 声明的共有输入。该证据归属局限独立记录，留给单独的证据比较变更。
+
 | 项目 | 当前记录 |
 | --- | --- |
-| 最近合入 | [PR #68](https://github.com/YoloJoel/agent-repo-kit/pull/68) 的决定登记写权已合入 `main@bf914673c54f55098d473d038136197f9b4dd598`。[PR #67](https://github.com/YoloJoel/agent-repo-kit/pull/67) 的原生文档校验路由及 [PR #66](https://github.com/YoloJoel/agent-repo-kit/pull/66) 的能力索引已在主线。 |
+| 最近合入 | [PR #69](https://github.com/YoloJoel/agent-repo-kit/pull/69) 的索引宿主保护已合入 `main@25bfe63709ea3fd328041f95d833c8def1b8ef3c`。[PR #68](https://github.com/YoloJoel/agent-repo-kit/pull/68) 的决定登记写权已合入 `main@bf914673c54f55098d473d038136197f9b4dd598`。[PR #67](https://github.com/YoloJoel/agent-repo-kit/pull/67) 的原生文档校验路由及 [PR #66](https://github.com/YoloJoel/agent-repo-kit/pull/66) 的能力索引已在主线。 |
 | 前序交付 | [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的审查头为 `1332a8d6590eb5ed8b8bda5d321c50bc03d241e9`，合并提交为 `32a2f791dde9a315d22b5f3d2e982a76307b480e`。[I2 验收](docs/iterations/i2-performance-evidence.md#pr-64-首次同步的文件基线)在主线保留。[PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 已在 `main@1e2c4a2` 合入。 |
 | I3 验收 | 已发 main 的旧档依据历史指纹实际读取的输入复算，按版本化 Git 属性恢复检出字节。旧读取会跳过的文件无需物化，显式指纹输入仍须验证。12 个检出对照和前轮 27 个历史回放符合预期，469 项本地测试通过，I3 安装入口完成 169 次运行。[本轮验收](docs/iterations/i3-cross-component-continuity.md#pr-65-旧档检出字节与指纹输入)记录实际旧安装对照及回归证据。 |
-| 下一步 | 从 `bf914673c54f55098d473d038136197f9b4dd598` 用候选 bundle 恢复 `work/capability-index-native-input-protection`，由设计者独立复核精确提交及实测证据。第二切片合入后从真实 `main` 接手未决问题投影，再实施已采纳索引的只读刷新提示。四切片齐备后进行两轮原生 Change 的整体联验。 |
+| 下一步 | 在 `25bfe63709ea3fd328041f95d833c8def1b8ef3c` 上恢复 `work/capability-index-question-view` 的精确候选，由设计者独立复核视图及同一证据的对照。合入后从真实 main 接手已采纳索引的只读刷新提示。四切片齐备后进行两轮原生 Change 整体联验。 |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1，按负责人要求由不同 Work 对话依次执行。I4 汇合两条能力线，I5 单独处理分发与发布资格。 |
 | 阻碍与授权 | 原 `schedule` 134 项缺原题包及对应评估环境，保留 `NOT_RUN`。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |
 | I3 已知限制 | 并行分支各自封存同一验收序号时，合流后会拒绝该顺序，需独立核对并协调。设计复审提及的两项过渡版异常诊断留待单列复核，本轮保留 `ef7b8e9` 合法接续。 |

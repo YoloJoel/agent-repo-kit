@@ -1182,6 +1182,16 @@ The toolkit SHALL derive one reproducible capability view from the reviewed capa
 - **AND** the ordinary diff-based check requires fresh verification of that consumer
 - **AND** a downstream regression fails even if the entry-point test passes, while the first Change's report remains historical
 
+#### Scenario: Follow open questions to the original ledger
+
+- **GIVEN** the project has a recognized decision ledger and a current reviewed capability map
+- **WHEN** a maintainer inspects the capability index or explicitly refreshes its adopted block
+- **THEN** a question with a complete, exact file scope links its original ID and open status to every mapped capability for those files
+- **AND** questions with incomplete scope remain visible as awaiting attribution, with their original source
+- **AND** a missing or opaque source is reported as unknown, separately from a recognized ledger containing zero open questions
+- **AND** resolved questions leave the open view and remain available in the original ledger after a clean checkout
+- **AND** the view preserves the existing execution results, input freshness, run identities, and fingerprints for the same project files and run evidence
+
 ### Requirement: Keep generated navigation inside its adopted host (REQ-CAPABILITY-INDEX-002)
 
 Inspection SHALL be read-only. Explicit refresh SHALL render the view in one managed block of the configured project context or one explicitly mapped repository-local Markdown entrance. The toolkit SHALL preserve native authority, file identities, human content and release-independent OpenSpec operations.

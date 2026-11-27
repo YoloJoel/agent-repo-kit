@@ -8059,7 +8059,45 @@ def capability_index_text(value):
     return re.sub(r"([\\\x60*_[\]|~])", r"\\\1", text)
 
 
-def capability_index_markdown(host, rows):
+def capability_index_open_questions(root, p, capabilities, map_current):
+    """Read the original ledger and attribute complete file scopes for display."""
+    rows = {cap["id"]: [] for cap in capabilities}
+    try:
+        listing = decision_listing(root, p)
+    except (KitError, OSError):
+        listing = {"path": decision_paths(p)["source"], "provider": "unavailable"}
+    path = listing["path"]
+    if "provider" in listing:
+        return rows, {"path": path, "provider": listing["provider"], "status": "unknown",
+                      "open_count": None, "unattributed": []}
+
+    owners = {}
+    if map_current:
+        for cap in capabilities:
+            for source in cap["sources"]:
+                owners.setdefault(repository_path(source).as_posix(), set()).add(cap["id"])
+    unattributed, count = [], 0
+    for index, item in sorted(enumerate(listing["questions"]), key=lambda entry: entry[1]["id"]):
+        if item["status"] != "open":
+            continue
+        count += 1
+        question = {"id": item["id"], "status": item["status"], "path": path, "pointer": f"/questions/{index}",
+                    "scope": item["scope"]}
+        try:
+            scope = {repository_path(name).as_posix() for name in item["scope"]}
+            complete = all(name in owners and safe(root, name).is_file() for name in scope)
+        except (KitError, OSError, ValueError):
+            complete = False
+        if not complete:
+            unattributed.append({**question, "attribution": "pending"})
+            continue
+        for identity in set().union(*(owners[name] for name in scope)):
+            rows[identity].append({**question, "matched_scope": sorted(name for name in scope if identity in owners[name])})
+    return rows, {"path": path, "provider": "kit-v1", "status": "known", "open_count": count,
+                  "unattributed": unattributed}
+
+
+def capability_index_markdown(host, rows, questions):
     out = ["## Capability index", "",
            "| Capability | Current Spec | Downstream | Evidence and decisions | Sealed execution | Open items |",
            "| --- | --- | --- | --- | --- | --- |"]
@@ -8072,9 +8110,19 @@ def capability_index_markdown(host, rows):
                             + " (" + ", ".join(capability_index_text(f"{check}/{case}") for check, case in item["cases"]) + ")"
                             for item in row["history"])
         changes = [f"Review {path}" for path in row["freshness"]["changed"]]
-        gaps = "; ".join(map(capability_index_text, changes + row["gaps"]))
+        questions_for_row = [link(f"{item['id']} ({item['status']})", item["path"]) for item in row["open_questions"]]
+        gaps = "; ".join([*map(capability_index_text, changes + row["gaps"]), *questions_for_row])
         capability = capability_index_text(f"{row['id']} — {row['purpose']} ({row['disposition']})")
         out.append("| " + " | ".join(cell or "—" for cell in (capability, spec, downstream, facts, history, gaps)) + " |")
+    source = capability_index_link(questions["path"], questions["path"], host)
+    if questions["status"] == "unknown":
+        out.extend(["", f"Decision question mapping is unknown. Source: {source}."])
+    elif questions["unattributed"]:
+        pending = ", ".join(capability_index_link(f"{item['id']} ({item['status']})", item["path"], host)
+                            for item in questions["unattributed"])
+        out.extend(["", f"Open questions awaiting capability attribution: {pending}."])
+    elif questions["open_count"] == 0:
+        out.extend(["", f"No registered open questions in {source}."])
     return ("\n".join(out) + "\n").encode()
 
 
@@ -8139,7 +8187,7 @@ def capability_index_document_checks(root, p, host, base):
         root, p, host, comparison_for_head=lambda head: capability_index_comparison(root, p, head, base))
 
 
-def capability_index_write(root, p, host, rows, registered, *, bound_checks, base=None, evidence_missing=False):
+def capability_index_write(root, p, host, rows, registered, questions, *, bound_checks, base=None, evidence_missing=False):
     capability_index_require_document_host(host, bound_checks)
     path = safe(root, host)
     paths = p["paths"]
@@ -8190,7 +8238,7 @@ def capability_index_write(root, p, host, rows, registered, *, bound_checks, bas
         newline = b"\r\n" if b"\r\n" in raw else b"\n"
         gap = 0 if not raw else 1 if raw.endswith(newline) else 2
         begin = end = len(raw)
-    body = capability_index_markdown(host, rows)
+    body = capability_index_markdown(host, rows, questions)
     marker = CAPABILITY_INDEX_START + f" sha256={digest(body)} gap={gap} -->".encode()
     replacement = raw[:begin] + newline * gap + newline.join((marker, body.replace(b"\n", newline) + CAPABILITY_INDEX_END, b"")) + raw[end:]
     if replacement == raw:
@@ -8343,15 +8391,18 @@ def capability_index(root, p, write=False, base=None):
                             "next": f"{item['path']}/tasks.md"}
                            for item in work["candidates"] if not change_is_archived(root, p, root / item["path"])]}
     changed, message = False, None
+    projected, questions = capability_index_open_questions(root, p, capabilities, map_current)
+    for row in rows:
+        row["open_questions"] = projected[row["id"]]
     if write:
-        changed, message = capability_index_write(root, p, host, rows, registered, bound_checks=bound_checks, base=base,
-                                                   evidence_missing=archive_incomplete)
+        changed, message = capability_index_write(root, p, host, rows, registered, questions, bound_checks=bound_checks,
+                                                   base=base, evidence_missing=archive_incomplete)
     return {"status": "PASS" if rows and not findings and not message else "PENDING", "host": host, "changed": changed,
             "work": work,
             "message": message, "map": {"path": map_record.get("document"), "sha256": map_record.get("sha256"),
                                        "status": coverage["status"], "reviewed_bytes_current": map_current,
                                        "findings": coverage["findings"]},
-            "findings": findings, "rows": rows,
+            "findings": findings, "rows": rows, "decision_questions": questions,
             "meaning": "Recorded capability navigation with separate source freshness and scoped execution. Candidate delivery uses the existing full verification rules."}
 
 

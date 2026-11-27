@@ -129,6 +129,135 @@ raise SystemExit(0 if passed else 1)
         self.assertEqual((self.root / host).read_bytes(), original)
         self.run_command(sys.executable, "native/verify_rules.py")
 
+    def test_question_view_projects_exact_and_shared_files_without_query_writes(self):
+        self.init()
+        self.register(shared=True)
+        empty = self.index()
+        self.assertEqual((empty["decision_questions"]["status"], empty["decision_questions"]["open_count"]), ("known", 0))
+
+        def ask(question, *scope):
+            return self.ark("decision", "add", "--id", question, "--category", "behavior-decision",
+                            "--question", "What must callers observe?", "--scope", *scope)
+
+        ask("Q-ORDER-17", "a.py")
+        ask("Q-SHARED", "shared.py")
+        self.write("elsewhere/b.py", "Separate file.\n")
+        ask("Q-PARTIAL", "b.py", "elsewhere/b.py")
+        ask("Q-DIRECTORY", "elsewhere")
+        before = files_hash(self.root)
+        result = self.index()
+        self.assertEqual(files_hash(self.root), before)
+        a, b = result["rows"]
+        self.assertEqual([q["id"] for q in a["open_questions"]], ["Q-ORDER-17", "Q-SHARED"])
+        self.assertEqual([q["id"] for q in b["open_questions"]], ["Q-SHARED"])
+        first = a["open_questions"][0]
+        self.assertEqual((first["status"], first["path"], first["pointer"], first["matched_scope"]),
+                         ("open", "docs/baseline/questions.json", "/questions/0", ["a.py"]))
+        self.assertEqual([q["id"] for q in result["decision_questions"]["unattributed"]], ["Q-DIRECTORY", "Q-PARTIAL"])
+        self.assertTrue(self.index("--write")["changed"])
+        host = self.root / result["host"]
+        self.assertEqual([name for name, sha in files_hash(self.root).items() if before.get(name) != sha],
+                         [result["host"]])
+        rows = [line for line in host.read_text().splitlines() if line.startswith(("| A ", "| B "))]
+        self.assertIn("[Q-ORDER-17 (open)](baseline/questions.json)", rows[0])
+        self.assertNotIn("Q-ORDER-17", rows[1])
+        self.assertIn("Q-PARTIAL", host.read_text())
+        first_refresh = files_hash(self.root)
+        self.assertFalse(self.index("--write")["changed"])
+        self.assertEqual(first_refresh, files_hash(self.root))
+
+        self.ark("decision", "resolve", "--id", "Q-ORDER-17", "--outcome", "Preserve ordering",
+                 "--reviewer", "Fixture owner", "--evidence", "a.py")
+        self.assertFalse(any(q["id"] == "Q-ORDER-17" for row in self.index()["rows"] for q in row["open_questions"]))
+        self.assertTrue(self.index("--write")["changed"])
+        self.assertNotIn("Q-ORDER-17", host.read_text())
+        self.commit("Preserve the original resolved ledger and the generated index")
+        cold = self.workspace / "cold"
+        self.git("clone", "-q", "--no-local", str(self.root), str(cold))
+        self.root = cold
+        self.assertFalse((cold / ".ai/runtime/runs").exists())
+        self.assertFalse(self.index("--write")["changed"])
+        original = self.ark("decision", "list")["questions"][0]
+        self.assertEqual((original["id"], original["status"], original["history"][0]["status"]),
+                         ("Q-ORDER-17", "resolved", "open"))
+
+    def test_question_view_matches_reviewed_map_and_scope_path_spellings(self):
+        self.write("shared.py", "MODE = 'normal'\n")
+        self.init()
+        self.register(shared=True)
+        module = "docs/baseline/modules/shared.md"
+        self.write(module, "# Module\n## Purpose\nProvide primary and secondary values with a declared normal mode.\n"
+                   "## Flow\nEach entry reads its own literal.\n## State and failure\nNo persistent state.\n"
+                   "## Evidence\na.py:L1\nb.py:L1\nshared.py:L1\n## Gaps\nStatic observation only.\n")
+        self.ark("baseline", "review", "--document", module, "--files", "a.py", "b.py", "shared.py",
+                 "--reviewer", "Fixture maintainer")
+        document = "docs/baseline/capabilities.json"
+        mapping = self.read_json(document)
+        next(cap for cap in mapping["capabilities"] if cap["id"] == "B")["sources"] = ["b.py", "./shared.py"]
+        self.write_json(document, mapping)
+        registered = self.ark("baseline", "coverage-record", "--document", document, "--reviewer", "Fixture maintainer")
+        self.assertEqual((registered["mapped_files"], registered["unmapped_files"], registered["findings"]), (3, 0, []))
+        ledger = "docs/baseline/questions.json"
+        spellings = {"Q-SHARED": ["shared.py"], "Q-SPELL": ["./shared.py"]}
+        for identity, scope in spellings.items():
+            self.ark("decision", "add", "--id", identity, "--category", "behavior-decision",
+                     "--question", "What must callers observe?", "--scope", *scope)
+        before = files_hash(self.root)
+        result = self.index()
+        self.assertEqual(files_hash(self.root), before)
+        self.assertEqual(result["decision_questions"]["unattributed"], [])
+        for row in result["rows"]:
+            items = row["open_questions"]
+            self.assertEqual([item["id"] for item in items], list(spellings))
+            for number, item in enumerate(items):
+                self.assertEqual((item["scope"], item["matched_scope"], item["path"], item["pointer"]),
+                                 (spellings[item["id"]], ["shared.py"], ledger, f"/questions/{number}"))
+        self.assertTrue(self.index("--write")["changed"])
+        host = result["host"]
+        after = files_hash(self.root)
+        self.assertEqual({path for path in before.keys() | after.keys() if before.get(path) != after.get(path)}, {host})
+        for line in (self.root / host).read_text().splitlines():
+            if line.startswith(("| A ", "| B ")):
+                self.assertTrue(all(f"[{identity} (open)](baseline/questions.json)" in line for identity in spellings))
+        self.assertFalse(self.index("--write")["changed"])
+        self.assertEqual(self.read_json(document), mapping)
+
+        (self.root / "shared.py").unlink()
+        missing = self.index()
+        self.assertTrue(all(not row["open_questions"] for row in missing["rows"]))
+        self.assertEqual([item["scope"] for item in missing["decision_questions"]["unattributed"]],
+                         list(spellings.values()))
+
+    def test_question_view_reports_unknown_sources_and_unreviewed_scopes(self):
+        source = "manual/questions.json"
+        self.write(source, '{"schema_version":"native","questions":[]}\n')
+        self.init("--path", "questions=" + source)
+        self.register()
+        before = files_hash(self.root)
+        preview = self.index()
+        self.assertEqual(files_hash(self.root), before)
+        self.assertEqual((preview["decision_questions"]["status"], preview["decision_questions"]["path"]),
+                         ("unknown", source))
+        self.assertIsNone(preview["decision_questions"]["open_count"])
+        self.assertTrue(self.index("--write")["changed"])
+        text = (self.root / preview["host"]).read_text()
+        self.assertIn("Decision question mapping is unknown", text)
+        self.assertNotIn("No registered open questions", text)
+        self.assertEqual(files_hash(self.root)[source], before[source])
+
+        (self.root / source).unlink()
+        self.assertEqual(self.index()["decision_questions"]["provider"], "unavailable")
+        record = {"id": "Q-EXACT", "question": "Is this still current?", "scope": ["a.py"], "status": "open"}
+        self.write_json(source, {"schema_version": 1, "questions": [record, record]})
+        self.assertEqual(self.index()["decision_questions"]["status"], "unknown")
+        self.write_json(source, {"schema_version": 1, "questions": [record]})
+        self.assertEqual(self.index()["rows"][0]["open_questions"][0]["id"], "Q-EXACT")
+        document = self.root / "docs/baseline/capabilities.json"
+        document.write_bytes(document.read_bytes() + b"\n")
+        changed = self.index()
+        self.assertFalse(any(row["open_questions"] for row in changed["rows"]))
+        self.assertEqual(changed["decision_questions"]["unattributed"][0]["id"], "Q-EXACT")
+
     def test_registered_document_input_protects_exact_host_and_an_independent_host_is_idempotent(self):
         host = "manual/route-policy.md"
         separate = "manual/navigation/route-policy.md"
