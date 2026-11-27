@@ -139,7 +139,7 @@ def read_json(path, default=None):
         raise KitError(f"Invalid JSON in {path}: {exc}") from exc
 
 
-def atomic(path, data, *, expected=None):
+def atomic(path, data, *, expected=None, expect_missing=False):
     path.parent.mkdir(parents=True, exist_ok=True)
     content = data.encode("utf-8") if isinstance(data, str) else data
     fd, temporary = tempfile.mkstemp(prefix=".ark-", dir=path.parent)
@@ -150,7 +150,13 @@ def atomic(path, data, *, expected=None):
             if path.is_symlink() or not path.is_file() or path.read_bytes() != expected:
                 raise KitError(f"Concurrent content change at {path.name}; retry after reviewing the host")
             os.chmod(temporary, path.stat().st_mode & 0o777)
-        os.replace(temporary, path)
+        if expect_missing:
+            try:
+                os.link(temporary, path)
+            except FileExistsError as exc:
+                raise KitError(f"Concurrent content change at {path.name}; the target now exists") from exc
+        else:
+            os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -172,7 +178,7 @@ def lock(root, name="mutation"):
         path.unlink(missing_ok=True)
 
 
-def transact(root, writes):
+def transact(root, writes, *, expected=None):
     """Preflight all destinations and restore only this operation on write failure."""
     paths = {relative: safe(root, relative) for relative in writes}
     before = {}
@@ -181,21 +187,57 @@ def transact(root, writes):
             raise KitError(f"Expected a file at {relative}")
         before[relative] = path.read_bytes() if path.exists() else None
     changed = []
+    guards = dict(expected or {})
+    applied = {}
+
+    def check_guards():
+        for relative, content in guards.items():
+            path = safe(root, relative)
+            current = path.read_bytes() if path.is_file() else None
+            if current != content or (current is None and path.exists()):
+                raise KitError(f"Concurrent content change at {relative}; recheck the original files")
+
     try:
+        check_guards()
         for relative, data in writes.items():
+            if relative in guards:
+                check_guards()
             content = data.encode("utf-8") if isinstance(data, str) else data
             if before[relative] != content:
                 if content is None:
                     paths[relative].unlink(missing_ok=True)
+                elif relative in guards:
+                    atomic(paths[relative], content, expected=guards[relative], expect_missing=guards[relative] is None)
                 else:
                     atomic(paths[relative], content)
                 changed.append(relative)
-    except BaseException:
+                applied[relative] = content
+                if relative in guards:
+                    guards[relative] = content
+        check_guards()
+    except BaseException as error:
+        unresolved = []
         for relative in reversed(changed):
+            if expected is not None:
+                try:
+                    path = safe(root, relative)
+                    current = path.read_bytes() if path.is_file() else None
+                    if current != applied[relative] or (current is None and path.exists()):
+                        unresolved.append(relative)
+                    elif before[relative] is None:
+                        path.unlink(missing_ok=True)
+                    else:
+                        atomic(path, before[relative], expected=current, expect_missing=current is None)
+                except (OSError, KitError):
+                    unresolved.append(relative)
+                continue
             if before[relative] is None:
                 paths[relative].unlink(missing_ok=True)
             else:
                 atomic(paths[relative], before[relative])
+        if unresolved:
+            raise KitError(f"Write failed and these files need recovery: {', '.join(unresolved)}. "
+                           "Concurrent edits were preserved. Restore the reviewed versions and retry.") from error
         raise
     return changed
 
