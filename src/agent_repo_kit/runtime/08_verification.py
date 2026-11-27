@@ -27,15 +27,6 @@ def apply_format_exceptions(root, p, findings):
     return result
 
 
-def verification_document(existing, generated):
-    managed = VERIFY_START + "\n" + generated.rstrip() + "\n" + VERIFY_END
-    if VERIFY_START not in existing and VERIFY_END not in existing:
-        return existing + ("\n\n" if existing else "") + managed + "\n"
-    if existing.count(VERIFY_START) != 1 or existing.count(VERIFY_END) != 1 or existing.index(VERIFY_END) < existing.index(VERIFY_START):
-        return existing
-    return existing[:existing.index(VERIFY_START)] + managed + existing[existing.index(VERIFY_END) + len(VERIFY_END):]
-
-
 def structure_findings(root, p):
     findings = []
     manifest = read_json(safe(root, MANIFEST))
@@ -265,7 +256,7 @@ def change_verification_refs(root, p, directory, metadata, phase, base, target_o
 
 def behavior_plan(root, p, change, *, directory=None, legacy=False):
     directory = directory or change_at(root, p, change)[0]
-    receipt = None if legacy else archived_consumer_receipt(root, directory, change)
+    receipt = archived_consumer_receipt(root, directory, change) if not legacy and change_is_archived(root, p, directory) else None
     path = behavior_plan_file(root, p, change, directory) if not receipt else None
     if legacy:
         root.materialize(path)
@@ -641,7 +632,7 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
             if requirement not in declared:
                 findings.append({"status": "FAIL", "code": "requirement-spec", "message": f"{requirement} has no specification reference."})
         findings += requirement_test_findings(root, p, records, change=change)
-        if deltas and metadata.get("origin") == "files" and directory.parent.name == "archive":
+        if deltas and metadata.get("origin") == "files" and change_is_archived(root, p, directory):
             current_blocks = {re.sub(r"\s+", " ", block).strip() for path in safe(root, p["paths"]["specs"]).glob("**/*.md")
                               for block in requirement_blocks(path.read_text(encoding="utf-8"))}
             for path in deltas:
@@ -1069,7 +1060,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
     scope_inputs = None
     if change:
         directory, metadata = change_at(root, p, change)
-        if phase == "delivery" and metadata.get("origin") == "files" and directory.parent.name != "archive":
+        if phase == "delivery" and metadata.get("origin") == "files" and not change_is_archived(root, p, directory):
             scope_inputs = native_scope_inputs(p, metadata, metadata["scope_revision"], (directory / "proposal.md").read_bytes())
         target_origin = target_original(root, p, directory, metadata)
         refs = change_verification_refs(root, p, directory, metadata, phase, base, target_origin)
@@ -1079,7 +1070,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         actual_diff = ((list(local_delta), []) if scope_complete else verification_diff(root, p, comparison, change)
                        if comparison or candidate_paths is None else ([], []))
         accepted = stored_consumer_acceptances(root) if phase in {"ready", "delivery"} else {}
-        if phase == "delivery" and directory.parent.name != "archive":
+        if phase == "delivery" and not change_is_archived(root, p, directory):
             actual_diff = delivery_consumer_diff(root, p, (metadata,), actual_diff, accepted)
             findings += consumer_rename_findings(metadata, actual_diff[1], consumer_runtime_scopes(root, p, change, accepted))
         authority, performance_paths, rename_pairs = (performance_context(root, p, directory, metadata, base, actual_diff)
@@ -1178,6 +1169,10 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
               "run_finished": datetime.now(timezone.utc).isoformat(timespec="microseconds"), "fingerprint": start_fingerprint, "base": base, "findings": findings, "checks": checks, "status": overall(findings, checks)}
     if change and base:
         report["comparison_ref"] = comparison
+    if change:
+        report["change_path"] = directory.relative_to(root).as_posix()
+        if read_only_change:
+            report["read_only_change"] = True
     if performance:
         report["performance"] = {"schema_version": 1, "contracts": performance, "status": overall(performance, [])}
         report["status"] = overall([{"status": report["status"]}, report["performance"]], [])
@@ -1193,7 +1188,7 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
         report["scope"] = "Asset integrity and declared specification structure/mapping only; empty specifications do not establish onboarding completion."
         report["onboarding_complete"] = False
     if change and metadata.get("origin") == "files":
-        report["specification_state"] = "current-after-archive" if change_at(root, p, change)[0].parent.name == "archive" else "proposed; native tool owns synchronization and archive"
+        report["specification_state"] = "current-after-archive" if change_is_archived(root, p, directory) else "proposed; native tool owns synchronization and archive"
     if change:
         report["behavior"] = behavior_results(root, p, change, checks, phase, transitions if original_proof else ())
         consumers = behavior_plan(root, p, change).get("consumers")
@@ -1263,8 +1258,12 @@ def verify(root, p, phase="structure", change=None, base=None, selected=None, pe
                 report["scope_inputs"] = scope_inputs
         prefix = directory.relative_to(root).as_posix()
         report_writes = {}
+        if source_ref and not change_is_archived(root, p, directory):
+            prior = verification_comparison_records(root, directory, change, source_ref)
+            tips, _ = verification_comparison_tips(prior)
+            report["previous_verification_runs"] = sorted(tips or prior.keys())
         if change_metadata.get("origin") == "files":
-            live_delivery = phase == "delivery" and directory.parent.name != "archive"
+            live_delivery = phase == "delivery" and not change_is_archived(root, p, directory)
             if (live_delivery and needs_native_scope_acceptance(root, (), enrollment)
                     or "scope_inputs" in report or native_delivery_expected(root, directory)):
                 report["native_scope_version"] = NATIVE_SCOPE_VERSION
@@ -1319,7 +1318,7 @@ def close_change(root, p, change):
     refs = change_verification_refs(root, p, directory, metadata, "delivery", result.get("base"), target_original(root, p, directory, metadata))
     actual = verification_diff(root, p, refs[0], change)
     accepted = stored_consumer_acceptances(root)
-    if directory.parent.name != "archive":
+    if not change_is_archived(root, p, directory):
         actual = delivery_consumer_diff(root, p, (metadata,), actual, accepted)
         scope_findings = consumer_rename_findings(metadata, actual[1], consumer_runtime_scopes(root, p, change, accepted))
         if scope_findings:
@@ -1331,7 +1330,7 @@ def close_change(root, p, change):
     if findings:
         raise KitError("Change completion conditions no longer hold: " + findings[0]["message"])
     runtime_inputs = {}
-    if directory.parent.name != "archive":
+    if not change_is_archived(root, p, directory):
         runtime_inputs = require_published_consumer_inputs(root, p, metadata, actual[0],
                                                            accepted_runtime_scopes(accepted, excluding=change))
         if runtime_inputs != result.get("consumer_runtime_inputs", {}):
@@ -1345,11 +1344,11 @@ def close_change(root, p, change):
     observations = close_consumer_observations(root, behavior_plan(root, p, change), result)
     performance_close(root, p, directory, metadata, result, refs, actual)
     scope_binding, scope_report = (None, None)
-    if (metadata.get("origin") == "files" and directory.parent.name != "archive"
+    if (metadata.get("origin") == "files" and not change_is_archived(root, p, directory)
             and needs_native_scope_acceptance(root, runtime_inputs, enrollment)):
         scope_binding, scope_report = prepare_native_scope_acceptance(root, p, directory, metadata, result)
     writes = consumer_acceptance_writes(root, p, directory, enrollment, result, observations, scope_binding)
-    if directory.parent.name != "archive":
+    if not change_is_archived(root, p, directory):
         prefix = directory.relative_to(root).as_posix()
         writes[f"{prefix}/{CONSUMER_RUNTIME_RECEIPT}"] = consumer_runtime_record(
             directory, metadata, result, runtime_inputs, scope_binding)
@@ -1365,7 +1364,7 @@ def close_change(root, p, change):
     archive = safe(root, p["paths"]["changes"] + "/archive/" + datetime.now(timezone.utc).strftime("%Y-%m-%d-") + change)
     if archive.exists():
         raise KitError("Archive destination already exists")
-    if directory.parent.name == "archive":
+    if change_is_archived(root, p, directory):
         raise KitError("Change is already archived")
     metadata["state"] = "complete"
     metadata["completed_at"] = now()
@@ -1443,7 +1442,7 @@ def work_selection(root, p, changed=None, behavior=None, renames=(), consumer_ch
     for directory in change_directories(root, p, archived=True):
         metadata = read_json(directory / "ark.json") if (directory / "ark.json").is_file() else file_change_metadata(root, p, directory)
         relative = directory.relative_to(root).as_posix()
-        active = directory.parent.name != "archive"
+        active = not change_is_archived(root, p, directory)
         if active:
             catalog.append(metadata["id"])
         elif not any(under(path, relative) for path in changed):

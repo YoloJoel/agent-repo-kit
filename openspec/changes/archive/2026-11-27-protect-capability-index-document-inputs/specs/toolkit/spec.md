@@ -37,3 +37,12 @@ Inspection SHALL be read-only. Explicit refresh SHALL render the view in one man
 - **AND** the comparison is established by current matching verification receipts or an explicit resolvable base that agrees with any current receipt
 - **AND** missing or ambiguous comparison evidence blocks the write and gives the maintainer a way to establish the comparison
 - **AND** a visible policy copy with an unsupported or missing schema blocks publication without altering the original files
+
+#### Scenario: Preserve comparison identity across verification and navigation
+
+- **GIVEN** a Change has public verification receipts for successive comparisons at one candidate revision
+- **WHEN** a maintainer previews or refreshes the index after an older projection is restored
+- **THEN** the current comparison must follow corroborated original run identities and their publication order, across every supported verification phase
+- **AND** conflicting or missing ordering evidence requires recovery before publication
+- **AND** a present but invalid activation identity blocks publication
+- **AND** navigation and the index use the configured Change root to distinguish active work from its archive child

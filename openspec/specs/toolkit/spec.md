@@ -1220,6 +1220,15 @@ Inspection SHALL be read-only. Explicit refresh SHALL render the view in one man
 - **AND** missing or ambiguous comparison evidence blocks the write and gives the maintainer a way to establish the comparison
 - **AND** a visible policy copy with an unsupported or missing schema blocks publication without altering the original files
 
+#### Scenario: Preserve comparison identity across verification and navigation
+
+- **GIVEN** a Change has public verification receipts for successive comparisons at one candidate revision
+- **WHEN** a maintainer previews or refreshes the index after an older projection is restored
+- **THEN** the current comparison must follow corroborated original run identities and their publication order, across every supported verification phase
+- **AND** conflicting or missing ordering evidence requires recovery before publication
+- **AND** a present but invalid activation identity blocks publication
+- **AND** navigation and the index use the configured Change root to distinguish active work from its archive child
+
 ### Requirement: REQ-WORKFLOW-013 Path-triggered project document checks
 
 The local check SHALL use the actual Git comparison to run an eligible project delivery command when a changed path matches its reviewed `also_on_paths` registration. The check SHALL accept only explicit repository file paths and SHALL retain normal Change routing, scope constraints and delivery obligations.

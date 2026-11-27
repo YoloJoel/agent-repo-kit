@@ -1,6 +1,5 @@
 CAPABILITY_INDEX_START = b"<!-- ark:capability-index:start"
 CAPABILITY_INDEX_END = b"<!-- ark:capability-index:end -->"
-RUN_ID = re.compile(r"[0-9]{8}T[0-9]{6}-[a-f0-9]{8}")
 CHECK_DIGEST = re.compile(r"[0-9a-f]{64}")
 
 
@@ -420,11 +419,11 @@ def capability_index_delivery_attempt(root, p, run, report, mirrors, artifacts):
     return attempt
 
 
-def capability_index_archived_deliveries(root, directories, accepted):
+def capability_index_archived_deliveries(root, p, directories, accepted):
     """Locate historical run boundaries from published or independently mirrored evidence."""
     archived = {}
     for directory in directories:
-        if directory.parent.name != "archive":
+        if not change_is_archived(root, p, directory):
             continue
         change = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name)
         if change in archived:
@@ -462,7 +461,7 @@ def capability_index_local_runs(root, p, host_input, accepted):
     directory = safe(root, ".ai/runtime/runs")
     runs, bound = [], []
     directories = change_directories(root, p, archived=True)
-    active = {path.name: path for path in directories if path.parent.name != "archive"}
+    active = {path.name: path for path in directories if not change_is_archived(root, p, path)}
     archived = None
     mirrors = {}
     for change, path in active.items():
@@ -495,7 +494,7 @@ def capability_index_local_runs(root, p, host_input, accepted):
                 continue
             if phase == "delivery":
                 if archived is None:
-                    archived = capability_index_archived_deliveries(root, directories, accepted)
+                    archived = capability_index_archived_deliveries(root, p, directories, accepted)
                 if capability_index_is_archived_delivery(report, run, archived):
                     continue
         selected = capability_index_baseline_scope(report, run, result, artifacts)
@@ -685,26 +684,15 @@ def capability_index_merge_base(root, ref, head):
 
 
 def capability_index_recorded_base(root, directory, change, head):
-    try:
-        receipt = safe(root, (directory / "verification.json").relative_to(root).as_posix()).read_bytes()
-        report = document_policy_json(receipt)
-        require_policy_schema(report)
-        run = report.get("run_id")
-        base = report.get("base")
-        if (not isinstance(run, str) or not RUN_ID.fullmatch(run)
-                or report.get("phase") not in ("structure", "ready", "delivery")
-                or report.get("change") != change or report.get("source_ref") != head
-                or not isinstance(base, str) or not base):
-            return None
-        if safe(root, f".ai/runtime/runs/{run}/result.json").read_bytes() != receipt:
-            return None
-    except (KitError, OSError, ValueError):
+    report = current_verification_comparison(root, directory, change, head)
+    base = report.get("base")
+    if not isinstance(base, str) or not base:
         return None
     comparison = capability_index_merge_base(root, base, head)
     if "comparison_ref" in report:
         return comparison if report["comparison_ref"] == comparison else None
     # Legacy receipts can prove an immutable commit, but did not pin moving refs.
-    return comparison if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", base) else None
+    return comparison if valid_capability_revision(base) else None
 
 
 def capability_index_comparison(root, p, head, base):
@@ -715,7 +703,7 @@ def capability_index_comparison(root, p, head, base):
     if not head:
         return explicit
     try:
-        change = active(root)
+        change = active(root, require_identity=True)
         if change is None:
             return explicit
         if not isinstance(change, str):
@@ -723,7 +711,7 @@ def capability_index_comparison(root, p, head, base):
         directory, _ = change_at(root, p, change)
     except (OSError, ValueError, AttributeError, KitError) as exc:
         raise KitError(f"Cannot identify the active Change comparison. {hint} {exc}") from exc
-    if directory.parent.name == "archive":
+    if change_is_archived(root, p, directory):
         return explicit
     recorded = capability_index_recorded_base(root, directory, change, head)
     if explicit and recorded and explicit != recorded:
@@ -795,7 +783,7 @@ def capability_index_write(root, p, host, rows, registered, *, bound_checks, bas
     replacement = raw[:begin] + newline * gap + newline.join((marker, body.replace(b"\n", newline) + CAPABILITY_INDEX_END, b"")) + raw[end:]
     if replacement == raw:
         return False, None
-    with lock(root):
+    with lock(root, "verification"), lock(root):
         if policy_at(root) != p:
             raise KitError("Policy changed while rendering the capability index; rerun the refresh")
         capability_index_require_document_host(host, capability_index_document_checks(root, p, host, base))
@@ -941,7 +929,7 @@ def capability_index(root, p, write=False, base=None):
     work = {"ambiguous": work["ambiguous"], "overlaps": work["overlaps"],
             "candidates": [{"id": item["id"], "path": item["path"], "files": item["files"],
                             "next": f"{item['path']}/tasks.md"}
-                           for item in work["candidates"] if "/archive/" not in item["path"]]}
+                           for item in work["candidates"] if not change_is_archived(root, p, root / item["path"])]}
     changed, message = False, None
     if write:
         changed, message = capability_index_write(root, p, host, rows, registered, bound_checks=bound_checks, base=base,

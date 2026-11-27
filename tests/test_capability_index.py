@@ -303,6 +303,119 @@ raise SystemExit(0 if passed else 1)
         self.assertTrue(self.index("--write", "--base", clean)["changed"])
         self.assertFalse(self.index("--write", "--base", clean)["changed"])
 
+    def comparison_fixture(self, changes="openspec/changes"):
+        host = "manual/route-policy.md"
+        original = b"# Native routing rules\r\nallow=true\r\n"
+        self.write(host, original)
+        self.init("--path", "capability_index=" + host, "--path", "changes=" + changes)
+        self.register()
+        ordinary = self.read_json(".ai/policy.json")
+        older = self.commit("Ordinary policy")
+        bound = self.document_binding(self.read_json(".ai/policy.json"), host, original)
+        self.write_json(".ai/policy.json", bound)
+        reviewed = self.commit("Bind the native input")
+        self.git("switch", "-qc", "proposal")
+        self.write_json(".ai/policy.json", ordinary)
+        change = "route-input"
+        self.ark("change", "new", change, "--kind", "maintenance", "--scope", ".")
+        pointer = self.ark("change", "activate", change)["pointer"]
+        directory = f"{changes}/{change}"
+        for name in ("proposal.md", "design.md", "tasks.md"):
+            path = self.root / directory / name
+            path.write_text(path.read_text().replace("<!-- ARK:FILL -->", "Retain exact native validation inputs."))
+        head = self.commit("Propose a change to the registration")
+        return host, original, change, directory, pointer, head, older, reviewed
+
+    def test_comparison_uses_supported_phases_and_ordered_runtime_receipts(self):
+        host, original, change, directory, _, head, older, reviewed = self.comparison_fixture()
+        receipt = self.root / directory / "verification.json"
+        document = self.root / directory / "verify-report.md"
+
+        def verify(phase, base):
+            report = self.ark("verify", "--phase", phase, "--change", change, "--base", base, codes=(0, 1, 2))
+            self.assertEqual(report["source_ref"], head)
+            return report
+
+        previous = verify("structure", older)
+        retired_result = self.root / ".ai/runtime/runs" / previous["run_id"] / "result.json"
+        retired_document = document.read_bytes()
+        for phase in ("specification", "ready", "delivery", "specification"):
+            with self.subTest(phase=phase):
+                current = verify(phase, reviewed)
+                self.assertEqual(current["previous_verification_runs"], [previous["run_id"]])
+                if phase == "specification":
+                    self.assertEqual((current["status"], current["checks"]), ("PASS", []))
+                self.assert_document_host_protected(host, original)
+                self.assertIn("disagrees", self.index("--write", "--base", older, codes=(1,))["error"])
+                previous = current
+        newest_document = document.read_bytes()
+        latest_result = self.root / ".ai/runtime/runs" / current["run_id"] / "result.json"
+
+        # A valid older JSON mirror and edited timestamps cannot replace a later raw receipt.
+        retired = json.loads(retired_result.read_bytes())
+        retired["run_started"] = retired["run_finished"] = "2099-01-01T00:00:00+00:00"
+        retired_result.write_text(json.dumps(retired))
+        receipt.write_bytes(retired_result.read_bytes())
+        self.assertFalse(self.index()["changed"])
+        self.assert_document_host_protected(host, original, "--base", reviewed)
+        self.assertIn("disagrees", self.index("--write", "--base", older, codes=(1,))["error"])
+        for markdown, raw_present in ((retired_document, True), (newest_document, False)):
+            with self.subTest(raw_present=raw_present):
+                document.write_bytes(markdown)
+                if not raw_present:
+                    latest_result.unlink()
+                preview = self.index(codes=(2,))
+                self.assertIn("latest verification receipt", preview["findings"][-1]["message"])
+                self.assertIn("latest verification receipt", self.index("--write", "--base", older, codes=(1,))["error"])
+                self.assertEqual((self.root / host).read_bytes(), original)
+                self.run_command(sys.executable, "native/verify_rules.py")
+
+        # A fresh authorized verification can deliberately choose another base.
+        verify("specification", older)
+        separate = "manual/independent/route-policy.md"
+        self.write(separate, "# Independent entrance\n")
+        policy = self.read_json(".ai/policy.json")
+        policy["paths"]["capability_index"] = separate
+        self.write_json(".ai/policy.json", policy)
+        self.assertTrue(self.index("--write", "--base", older)["changed"])
+        self.assertFalse(self.index("--write", "--base", older)["changed"])
+        self.assertEqual((self.root / host).read_bytes(), original)
+
+    def test_mapped_archive_root_keeps_active_navigation_execution_and_pointer_identity(self):
+        changes = "native/archive"
+        host, original, change, directory, pointer, _, older, reviewed = self.comparison_fixture(changes)
+        run = self.ark("verify", "--phase", "delivery", "--change", change, "--base", reviewed,
+                       "--check", "check-a", codes=(0, 1, 2))
+        self.assertTrue(any(check.get("name") == "check-a" and check.get("command_status") == "PASS"
+                            for check in run["checks"]))
+        self.assertEqual(self.ark("context")["active_change"], change)
+        projection = self.index()
+        self.assertEqual(projection["rows"][0]["latest_execution"]["run_id"], run["run_id"])
+        self.assertEqual(projection["rows"][0]["latest_execution"]["change"], change)
+        self.assertIn(directory, {item["path"] for item in projection["work"]["candidates"]})
+        self.assert_document_host_protected(host, original)
+
+        valid = self.read_json(pointer)
+        for mutation in ({k: v for k, v in valid.items() if k != "change"},
+                         {**valid, "session": "other"}, {**valid, "branch": "other"}):
+            self.write_json(pointer, mutation)
+            preview = self.index(codes=(2,))
+            self.assertFalse(preview["changed"])
+            self.assertIn("pointer", preview["findings"][-1]["message"])
+            self.assertIn("pointer", self.index("--write", "--base", older, codes=(1,))["error"])
+            self.assertEqual((self.root / host).read_bytes(), original)
+        self.write_json(pointer, valid)
+        self.run_command(sys.executable, "native/verify_rules.py")
+
+        target = self.root / changes / "archive" / "2026-11-27-route-input"
+        target.parent.mkdir()
+        (self.root / directory).rename(target)
+        archived = self.index()
+        self.assertIsNone(self.ark("context")["active_change"])
+        self.assertEqual(archived["work"]["candidates"], [])
+        self.assertNotEqual(archived["rows"][0]["candidate"].get("run_id"), run["run_id"])
+        self.assertEqual((self.root / host).read_bytes(), original)
+
     def test_document_binding_added_during_render_is_rechecked_before_publication(self):
         from agent_repo_kit import core
 

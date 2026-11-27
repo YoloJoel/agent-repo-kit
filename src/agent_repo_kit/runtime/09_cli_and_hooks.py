@@ -3,13 +3,13 @@ def context(root, p, session="default"):
     declared = active(root, session)
     change = None
     if not selection["ambiguous"]:
-        candidates = [item for item in selection["candidates"] if "/archive/" not in item["path"]]
+        candidates = [item for item in selection["candidates"] if not change_is_archived(root, p, root / item["path"])]
         if len(candidates) == 1:
             change = candidates[0]["id"]
         elif declared:
             try:
                 directory, metadata = change_at(root, p, declared)
-                if directory.parent.name != "archive" and metadata.get("state") != "complete" and not candidates:
+                if not change_is_archived(root, p, directory) and metadata.get("state") != "complete" and not candidates:
                     change = declared
             except KitError:
                 pass
@@ -262,7 +262,7 @@ def ci_verify(root, p, base, local=False, documents=None):
                 row.update(performance=report["performance"], fingerprint=report["fingerprint"])
             if "inherited_consumers" in report:
                 row["inherited_consumers"] = report["inherited_consumers"]
-            if report["status"] == "PASS" and report.get("consumer_original_sha256") and directory.parent.name != "archive":
+            if report["status"] == "PASS" and report.get("consumer_original_sha256") and not change_is_archived(root, p, directory):
                 handled_drift.update(tuple(item["old"]) for item in report["consumer_transitions"])
             results.append(row)
     for consumer, case, identity in sorted(drift.keys() - handled_drift):
@@ -574,7 +574,7 @@ def parser():
             item.add_argument("--reviewer", required=True)
             item.add_argument("--method", choices=["native", "reviewed"], default="reviewed")
     verify_parser = sub.add_parser("verify")
-    verify_parser.add_argument("--phase", choices=["structure", "specification", "ready", "delivery"], default="structure")
+    verify_parser.add_argument("--phase", choices=VERIFICATION_PHASES, default="structure")
     verify_parser.add_argument("--change")
     verify_parser.add_argument("--base")
     verify_parser.add_argument("--check", action="append", dest="selected")
