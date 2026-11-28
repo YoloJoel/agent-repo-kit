@@ -1,0 +1,889 @@
+{
+  "actual_distributions": {
+    "candidate": {
+      "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+      "revision": "5b85b60260ed36af5f8a19453e179a92f48c3a29",
+      "skills": [
+        "baseline-repo",
+        "initialize-repo",
+        "optimize-performance"
+      ],
+      "version": "0.4.0-rc.13",
+      "wheel_sha256": "642fb5f5fbd2f939ac3ed8cc91ce88d01e90056db83c3ec4ea44efbd8925769e"
+    },
+    "marketplace": {
+      "kernel_sha256": "33ecf46319adbe46df4dbd443104bdf1c146a7cfc65956c0ee05dc3334ba5d46",
+      "revision": "ed21df0fa4ec8c8f4e177bb67cd83b999217fdad",
+      "skills": [
+        "baseline-repo",
+        "initialize-repo"
+      ],
+      "version": "0.4.0-rc.13",
+      "wheel_sha256": "520266c805130d5676ffee2561a7e894bda88cd7f8e33143b06971045f8ca9c8"
+    }
+  },
+  "agreement": {
+    "absolute_limit": 12,
+    "collector_only_input": "fixtures/measurement-load.json",
+    "id": "batch-budget",
+    "metric": "digest-operations",
+    "relative_max_regression_pct": 25,
+    "repetitions": 3,
+    "unit": "calls"
+  },
+  "driver_revision": "1e10a71a12d9f875305b17bd3b3262cdcf995423",
+  "environment": {
+    "native_openspec": {
+      "executable_sha256": "ca136f0e9fd4951dcf93d8ed729ebc97b2d97d3980cd9dc9d42fc80e32e797c6",
+      "explicit_env": "ARK_I2_NATIVE_OPENSPEC",
+      "version": "2.0.0"
+    },
+    "platform": "Linux x86_64",
+    "python": "3.12.14"
+  },
+  "evidence": {
+    "acceptance": {
+      "file_id": "file_000000006dbc81fdba01be474d70e65c",
+      "file_name": "kit-i5-relative-acceptance.zip",
+      "library_file_id": "libfile_fde3_f-65fa7af650f48191bed80acb7a847e03_e4612d552810819199b55b040f849b3a",
+      "sha256": "cf2353a9eea4e31f939f6f1eb58f22f381d90b1e49a98e43a4997fce54e7f214",
+      "size": 4631877
+    },
+    "acceptance_manifest_count": 320,
+    "consumer_git_members": {
+      "skill": "consumer-objects/skill/consumer.bundle",
+      "wheel": "consumer-objects/wheel/consumer.bundle"
+    },
+    "relative_recomputation_member": "recompute-from-raw.log",
+    "restored_pre_upgrade_consumer_checkpoints": 2,
+    "unscoped_deletion": {
+      "file_id": "file_00000000d9e081fda6baed49216047b6",
+      "file_name": "kit-i5-relative-red.zip",
+      "library_file_id": "libfile_fde3_f-67dbc4f30c188191a78e888bb4dcc096_e4612d552810819199b55b040f849b3a",
+      "sha256": "1bbab3214380bd1f5223aad183300a8995b480413e23647d1d07971599f09525",
+      "size": 1427985
+    },
+    "validation": {
+      "file_id": "file_0000000074c881fda020536e623077df",
+      "file_name": "kit-i5-relative-validation.zip",
+      "library_file_id": "libfile_fde3_f-7201067e79588191b98d9783e919cc41_e4612d552810819199b55b040f849b3a",
+      "sha256": "188ed80fb309773e7baff12624f6e1a022f56b9578e09fe9c9d85bd2b0dfb757",
+      "size": 2028809
+    },
+    "verified_pre_upgrade": {
+      "file_id": "file_00000000d9b481fd8cd96ef74b56dd25",
+      "file_name": "kit-i5-relative-pre-upgrade-confirmed.zip",
+      "library_file_id": "libfile_fde3_f-a53ee294e4c88191bd4ef6b5c0ccead7_e4612d552810819199b55b040f849b3a",
+      "sha256": "c9384a1f0fbd19e2f8247e5c6a21f9e38c6159ff0159a6134e7422dc8792b535",
+      "size": 1347816
+    }
+  },
+  "installed_entry_points": {
+    "skill": {
+      "comparison": "3255ddeff4e929d999d0f5037ec62448e50cc38c",
+      "contract_sha256": "6c26a6e1ab0418b852dfa81c6a24c889f64307c386328226f4ae5deb4fca4cbb",
+      "delivery": {
+        "baseline": {
+          "run_id": "20261128T043131-45dbf369",
+          "sha256": "a4a867d239a3d1572c8f88b7c9f84f4a85c244324bea3742caf568bed75fb224",
+          "snapshot": "docs/compat-evidence/performance/a4a867d239a3d1572c8f88b7c9f84f4a85c244324bea3742caf568bed75fb224.json",
+          "source_ref": "3255ddeff4e929d999d0f5037ec62448e50cc38c"
+        },
+        "business_case": [
+          {
+            "id": "batch-output",
+            "status": "PASS"
+          }
+        ],
+        "business_report": {
+          "path": ".ai/runtime/runs/20261128T043134-85ab9fdd/business.cases.json",
+          "sha256": "f2ae8cbc6d919d76c42ab9ca59bb0b0e79432448e4ef31729de3d222dc0a4584"
+        },
+        "command_member": "skill/commands/relative-delivery/command.json",
+        "exit_code": 0,
+        "findings": [],
+        "metric": {
+          "absolute": {
+            "limit": 12,
+            "status": "PASS",
+            "value": 3
+          },
+          "aggregate": "max",
+          "baseline_absolute": {
+            "limit": 12,
+            "status": "PASS",
+            "value": 6
+          },
+          "boundary": "complete batch",
+          "denominator": "fixed offered batch",
+          "direction": "lower",
+          "name": "digest-operations",
+          "relative": {
+            "limit_pct": 25,
+            "original": 6,
+            "regression_pct": -50.0,
+            "status": "PASS"
+          },
+          "required": true,
+          "status": "PASS",
+          "unit": "calls",
+          "value": 3
+        },
+        "persisted_fingerprint": "159e0d6a3c40d3aaad3d11c2fa7f2d51326d3cb55288b63504cbbd780027cdde",
+        "persisted_source_ref": "14d50f697665a25dbe24095d3b9f9b242cdada65",
+        "raw": {
+          "path": ".ai/runtime/runs/20261128T043134-85ab9fdd/performance-batch-budget.json",
+          "run_id": "20261128T043134-85ab9fdd",
+          "sha256": "a87a7938dd93c1d5c267a8870c7ebfd3853ea62181be17153e6b58cfc46459ec"
+        },
+        "result_member": "skill/confirmed-original/.ai/runtime/runs/20261128T043134-85ab9fdd/result.json",
+        "result_sha256": "e4061e84999b577929030f47711ccf196f26ce48d46ab0dc2cff33ec49d30234",
+        "run_id": "20261128T043134-85ab9fdd",
+        "sample_count": 3,
+        "samples": [
+          3,
+          3,
+          3
+        ],
+        "status": "PASS"
+      },
+      "missing_collector_input": {
+        "business_case": [
+          {
+            "id": "batch-output",
+            "status": "PASS"
+          }
+        ],
+        "business_report": {
+          "path": ".ai/runtime/runs/20261128T043135-b2190929/business.cases.json",
+          "sha256": "b88c135ad8f63fb5e54a545db31258a2cf0d5f19ce91d668d2c0dc39ce1337f6"
+        },
+        "command_member": "skill/commands/relative-missing-collector-input/command.json",
+        "diagnostic": "Performance agreement batch-budget needs real input files and an identifiable authority clause",
+        "exit_code": 2,
+        "findings": [],
+        "persisted_fingerprint": "fe62661ec5927fb6b2c7d50bd967c3614a6863636bdef9e75d00bc799ec10d4e",
+        "persisted_source_ref": "14d50f697665a25dbe24095d3b9f9b242cdada65",
+        "result_member": "skill/confirmed-original/.ai/runtime/runs/20261128T043135-b2190929/result.json",
+        "result_sha256": "d86728b8b348ae6aabb312ec6242631cb9fb780f2b0e3f2422f5a058769eb1e4",
+        "run_id": "20261128T043135-b2190929",
+        "sample_count": 0,
+        "status": "PENDING"
+      },
+      "missing_original": {
+        "business_case": [
+          {
+            "id": "batch-output",
+            "status": "PASS"
+          }
+        ],
+        "business_report": {
+          "path": ".ai/runtime/runs/20261128T043129-c7501685/business.cases.json",
+          "sha256": "508c3cc845d223e2c6da5c268bf06994439d87383851f463172e6437466ce979"
+        },
+        "command_member": "skill/commands/relative-missing-original/command.json",
+        "diagnostic": "No original snapshot recorded. Run ready on the confirmed original to freeze the agreement.",
+        "exit_code": 2,
+        "findings": [
+          "baseline-anchor"
+        ],
+        "persisted_fingerprint": "348d9ce96ef038d35451e3d978b06b50b591467104b51f74e9dcc0bb6b59fa24",
+        "persisted_source_ref": "3255ddeff4e929d999d0f5037ec62448e50cc38c",
+        "result_member": "skill/consumer/.ai/runtime/runs/20261128T043129-c7501685/result.json",
+        "result_sha256": "3c8df0ddd2981efd53e4ae4eca237a8b98813ad4552305476161aeca794a80d2",
+        "run_id": "20261128T043129-c7501685",
+        "sample_count": 0,
+        "status": "PENDING"
+      },
+      "old_business_pass": {
+        "command_member": "skill/commands/old-mixed-check/command.json",
+        "exit_code": 0,
+        "performance": "NOT_RUN",
+        "preserved_run_files": {
+          ".ai/runtime/runs/20261128T043054-403c7989/business.cases.json": "c9804992a91b58a38a321312e63f4daf4682f32a1de11208ab9dec021a12f352",
+          ".ai/runtime/runs/20261128T043054-403c7989/business.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          ".ai/runtime/runs/20261128T043054-403c7989/result.json": "4a6739cca2a83d68074f67a0aa0ba435b6ce81d57ebf563f5ae993244a159c23",
+          ".ai/runtime/runs/20261128T043054-c342b737/inputs.json": "1247148427f31a9cedff757feb1cef1eb2f4a49ae103ae7456baab7036459d91",
+          ".ai/runtime/runs/20261128T043054-c342b737/measure.log": "627a25594231fb43fa160b4712183be666edaed1ea8dc64c1a8d742a7c2c46c7",
+          ".ai/runtime/runs/20261128T043054-c342b737/result.json": "1bc811b36c55d80c5d9e9ace905832ea726efe489fbff556b88c62614103b0e2"
+        },
+        "result_member": "skill/consumer/.ai/runtime/runs/20261128T043054-403c7989/result.json",
+        "run_id": "20261128T043054-403c7989",
+        "sample_count": 0,
+        "status": "PASS"
+      },
+      "original": {
+        "baseline": {
+          "run_id": "20261128T043131-45dbf369",
+          "sha256": "a4a867d239a3d1572c8f88b7c9f84f4a85c244324bea3742caf568bed75fb224",
+          "snapshot": "docs/compat-evidence/performance/a4a867d239a3d1572c8f88b7c9f84f4a85c244324bea3742caf568bed75fb224.json",
+          "source_ref": "3255ddeff4e929d999d0f5037ec62448e50cc38c"
+        },
+        "business_case": [
+          {
+            "id": "batch-output",
+            "status": "PASS"
+          }
+        ],
+        "business_report": {
+          "path": ".ai/runtime/runs/20261128T043131-45dbf369/business.cases.json",
+          "sha256": "b7454676952b477bc89ad94e8f1c2abc54888756d014e0fecd68b7c6d5400bde"
+        },
+        "command_member": "skill/commands/relative-current-ready/command.json",
+        "exit_code": 0,
+        "findings": [],
+        "metric": {
+          "aggregate": "max",
+          "baseline_absolute": {
+            "limit": 12,
+            "status": "PASS",
+            "value": 6
+          },
+          "boundary": "complete batch",
+          "denominator": "fixed offered batch",
+          "direction": "lower",
+          "name": "digest-operations",
+          "required": true,
+          "status": "PASS",
+          "unit": "calls",
+          "value": 6
+        },
+        "persisted_fingerprint": "fdff3203c0c11172eeefd8620d8b8c283c2b7b89fb5d5493cd629c8d075d37e2",
+        "persisted_source_ref": "3255ddeff4e929d999d0f5037ec62448e50cc38c",
+        "raw": {
+          "path": ".ai/runtime/runs/20261128T043131-45dbf369/performance-batch-budget.json",
+          "run_id": "20261128T043131-45dbf369",
+          "sha256": "40d2ea0e247615e85f19cc14fe0220a3e1f217f80f595dbf71bd734c911564d7"
+        },
+        "result_member": "skill/confirmed-original/.ai/runtime/runs/20261128T043131-45dbf369/result.json",
+        "result_sha256": "0c4bdc072f262c8a51d94cb21a21d22732e3bc2d11daed94853aad9c1f0759ef",
+        "run_id": "20261128T043131-45dbf369",
+        "sample_count": 3,
+        "samples": [
+          6,
+          6,
+          6
+        ],
+        "status": "PASS"
+      },
+      "over_budget": {
+        "baseline": {
+          "run_id": "20261128T043131-45dbf369",
+          "sha256": "a4a867d239a3d1572c8f88b7c9f84f4a85c244324bea3742caf568bed75fb224",
+          "snapshot": "docs/compat-evidence/performance/a4a867d239a3d1572c8f88b7c9f84f4a85c244324bea3742caf568bed75fb224.json",
+          "source_ref": "3255ddeff4e929d999d0f5037ec62448e50cc38c"
+        },
+        "business_case": [
+          {
+            "id": "batch-output",
+            "status": "PASS"
+          }
+        ],
+        "business_report": {
+          "path": ".ai/runtime/runs/20261128T043132-7194aaab/business.cases.json",
+          "sha256": "d976530b07f29ba21f96df323223f84bbe944e5be21d2ae29266ea3b08d33e78"
+        },
+        "command_member": "skill/commands/relative-over-budget/command.json",
+        "exit_code": 1,
+        "findings": [],
+        "metric": {
+          "absolute": {
+            "limit": 12,
+            "status": "PASS",
+            "value": 9
+          },
+          "aggregate": "max",
+          "baseline_absolute": {
+            "limit": 12,
+            "status": "PASS",
+            "value": 6
+          },
+          "boundary": "complete batch",
+          "denominator": "fixed offered batch",
+          "direction": "lower",
+          "name": "digest-operations",
+          "relative": {
+            "limit_pct": 25,
+            "original": 6,
+            "regression_pct": 50.0,
+            "status": "FAIL"
+          },
+          "required": true,
+          "status": "FAIL",
+          "unit": "calls",
+          "value": 9
+        },
+        "persisted_fingerprint": "be1dadf528d24bda954c7f55fb18aac457f51018666dc117b87e18cdfbacf151",
+        "persisted_source_ref": "14d50f697665a25dbe24095d3b9f9b242cdada65",
+        "raw": {
+          "path": ".ai/runtime/runs/20261128T043132-7194aaab/performance-batch-budget.json",
+          "run_id": "20261128T043132-7194aaab",
+          "sha256": "a59cf5e997d0395b7913662adf74aa548ab8463ee56160c113d26e934cd82dfb"
+        },
+        "result_member": "skill/confirmed-original/.ai/runtime/runs/20261128T043132-7194aaab/result.json",
+        "result_sha256": "ab83124f7236f364556ff523a4de1c4aa1f8e2e32940eba344193b32c52caf00",
+        "run_id": "20261128T043132-7194aaab",
+        "sample_count": 3,
+        "samples": [
+          9,
+          9,
+          9
+        ],
+        "status": "FAIL"
+      },
+      "ready_commit": "14d50f697665a25dbe24095d3b9f9b242cdada65",
+      "restored_input": {
+        "baseline": {
+          "run_id": "20261128T043131-45dbf369",
+          "sha256": "a4a867d239a3d1572c8f88b7c9f84f4a85c244324bea3742caf568bed75fb224",
+          "snapshot": "docs/compat-evidence/performance/a4a867d239a3d1572c8f88b7c9f84f4a85c244324bea3742caf568bed75fb224.json",
+          "source_ref": "3255ddeff4e929d999d0f5037ec62448e50cc38c"
+        },
+        "business_case": [
+          {
+            "id": "batch-output",
+            "status": "PASS"
+          }
+        ],
+        "business_report": {
+          "path": ".ai/runtime/runs/20261128T043136-8dba754e/business.cases.json",
+          "sha256": "7bd3a3ab61b725de1e39542870b06df08191bc6feef02795912dfbd4a92591ff"
+        },
+        "command_member": "skill/commands/relative-restored-input/command.json",
+        "exit_code": 0,
+        "findings": [],
+        "metric": {
+          "absolute": {
+            "limit": 12,
+            "status": "PASS",
+            "value": 3
+          },
+          "aggregate": "max",
+          "baseline_absolute": {
+            "limit": 12,
+            "status": "PASS",
+            "value": 6
+          },
+          "boundary": "complete batch",
+          "denominator": "fixed offered batch",
+          "direction": "lower",
+          "name": "digest-operations",
+          "relative": {
+            "limit_pct": 25,
+            "original": 6,
+            "regression_pct": -50.0,
+            "status": "PASS"
+          },
+          "required": true,
+          "status": "PASS",
+          "unit": "calls",
+          "value": 3
+        },
+        "persisted_fingerprint": "159e0d6a3c40d3aaad3d11c2fa7f2d51326d3cb55288b63504cbbd780027cdde",
+        "persisted_source_ref": "14d50f697665a25dbe24095d3b9f9b242cdada65",
+        "raw": {
+          "path": ".ai/runtime/runs/20261128T043136-8dba754e/performance-batch-budget.json",
+          "run_id": "20261128T043136-8dba754e",
+          "sha256": "37610fe52bcac3360f421b6efeda9e1439f5123461aaa0b3c5a3a7168f3d0d43"
+        },
+        "result_member": "skill/confirmed-original/.ai/runtime/runs/20261128T043136-8dba754e/result.json",
+        "result_sha256": "7fa9137f1493f63137b5e564c6232224fd38faefcdd86d8f762571ed0fa7fc07",
+        "run_id": "20261128T043136-8dba754e",
+        "sample_count": 3,
+        "samples": [
+          3,
+          3,
+          3
+        ],
+        "status": "PASS"
+      },
+      "upgrade_command_member": "skill/commands/relative-explicit-upgrade/command.json",
+      "within_budget": {
+        "baseline": {
+          "run_id": "20261128T043131-45dbf369",
+          "sha256": "a4a867d239a3d1572c8f88b7c9f84f4a85c244324bea3742caf568bed75fb224",
+          "snapshot": "docs/compat-evidence/performance/a4a867d239a3d1572c8f88b7c9f84f4a85c244324bea3742caf568bed75fb224.json",
+          "source_ref": "3255ddeff4e929d999d0f5037ec62448e50cc38c"
+        },
+        "business_case": [
+          {
+            "id": "batch-output",
+            "status": "PASS"
+          }
+        ],
+        "business_report": {
+          "path": ".ai/runtime/runs/20261128T043133-153ac034/business.cases.json",
+          "sha256": "097c4e37fb2f07ec5eba09024b42e978337f2c7daf45b4fc71d25dd26acb060f"
+        },
+        "command_member": "skill/commands/relative-within-budget/command.json",
+        "exit_code": 0,
+        "findings": [],
+        "metric": {
+          "absolute": {
+            "limit": 12,
+            "status": "PASS",
+            "value": 3
+          },
+          "aggregate": "max",
+          "baseline_absolute": {
+            "limit": 12,
+            "status": "PASS",
+            "value": 6
+          },
+          "boundary": "complete batch",
+          "denominator": "fixed offered batch",
+          "direction": "lower",
+          "name": "digest-operations",
+          "relative": {
+            "limit_pct": 25,
+            "original": 6,
+            "regression_pct": -50.0,
+            "status": "PASS"
+          },
+          "required": true,
+          "status": "PASS",
+          "unit": "calls",
+          "value": 3
+        },
+        "persisted_fingerprint": "159e0d6a3c40d3aaad3d11c2fa7f2d51326d3cb55288b63504cbbd780027cdde",
+        "persisted_source_ref": "14d50f697665a25dbe24095d3b9f9b242cdada65",
+        "raw": {
+          "path": ".ai/runtime/runs/20261128T043133-153ac034/performance-batch-budget.json",
+          "run_id": "20261128T043133-153ac034",
+          "sha256": "69ffcc422e3be50cee585f17c8ea165a51e27edd7759c1476c999a6e64284f7b"
+        },
+        "result_member": "skill/confirmed-original/.ai/runtime/runs/20261128T043133-153ac034/result.json",
+        "result_sha256": "afa9b37df889236744de4704ff4b2b339a4eee19d14eb69b2ef640044e0674e7",
+        "run_id": "20261128T043133-153ac034",
+        "sample_count": 3,
+        "samples": [
+          3,
+          3,
+          3
+        ],
+        "status": "PASS"
+      }
+    },
+    "wheel": {
+      "comparison": "a4684003400905ea8a78fa828f673fbf7594c999",
+      "contract_sha256": "6c26a6e1ab0418b852dfa81c6a24c889f64307c386328226f4ae5deb4fca4cbb",
+      "delivery": {
+        "baseline": {
+          "run_id": "20261128T043140-1b383be0",
+          "sha256": "d2e7b5d6bd02d135d9db6eafea253c7cf90e5c351ac7554795928d04a5fa00ba",
+          "snapshot": "docs/compat-evidence/performance/d2e7b5d6bd02d135d9db6eafea253c7cf90e5c351ac7554795928d04a5fa00ba.json",
+          "source_ref": "a4684003400905ea8a78fa828f673fbf7594c999"
+        },
+        "business_case": [
+          {
+            "id": "batch-output",
+            "status": "PASS"
+          }
+        ],
+        "business_report": {
+          "path": ".ai/runtime/runs/20261128T043143-ccbabeef/business.cases.json",
+          "sha256": "61d53b0094c06d5e939db775f809eced86ca2677bb3be4add92e45fcc5b26aba"
+        },
+        "command_member": "wheel/commands/relative-delivery/command.json",
+        "exit_code": 0,
+        "findings": [],
+        "metric": {
+          "absolute": {
+            "limit": 12,
+            "status": "PASS",
+            "value": 3
+          },
+          "aggregate": "max",
+          "baseline_absolute": {
+            "limit": 12,
+            "status": "PASS",
+            "value": 6
+          },
+          "boundary": "complete batch",
+          "denominator": "fixed offered batch",
+          "direction": "lower",
+          "name": "digest-operations",
+          "relative": {
+            "limit_pct": 25,
+            "original": 6,
+            "regression_pct": -50.0,
+            "status": "PASS"
+          },
+          "required": true,
+          "status": "PASS",
+          "unit": "calls",
+          "value": 3
+        },
+        "persisted_fingerprint": "8e5fd87b25d1e940783a9c8508a0ffc42c4516053aa104e9609f1f3797d818d4",
+        "persisted_source_ref": "0dde9416500460c210db3496686e2f5a6b4da1f8",
+        "raw": {
+          "path": ".ai/runtime/runs/20261128T043143-ccbabeef/performance-batch-budget.json",
+          "run_id": "20261128T043143-ccbabeef",
+          "sha256": "f2fe7a8a36bb7bd51f2987a67ec29233b2d331e3e4fdde19abe3dd8c85fe4679"
+        },
+        "result_member": "wheel/confirmed-original/.ai/runtime/runs/20261128T043143-ccbabeef/result.json",
+        "result_sha256": "761118e4dcabc8240e4201a941f32b54490b2e85976bfd8052a68d5ad9d31bee",
+        "run_id": "20261128T043143-ccbabeef",
+        "sample_count": 3,
+        "samples": [
+          3,
+          3,
+          3
+        ],
+        "status": "PASS"
+      },
+      "missing_collector_input": {
+        "business_case": [
+          {
+            "id": "batch-output",
+            "status": "PASS"
+          }
+        ],
+        "business_report": {
+          "path": ".ai/runtime/runs/20261128T043144-c14a69ad/business.cases.json",
+          "sha256": "aee29a520d7ac3906ab49cd45579efc330589707374f6c4a47446d6e27cd3f61"
+        },
+        "command_member": "wheel/commands/relative-missing-collector-input/command.json",
+        "diagnostic": "Performance agreement batch-budget needs real input files and an identifiable authority clause",
+        "exit_code": 2,
+        "findings": [],
+        "persisted_fingerprint": "165be40b7b85add99c37720ffcd41d0ea8f7afb303d2c903509744423da006d4",
+        "persisted_source_ref": "0dde9416500460c210db3496686e2f5a6b4da1f8",
+        "result_member": "wheel/confirmed-original/.ai/runtime/runs/20261128T043144-c14a69ad/result.json",
+        "result_sha256": "c0e8333d1994b9042f7d3d28c5feb03ece6432ee79439495c46195c9a2649dac",
+        "run_id": "20261128T043144-c14a69ad",
+        "sample_count": 0,
+        "status": "PENDING"
+      },
+      "missing_original": {
+        "business_case": [
+          {
+            "id": "batch-output",
+            "status": "PASS"
+          }
+        ],
+        "business_report": {
+          "path": ".ai/runtime/runs/20261128T043138-c1a052e6/business.cases.json",
+          "sha256": "168915953a2dfaa4283c5a8558a267c0fd1c2fb07f79c19165ce0132419f74bf"
+        },
+        "command_member": "wheel/commands/relative-missing-original/command.json",
+        "diagnostic": "No original snapshot recorded. Run ready on the confirmed original to freeze the agreement.",
+        "exit_code": 2,
+        "findings": [
+          "baseline-anchor"
+        ],
+        "persisted_fingerprint": "fa90d2e75953c14fcae26c986aebcaa5756ca1a53d16ade998781d76baf2ee67",
+        "persisted_source_ref": "a4684003400905ea8a78fa828f673fbf7594c999",
+        "result_member": "wheel/consumer/.ai/runtime/runs/20261128T043138-c1a052e6/result.json",
+        "result_sha256": "3edcd0c4468f887aba94137d2ef54c0190cb82adc604ec1d1dd1ebdbf53bf49f",
+        "run_id": "20261128T043138-c1a052e6",
+        "sample_count": 0,
+        "status": "PENDING"
+      },
+      "old_business_pass": {
+        "command_member": "wheel/commands/old-mixed-check/command.json",
+        "exit_code": 0,
+        "performance": "NOT_RUN",
+        "preserved_run_files": {
+          ".ai/runtime/runs/20261128T043057-8b19a0fd/inputs.json": "414e8ae54fc324356641606b7936f9efbf120504b89da49886bca1e5c48f41d1",
+          ".ai/runtime/runs/20261128T043057-8b19a0fd/measure.log": "627a25594231fb43fa160b4712183be666edaed1ea8dc64c1a8d742a7c2c46c7",
+          ".ai/runtime/runs/20261128T043057-8b19a0fd/result.json": "8210ab2cf1abc5bbec6149190313c48ab9590184b758dfc36f3607e90c5d4996",
+          ".ai/runtime/runs/20261128T043057-db3d21b2/business.cases.json": "58f448461377cac9dc7d23909f3dc17a8fd4fc8152e9cae20355be48cf175895",
+          ".ai/runtime/runs/20261128T043057-db3d21b2/business.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          ".ai/runtime/runs/20261128T043057-db3d21b2/result.json": "58a513c33f78220d04edebfc247376185718d161b4240dbfdba5560d9650451f"
+        },
+        "result_member": "wheel/consumer/.ai/runtime/runs/20261128T043057-db3d21b2/result.json",
+        "run_id": "20261128T043057-db3d21b2",
+        "sample_count": 0,
+        "status": "PASS"
+      },
+      "original": {
+        "baseline": {
+          "run_id": "20261128T043140-1b383be0",
+          "sha256": "d2e7b5d6bd02d135d9db6eafea253c7cf90e5c351ac7554795928d04a5fa00ba",
+          "snapshot": "docs/compat-evidence/performance/d2e7b5d6bd02d135d9db6eafea253c7cf90e5c351ac7554795928d04a5fa00ba.json",
+          "source_ref": "a4684003400905ea8a78fa828f673fbf7594c999"
+        },
+        "business_case": [
+          {
+            "id": "batch-output",
+            "status": "PASS"
+          }
+        ],
+        "business_report": {
+          "path": ".ai/runtime/runs/20261128T043140-1b383be0/business.cases.json",
+          "sha256": "65c922508539354b558613f6e68b2984b4c110f76120baab7847ae774907bf1b"
+        },
+        "command_member": "wheel/commands/relative-current-ready/command.json",
+        "exit_code": 0,
+        "findings": [],
+        "metric": {
+          "aggregate": "max",
+          "baseline_absolute": {
+            "limit": 12,
+            "status": "PASS",
+            "value": 6
+          },
+          "boundary": "complete batch",
+          "denominator": "fixed offered batch",
+          "direction": "lower",
+          "name": "digest-operations",
+          "required": true,
+          "status": "PASS",
+          "unit": "calls",
+          "value": 6
+        },
+        "persisted_fingerprint": "052d56431d7a3b1c5f70292ce06f615ae2d3d2b4a1c9323b55da9aa296fa34e7",
+        "persisted_source_ref": "a4684003400905ea8a78fa828f673fbf7594c999",
+        "raw": {
+          "path": ".ai/runtime/runs/20261128T043140-1b383be0/performance-batch-budget.json",
+          "run_id": "20261128T043140-1b383be0",
+          "sha256": "2bd22c54e291b4c4553806c497f9c992ccf95410d6d6315b073d9c52ef9d8f91"
+        },
+        "result_member": "wheel/confirmed-original/.ai/runtime/runs/20261128T043140-1b383be0/result.json",
+        "result_sha256": "03321ae3e3f07a52af44e83afeaa5829abcdb8fa3d17301cffef07dc032ab7c5",
+        "run_id": "20261128T043140-1b383be0",
+        "sample_count": 3,
+        "samples": [
+          6,
+          6,
+          6
+        ],
+        "status": "PASS"
+      },
+      "over_budget": {
+        "baseline": {
+          "run_id": "20261128T043140-1b383be0",
+          "sha256": "d2e7b5d6bd02d135d9db6eafea253c7cf90e5c351ac7554795928d04a5fa00ba",
+          "snapshot": "docs/compat-evidence/performance/d2e7b5d6bd02d135d9db6eafea253c7cf90e5c351ac7554795928d04a5fa00ba.json",
+          "source_ref": "a4684003400905ea8a78fa828f673fbf7594c999"
+        },
+        "business_case": [
+          {
+            "id": "batch-output",
+            "status": "PASS"
+          }
+        ],
+        "business_report": {
+          "path": ".ai/runtime/runs/20261128T043141-81e22e11/business.cases.json",
+          "sha256": "4a05c46adc9bdc5e5d0ee0359db674c9072d5e5cdec36a6739994deee52a70a7"
+        },
+        "command_member": "wheel/commands/relative-over-budget/command.json",
+        "exit_code": 1,
+        "findings": [],
+        "metric": {
+          "absolute": {
+            "limit": 12,
+            "status": "PASS",
+            "value": 9
+          },
+          "aggregate": "max",
+          "baseline_absolute": {
+            "limit": 12,
+            "status": "PASS",
+            "value": 6
+          },
+          "boundary": "complete batch",
+          "denominator": "fixed offered batch",
+          "direction": "lower",
+          "name": "digest-operations",
+          "relative": {
+            "limit_pct": 25,
+            "original": 6,
+            "regression_pct": 50.0,
+            "status": "FAIL"
+          },
+          "required": true,
+          "status": "FAIL",
+          "unit": "calls",
+          "value": 9
+        },
+        "persisted_fingerprint": "768919b6be549afd971a649452f0892c016297b4f59db1ac0d4de9bcefddf836",
+        "persisted_source_ref": "0dde9416500460c210db3496686e2f5a6b4da1f8",
+        "raw": {
+          "path": ".ai/runtime/runs/20261128T043141-81e22e11/performance-batch-budget.json",
+          "run_id": "20261128T043141-81e22e11",
+          "sha256": "727d7b5e974a928f6dbd457f4493a14761ac2a4663411bfdfda5813d51cf6987"
+        },
+        "result_member": "wheel/confirmed-original/.ai/runtime/runs/20261128T043141-81e22e11/result.json",
+        "result_sha256": "8f3864eb726f377b35e3cb87f0afbce2c4ead2f3eecb59d61a2ddf0f39628489",
+        "run_id": "20261128T043141-81e22e11",
+        "sample_count": 3,
+        "samples": [
+          9,
+          9,
+          9
+        ],
+        "status": "FAIL"
+      },
+      "ready_commit": "0dde9416500460c210db3496686e2f5a6b4da1f8",
+      "restored_input": {
+        "baseline": {
+          "run_id": "20261128T043140-1b383be0",
+          "sha256": "d2e7b5d6bd02d135d9db6eafea253c7cf90e5c351ac7554795928d04a5fa00ba",
+          "snapshot": "docs/compat-evidence/performance/d2e7b5d6bd02d135d9db6eafea253c7cf90e5c351ac7554795928d04a5fa00ba.json",
+          "source_ref": "a4684003400905ea8a78fa828f673fbf7594c999"
+        },
+        "business_case": [
+          {
+            "id": "batch-output",
+            "status": "PASS"
+          }
+        ],
+        "business_report": {
+          "path": ".ai/runtime/runs/20261128T043145-ef6af9a3/business.cases.json",
+          "sha256": "47d50ef7e231e07adc9a8fa0ac567e54f94110aceea17a85f5b9de5f2c8b3c1d"
+        },
+        "command_member": "wheel/commands/relative-restored-input/command.json",
+        "exit_code": 0,
+        "findings": [],
+        "metric": {
+          "absolute": {
+            "limit": 12,
+            "status": "PASS",
+            "value": 3
+          },
+          "aggregate": "max",
+          "baseline_absolute": {
+            "limit": 12,
+            "status": "PASS",
+            "value": 6
+          },
+          "boundary": "complete batch",
+          "denominator": "fixed offered batch",
+          "direction": "lower",
+          "name": "digest-operations",
+          "relative": {
+            "limit_pct": 25,
+            "original": 6,
+            "regression_pct": -50.0,
+            "status": "PASS"
+          },
+          "required": true,
+          "status": "PASS",
+          "unit": "calls",
+          "value": 3
+        },
+        "persisted_fingerprint": "8e5fd87b25d1e940783a9c8508a0ffc42c4516053aa104e9609f1f3797d818d4",
+        "persisted_source_ref": "0dde9416500460c210db3496686e2f5a6b4da1f8",
+        "raw": {
+          "path": ".ai/runtime/runs/20261128T043145-ef6af9a3/performance-batch-budget.json",
+          "run_id": "20261128T043145-ef6af9a3",
+          "sha256": "232835f23786888e6b1ad7bba6221fcf2c8a39e18969b04a6b01dc7a1f65455c"
+        },
+        "result_member": "wheel/confirmed-original/.ai/runtime/runs/20261128T043145-ef6af9a3/result.json",
+        "result_sha256": "61c69b0d655ca9324510780ae3317ea0bb0040ff9e53e2e20a1924687dc36a16",
+        "run_id": "20261128T043145-ef6af9a3",
+        "sample_count": 3,
+        "samples": [
+          3,
+          3,
+          3
+        ],
+        "status": "PASS"
+      },
+      "upgrade_command_member": "wheel/commands/relative-explicit-upgrade/command.json",
+      "within_budget": {
+        "baseline": {
+          "run_id": "20261128T043140-1b383be0",
+          "sha256": "d2e7b5d6bd02d135d9db6eafea253c7cf90e5c351ac7554795928d04a5fa00ba",
+          "snapshot": "docs/compat-evidence/performance/d2e7b5d6bd02d135d9db6eafea253c7cf90e5c351ac7554795928d04a5fa00ba.json",
+          "source_ref": "a4684003400905ea8a78fa828f673fbf7594c999"
+        },
+        "business_case": [
+          {
+            "id": "batch-output",
+            "status": "PASS"
+          }
+        ],
+        "business_report": {
+          "path": ".ai/runtime/runs/20261128T043142-65afb034/business.cases.json",
+          "sha256": "3f03832da9dc721f748dc4c37a67b4cb2d84a60aab4abc0a4151d96dddad46b8"
+        },
+        "command_member": "wheel/commands/relative-within-budget/command.json",
+        "exit_code": 0,
+        "findings": [],
+        "metric": {
+          "absolute": {
+            "limit": 12,
+            "status": "PASS",
+            "value": 3
+          },
+          "aggregate": "max",
+          "baseline_absolute": {
+            "limit": 12,
+            "status": "PASS",
+            "value": 6
+          },
+          "boundary": "complete batch",
+          "denominator": "fixed offered batch",
+          "direction": "lower",
+          "name": "digest-operations",
+          "relative": {
+            "limit_pct": 25,
+            "original": 6,
+            "regression_pct": -50.0,
+            "status": "PASS"
+          },
+          "required": true,
+          "status": "PASS",
+          "unit": "calls",
+          "value": 3
+        },
+        "persisted_fingerprint": "8e5fd87b25d1e940783a9c8508a0ffc42c4516053aa104e9609f1f3797d818d4",
+        "persisted_source_ref": "0dde9416500460c210db3496686e2f5a6b4da1f8",
+        "raw": {
+          "path": ".ai/runtime/runs/20261128T043142-65afb034/performance-batch-budget.json",
+          "run_id": "20261128T043142-65afb034",
+          "sha256": "73a1c8bcf31fe2f2ca7e8b34d1a3f9ffc027490676d1d4d45aa20dd72862de70"
+        },
+        "result_member": "wheel/confirmed-original/.ai/runtime/runs/20261128T043142-65afb034/result.json",
+        "result_sha256": "69102b51bb77abc147325dd2d5f01254cd08ff027f88c5899b57ff73f62c7e97",
+        "run_id": "20261128T043142-65afb034",
+        "sample_count": 3,
+        "samples": [
+          3,
+          3,
+          3
+        ],
+        "status": "PASS"
+      }
+    }
+  },
+  "kit_validation": {
+    "current_toolkit_strict": "PASS",
+    "distribution_consistency": "PASS",
+    "focused": {
+      "exit_code": 0,
+      "passed": 35
+    },
+    "full": {
+      "exit_code": 0,
+      "passed": 532
+    },
+    "prior_absolute_qualification_driver_both_install_entries": "PASS"
+  },
+  "not_run": [
+    "Actual Marketplace host and live model Skill discovery",
+    "Other operating systems and real consumer repositories",
+    "Shared evidence ownership and formal I4",
+    "GitHub CI, release and distribution publication",
+    "Repository-wide strict and simulated archive qualification",
+    "Full I5 qualification"
+  ],
+  "release_qualification": "FAIL_DO_NOT_PROMOTE",
+  "scope": "Public Marketplace-to-installed-candidate relative performance qualification using synthetic consumer repositories",
+  "scope_control": {
+    "aggregate_status": "FAIL",
+    "command_member": "skill/commands/relative-missing-collector-input/command.json",
+    "disposition": "Use an explicitly declared and reviewed fixture input to isolate the missing-collector-input gate.",
+    "entry_point": "skill",
+    "exit_code": 1,
+    "finding": "scope",
+    "performance_sample_count": 0,
+    "performance_status": "PENDING",
+    "run_id": "20261128T042934-a3c983c2",
+    "setup": "An exact scope entry also needs source review on the old READY path."
+  },
+  "toolkit_runtime_revision": "5b85b60260ed36af5f8a19453e179a92f48c3a29"
+}
