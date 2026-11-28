@@ -1,0 +1,348 @@
+{
+  "environment": {
+    "claude_code": "2.1.332",
+    "client_binary_sha256": "a2df1f41bb00250992926420d0063f89b127cb81abdd284dbefb80c50ff1d026",
+    "ordinary_check_openspec": "2.0.0",
+    "platform": "Linux x86_64",
+    "provisioning": {
+      "command": "bash official-install.sh 2.1.332",
+      "earlier_no_proxy_npm_metadata_exit": 1,
+      "native_install_exit": 0,
+      "script_sha256": "2c5506d110560bf618bbe88f678f2c2a0047c86a9c6585fc84976120b1de0b44"
+    }
+  },
+  "evidence": {
+    "pre_installer_checkpoint": {
+      "file_name": "kit-i5-claude-preflight-a8e41f3.bundle",
+      "library_file_id": "libfile_fde3_f-3fed3cd243408191a6908c125f506aab_e4612d552810819199b55b040f849b3a",
+      "sha256": "2bcbfe14b05caa4f9c8370c6f85cee65919f7fc3e6bc06562ebadfa0f86bb134",
+      "size": 3178304
+    },
+    "raw_evidence": {
+      "file_name": "kit-i5-claude-marketplace-evidence.zip",
+      "library_file_id": "libfile_fde3_f-8213544b674481919f9b4ca5bdb13532_e4612d552810819199b55b040f849b3a",
+      "sha256": "3656133472b2f7af1a97f189b8338f4301c13dfb732986a974319c6fb53c77aa",
+      "size": 2029051
+    },
+    "replay": [
+      "replay/replay_marketplace.py",
+      "replay/ordinary_change_from_installed_cache.py"
+    ],
+    "verified_manifest_entries": 242
+  },
+  "historical_evidence": {
+    "installer_job": {
+      "conclusion": "success",
+      "head_sha": "9530f1ada577a527c06efa7d2f28e0416e0da743",
+      "html_url": "https://github.com/YoloJoel/agent-repo-kit/actions/runs/45112299128/job/137487160053",
+      "id": 137487160053,
+      "name": "native-installers",
+      "run_id": 45112299128,
+      "status": "completed",
+      "steps": [
+        {
+          "conclusion": "success",
+          "name": "Set up job"
+        },
+        {
+          "conclusion": "success",
+          "name": "Run actions/checkout@v4"
+        },
+        {
+          "conclusion": "success",
+          "name": "Run actions/setup-node@v4"
+        },
+        {
+          "conclusion": "success",
+          "name": "Run actions/setup-python@v5"
+        },
+        {
+          "conclusion": "success",
+          "name": "Validate and install the pinned Claude Marketplace release"
+        },
+        {
+          "conclusion": "success",
+          "name": "Install standard Skills into an isolated project"
+        },
+        {
+          "conclusion": "success",
+          "name": "Install through the documented remote Git-ref source"
+        },
+        {
+          "conclusion": "success",
+          "name": "Qualify native OpenSpec lifecycle and local-only new-project evolution"
+        },
+        {
+          "conclusion": "success",
+          "name": "Run actions/upload-artifact@v4"
+        },
+        {
+          "conclusion": "success",
+          "name": "Post Run actions/setup-python@v5"
+        },
+        {
+          "conclusion": "success",
+          "name": "Post Run actions/setup-node@v4"
+        },
+        {
+          "conclusion": "success",
+          "name": "Post Run actions/checkout@v4"
+        },
+        {
+          "conclusion": "success",
+          "name": "Complete job"
+        }
+      ]
+    },
+    "phase_2_live_host": {
+      "claude_version": "2.1.226",
+      "file": "docs/evidence/quality-repair/phase2-live-hosts.json",
+      "kit_commit": "0bfa0af63df113289864f3ef3fa2cef6b162e0aa",
+      "scope": "Older --plugin-dir discovery, hooks and handoff"
+    }
+  },
+  "installation_transport": {
+    "boundaries": [
+      "No separately downloaded production catalog or checkout of the old published pin in this installer lane",
+      "No model prompt, credentials import, or live inference",
+      "Full network-payload accounting and byte auditing outside the manifest and Skill paths were not attempted"
+    ],
+    "catalog": "Local metadata only, under a separate temporary name",
+    "observed_cache": "Candidate repository checkout. Both manifests and the entire installed Skill file set were compared.",
+    "plugin": "Actual HTTPS Git clone, explicit depth-one SHA fetch and checkout from the public repository"
+  },
+  "not_run": [
+    "Live discovery and invocation of the current installed Skill",
+    "Live ordinary Change in an authorized model session",
+    "Other operating systems/hosts",
+    "Formal I4, full I5, GitHub CI and publication",
+    "Shared evidence ownership"
+  ],
+  "published_marketplace": {
+    "pin": "ed21df0fa4ec8c8f4e177bb67cd83b999217fdad",
+    "status": "unchanged",
+    "version": "0.4.0-rc.13"
+  },
+  "release_qualification": "FAIL_DO_NOT_PROMOTE",
+  "runs": {
+    "first": {
+      "git_commands": [
+        [
+          "clone",
+          "--depth",
+          "1",
+          "--recurse-submodules",
+          "--shallow-submodules",
+          "--no-checkout",
+          "--",
+          "https://github.com/YoloJoel/agent-repo-kit.git",
+          "<temporary install cache>"
+        ],
+        [
+          "fetch",
+          "--upload-pack=git-upload-pack",
+          "--depth",
+          "1",
+          "origin",
+          "a8e41f3950e8450c57fe36a27355b729b5de4047"
+        ],
+        [
+          "checkout",
+          "a8e41f3950e8450c57fe36a27355b729b5de4047"
+        ]
+      ],
+      "installed_entry": {
+        "cache_relative_to_profile": "plugins/cache/ark-i5-claude-a8e41f3-local/agent-repo-kit/0.4.0-rc.13",
+        "gitCommitSha": "a8e41f3950e8450c57fe36a27355b729b5de4047",
+        "identity": "agent-repo-kit@ark-i5-claude-a8e41f3-local",
+        "listed_enabled": true,
+        "listed_status": null,
+        "scope": "user",
+        "version": "0.4.0-rc.13"
+      },
+      "installer": {
+        "auth_status": {
+          "authMethod": "none",
+          "isolated_config": true,
+          "loggedIn": false
+        },
+        "auth_status_exit": 1,
+        "cache_entry_commit": "a8e41f3950e8450c57fe36a27355b729b5de4047",
+        "candidate": "a8e41f3950e8450c57fe36a27355b729b5de4047",
+        "candidate_tree": "14158856157272bb43a2d83b4249cd5746417d72",
+        "catalog": "ark-i5-claude-a8e41f3-local",
+        "claude_version": "2.1.332 (Claude Code)",
+        "client_binary_sha256": "a2df1f41bb00250992926420d0063f89b127cb81abdd284dbefb80c50ff1d026",
+        "installed_engine_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+        "installed_skills": [
+          "baseline-repo",
+          "initialize-repo",
+          "optimize-performance"
+        ],
+        "installer": "PASS",
+        "live_blocker": "No authorized model session in this isolated profile",
+        "live_ordinary_change_gate": "NOT_RUN",
+        "live_skill_discovery": "NOT_RUN",
+        "live_skill_invocation": "NOT_RUN",
+        "marketplace_add_exit": 0,
+        "marketplace_install_exit": 0,
+        "matched_git_blobs": 26,
+        "plugin_source": {
+          "sha": "a8e41f3950e8450c57fe36a27355b729b5de4047",
+          "source": "url",
+          "url": "https://github.com/YoloJoel/agent-repo-kit.git"
+        },
+        "published_pin": "ed21df0fa4ec8c8f4e177bb67cd83b999217fdad"
+      },
+      "ordinary_local_check": {
+        "absolute_limit": 6,
+        "base": "3c89d7bbdb27d48612a2d163451c0ed26bcfbaa0",
+        "binary_candidate": "a8e41f3950e8450c57fe36a27355b729b5de4047",
+        "expected_failure": {
+          "command_member": "first/ordinary/commands/ordinary-over-budget/command.json",
+          "exit_code": 1,
+          "findings": [],
+          "performance": "FAIL",
+          "raw_sample_member": "first/ordinary/runs/20261128T051017-87b53424/performance-batch-budget.json",
+          "run_id": "20261128T051017-87b53424",
+          "sample_sha256": "38a4ea1281fa32ecd37d837cce5358a012c613423fcecbeae3f9e64c02e51a14",
+          "samples": [
+            9,
+            9,
+            9
+          ]
+        },
+        "expected_pass": {
+          "command_member": "first/ordinary/commands/ordinary-within-budget/command.json",
+          "exit_code": 0,
+          "findings": [],
+          "performance": "PASS",
+          "raw_sample_member": "first/ordinary/runs/20261128T051018-b7b0f541/performance-batch-budget.json",
+          "run_id": "20261128T051018-b7b0f541",
+          "sample_sha256": "7d5cfd673ebb7c4068162cba0d957f9cd3405cbed19e27f01a1a6f11b06b4c1b",
+          "samples": [
+            3,
+            3,
+            3
+          ]
+        },
+        "host_model_session": "NOT_RUN",
+        "kind": "deterministic local check from verified Marketplace-installed bytes",
+        "specialist_skill_calls": 0,
+        "status": "PASS",
+        "vendored_kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3"
+      }
+    },
+    "fresh-replay": {
+      "git_commands": [
+        [
+          "clone",
+          "--depth",
+          "1",
+          "--recurse-submodules",
+          "--shallow-submodules",
+          "--no-checkout",
+          "--",
+          "https://github.com/YoloJoel/agent-repo-kit.git",
+          "<temporary install cache>"
+        ],
+        [
+          "fetch",
+          "--upload-pack=git-upload-pack",
+          "--depth",
+          "1",
+          "origin",
+          "a8e41f3950e8450c57fe36a27355b729b5de4047"
+        ],
+        [
+          "checkout",
+          "a8e41f3950e8450c57fe36a27355b729b5de4047"
+        ]
+      ],
+      "installed_entry": {
+        "cache_relative_to_profile": "plugins/cache/ark-i5-claude-a8e41f3-local/agent-repo-kit/0.4.0-rc.13",
+        "gitCommitSha": "a8e41f3950e8450c57fe36a27355b729b5de4047",
+        "identity": "agent-repo-kit@ark-i5-claude-a8e41f3-local",
+        "listed_enabled": true,
+        "listed_status": null,
+        "scope": "user",
+        "version": "0.4.0-rc.13"
+      },
+      "installer": {
+        "auth_status": {
+          "authMethod": "none",
+          "isolated_config": true,
+          "loggedIn": false
+        },
+        "auth_status_exit": 1,
+        "cache_entry_commit": "a8e41f3950e8450c57fe36a27355b729b5de4047",
+        "candidate": "a8e41f3950e8450c57fe36a27355b729b5de4047",
+        "candidate_tree": "14158856157272bb43a2d83b4249cd5746417d72",
+        "catalog": "ark-i5-claude-a8e41f3-local",
+        "claude_version": "2.1.332 (Claude Code)",
+        "client_binary_sha256": "a2df1f41bb00250992926420d0063f89b127cb81abdd284dbefb80c50ff1d026",
+        "installed_engine_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+        "installed_skills": [
+          "baseline-repo",
+          "initialize-repo",
+          "optimize-performance"
+        ],
+        "installer": "PASS",
+        "live_blocker": "No authorized model session in this isolated profile",
+        "live_ordinary_change_gate": "NOT_RUN",
+        "live_skill_discovery": "NOT_RUN",
+        "live_skill_invocation": "NOT_RUN",
+        "marketplace_add_exit": 0,
+        "marketplace_install_exit": 0,
+        "matched_git_blobs": 26,
+        "plugin_source": {
+          "sha": "a8e41f3950e8450c57fe36a27355b729b5de4047",
+          "source": "url",
+          "url": "https://github.com/YoloJoel/agent-repo-kit.git"
+        },
+        "published_pin": "ed21df0fa4ec8c8f4e177bb67cd83b999217fdad"
+      },
+      "ordinary_local_check": {
+        "absolute_limit": 6,
+        "base": "7721d7e42ff68cc701fd19a572c5b20535a6105e",
+        "binary_candidate": "a8e41f3950e8450c57fe36a27355b729b5de4047",
+        "expected_failure": {
+          "command_member": "fresh-replay/ordinary/commands/ordinary-over-budget/command.json",
+          "exit_code": 1,
+          "findings": [],
+          "performance": "FAIL",
+          "raw_sample_member": "fresh-replay/ordinary/runs/20261128T051126-9f78bba4/performance-batch-budget.json",
+          "run_id": "20261128T051126-9f78bba4",
+          "sample_sha256": "cef4d17b16bf8a5bc3c2087d81e1f97aa4605b0fa3c49178c0e3bb8e4fef272d",
+          "samples": [
+            9,
+            9,
+            9
+          ]
+        },
+        "expected_pass": {
+          "command_member": "fresh-replay/ordinary/commands/ordinary-within-budget/command.json",
+          "exit_code": 0,
+          "findings": [],
+          "performance": "PASS",
+          "raw_sample_member": "fresh-replay/ordinary/runs/20261128T051127-e84256cb/performance-batch-budget.json",
+          "run_id": "20261128T051127-e84256cb",
+          "sample_sha256": "99c6d350d2574e366efec4ec878cac74615d7776c455d25bfd92c8110770514b",
+          "samples": [
+            3,
+            3,
+            3
+          ]
+        },
+        "host_model_session": "NOT_RUN",
+        "kind": "deterministic local check from verified Marketplace-installed bytes",
+        "specialist_skill_calls": 0,
+        "status": "PASS",
+        "vendored_kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3"
+      }
+    }
+  },
+  "runtime_revision": "a8e41f3950e8450c57fe36a27355b729b5de4047",
+  "runtime_tree": "14158856157272bb43a2d83b4249cd5746417d72",
+  "scope": "I5 Linux Claude Code Marketplace installer lane and ordinary local check using verified installed bytes"
+}

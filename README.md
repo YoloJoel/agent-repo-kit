@@ -15,7 +15,7 @@ AI 辅助研发在真实软件仓库中常常失真，根源不在于代码补�
 - **自写自审虚假 PASS**：同一上下文既写代码/Spec 又做裁定，或把格式校验、空跑命令、正则匹配当成语义正确。
 - **绑定单一工作流或宿主**：更换开发工具（OpenSpec / 其他 Skills / 直接对话）、切换模型、换会话或切 worktree 后进度断档。
 
-`agent-repo-kit` 将“知识整理与语义规范”和“本地确定性校验内核”解耦：用户侧只安装两个默认 Skill，日常研发不强迫使用私有流程，所有工程约束由仓内规则与本地 Python 标准库内核持续守门。
+`agent-repo-kit` 将“知识整理与语义规范”和“本地确定性校验内核”解耦。两个核心 Skill 负责接入与行为基线，主线另提供可选的 `optimize-performance`。日常 Change 沿用项目原有入口，由仓内规则和本地 Python 标准库内核执行已登记的约束。
 
 ---
 
@@ -96,7 +96,7 @@ npx skills@1.8.1 add <已检出的工具仓目录> --skill "*" -a codex --copy -
 
 安装后在业务仓调用 `$initialize-repo`（OpenCode 使用 `-a opencode` 并调用 `initialize-repo`）。
 
-> 套件提供 `initialize-repo`、`baseline-repo` 和专项入口 `optimize-performance`；初始化助手与运行内核随 Skill 打包，仅需 **Python 3.11+ 标准库**，日常使用无需 `pip`、全局 CLI、常驻服务或 MCP。
+> 主线 Skill 包含 `initialize-repo`、`baseline-repo` 和专项入口 `optimize-performance`。上方 Claude Marketplace 的公开 pin 仍提供前两个入口。初始化助手与运行内核随 Skill 打包，仅需 **Python 3.11+ 标准库**。
 
 ---
 
@@ -132,9 +132,9 @@ python hack/ai/ark.py check --base <提交或分支>
 
 | 渠道 / 基线 | 当前状态 | 说明与边界 |
 | --- | --- | --- |
-| **Claude Marketplace** | 固定在 `0.4.0-rc.13`（[`ed21df0`](.claude-plugin/marketplace.json)） | [历史工程矩阵](https://github.com/YoloJoel/agent-repo-kit/actions/runs/45112299128)覆盖 Linux、Windows 和 macOS，原生 Marketplace 安装在 Ubuntu 通过。生成质量门槛未达，Marketplace 保持固定。 |
+| **Claude Marketplace** | 公开目录固定在 `0.4.0-rc.13`（[`ed21df0`](.claude-plugin/marketplace.json)） | [历史 Ubuntu 安装任务](https://github.com/YoloJoel/agent-repo-kit/actions/runs/45112299128/job/137487160053)验证公开 pin。隔离 Linux 客户端另从临时 Marketplace 索引安装主线候选 `a8e41f3` 并核对缓存。该轮模型会话未运行。[宿主证据](docs/evidence/i5-claude-marketplace-install.json) |
 | **已接入业务仓** | 以仓内 `hack/ai/ark.py` 为准 | 版本字符串相同的内核也可能来自不同提交。按实际文件计算 SHA-256，显式升级后复核。 |
-| **主线实现** | 已合入至 PR #60 的工程演进 | 包含可执行反例、草稿编译、三入口连续 Change 的限定样例、内核运行模块拆分和多语言 `decision_hazards`。拟新增的性能 Skill 见[目标架构](docs/target-architecture.md)。 |
+| **主线实现** | `optimize-performance` 和普通 Change 的性能约束已合入 | Linux 的实际 Skill 和 wheel 安装已实跑固定旧版升级、绝对预算、相对配对和缺源控制。[#73 绝对预算](docs/evidence/i5-marketplace-upgrade.json) · [#74 相对预算与缺源](docs/evidence/i5-marketplace-relative.json) |
 | **生成质量门禁** | **`FAIL_DO_NOT_PROMOTE`** | 外部 `schedule` 24 题的两份冻结裁定为 `23/24 FAIL`；已启封的 `circuitbreaker` 两份为 `23/24 PASS`、`24/24 PASS`。原 `schedule` 双副本 ≥121/134、内网模型与模块 M 各按独立口径验收。 |
 
 实测范围、原始证据与未验项目见[当前能力与质量状态](docs/quality-status.md)、[质量评测协议](docs/evaluation.md)和[兼容范围](docs/compatibility.md)。后续实施按[已批准的迭代设计](docs/iterations/engineering-evolution.md)执行。
