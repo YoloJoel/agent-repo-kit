@@ -72,6 +72,42 @@ class SpecificationValidationTests(RepositoryCase):
         self.assertTrue({"broken-evidence-link", "adr-supersession"}.issubset({x["code"] for x in findings}))
         self.assertTrue(next(x for x in findings if x["code"] == "broken-evidence-link")["line"])
 
+    def test_adr_structure_reports_ordered_missing_literals_at_mapped_paths(self):
+        p, _, _ = self.prepare()
+        p["paths"]["adr"] = "architecture/decisions"
+        accepted = "architecture/decisions/0001-scale.md"
+        draft = "architecture/decisions/0002-draft.md"
+        self.write(accepted, "# Scale\nStatus: Accepted\n\n## Decision\nKeep scaling.\n")
+        self.write(draft, "# Draft\nStatus: Proposed\n\n## Contextual\n\n## decision\n\n```text\n## Alternatives\n```\n")
+        self.write("architecture/decisions/0003-complete.md",
+                   "# Complete\nStatus: Accepted\n\n## Context\n## Decision\n## Alternatives\n## Consequences\n")
+        self.write("architecture/decisions/notes.md", "# Unnumbered notes\n")
+        self.write("architecture/decisions/nested/0004-notes.md", "# Nested notes\n")
+        originals = {path: (self.root / path).read_bytes() for path in (accepted, draft)}
+        findings = [row for row in kit.structure_findings(self.root, p) if row["code"] == "adr-structure"]
+        self.assertEqual([(row["path"], row["status"], row["missing_headings"]) for row in findings], [
+            (accepted, "FAIL", ["## Context", "## Alternatives", "## Consequences"]),
+            (draft, "FAIL", ["## Decision", "## Consequences"]),
+        ])
+        for row in findings:
+            self.assertTrue(row["message"].startswith(f"ADR missing required sections: {row['path']}"))
+            self.assertIn(", ".join(row["missing_headings"]), row["message"])
+            self.assertIn("project's ADR review", row["message"])
+            self.assertIn("preserve the original and ask the project ADR owner", row["message"])
+        self.assertEqual({path: (self.root / path).read_bytes() for path in originals}, originals)
+
+    def test_adr_diagnostic_path_cannot_change_format_exception_matching(self):
+        p, _, _ = self.prepare()
+        path = "docs/adr/0001-scale.md"
+        self.write(path, "# Scale\nStatus: Accepted\n\n## Decision\nKeep scaling.\n")
+        p["format_exceptions"] = [{"code": "adr-structure", "path": path,
+                                   "owner": "maintainer", "reason": "existing layout"}]
+        finding, = [row for row in kit.structure_findings(self.root, p) if row["code"] == "adr-structure"]
+        self.assertEqual(finding["path"], path)
+        self.assertEqual(finding["status"], "FAIL")
+        self.assertNotIn("exception", finding)
+        self.assertNotIn("exception_rejected", finding)
+
     def test_specification_phase_is_not_delivery_and_does_not_run_business_checks(self):
         p, base, _ = self.prepare()
         self.write(base + "/tasks.md", "- [ ] Implement scaling.\n")
