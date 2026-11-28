@@ -45,11 +45,23 @@ def structure_findings(root, p):
         claude = safe(root, "CLAUDE.md")
         if not claude.is_file() or "@AGENTS.md" not in claude.read_text(encoding="utf-8").splitlines():
             findings.append({"status": "FAIL", "code": "claude-entry", "message": "CLAUDE.md compatibility import is missing."})
+    adr_paths = {}
     for path in sorted(safe(root, p["paths"]["adr"]).glob("[0-9]*.md")):
-        text = safe(root, path.relative_to(root).as_posix()).read_text(encoding="utf-8")
-        if any(heading not in text for heading in ("## Context", "## Decision", "## Alternatives", "## Consequences")):
-            findings.append({"status": "FAIL", "code": "adr-structure", "message": f"ADR missing required sections: {path.relative_to(root)}"})
-    return apply_format_exceptions(root, p, findings + specification_findings(root, p) + engineering_relations(root, p)) + current_test_findings(root, p) + knowledge_link_findings(root, p)
+        relative = path.relative_to(root).as_posix()
+        text = safe(root, relative).read_text(encoding="utf-8")
+        missing_headings = [heading for heading in ("## Context", "## Decision", "## Alternatives", "## Consequences")
+                            if heading not in text]
+        if missing_headings:
+            adr_paths[len(findings)] = relative
+            guidance = ("For an editable draft, complete these sections through the project's ADR review. "
+                        "For an Accepted ADR, preserve the original and ask the project ADR owner to review the format conflict.")
+            message = f"ADR missing required sections: {relative}. Missing headings: {', '.join(missing_headings)}. {guidance}"
+            findings.append({"status": "FAIL", "code": "adr-structure", "missing_headings": missing_headings, "message": message})
+    findings = apply_format_exceptions(root, p, findings + specification_findings(root, p) + engineering_relations(root, p))
+    # ADR paths are reporting data. Keep the original input to format-exception matching.
+    for index, relative in adr_paths.items():
+        findings[index]["path"] = relative
+    return findings + current_test_findings(root, p) + knowledge_link_findings(root, p)
 
 
 def scoped_behavior_input(path, p, scope, scope_exclusions=()):
