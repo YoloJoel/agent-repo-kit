@@ -44,6 +44,16 @@ as proof of semantic equivalence.
 - THEN it reports PENDING/native-archive-required with exit 2 and preserves the active files
 - AND the selected native workflow remains responsible for synchronization and archive
 
+#### Scenario: Retain the accepted scope of a Git-backed native Change
+
+- GIVEN a Git-backed native Change has passed delivery verification
+- WHEN toolkit close prepares it for native archive
+- THEN it binds the exact final run, fingerprint and revision to the Proposal, scope policy and any path inference inputs
+- AND this evidence is required for explicit scope, policy defaults and inferred scope, with or without persistent consumers
+- AND repeating close for the same delivery preserves the evidence bytes
+- AND archive replay uses the accepted inputs independently of the commits that publish the archive and later policy changes
+- AND a new delivery requires its own final binding before archive replay can accept its scope
+
 
 ### Requirement: Validate engineering relations without binding the development tool (REQ-RELATIONS-001)
 
@@ -66,9 +76,21 @@ The toolkit SHALL validate applicable current/delta scenarios, identities, refer
 
 
 ### Requirement: REQ-BEHAVIOR-QUALITY-001 Behavior evidence and candidate review
+
 Verification: automated
-The toolkit SHALL require source-derived observable behavior review for existing-repository onboarding separately from file/capability coverage. It SHALL retain unknown/inferred/defect observations without promoting them to new current promises, check explicit source-path/branch/effect obligations and all declared normative clauses, attempted counterexamples, canonical same-condition contract conflicts and actual assertion/check mappings. Coverage SHALL be labeled as the declared discovered inventory, with runtime execution assessed separately.
-The toolkit SHALL bind behavior reviews to actual source/spec/test/policy inputs, preserve immutable snapshots and verification-change/removal dispositions, expose declared transitive impact and detect new unmapped sources. It SHALL apply affected review conditions consistently to local/CI/direct delivery and toolkit close. A two-pass source/target/assertion candidate review MAY support intentional native deltas without declaring current baseline synchronized; actual tests and native archive remain separate obligations.
+
+Existing-code onboarding SHALL require source-derived behavior review separately from file coverage. Reviews SHALL bind source/Spec/test/policy inputs, retain immutable snapshots and verification-change/removal dispositions, and expose declared transitive impact and new unmapped sources. The same affected-review conditions SHALL apply to local, CI, direct delivery and toolkit close.
+
+#### Scenario: Review source-derived claims
+- WHEN a behavior unit is reviewed
+- THEN source-path/branch/effect obligations, every declared normative clause, attempted counterexamples, canonical same-condition conflicts and actual assertion/check mappings are assessed
+- AND unknown/inferred/defect observations are retained without becoming new current promises
+- AND coverage describes the declared discovered inventory, with execution assessed separately
+
+#### Scenario: Review an intentional native delta
+- WHEN a two-pass source/target/assertion candidate review supports intentional changes
+- THEN it may support delivery without declaring the current baseline synchronized
+- AND actual tests and native archive remain separate obligations
 
 #### Scenario: Directory coverage and comment-only tests
 - WHEN file/capability maps and REQ comments exist but observable-unit, effective-path, clause or assertion evidence is absent
@@ -99,4 +121,29 @@ The toolkit SHALL bind behavior reviews to actual source/spec/test/policy inputs
 - THEN it cannot satisfy the executable assertion-location obligation
 - WHEN a configured relative executable uses the repository root or a declared subdirectory as cwd
 - THEN readiness resolves it from that cwd and reports availability separately from execution
+
+#### Scenario: Verified Baseline disagrees with a current shared fact
+- GIVEN verified Baseline and current Spec units declare the same canonical key and effective condition
+- WHEN their typed values differ
+- THEN behavior review SHALL fail without silently discarding the Baseline observation
+- AND different effective conditions SHALL remain distinct
+
+#### Scenario: Older surface map or narrowed traversal omits responsibilities
+- WHEN an older eight-surface inventory lacks operations, observability or build review
+- THEN it SHALL remain readable with the missing surface reviews pending
+- WHEN production/build/config inputs remain outside configured source_paths
+- THEN coverage/discovery SHALL identify the omitted paths instead of certifying whole-repository coverage
+
+#### Scenario: A macro prefix or skipped native case is offered as proof
+- WHEN a native assertion snippet is unbalanced or occurs only inside another identifier
+- THEN it SHALL not establish an executable assertion location
+- WHEN a JUnit case is suppressed, disabled, skipped or contains an explicit zero-case GoogleTest marker
+- THEN its case result SHALL be NOT_RUN unless an explicit failure/error makes it FAIL
+- WHEN an otherwise successful command logs that zero-case marker within its inspected trailing log
+- THEN command_status SHALL remain PASS while verification status is PENDING
+
+#### Scenario: Current knowledge links point at absent local files
+- WHEN a current Baseline/Spec/entry Markdown link points to a missing or unsafe local destination
+- THEN structure and onboarding SHALL report a pending broken-link finding
+- AND fenced examples, external URLs and raw historical evidence SHALL not be treated as current local destinations
 
