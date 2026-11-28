@@ -10,7 +10,7 @@ import time
 from batch import run_batch
 
 config = json.loads(Path("config/shared.json").read_text())
-load = json.loads(Path("fixtures/load.json").read_text())
+load = json.loads(Path(sys.argv[1] if len(sys.argv) > 1 else "fixtures/load.json").read_text())
 work = load[config["profile"]]
 expected = [hashlib.sha256(value.encode()).hexdigest() for value in work]
 run_batch(work, config["passes"])
