@@ -70,12 +70,20 @@ Astra 在 `272f29e32f04652ebb5485980210327cfe73be62` 确认前三项修订，另
 
 独立验收证据包为 Library `kit-main-58ca9a87-final.zip`，ID `libfile_fde3_f-075a4c2fd6448191b2de940b82a5922f_e4612d552810819199b55b040f849b3a`，SHA-256 `60e8ffce14a962a7bd00463f38ae92a2e5ab52220691c2055e0b25366272425f`。包内 `REVIEW.md` 和 `matrix.json` 索引安装矩阵、原始命令记录和归档证据。仓库级 OpenSpec strict 实跑为 **3/12**，九个既有 Change 校验失败。共享输入归属专项、正式 I4、GitHub CI 和发布均为 `NOT_RUN`。
 
+**I5 本地安装与升级兼容（本地验收，待独立复核，2026-11-28）。** 从 [#72 合并后的固定提交](https://github.com/YoloJoel/agent-repo-kit/commit/68872df8789bb37da1053986ed16277b1764f3f7) 实装候选 Skill 和 wheel，从公开 Marketplace `0.4.0-rc.13@ed21df0fa4ec8c8f4e177bb67cd83b999217fdad` 实装旧版。两内核都显示 `0.4.0-rc.13`，源提交和消费仓实际内核 SHA-256 不同。[复跑驱动](tools/qualify_marketplace_compat.py)和[资格记录](docs/evidence/i5-marketplace-upgrade.json)索引实际命令、退出码、原始报告和可恢复快照。
+
+两种安装入口的旧版 `ark check --base` 均实跑 `batch-output` 并返回 PASS/0，新性能义务为 `NOT_RUN`。登记公开兼容守卫后，旧版 `ark baseline verify --check measure` 返回 FAIL/1，守卫退出 2、零采样。显式升级后在相同条款下实跑，越界 9/9/9 返回 FAIL/1，不可比 6/6/6 返回 PENDING/2，合格 3/3/3 返回 PASS/0。业务用例均通过。专项 Skill 文档的 delivery 命令也实跑 PASS/0，纯文档对照零采样、零业务执行。
+
+两种入口均在写前拦下受管文件冲突，恢复旧内核的确切字节后升级成功。旧运行报告、原生归档与 Spec、项目策略、人工区、未跟踪和脏文件逐字核对。旧 READY 锚点作为历史保留，合格对照从已确认的原始检出显式建立当前 READY。重复升级的托管变更为空，初始化报告按既有行为刷新。已核对三个候选 Skill 的安装文件。活模型发现、宿主 Marketplace 客户端、升级后的相对配对和缺源子型、其他平台、正式 I4、发布和远端 CI 为 `NOT_RUN`，发布资格仍为 `FAIL_DO_NOT_PROMOTE`。
+
+复跑驱动提交 `91b8f751988982d5beb81cc054fb5c52d08b93fd` 在 Linux x86_64、Python 3.12.14 上显式绑定 OpenSpec 2.0.0。原生全量 **532/532**、定向 **35/35**、分发一致性和当前 Toolkit Spec 严格校验均通过。已从 [资格记录](docs/evidence/i5-marketplace-upgrade.json)所列 Library 验收包恢复八个合成消费仓快照。全仓 strict 和模拟归档沿用前序诊断，本轮未重跑。
+
 | 项目 | 当前记录 |
 | --- | --- |
-| 最近合入 | [PR #71](https://github.com/YoloJoel/agent-repo-kit/pull/71) 的只读刷新提示已合入 `main@58ca9a87355d327fdb078a5a4b4862635b36dfec`。[PR #70](https://github.com/YoloJoel/agent-repo-kit/pull/70) 的未决问题导航已合入 `main@3b3fd24c2e35fe3b21902428ea53e2354968d1f4`。[PR #69](https://github.com/YoloJoel/agent-repo-kit/pull/69) 的索引宿主保护已合入 `main@25bfe63709ea3fd328041f95d833c8def1b8ef3c`。[PR #68](https://github.com/YoloJoel/agent-repo-kit/pull/68) 的决定登记写权已合入 `main@bf914673c54f55098d473d038136197f9b4dd598`。[PR #67](https://github.com/YoloJoel/agent-repo-kit/pull/67) 的原生文档校验路由及 [PR #66](https://github.com/YoloJoel/agent-repo-kit/pull/66) 的能力索引已在主线。 |
+| 最近合入 | [PR #72](https://github.com/YoloJoel/agent-repo-kit/pull/72) 将四切片联验记录合入 `main@68872df8789bb37da1053986ed16277b1764f3f7`。[PR #71](https://github.com/YoloJoel/agent-repo-kit/pull/71) 的只读刷新提示已合入 `main@58ca9a87355d327fdb078a5a4b4862635b36dfec`。[PR #70](https://github.com/YoloJoel/agent-repo-kit/pull/70) 的未决问题导航已合入 `main@3b3fd24c2e35fe3b21902428ea53e2354968d1f4`。[PR #69](https://github.com/YoloJoel/agent-repo-kit/pull/69) 的索引宿主保护已合入 `main@25bfe63709ea3fd328041f95d833c8def1b8ef3c`。[PR #68](https://github.com/YoloJoel/agent-repo-kit/pull/68) 的决定登记写权已合入 `main@bf914673c54f55098d473d038136197f9b4dd598`。[PR #67](https://github.com/YoloJoel/agent-repo-kit/pull/67) 的原生文档校验路由及 [PR #66](https://github.com/YoloJoel/agent-repo-kit/pull/66) 的能力索引已在主线。 |
 | 前序交付 | [PR #64](https://github.com/YoloJoel/agent-repo-kit/pull/64) 的审查头为 `1332a8d6590eb5ed8b8bda5d321c50bc03d241e9`，合并提交为 `32a2f791dde9a315d22b5f3d2e982a76307b480e`。[I2 验收](docs/iterations/i2-performance-evidence.md#pr-64-首次同步的文件基线)在主线保留。[PR #65](https://github.com/YoloJoel/agent-repo-kit/pull/65) 已在 `main@1e2c4a2` 合入。 |
 | I3 验收 | 已发 main 的旧档依据历史指纹实际读取的输入复算，按版本化 Git 属性恢复检出字节。旧读取会跳过的文件无需物化，显式指纹输入仍须验证。12 个检出对照和前轮 27 个历史回放符合预期，469 项本地测试通过，I3 安装入口完成 169 次运行。[本轮验收](docs/iterations/i3-cross-component-continuity.md#pr-65-旧档检出字节与指纹输入)记录实际旧安装对照及回归证据。 |
-| 下一步 | 从最新 `main` 接手。四切片联验已完成，固定测试提交及证据见上文。共享输入归属保留单独记录，后续沿用下列次序和既有授权。 |
+| 下一步 | 从最新 `main` 接手，核实 I5 本地兼容候选的独立复核和合入状态。证据及复跑入口见上文。共享输入归属保留单独记录，后续沿用下列次序和既有授权。 |
 | 后续次序 | I1 → I2 → I3 → I4 → I5。I2 和 I3 都依赖 I1，按负责人要求由不同 Work 对话依次执行。I4 汇合两条能力线，I5 单独处理分发与发布资格。 |
 | 阻碍与授权 | 原 `schedule` 134 项缺原题包及对应评估环境，保留 `NOT_RUN`。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |
 | I3 已知限制 | 并行分支各自封存同一验收序号时，合流后会拒绝该顺序，需独立核对并协调。设计复审提及的两项过渡版异常诊断留待单列复核，本轮保留 `ef7b8e9` 合法接续。 |
