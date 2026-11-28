@@ -1,0 +1,759 @@
+{
+  "contract": {
+    "absolute_limit_per_batch": 6,
+    "case_id": "batch-output",
+    "clause": "BUDGET-OPERATIONS",
+    "id": "batch-budget",
+    "metric": "digest-operations",
+    "old_pass_scope": "Historically observed business assertion",
+    "sample_count_per_run": 3
+  },
+  "design": {
+    "library_file_id": "libfile_fde3_f-6e4c6ef6b0248191853292c8d6074f48_e4612d552810819199b55b040f849b3a",
+    "sha256": "7e1d727aed293dcafa78ba80413b1e0fa20d46a237bcb47cd82b29109cf28eb3"
+  },
+  "environment": {
+    "native_openspec": {
+      "executable_sha256": "ca136f0e9fd4951dcf93d8ed729ebc97b2d97d3980cd9dc9d42fc80e32e797c6",
+      "explicit_env": "ARK_I2_NATIVE_OPENSPEC",
+      "version": "2.0.0"
+    },
+    "platform": "Linux x86_64",
+    "python": "3.12.14"
+  },
+  "evidence": {
+    "first_pre_upgrade_checkpoint": {
+      "file_name": "marketplace-compat-pre-upgrade.zip",
+      "library_file_id": "libfile_fde3_f-71e70eee3d3481919bf1153399a3baa6_e4612d552810819199b55b040f849b3a",
+      "sha256": "d8f486321dc428a7dd68c2d05ecd19f342001574695b87f30c2696f6c96ad20b",
+      "size": 1334764
+    },
+    "raw_acceptance": {
+      "file_name": "kit-i5-marketplace-compat-acceptance.zip",
+      "library_file_id": "libfile_fde3_f-7f20b36fc2bc8191a7a91d2d3aa96fce_e4612d552810819199b55b040f849b3a",
+      "sha256": "6840967d88f8fb668101fb82690cf59590b472b35d87d39dd1e353aaffb4859f",
+      "size": 6847943
+    },
+    "raw_acceptance_readback": {
+      "recovered_consumer_checkpoints": 8,
+      "verified_manifest_entries": 363
+    },
+    "validation_logs": {
+      "file_name": "kit-i5-marketplace-compat-validation.zip",
+      "library_file_id": "libfile_fde3_f-4c7ce73dddb881918cd5a35695b1b021_e4612d552810819199b55b040f849b3a",
+      "sha256": "710e0e6401012236625dc34821af092fdde8bb89524c742d2f5a776efae7f82c",
+      "size": 19364
+    }
+  },
+  "installed_entry_points": {
+    "skill": {
+      "candidate_comparison": "4f3a0258cbe91fee5d83a0634fb8d0ae2f644b9c",
+      "candidate_installed_skills": {
+        "baseline-repo": "9685da0ff080482b46842bf931376d8b28a58a7a26cf43f55b0d7c74ad9397b2",
+        "initialize-repo": "bdafbd3ea527c141ee86cf437ee2bf96adaec187c54487df0f04c2dbb4bf4477",
+        "optimize-performance": "b5a1ba693dde7bca1b828d76f98748ee1c776181d6014e92abf98a93ec99fcbc"
+      },
+      "candidate_ready_commit": "73ba257c62d33d6cee12b9fad637699038e9967b",
+      "checkpoint_head": "a8f7bdb6f96f48f5a3185b81638e3bb0571e3d05",
+      "managed_file_conflict": {
+        "exit_code": 1,
+        "runtime": {
+          "entry": "skill-initializer",
+          "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+          "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+          "version": "0.4.0-rc.13"
+        },
+        "trace": "skill/commands/upgrade-managed-conflict/command.json",
+        "whole_worktree_unchanged": true
+      },
+      "native_history_archive": {
+        "exit_code": 0,
+        "trace": "skill/commands/old-native-archive/command.json"
+      },
+      "old_operating_pass": {
+        "business_case": {
+          "cases": [
+            {
+              "id": "batch-output",
+              "status": "PASS"
+            }
+          ],
+          "executed": 1,
+          "sha256": "7ce954b19f4b7fad5a78b2220169fc33551f8f5219082588f4c611440f2146d3",
+          "status": "PASS"
+        },
+        "business_checks_executed": true,
+        "executed_check_count": 1,
+        "exit_code": 0,
+        "finding_codes": [],
+        "new_performance_protocol": "NOT_RUN",
+        "run_id": "20261128T035218-216f5fe7",
+        "runtime": {
+          "entry": "consumer-vendored",
+          "kernel_sha256": "33ecf46319adbe46df4dbd443104bdf1c146a7cfc65956c0ee05dc3334ba5d46",
+          "revision": "ed21df0fa4ec8c8f4e177bb67cd83b999217fdad",
+          "version": "0.4.0-rc.13"
+        },
+        "status": "PASS",
+        "trace": "skill/commands/old-mixed-check/command.json"
+      },
+      "old_required_gate": {
+        "exit_code": 1,
+        "finding_codes": [],
+        "guard_exit_code": 2,
+        "guard_log_member": "skill/consumer/.ai/runtime/runs/20261128T035218-2f584241/measure.log",
+        "guard_log_sha256": "627a25594231fb43fa160b4712183be666edaed1ea8dc64c1a8d742a7c2c46c7",
+        "guard_status": "FAIL",
+        "new_samples": 0,
+        "run_id": "20261128T035218-2f584241",
+        "runtime": {
+          "entry": "consumer-vendored",
+          "kernel_sha256": "33ecf46319adbe46df4dbd443104bdf1c146a7cfc65956c0ee05dc3334ba5d46",
+          "revision": "ed21df0fa4ec8c8f4e177bb67cd83b999217fdad",
+          "version": "0.4.0-rc.13"
+        },
+        "status": "FAIL",
+        "trace": "skill/commands/old-required-gate/command.json"
+      },
+      "ordinary_change": {
+        "incomparable": {
+          "business_case": {
+            "cases": [
+              {
+                "id": "batch-output",
+                "status": "PASS"
+              }
+            ],
+            "executed": 1,
+            "sha256": "d50f418858b2ccfbec334e24d2d4fbd7aa0eca18f349e03cf833277c7e7b669b",
+            "status": "PASS"
+          },
+          "business_checks_executed": true,
+          "executed_check_count": 1,
+          "exit_code": 2,
+          "finding_codes": [],
+          "performance": {
+            "raw_member": "skill/confirmed-original/.ai/runtime/runs/20261128T035228-332a8f02/performance-batch-budget.json",
+            "raw_sha256": "767aec16850e7770025d9a0d249f8419211067ea9710d7f12b3ad13492f8fcb0",
+            "reason": "Observed workload, resource limits, environment or sampling conditions differ from the agreement",
+            "samples": [
+              6,
+              6,
+              6
+            ],
+            "status": "PENDING"
+          },
+          "run_id": "20261128T035228-332a8f02",
+          "runtime": {
+            "entry": "consumer-vendored",
+            "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+            "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+            "version": "0.4.0-rc.13"
+          },
+          "status": "PENDING",
+          "trace": "skill/commands/candidate-incomparable/command.json"
+        },
+        "over-budget": {
+          "business_case": {
+            "cases": [
+              {
+                "id": "batch-output",
+                "status": "PASS"
+              }
+            ],
+            "executed": 1,
+            "sha256": "17e0c00e420bc31fcafc4302efabf1b107a18420f48aca0bd97ef54c95a682b7",
+            "status": "PASS"
+          },
+          "business_checks_executed": true,
+          "executed_check_count": 1,
+          "exit_code": 1,
+          "finding_codes": [],
+          "performance": {
+            "raw_member": "skill/confirmed-original/.ai/runtime/runs/20261128T035226-6e9e401a/performance-batch-budget.json",
+            "raw_sha256": "44b1a872424822aa305a08956f12df297b640c12050caa03339c0cd2662c0684",
+            "reason": null,
+            "samples": [
+              9,
+              9,
+              9
+            ],
+            "status": "FAIL"
+          },
+          "run_id": "20261128T035226-6e9e401a",
+          "runtime": {
+            "entry": "consumer-vendored",
+            "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+            "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+            "version": "0.4.0-rc.13"
+          },
+          "status": "FAIL",
+          "trace": "skill/commands/candidate-over-budget/command.json"
+        },
+        "within-budget": {
+          "business_case": {
+            "cases": [
+              {
+                "id": "batch-output",
+                "status": "PASS"
+              }
+            ],
+            "executed": 1,
+            "sha256": "f6301f4f4fc3ea4adf3d28fe88e93f60c54df0134c23eec7455e59d2362db500",
+            "status": "PASS"
+          },
+          "business_checks_executed": true,
+          "executed_check_count": 1,
+          "exit_code": 0,
+          "finding_codes": [],
+          "performance": {
+            "raw_member": "skill/confirmed-original/.ai/runtime/runs/20261128T035229-312e36b3/performance-batch-budget.json",
+            "raw_sha256": "44f5536d9621cf106dc39bcb6e59495114a900eb49110d8107a23d0c6429c67e",
+            "reason": null,
+            "samples": [
+              3,
+              3,
+              3
+            ],
+            "status": "PASS"
+          },
+          "run_id": "20261128T035229-312e36b3",
+          "runtime": {
+            "entry": "consumer-vendored",
+            "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+            "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+            "version": "0.4.0-rc.13"
+          },
+          "status": "PASS",
+          "trace": "skill/commands/candidate-within-budget/command.json"
+        }
+      },
+      "preserved_file_digests": {
+        ".ai/runtime/runs/20261128T035218-216f5fe7/business.cases.json": "7ce954b19f4b7fad5a78b2220169fc33551f8f5219082588f4c611440f2146d3",
+        ".ai/runtime/runs/20261128T035218-216f5fe7/business.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        ".ai/runtime/runs/20261128T035218-216f5fe7/result.json": "cbe40a6da039696d66089bd32d036dd85b64513ef697b14b00876960807cd927",
+        ".ai/runtime/runs/20261128T035218-2f584241/inputs.json": "fa178efca9b59923d4e0606a11c65d369266f86e738c099e897126771f6e9549",
+        ".ai/runtime/runs/20261128T035218-2f584241/measure.log": "627a25594231fb43fa160b4712183be666edaed1ea8dc64c1a8d742a7c2c46c7",
+        ".ai/runtime/runs/20261128T035218-2f584241/result.json": "215ea1caeedbb0cb60e9998b84885349cfc66e240dcdf148388ee5b9aaec45eb",
+        "README.md": "d1d80f806aa5dbaff9f557cf77144637cd1166aaf480451cf8d51a86cf4e23e3",
+        "config/shared.json": "2f7e3bd606527deb3ceed97f51a2358466428f062a990612c0f16b8a1d5050f3",
+        "contracts/authority.md": "898f140244dcf97eff75676b3df9072f03e57f0328be8cd6bbb4f0e8f3027831",
+        "contracts/batch.json": "9ef53c40666f2ec773984803575df0b9ca71c23c11e8b531b2af9c3d81b86a3c",
+        "openspec/changes/archive/2026-11-28-record-budget-context/.openspec.yaml": "045a422d2ec30db3b7b8be5733eccd7696d82f6935f2a43149dad442aa45942e",
+        "openspec/changes/archive/2026-11-28-record-budget-context/proposal.md": "ba133d0f94bad9735a168529f885f5b76cda4b49617e396ec3beebb9f5374122",
+        "openspec/changes/archive/2026-11-28-record-budget-context/tasks.md": "4684fc3efdb2fe302f51526929226f4b1ffac397372b761e134c3580fd1c78ca",
+        "openspec/changes/tune-compatibility/verification.json": "cbe40a6da039696d66089bd32d036dd85b64513ef697b14b00876960807cd927",
+        "openspec/changes/tune-compatibility/verify-report.md": "dd8289f443557a7528676f64a74cbf676cd23520a703b5a9249e387bf528d96a",
+        "openspec/specs/batch/spec.md": "6ea15f7d1c0d026d5505fec51756748a07da09bed2b7cde1d2e46139374a4c91",
+        "scratch/human-notes.md": "89114c3d8b802d762ddb07a772d61e5989f7dbdb4b79f2b7c641650224529049"
+      },
+      "preserved_human_agents_sections_sha256": [
+        "765582586831cc9850cbe76072f8177afd2f8a9ce36e85d29787add8fba5e989",
+        "e616bfb88e9a3eb2ca605281838c504f4858e98bacbe2bbeafb516482f41d12b"
+      ],
+      "preserved_policy_sha256": "da62cf537493a193364ed07c6a4f1979328c7de6f7ad82c5b901dbd8bd3c31bf",
+      "repeat_upgrade": {
+        "changed": [],
+        "exit_code": 0,
+        "generated_file_refresh": [
+          ".ai/init-report.json"
+        ],
+        "runtime": {
+          "entry": "skill-initializer",
+          "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+          "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+          "version": "0.4.0-rc.13"
+        },
+        "trace": "skill/commands/repeat-upgrade/command.json"
+      },
+      "same_input_after_upgrade": {
+        "business_case": {
+          "cases": [
+            {
+              "id": "batch-output",
+              "status": "PASS"
+            }
+          ],
+          "executed": 1,
+          "sha256": "c36ae286e06f6163538aec2025ae7abc28fe722c8419c94289f41ca8707df832",
+          "status": "PASS"
+        },
+        "business_checks_executed": true,
+        "executed_check_count": 1,
+        "exit_code": 1,
+        "finding_codes": [
+          "baseline-anchor"
+        ],
+        "performance": {
+          "raw_member": "skill/consumer/.ai/runtime/runs/20261128T035224-cfb234d3/performance-batch-budget.json",
+          "raw_sha256": "aa4e3257cb694020b8cac80cb27155ad6879788930fe639062e339c991657063",
+          "reason": null,
+          "samples": [
+            9,
+            9,
+            9
+          ],
+          "status": "FAIL"
+        },
+        "run_id": "20261128T035224-cfb234d3",
+        "runtime": {
+          "entry": "consumer-vendored",
+          "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+          "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+          "version": "0.4.0-rc.13"
+        },
+        "status": "FAIL",
+        "trace": "skill/commands/candidate-same-old-input/command.json"
+      },
+      "skill_workflow_delivery": {
+        "business_case": {
+          "cases": [
+            {
+              "id": "batch-output",
+              "status": "PASS"
+            }
+          ],
+          "executed": 1,
+          "sha256": "cc8ab7efd16f6831ed991de34c65fd227b23e31814e2853284d2859a9f6be470",
+          "status": "PASS"
+        },
+        "exit_code": 0,
+        "finding_codes": [],
+        "performance": {
+          "raw_member": "skill/confirmed-original/.ai/runtime/runs/20261128T035230-fc87b6cc/performance-batch-budget.json",
+          "raw_sha256": "3e47f247ff47204de6e1bbf62da341da256d56cc1d6d5eaab8bbdc60d24970ca",
+          "reason": null,
+          "samples": [
+            3,
+            3,
+            3
+          ],
+          "status": "PASS"
+        },
+        "run_id": "20261128T035230-fc87b6cc",
+        "runtime": {
+          "entry": "consumer-vendored",
+          "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+          "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+          "version": "0.4.0-rc.13"
+        },
+        "status": "PASS",
+        "trace": "skill/commands/performance-skill-delivery/command.json"
+      },
+      "spec_strict_after": {
+        "exit_code": 0,
+        "trace": "skill/commands/candidate-spec-strict/command.json"
+      },
+      "spec_strict_before": {
+        "exit_code": 0,
+        "trace": "skill/commands/old-spec-strict/command.json"
+      },
+      "unrelated_docs": {
+        "business_checks_executed": false,
+        "executed_check_count": 0,
+        "exit_code": 0,
+        "finding_codes": [],
+        "new_samples": 0,
+        "runtime": {
+          "entry": "consumer-vendored",
+          "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+          "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+          "version": "0.4.0-rc.13"
+        },
+        "status": "PASS",
+        "trace": "skill/commands/candidate-docs-control/command.json"
+      },
+      "upgrade": {
+        "exit_code": 0,
+        "runtime": {
+          "entry": "skill-initializer",
+          "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+          "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+          "version": "0.4.0-rc.13"
+        },
+        "trace": "skill/commands/explicit-upgrade/command.json"
+      }
+    },
+    "wheel": {
+      "candidate_comparison": "135278e29c0e26a65a6b31747bd02c55d065013b",
+      "candidate_installed_skills": {
+        "baseline-repo": "9685da0ff080482b46842bf931376d8b28a58a7a26cf43f55b0d7c74ad9397b2",
+        "initialize-repo": "bdafbd3ea527c141ee86cf437ee2bf96adaec187c54487df0f04c2dbb4bf4477",
+        "optimize-performance": "b5a1ba693dde7bca1b828d76f98748ee1c776181d6014e92abf98a93ec99fcbc"
+      },
+      "candidate_ready_commit": "21382566e4b041a8e7e56e00c52410ac837bfcc0",
+      "checkpoint_head": "3217ec2c3fe28d81227b93a5b65c47c1d2c2c8ef",
+      "managed_file_conflict": {
+        "exit_code": 1,
+        "runtime": {
+          "entry": "wheel-initializer",
+          "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+          "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+          "version": "0.4.0-rc.13"
+        },
+        "trace": "wheel/commands/upgrade-managed-conflict/command.json",
+        "whole_worktree_unchanged": true
+      },
+      "native_history_archive": {
+        "exit_code": 0,
+        "trace": "wheel/commands/old-native-archive/command.json"
+      },
+      "old_operating_pass": {
+        "business_case": {
+          "cases": [
+            {
+              "id": "batch-output",
+              "status": "PASS"
+            }
+          ],
+          "executed": 1,
+          "sha256": "8b119307e4d9f157dbff7bf8b8f1107be50a65d6cc95bcab7be4fedd0a4bec64",
+          "status": "PASS"
+        },
+        "business_checks_executed": true,
+        "executed_check_count": 1,
+        "exit_code": 0,
+        "finding_codes": [],
+        "new_performance_protocol": "NOT_RUN",
+        "run_id": "20261128T035221-0b5ef8b3",
+        "runtime": {
+          "entry": "consumer-vendored",
+          "kernel_sha256": "33ecf46319adbe46df4dbd443104bdf1c146a7cfc65956c0ee05dc3334ba5d46",
+          "revision": "ed21df0fa4ec8c8f4e177bb67cd83b999217fdad",
+          "version": "0.4.0-rc.13"
+        },
+        "status": "PASS",
+        "trace": "wheel/commands/old-mixed-check/command.json"
+      },
+      "old_required_gate": {
+        "exit_code": 1,
+        "finding_codes": [],
+        "guard_exit_code": 2,
+        "guard_log_member": "wheel/consumer/.ai/runtime/runs/20261128T035221-4c64c111/measure.log",
+        "guard_log_sha256": "627a25594231fb43fa160b4712183be666edaed1ea8dc64c1a8d742a7c2c46c7",
+        "guard_status": "FAIL",
+        "new_samples": 0,
+        "run_id": "20261128T035221-4c64c111",
+        "runtime": {
+          "entry": "consumer-vendored",
+          "kernel_sha256": "33ecf46319adbe46df4dbd443104bdf1c146a7cfc65956c0ee05dc3334ba5d46",
+          "revision": "ed21df0fa4ec8c8f4e177bb67cd83b999217fdad",
+          "version": "0.4.0-rc.13"
+        },
+        "status": "FAIL",
+        "trace": "wheel/commands/old-required-gate/command.json"
+      },
+      "ordinary_change": {
+        "incomparable": {
+          "business_case": {
+            "cases": [
+              {
+                "id": "batch-output",
+                "status": "PASS"
+              }
+            ],
+            "executed": 1,
+            "sha256": "8434c2f9bf7f7ebfff77f23012f4af6574f3e0ed5e9c3b0d2601255d239b8f3a",
+            "status": "PASS"
+          },
+          "business_checks_executed": true,
+          "executed_check_count": 1,
+          "exit_code": 2,
+          "finding_codes": [],
+          "performance": {
+            "raw_member": "wheel/confirmed-original/.ai/runtime/runs/20261128T035237-5bafe5dd/performance-batch-budget.json",
+            "raw_sha256": "a0f026727aeed1c8942bae0c633d706a1144c73976ecc6ee3c4b9bf2652c7762",
+            "reason": "Observed workload, resource limits, environment or sampling conditions differ from the agreement",
+            "samples": [
+              6,
+              6,
+              6
+            ],
+            "status": "PENDING"
+          },
+          "run_id": "20261128T035237-5bafe5dd",
+          "runtime": {
+            "entry": "consumer-vendored",
+            "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+            "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+            "version": "0.4.0-rc.13"
+          },
+          "status": "PENDING",
+          "trace": "wheel/commands/candidate-incomparable/command.json"
+        },
+        "over-budget": {
+          "business_case": {
+            "cases": [
+              {
+                "id": "batch-output",
+                "status": "PASS"
+              }
+            ],
+            "executed": 1,
+            "sha256": "03c35aa6652a8da018b8176d84f96f51de948860faf1be5ef9e701d1fdce19b8",
+            "status": "PASS"
+          },
+          "business_checks_executed": true,
+          "executed_check_count": 1,
+          "exit_code": 1,
+          "finding_codes": [],
+          "performance": {
+            "raw_member": "wheel/confirmed-original/.ai/runtime/runs/20261128T035235-d4c2a7e0/performance-batch-budget.json",
+            "raw_sha256": "0b0982b265475f7153006e734c7d75a7e01546fe9410097434d81ddb51cb1985",
+            "reason": null,
+            "samples": [
+              9,
+              9,
+              9
+            ],
+            "status": "FAIL"
+          },
+          "run_id": "20261128T035235-d4c2a7e0",
+          "runtime": {
+            "entry": "consumer-vendored",
+            "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+            "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+            "version": "0.4.0-rc.13"
+          },
+          "status": "FAIL",
+          "trace": "wheel/commands/candidate-over-budget/command.json"
+        },
+        "within-budget": {
+          "business_case": {
+            "cases": [
+              {
+                "id": "batch-output",
+                "status": "PASS"
+              }
+            ],
+            "executed": 1,
+            "sha256": "dcc9dfa2062b8cf170c2cb922bf2f125d220e8a94c90a9a9db89979d14cfb97a",
+            "status": "PASS"
+          },
+          "business_checks_executed": true,
+          "executed_check_count": 1,
+          "exit_code": 0,
+          "finding_codes": [],
+          "performance": {
+            "raw_member": "wheel/confirmed-original/.ai/runtime/runs/20261128T035238-c3c51408/performance-batch-budget.json",
+            "raw_sha256": "011b4af4f50f99e441decd87947d3dae00ad1c7ebef700db39a8b2c86e361ada",
+            "reason": null,
+            "samples": [
+              3,
+              3,
+              3
+            ],
+            "status": "PASS"
+          },
+          "run_id": "20261128T035238-c3c51408",
+          "runtime": {
+            "entry": "consumer-vendored",
+            "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+            "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+            "version": "0.4.0-rc.13"
+          },
+          "status": "PASS",
+          "trace": "wheel/commands/candidate-within-budget/command.json"
+        }
+      },
+      "preserved_file_digests": {
+        ".ai/runtime/runs/20261128T035221-0b5ef8b3/business.cases.json": "8b119307e4d9f157dbff7bf8b8f1107be50a65d6cc95bcab7be4fedd0a4bec64",
+        ".ai/runtime/runs/20261128T035221-0b5ef8b3/business.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        ".ai/runtime/runs/20261128T035221-0b5ef8b3/result.json": "8429b318ba2c3e0001d07af4444bae0a1d6d6e04beae987acddd6f26efe157d8",
+        ".ai/runtime/runs/20261128T035221-4c64c111/inputs.json": "9a88053d0f5861f7c165fcd6c8c0039e4e30ebd6fd740924607c2c272cb1313f",
+        ".ai/runtime/runs/20261128T035221-4c64c111/measure.log": "627a25594231fb43fa160b4712183be666edaed1ea8dc64c1a8d742a7c2c46c7",
+        ".ai/runtime/runs/20261128T035221-4c64c111/result.json": "57a24a4eb62488a5a0d9dd466afe6ebf5207bc1e58ddd065d6d49563d51225f7",
+        "README.md": "d1d80f806aa5dbaff9f557cf77144637cd1166aaf480451cf8d51a86cf4e23e3",
+        "config/shared.json": "2f7e3bd606527deb3ceed97f51a2358466428f062a990612c0f16b8a1d5050f3",
+        "contracts/authority.md": "898f140244dcf97eff75676b3df9072f03e57f0328be8cd6bbb4f0e8f3027831",
+        "contracts/batch.json": "9ef53c40666f2ec773984803575df0b9ca71c23c11e8b531b2af9c3d81b86a3c",
+        "openspec/changes/archive/2026-11-28-record-budget-context/.openspec.yaml": "045a422d2ec30db3b7b8be5733eccd7696d82f6935f2a43149dad442aa45942e",
+        "openspec/changes/archive/2026-11-28-record-budget-context/proposal.md": "ba133d0f94bad9735a168529f885f5b76cda4b49617e396ec3beebb9f5374122",
+        "openspec/changes/archive/2026-11-28-record-budget-context/tasks.md": "4684fc3efdb2fe302f51526929226f4b1ffac397372b761e134c3580fd1c78ca",
+        "openspec/changes/tune-compatibility/verification.json": "8429b318ba2c3e0001d07af4444bae0a1d6d6e04beae987acddd6f26efe157d8",
+        "openspec/changes/tune-compatibility/verify-report.md": "057dc6a7881abea43c9b8450e482998c1efdc8b06d321c7dc063a8d3f88cb87b",
+        "openspec/specs/batch/spec.md": "6ea15f7d1c0d026d5505fec51756748a07da09bed2b7cde1d2e46139374a4c91",
+        "scratch/human-notes.md": "89114c3d8b802d762ddb07a772d61e5989f7dbdb4b79f2b7c641650224529049"
+      },
+      "preserved_human_agents_sections_sha256": [
+        "765582586831cc9850cbe76072f8177afd2f8a9ce36e85d29787add8fba5e989",
+        "e616bfb88e9a3eb2ca605281838c504f4858e98bacbe2bbeafb516482f41d12b"
+      ],
+      "preserved_policy_sha256": "ec6ea49b54a3345291ab7d9fc0739bb8ff3477ad058b9fb3c8283f05870a856f",
+      "repeat_upgrade": {
+        "changed": [],
+        "exit_code": 0,
+        "generated_file_refresh": [
+          ".ai/init-report.json"
+        ],
+        "runtime": {
+          "entry": "wheel-initializer",
+          "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+          "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+          "version": "0.4.0-rc.13"
+        },
+        "trace": "wheel/commands/repeat-upgrade/command.json"
+      },
+      "same_input_after_upgrade": {
+        "business_case": {
+          "cases": [
+            {
+              "id": "batch-output",
+              "status": "PASS"
+            }
+          ],
+          "executed": 1,
+          "sha256": "814bc24453a30505b24d278f1da56acfd96a1d1c6224c67e2eab0d6768959865",
+          "status": "PASS"
+        },
+        "business_checks_executed": true,
+        "executed_check_count": 1,
+        "exit_code": 1,
+        "finding_codes": [
+          "baseline-anchor"
+        ],
+        "performance": {
+          "raw_member": "wheel/consumer/.ai/runtime/runs/20261128T035233-d4a781bd/performance-batch-budget.json",
+          "raw_sha256": "4d74a460f61a2e4df568fd10d3aba453dc1db2338668c278df31ea6dcdc1ab2b",
+          "reason": null,
+          "samples": [
+            9,
+            9,
+            9
+          ],
+          "status": "FAIL"
+        },
+        "run_id": "20261128T035233-d4a781bd",
+        "runtime": {
+          "entry": "consumer-vendored",
+          "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+          "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+          "version": "0.4.0-rc.13"
+        },
+        "status": "FAIL",
+        "trace": "wheel/commands/candidate-same-old-input/command.json"
+      },
+      "skill_workflow_delivery": {
+        "business_case": {
+          "cases": [
+            {
+              "id": "batch-output",
+              "status": "PASS"
+            }
+          ],
+          "executed": 1,
+          "sha256": "f5957e59b91243b09027ccc24aec997f8b984f2d900768f0b26f783927f09b2a",
+          "status": "PASS"
+        },
+        "exit_code": 0,
+        "finding_codes": [],
+        "performance": {
+          "raw_member": "wheel/confirmed-original/.ai/runtime/runs/20261128T035239-d71a3095/performance-batch-budget.json",
+          "raw_sha256": "a923a1e268eb19bf6cc98881eea509c423d06f5c18fdc0f67c979be17ef81dff",
+          "reason": null,
+          "samples": [
+            3,
+            3,
+            3
+          ],
+          "status": "PASS"
+        },
+        "run_id": "20261128T035239-d71a3095",
+        "runtime": {
+          "entry": "consumer-vendored",
+          "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+          "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+          "version": "0.4.0-rc.13"
+        },
+        "status": "PASS",
+        "trace": "wheel/commands/performance-skill-delivery/command.json"
+      },
+      "spec_strict_after": {
+        "exit_code": 0,
+        "trace": "wheel/commands/candidate-spec-strict/command.json"
+      },
+      "spec_strict_before": {
+        "exit_code": 0,
+        "trace": "wheel/commands/old-spec-strict/command.json"
+      },
+      "unrelated_docs": {
+        "business_checks_executed": false,
+        "executed_check_count": 0,
+        "exit_code": 0,
+        "finding_codes": [],
+        "new_samples": 0,
+        "runtime": {
+          "entry": "consumer-vendored",
+          "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+          "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+          "version": "0.4.0-rc.13"
+        },
+        "status": "PASS",
+        "trace": "wheel/commands/candidate-docs-control/command.json"
+      },
+      "upgrade": {
+        "exit_code": 0,
+        "runtime": {
+          "entry": "wheel-initializer",
+          "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+          "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+          "version": "0.4.0-rc.13"
+        },
+        "trace": "wheel/commands/explicit-upgrade/command.json"
+      }
+    }
+  },
+  "kit_validation": {
+    "distribution": {
+      "build_native_check": "PASS",
+      "current_toolkit_spec_strict": "PASS",
+      "exit_code": 0,
+      "log_member": "distribution.log"
+    },
+    "focused": {
+      "exit_code": 0,
+      "log_member": "focused.log",
+      "passed": 35
+    },
+    "full": {
+      "exit_code": 0,
+      "log_member": "full.log",
+      "passed": 532
+    }
+  },
+  "not_run": [
+    "Upgraded relative-reference pairing and the separate missing-source variant",
+    "Live model Skill discovery and host Marketplace UI or client installation",
+    "Other operating systems and real consumer repositories",
+    "Shared evidence ownership qualification and formal I4",
+    "GitHub CI, release or Marketplace publication",
+    "Repository-wide OpenSpec strict and simulated archive; previous results are recorded separately"
+  ],
+  "public_distributions": {
+    "candidate": {
+      "kernel_sha256": "04ebfd795079bf92fcd940366cadd0e54c16e0a634f35fa9681ae1bf73f5a3e3",
+      "revision": "68872df8789bb37da1053986ed16277b1764f3f7",
+      "skills": [
+        "baseline-repo",
+        "initialize-repo",
+        "optimize-performance"
+      ],
+      "version": "0.4.0-rc.13",
+      "wheel_sha256": "3a7d7253d7e6bdb55512838de573c4d21e058b995eb2287aedd738a91a5c0477"
+    },
+    "marketplace": {
+      "kernel_sha256": "33ecf46319adbe46df4dbd443104bdf1c146a7cfc65956c0ee05dc3334ba5d46",
+      "revision": "ed21df0fa4ec8c8f4e177bb67cd83b999217fdad",
+      "skills": [
+        "baseline-repo",
+        "initialize-repo"
+      ],
+      "version": "0.4.0-rc.13",
+      "wheel_sha256": "fa7b886797981dad02a4944ff91577d6bef4e7582a7ec16d14abcc806e36b91f"
+    }
+  },
+  "release_qualification": "FAIL_DO_NOT_PROMOTE",
+  "reproduction_driver_revision": "91b8f751988982d5beb81cc054fb5c52d08b93fd",
+  "scope": "I5 local public Marketplace-to-installed-candidate upgrade qualification on synthetic repositories",
+  "toolkit_runtime_revision": "68872df8789bb37da1053986ed16277b1764f3f7"
+}
