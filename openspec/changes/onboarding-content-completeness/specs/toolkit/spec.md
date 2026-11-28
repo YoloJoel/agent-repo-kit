@@ -1,25 +1,23 @@
-## ADDED Requirements
+## MODIFIED Requirements
 
 ### Requirement: Complete project configuration and final onboarding evidence (REQ-ONBOARDING-CONTENT-001)
 
 Verification: automated
 
-When OpenSpec is applicable, onboarding SHALL generate or reconcile real schema/context/artifact
-rules from source-backed project facts and established authority. It SHALL preserve native/human
-schema, rules, comments and edited configuration, distinguish generation from actual content review,
-and report native CLI reading/validation separately. Bounded guards and review hashes SHALL NOT
-be presented as a general YAML/schema parser or semantic certification.
+Onboarding SHALL reconcile applicable OpenSpec schema/context/rules with source-backed facts while preserving human/native content. It SHALL check current contracts independently of the registry, refresh Baseline navigation and re-evaluate final structure/declarations after edits. Final records SHALL bind actual inputs; later or concurrent input changes prevent current completion.
 
-Current contract files, native contract declarations and current-spec contract references SHALL be
-checked independently of the knowledge registry. An unregistered referenced contract SHALL block
-current specification/whole-scope completion and remain in expected source-audit artifact scope.
-Baseline navigation SHALL reflect actual registered/current/retired/stale knowledge and preserve
-native prose; missing test mappings SHALL remain explicit non-PASS with no inferred execution.
+#### Scenario: Review generated configuration honestly
+- WHEN configuration is generated or reconciled
+- THEN schema, rules, comments and human edits are preserved, generation is distinguished from actual content review, and native CLI reading/validation is reported separately
+- AND bounded guards/review hashes are not described as general YAML/schema parsing or semantic certification
 
-Final onboarding SHALL re-evaluate structure and declarations after final asset/audit edits and bind
-the result to actual source/configuration/test/registry/audit inputs. Later input changes SHALL make
-that record stale; input changes during the check SHALL prevent a complete result. An empty-spec
-structure PASS SHALL declare its limited scope and SHALL NOT claim completed semantic onboarding.
+#### Scenario: Preserve non-PASS verification and limited structure
+- WHEN tests/check mappings are missing or the Spec tree is empty
+- THEN missing mappings remain non-PASS without inferred execution, and empty-spec structure PASS declares limited scope without claiming semantic onboarding
+
+#### Scenario: Inputs change during the final check
+- WHEN source, configuration, tests, registry or audit inputs change while final onboarding is being evaluated
+- THEN the final result cannot be complete
 
 #### Scenario: Empty or framework/language-only config
 - WHEN a project has no substantive context or applicable artifact rules

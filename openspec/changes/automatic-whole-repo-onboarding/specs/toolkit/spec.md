@@ -1,23 +1,19 @@
-## ADDED Requirements
+## MODIFIED Requirements
 
 ### Requirement: Automatic whole-repository onboarding (REQ-ONBOARDING-DEFAULTS-001)
 
 Verification: manual
 
-A bare initialize-repo or baseline-repo invocation SHALL target all first-party existing
-behavior in the repository, including relevant supporting configuration and build inputs.
-The executing Agent SHALL choose and continue batches without asking the user to select a
-vertical slice or approve routine continuation. Checkpoints SHALL preserve remaining scope;
-completion of one batch SHALL NOT imply whole-repository completion. Explicit user limits
-SHALL take priority; real blockers SHALL remain visible while independent work continues.
+A bare initialization or baseline invocation SHALL cover all first-party behavior and relevant configuration/build inputs. The Agent SHALL continue batches without routine scope or continuation prompts, preserve remaining scope in checkpoints and distinguish batch from whole completion. Explicit user limits SHALL take priority, while real blockers remain visible and independent work continues.
 
-Before writing specifications, the Agent SHALL resolve existing policy and current-spec
-authority from actual repository rules/content. It SHALL preserve authoritative mappings and
-IDs, otherwise use the OpenSpec layout. It SHALL NOT ask a routine doc/specs-versus-OpenSpec
-question or treat target designs as current promises. It SHALL automatically initialize missing
-native setup with a compatible installed CLI's supported noninteractive options when doing so
-preserves existing human/mapped assets. Unavailable/unsafe native setup SHALL be NOT_RUN and
-SHALL NOT prevent source-backed file-based specification authoring or trigger package installation.
+#### Scenario: Resolve current authority before drafting
+- WHEN preparing to author current specifications
+- THEN the Agent reads actual rules/content, preserves authoritative paths and IDs, and otherwise uses OpenSpec layout
+- AND it does not ask a routine doc/specs-versus-OpenSpec question or treat target designs as current promises
+
+#### Scenario: Native setup is unavailable or unsafe
+- WHEN a compatible installed CLI cannot safely initialize missing native setup noninteractively
+- THEN native setup remains NOT_RUN, source-backed file authoring continues and package installation is not triggered
 
 #### Scenario: Several business capabilities
 - WHEN a bare invocation starts in an existing repository with several business capabilities
@@ -41,23 +37,22 @@ SHALL NOT prevent source-backed file-based specification authoring or trigger pa
 - THEN the Agent inspects installed help/version and performs native setup automatically
 - AND reports actual native results without asking for a routine tooling choice
 
-## MODIFIED Requirements
-
 ### Requirement: Generate usable project artifacts (REQ-ARTIFACT-QUALITY-001)
 
 Verification: automated
 
-Onboarding SHALL produce a project-specific entrance covering purpose/stack, actual constraints,
-asset navigation, source/runtime boundaries, confirmed commands, development workflow and
-authority. It SHALL preserve human/native rules and avoid a second outline or a full build
-manifest dump. Major business/supporting capabilities SHALL be mapped from actual production
-source/config/build scope; uninspected or excluded business scope SHALL remain partial.
-Current specs SHALL state independently understandable observable input/rule/output/error and
-side-effect contracts with concrete scenarios; Baseline citations SHALL be provenance rather
-than substitutes for normative details. Essential delegated owners SHALL already exist.
-Current quality status SHALL include entry, whole-scope coverage, specs and actual audit
-declarations, and SHALL NOT infer semantic completeness or business-test execution from
-counts, format PASS, compilation or a historical initialization snapshot.
+Onboarding SHALL produce a project-specific entrance, source-derived whole-scope capability map and independently understandable observable Specs with concrete Scenarios. Human/native rules SHALL be preserved. Uninspected or excluded business scope SHALL remain partial; Baseline citations cannot substitute for normative details and delegated current owners must exist.
+
+#### Scenario: Curate the project entrance
+- WHEN onboarding establishes the project entrance
+- THEN it covers purpose/stack, constraints, asset navigation, source/runtime boundaries, confirmed commands, development workflow and authority
+- AND it avoids a second outline or full build-manifest dump
+
+#### Scenario: Declare actual quality and behavior scope
+- WHEN reporting current onboarding quality
+- THEN the report includes entry, whole-scope production/config/build capabilities, Specs and actual audit declarations
+- AND current Specs determine observable inputs, rules, outputs, errors and side effects
+- AND counts, format PASS, compilation or historical initialization do not establish semantic completeness or business-test execution
 
 #### Scenario: Many build manifests
 - WHEN a repository has dozens of module build files
@@ -81,4 +76,3 @@ counts, format PASS, compilation or a historical initialization snapshot.
 - WHEN human notes are added outside its intact managed block and the entry is refreshed
 - THEN both the human notes and seven project sections are preserved
 - AND a later initialization keeps that entrance rather than reducing it to generic integration
-

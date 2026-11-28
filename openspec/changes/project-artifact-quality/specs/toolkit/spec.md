@@ -1,20 +1,21 @@
-## ADDED Requirements
+## MODIFIED Requirements
 
 ### Requirement: Generate usable project artifacts (REQ-ARTIFACT-QUALITY-001)
 
 Verification: automated
 
-Onboarding SHALL produce a project-specific entrance covering purpose/stack, actual constraints,
-asset navigation, source/runtime boundaries, confirmed commands, development workflow and
-authority. It SHALL preserve human/native rules and avoid a second outline or a full build
-manifest dump. Major business/supporting capabilities SHALL be mapped from actual production
-source/config/build scope; uninspected or excluded business scope SHALL remain partial.
-Current specs SHALL state independently understandable observable input/rule/output/error and
-side-effect contracts with concrete scenarios; Baseline citations SHALL be provenance rather
-than substitutes for normative details. Essential delegated owners SHALL already exist.
-Current quality status SHALL include entry, whole-scope coverage, specs and actual audit
-declarations, and SHALL NOT infer semantic completeness or business-test execution from
-counts, format PASS, compilation or a historical initialization snapshot.
+Onboarding SHALL produce a project-specific entrance, source-derived whole-scope capability map and independently understandable observable Specs with concrete Scenarios. Human/native rules SHALL be preserved. Uninspected or excluded business scope SHALL remain partial; Baseline citations cannot substitute for normative details and delegated current owners must exist.
+
+#### Scenario: Curate the project entrance
+- WHEN onboarding establishes the project entrance
+- THEN it covers purpose/stack, constraints, asset navigation, source/runtime boundaries, confirmed commands, development workflow and authority
+- AND it avoids a second outline or full build-manifest dump
+
+#### Scenario: Declare actual quality and behavior scope
+- WHEN reporting current onboarding quality
+- THEN the report includes entry, whole-scope production/config/build capabilities, Specs and actual audit declarations
+- AND current Specs determine observable inputs, rules, outputs, errors and side effects
+- AND counts, format PASS, compilation or historical initialization do not establish semantic completeness or business-test execution
 
 #### Scenario: Many build manifests
 - WHEN a repository has dozens of module build files
@@ -32,3 +33,9 @@ counts, format PASS, compilation or a historical initialization snapshot.
 - WHEN a historical setup snapshot says PENDING and later compile checks passed
 - THEN reports distinguish their phase/time/scope and current quality is recalculated
 - AND actual business-test execution remains a separate reported outcome
+
+#### Scenario: Add human notes around a generated project entrance
+- GIVEN an existing generated project-specific entrance with source-backed facts
+- WHEN human notes are added outside its intact managed block and the entry is refreshed
+- THEN both the human notes and seven project sections are preserved
+- AND a later initialization keeps that entrance rather than reducing it to generic integration
