@@ -74,6 +74,13 @@ The toolkit SHALL validate applicable current/delta scenarios, identities, refer
 - WHEN the actual complete identity is current
 - THEN that missing-owner finding is cleared
 
+#### Scenario: Explain an existing ADR structure blocker
+
+- WHEN the existing ADR layout check finds required headings absent in a scanned file
+- THEN the FAIL reports its stable project-relative path, the exact heading literals absent under the existing check and actionable project review guidance
+- AND the guidance preserves Accepted originals and does not offer relocation or supersession as a way to clear their structure blocker
+- AND the scan, strict outcome, lifecycle and Accepted-body protections, business gates and native OpenSpec verification retain their existing behavior
+
 
 ### Requirement: REQ-BEHAVIOR-QUALITY-001 Behavior evidence and candidate review
 
