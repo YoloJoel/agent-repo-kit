@@ -79,6 +79,12 @@ def scoped_local_check(root, p, base, local):
         result["status"] = overall([{"status": result["status"]}, *scoped], [])
     delivery = any(item.get("phase") == "delivery" for item in result.get("changes", []))
     result["stage"] = "candidate-delivery" if delivery or result.get("behavior_files") or result.get("lightweight_files") else "structure-or-documents"
+    if local and base:
+        # Document diagnostics can leave changed empty without a proved comparison.
+        has_final_paths = documents.final_diff is not None or (documents.diff is None and not documents.findings)
+        final_paths = changed if has_final_paths else None
+        if refresh := capability_index_check_refresh(root, p, base, final_paths):
+            result["capability_index_refresh"] = refresh
     atomic(safe(root, ".ai/runtime/last-check.json"), dump(result))
     return result
 
