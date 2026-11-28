@@ -18,4 +18,4 @@ The paired installed Skill and wheel replay is recorded in Library `libfile_fde3
 
 ## Impact
 
-The proposed work affects the shared structural diagnostic, its user guidance, installed Skill and wheel distributions, and focused checks. [ADR-0005](../../../docs/adr/0005-tool-independent-local-engineering.md) remains the governing design. The project retains ownership of its ADRs and native OpenSpec lifecycle.
+The proposed work affects the shared structural diagnostic, its user guidance, installed Skill and wheel distributions, and focused checks. [ADR-0005](https://github.com/YoloJoel/agent-repo-kit/blob/7a078dc85a52090530b843a819854814c307ccbe/docs/adr/0005-tool-independent-local-engineering.md) remains the governing design. The project retains ownership of its ADRs and native OpenSpec lifecycle.
