@@ -102,7 +102,11 @@ class BaselineRevisionEvidenceTests(RepositoryCase):
         self.assertIn('["A", "a", "b"]', old_clause)
         self.assertIn("#### Scenario: 排序与隔离", old_clause)
 
-        source = self.write("catalog.py", fixtures["catalog.py"])
+        source = self.root / "catalog.py"
+        source.write_bytes(original_source)
+        deposited_source = source.read_bytes()
+        self.assertEqual(deposited_source, original_source)
+        self.assertEqual(sha256(deposited_source).hexdigest(), SOURCE_SHA256)
         p = self.initialize("existing")
         contract = self.write(CONTRACT, fixtures[CONTRACT])
         test = self.write(TEST, TEST_PROGRAM)
