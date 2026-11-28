@@ -1,20 +1,21 @@
-## ADDED Requirements
+## MODIFIED Requirements
 
 ### Requirement: Complete existing behavior specification handoff (REQ-BASELINE-SPEC-001)
 
 Verification: automated
 
-Default existing-code onboarding SHALL continue from source-backed Baseline contracts to
-current observable behavior specifications at the mapped path, without an extra user prompt.
-It SHALL preserve existing requirement identities, record evidence and preservation reasoning,
-and keep defects, conflicts and unknowns separate from accepted promises. The handoff check
-SHALL distinguish specification linkage from missing verification and actual test execution.
-An explicit analysis-only scope SHALL be honored and reported as excluding specification.
+Default onboarding SHALL continue from source-backed Baseline contracts to current observable Specs at the mapped path without another prompt. It SHALL preserve requirement IDs, record evidence and preservation reasoning, and separate defects/conflicts/unknowns from accepted promises. Handoff SHALL distinguish linkage, missing verification and actual execution. Explicit analysis-only scope SHALL exclude specification and report that boundary.
 
 #### Scenario: Ungoverned existing repository
 - WHEN baseline-repo is invoked without extra parameters
-- THEN it writes/reuses meaningful current specs and scenarios with Baseline/Source links
+- THEN it writes/reuses meaningful current specs and scenarios with stable Baseline contract links
 - AND does not require native OpenSpec CLI initialization for authoring files
+
+#### Scenario: Preserve implementation evidence when revising a specification
+- WHEN drafting or revising a current Spec or change delta
+- THEN the promise retains its preconditions, observable results and stable contract links
+- AND exact implementation/test line citations belong in supporting evidence
+- AND a direct code line citation in Spec prose produces a file-and-line validation finding
 
 #### Scenario: Missing specification or verification
 - WHEN reviewed contracts lack current requirements or links
@@ -25,3 +26,11 @@ An explicit analysis-only scope SHALL be honored and reported as excluding speci
 #### Scenario: Changed evidence or removed promises
 - WHEN source, contract or preservation evidence changes, or a linked requirement disappears
 - THEN the handoff reports stale PENDING or missing-requirement FAIL respectively
+
+#### Scenario: Empty verification target set
+- WHEN no promoted current requirements are evaluated in the selected contract scope
+- THEN verification status is PENDING and the evaluated requirement count is zero
+- AND unrelated promoted requirements do not supply targets for that scope
+- AND a nonempty mapping result reports its evaluated requirement count without claiming test execution
+- AND whole-repository onboarding evaluates all active current requirements, including unpromoted ones, and reports zero-target PENDING without inventing missing mappings
+- AND native REMOVED or RENAMED metadata does not count as a current requirement or qualify for promotion
