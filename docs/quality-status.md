@@ -1,10 +1,12 @@
 # 当前能力、修复进度与产品资格
 
-Marketplace 候选为 `0.4.0-rc.13`（固定提交 `ed21df0`）。主线具有后续回读、分能力接续、可执行反例、`decision_hazards`、`challenge-packet`、`behavior-compile` 与 178 行精简生成主路径改进，复测时记录所用提交与内核哈希。安装渠道和能力自检见 [README](../README.md)。
+Marketplace 公开 pin 为 `0.4.0-rc.13`（固定提交 `ed21df0`）。主线具有后续回读、分能力接续、可执行反例、`decision_hazards`、`challenge-packet`、`behavior-compile` 与 178 行精简生成主路径改进，复测时记录所用提交与内核哈希。安装渠道和能力自检见 [README](../README.md)。
 rc.3 的真实消费者验收已经完成：只能作为明确子集的部分行为参考，未达到全范围静态行为基线目标。
 当前主线仍待同范围复验，工程检查与开发样本不能替代消费者复验。
 [I0 资格索引](iterations/i0-evaluation-baseline.md)记录 Marketplace、主线与实际消费者内核的识别方式，以及原 `schedule` 134 项、外部 24 题、工程任务、宿主和发布的证据来源。
 本页记录产品能力及其验证范围。研发接力进度见 [HANDOVER.md](../HANDOVER.md)。旧 roadmap、acceptance 和迭代报告保留各自的历史范围。
+
+主线已合入 `optimize-performance` 与普通 Change 的性能门禁。Linux 实测包括 [#73 的旧版升级和绝对预算](evidence/i5-marketplace-upgrade.json)、[#74 的相对配对及缺源](evidence/i5-marketplace-relative.json)，以及 [Claude Code 2.1.332 从临时 Marketplace 索引安装固定候选并核查缓存](evidence/i5-claude-marketplace-install.json)。宿主活模型发现和调用仍为 `NOT_RUN`，完整 I5 和发布资格未取得。公开 Marketplace pin 继续为 `ed21df0`，资格保持 `FAIL_DO_NOT_PROMOTE`。
 
 | 层次 | 当前候选具备的能力 | 不能据此声称 |
 | --- | --- | --- |
