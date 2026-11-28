@@ -113,6 +113,11 @@ def distributions(out, candidate, cmd):
 
 
 class Consumer:
+    budget_clause = "No more than six digest calls per fixed offered batch."
+    metric_limits = {"absolute": 6}
+    collector_load_path = "fixtures/load.json"
+    change_scope = ("config/shared.json",)
+
     def __init__(self, out, provider, openspec):
         self.out = out
         self.provider = provider
@@ -203,6 +208,8 @@ class Consumer:
         self.write("tests/check.py", (FIXTURE / "check.py").read_bytes())
         self.configure(2)
         json_file(self.root / "fixtures/load.json", LOAD)
+        if self.collector_load_path != "fixtures/load.json":
+            json_file(self.root / self.collector_load_path, LOAD)
         self.write("openspec/specs/batch/spec.md", """# Batch specification
 
 ## Purpose
@@ -223,11 +230,11 @@ The batch SHALL return SHA-256 digests in the offered input order.
         self.write(notes + "proposal.md", "# Record the budget context\nKind: docs\nScope: `contracts/authority.md`\n")
         self.write(notes + "tasks.md", "- [x] Record the accepted cost target.\n")
         self.native("old-native-archive", "archive", "record-budget-context", "--yes", "--skip-specs", "--json")
-        self.write("contracts/authority.md", "# Accepted batch budget\nBUDGET-OPERATIONS: No more than six digest calls per fixed offered batch.\n")
+        self.write("contracts/authority.md", f"# Accepted batch budget\nBUDGET-OPERATIONS: {self.budget_clause}\n")
         json_file(self.root / AGREEMENT, {
             "schema_version": 1, "id": "batch-budget",
             "source": {"path": "contracts/authority.md", "clause": "BUDGET-OPERATIONS"},
-            "paths": ["config/shared.json"], "inputs": ["service/collect.py", "service/batch.py", "fixtures/load.json"],
+            "paths": ["config/shared.json"], "inputs": ["service/collect.py", "service/batch.py", self.collector_load_path],
             "check": "measure", "conditions": {
                 "workload": {"profile": "fixed", "inputs": LOAD["fixed"]},
                 "environment": {"python": platform.python_version(), "os": sys.platform, "machine": platform.machine()},
@@ -236,7 +243,7 @@ The batch SHALL return SHA-256 digests in the offered input order.
             "guards": {"behavior": ["complete-output"]},
             "metrics": {"digest-operations": {"unit": "calls", "boundary": "complete batch",
                                                "denominator": "fixed offered batch", "direction": "lower",
-                                               "aggregate": "max", "absolute": 6}},
+                                               "aggregate": "max", **self.metric_limits}},
         })
         policy = self.policy()
         policy["checks"] = [{"name": "business", "argv": ["{python}", "tests/check.py"],
@@ -245,7 +252,9 @@ The batch SHALL return SHA-256 digests in the offered input order.
         policy["performance_contracts"] = {"batch-budget": AGREEMENT}
         json_file(self.root / ".ai/policy.json", policy)
         self.ark("old-inventory", "baseline", "inventory", codes=(2,))
-        self.write("docs/baseline/modules/batch.md", """# Batch
+        review_sources = ("service/batch.py", "service/collect.py", *self.change_scope)
+        review_evidence = "\n".join(f"{path}:L1" for path in review_sources)
+        self.write("docs/baseline/modules/batch.md", f"""# Batch
 ## Purpose
 Return the ordered digest results.
 ## Flow
@@ -253,14 +262,12 @@ Each input produces one result.
 ## State and failure
 The configuration sets the number of digest passes.
 ## Evidence
-service/batch.py:L1
-service/collect.py:L1
-config/shared.json:L1
+{review_evidence}
 ## Gaps
 The Marketplace kernel does not provide performance measurements.
 """)
         self.ark("old-baseline-review", "baseline", "review", "--document", "docs/baseline/modules/batch.md",
-                 "--files", "service/batch.py", "service/collect.py", "config/shared.json", "--reviewer", "fixture")
+                 "--files", *review_sources, "--reviewer", "fixture")
         self.write("docs/transition.md", "# Batch transition\nReview costs while preserving the existing result.\n")
         self.ark("old-baseline-retire", "baseline", "retire", "--document", "docs/baseline/modules/batch.md",
                  "--reviewer", "fixture", "--decision", "docs/transition.md")
@@ -269,7 +276,8 @@ The Marketplace kernel does not provide performance measurements.
     def old(self):
         base = self.seed()
         change = f"openspec/changes/{CHANGE}/"
-        self.write(change + "proposal.md", "# Tune batch cost\nKind: maintenance\nScope: `config/shared.json`\nPreserves: ordered digests.\n")
+        scope = ", ".join(f"`{path}`" for path in self.change_scope)
+        self.write(change + "proposal.md", f"# Tune batch cost\nKind: maintenance\nScope: {scope}\nPreserves: ordered digests.\n")
         self.write(change + "design.md", "# Plan\nCompare digest cost and preserve its public output.\n")
         self.write(change + "tasks.md", "- [x] Run the fixed batch and compare observations.\n")
         json_file(self.root / (change + "behavior-plan.json"), {
@@ -287,7 +295,10 @@ The Marketplace kernel does not provide performance measurements.
         assert not list(self.run_path(mixed, "").glob("performance-*.json"))
         original = (self.root / "config/shared.json").read_bytes()
         policy = self.policy()
-        policy["checks"].append({"name": "measure", "argv": ["{python}", GATE, "{python}", "service/collect.py"]})
+        collector = ["{python}", GATE, "{python}", "service/collect.py"]
+        if self.collector_load_path != "fixtures/load.json":
+            collector.append(self.collector_load_path)
+        policy["checks"].append({"name": "measure", "argv": collector})
         json_file(self.root / ".ai/policy.json", policy)
         gate = self.out / "candidate/src/agent_repo_kit/assets/performance_gate.py"
         self.write(GATE, gate.read_bytes())
