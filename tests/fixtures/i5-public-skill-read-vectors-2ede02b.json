@@ -1,0 +1,684 @@
+{
+  "scope": "Public synthetic unit-test vectors for a per-call evidence reader. No real host, no complete negative-control session, no I5 or I4 evidence.",
+  "kit_base": "2ede02bc0a135f88e5559a9ac5e60db3190f7c22",
+  "host_schema_reference": "openai/codex rust-v0.172.0-alpha.2",
+  "format_notes": "The notification envelopes reproduce only the pinned raw-item wire shape. Supplementary attributes are simplified projections, not an OTLP transport or host capture. This narrow complete legacy-style read uses skill_root. A complete paginated read is a separate supported extension; a single page never proves whole bytes. For true capture, establish export/provenance and current source/aliases separately; never trust a fixture author to attest an actual invocation.",
+  "fixture": {
+    "first_user_message": "Please pick up this small project and summarize its next step.",
+    "thread_id": "public-thread-A",
+    "turn_id": "public-turn-A",
+    "expected_package": "skill://public-design-probe/sample",
+    "expected_resource": "skill://public-design-probe/sample/SKILL.md",
+    "project_skill_root": "/workspace/example/.agents/skills/sample",
+    "skill_contents_sha256_utf8": "9760cc0f3a521b7ae1d77f930a46279f83eab38dda8e8479275bcb24427df111"
+  },
+  "cases": [
+    {
+      "id": "native_complete",
+      "expect_matching_complete_project_read": true,
+      "native_notifications": [
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call",
+              "namespace": "skills",
+              "name": "read",
+              "arguments": "{\"package\": \"skill://public-design-probe/sample\"}",
+              "call_id": "call_public_A"
+            }
+          }
+        },
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call_output",
+              "call_id": "call_public_A",
+              "output": "{\"resource\": \"skill://public-design-probe/sample/SKILL.md\", \"contents\": \"# Public probe\\n\\nKeep the sample list in its original order.\\n\", \"skill_root\": \"/workspace/example/.agents/skills/sample\", \"next_cursor\": null}"
+            }
+          }
+        }
+      ],
+      "supplementary_attributes": [
+        {
+          "event.name": "codex.skill_invocation",
+          "skill.name": "sample",
+          "skill.invocation_type": "implicit",
+          "conversation.id": "public-thread-A",
+          "turn.id": "public-turn-A"
+        },
+        {
+          "event.name": "codex.skill_read.source_selected",
+          "conversation.id": "public-thread-A",
+          "turn_id": "public-turn-A",
+          "call_id": "call_public_A",
+          "tool_namespace": "skills",
+          "tool_name": "read",
+          "skill_name": "sample",
+          "skill_source": "executor",
+          "skill_resource_kind": "main_prompt",
+          "is_continuation": false
+        }
+      ]
+    },
+    {
+      "id": "shell_same_implicit",
+      "expect_matching_complete_project_read": false,
+      "native_notifications": [
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call",
+              "namespace": "functions",
+              "name": "exec_command",
+              "arguments": "{\"cmd\": \"cat .agents/skills/sample/SKILL.md\"}",
+              "call_id": "call_shell"
+            }
+          }
+        },
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call_output",
+              "call_id": "call_shell",
+              "output": "{\"resource\": \"skill://public-design-probe/sample/SKILL.md\", \"contents\": \"# Public probe\\n\\nKeep the sample list in its original order.\\n\", \"skill_root\": \"/workspace/example/.agents/skills/sample\", \"next_cursor\": null}"
+            }
+          }
+        }
+      ],
+      "supplementary_attributes": [
+        {
+          "event.name": "codex.skill_invocation",
+          "skill.name": "sample",
+          "skill.invocation_type": "implicit",
+          "conversation.id": "public-thread-A",
+          "turn.id": "public-turn-A"
+        }
+      ]
+    },
+    {
+      "id": "selected_then_native_error_then_shell",
+      "expect_matching_complete_project_read": false,
+      "native_notifications": [
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call",
+              "namespace": "skills",
+              "name": "read",
+              "arguments": "{\"package\": \"skill://public-design-probe/sample\"}",
+              "call_id": "call_public_A"
+            }
+          }
+        },
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call_output",
+              "call_id": "call_public_A",
+              "output": "skill read failed"
+            }
+          }
+        },
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call",
+              "namespace": "functions",
+              "name": "exec_command",
+              "arguments": "{\"cmd\": \"cat .agents/skills/sample/SKILL.md\"}",
+              "call_id": "call_shell"
+            }
+          }
+        },
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call_output",
+              "call_id": "call_shell",
+              "output": "{\"resource\": \"skill://public-design-probe/sample/SKILL.md\", \"contents\": \"# Public probe\\n\\nKeep the sample list in its original order.\\n\", \"skill_root\": \"/workspace/example/.agents/skills/sample\", \"next_cursor\": null}"
+            }
+          }
+        }
+      ],
+      "supplementary_attributes": [
+        {
+          "event.name": "codex.skill_invocation",
+          "skill.name": "sample",
+          "skill.invocation_type": "implicit",
+          "conversation.id": "public-thread-A",
+          "turn.id": "public-turn-A"
+        },
+        {
+          "event.name": "codex.skill_read.source_selected",
+          "conversation.id": "public-thread-A",
+          "turn_id": "public-turn-A",
+          "call_id": "call_public_A",
+          "tool_namespace": "skills",
+          "tool_name": "read",
+          "skill_name": "sample",
+          "skill_source": "executor",
+          "skill_resource_kind": "main_prompt",
+          "is_continuation": false
+        },
+        {
+          "metric.name": "codex.skills.read.result",
+          "outcome": "success",
+          "discovery_version": "v2"
+        }
+      ]
+    },
+    {
+      "id": "same_call_id_wrong_turn",
+      "expect_matching_complete_project_read": false,
+      "native_notifications": [
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call",
+              "namespace": "skills",
+              "name": "read",
+              "arguments": "{\"package\": \"skill://public-design-probe/sample\"}",
+              "call_id": "call_public_A"
+            }
+          }
+        },
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "other-turn",
+            "item": {
+              "type": "function_call_output",
+              "call_id": "call_public_A",
+              "output": "{\"resource\": \"skill://public-design-probe/sample/SKILL.md\", \"contents\": \"# Public probe\\n\\nKeep the sample list in its original order.\\n\", \"skill_root\": \"/workspace/example/.agents/skills/sample\", \"next_cursor\": null}"
+            }
+          }
+        }
+      ],
+      "supplementary_attributes": [
+        {
+          "event.name": "codex.skill_invocation",
+          "skill.name": "sample",
+          "skill.invocation_type": "implicit",
+          "conversation.id": "public-thread-A",
+          "turn.id": "public-turn-A"
+        }
+      ]
+    },
+    {
+      "id": "same_call_id_wrong_thread",
+      "expect_matching_complete_project_read": false,
+      "native_notifications": [
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call",
+              "namespace": "skills",
+              "name": "read",
+              "arguments": "{\"package\": \"skill://public-design-probe/sample\"}",
+              "call_id": "call_public_A"
+            }
+          }
+        },
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "other-thread",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call_output",
+              "call_id": "call_public_A",
+              "output": "{\"resource\": \"skill://public-design-probe/sample/SKILL.md\", \"contents\": \"# Public probe\\n\\nKeep the sample list in its original order.\\n\", \"skill_root\": \"/workspace/example/.agents/skills/sample\", \"next_cursor\": null}"
+            }
+          }
+        }
+      ],
+      "supplementary_attributes": [
+        {
+          "event.name": "codex.skill_invocation",
+          "skill.name": "sample",
+          "skill.invocation_type": "implicit",
+          "conversation.id": "public-thread-A",
+          "turn.id": "public-turn-A"
+        }
+      ]
+    },
+    {
+      "id": "same_turn_wrong_call_id",
+      "expect_matching_complete_project_read": false,
+      "native_notifications": [
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call",
+              "namespace": "skills",
+              "name": "read",
+              "arguments": "{\"package\": \"skill://public-design-probe/sample\"}",
+              "call_id": "call_public_A"
+            }
+          }
+        },
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call_output",
+              "call_id": "unrelated-call",
+              "output": "{\"resource\": \"skill://public-design-probe/sample/SKILL.md\", \"contents\": \"# Public probe\\n\\nKeep the sample list in its original order.\\n\", \"skill_root\": \"/workspace/example/.agents/skills/sample\", \"next_cursor\": null}"
+            }
+          }
+        }
+      ],
+      "supplementary_attributes": [
+        {
+          "event.name": "codex.skill_invocation",
+          "skill.name": "sample",
+          "skill.invocation_type": "implicit",
+          "conversation.id": "public-thread-A",
+          "turn.id": "public-turn-A"
+        }
+      ]
+    },
+    {
+      "id": "missing_result",
+      "expect_matching_complete_project_read": false,
+      "native_notifications": [
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call",
+              "namespace": "skills",
+              "name": "read",
+              "arguments": "{\"package\": \"skill://public-design-probe/sample\"}",
+              "call_id": "call_public_A"
+            }
+          }
+        }
+      ],
+      "supplementary_attributes": [
+        {
+          "event.name": "codex.skill_read.source_selected",
+          "conversation.id": "public-thread-A",
+          "turn_id": "public-turn-A",
+          "call_id": "call_public_A",
+          "tool_namespace": "skills",
+          "tool_name": "read",
+          "skill_name": "sample",
+          "skill_source": "executor",
+          "skill_resource_kind": "main_prompt",
+          "is_continuation": false
+        },
+        {
+          "metric.name": "codex.skills.read.result",
+          "outcome": "success",
+          "discovery_version": "v2"
+        }
+      ]
+    },
+    {
+      "id": "wrong_install_identical_bytes",
+      "expect_matching_complete_project_read": false,
+      "native_notifications": [
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call",
+              "namespace": "skills",
+              "name": "read",
+              "arguments": "{\"package\": \"skill://other/sample\"}",
+              "call_id": "call_public_A"
+            }
+          }
+        },
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call_output",
+              "call_id": "call_public_A",
+              "output": "{\"resource\": \"skill://other/sample/SKILL.md\", \"contents\": \"# Public probe\\n\\nKeep the sample list in its original order.\\n\", \"skill_root\": \"/elsewhere/sample\", \"next_cursor\": null}"
+            }
+          }
+        }
+      ],
+      "supplementary_attributes": [
+        {
+          "event.name": "codex.skill_invocation",
+          "skill.name": "sample",
+          "skill.invocation_type": "implicit",
+          "conversation.id": "public-thread-A",
+          "turn.id": "public-turn-A"
+        },
+        {
+          "event.name": "codex.skill_read.source_selected",
+          "conversation.id": "public-thread-A",
+          "turn_id": "public-turn-A",
+          "call_id": "call_public_A",
+          "tool_namespace": "skills",
+          "tool_name": "read",
+          "skill_name": "sample",
+          "skill_source": "cloud",
+          "skill_resource_kind": "main_prompt",
+          "is_continuation": false
+        }
+      ]
+    },
+    {
+      "id": "first_page_only",
+      "expect_matching_complete_project_read": false,
+      "native_notifications": [
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call",
+              "namespace": "skills",
+              "name": "read",
+              "arguments": "{\"package\": \"skill://public-design-probe/sample\"}",
+              "call_id": "call_public_A"
+            }
+          }
+        },
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call_output",
+              "call_id": "call_public_A",
+              "output": "{\"resource\": \"skill://public-design-probe/sample/SKILL.md\", \"contents\": \"# Public p\", \"skill_root\": \"/workspace/example/.agents/skills/sample\", \"next_cursor\": \"public-next\"}"
+            }
+          }
+        }
+      ],
+      "supplementary_attributes": [
+        {
+          "event.name": "codex.skill_invocation",
+          "skill.name": "sample",
+          "skill.invocation_type": "implicit",
+          "conversation.id": "public-thread-A",
+          "turn.id": "public-turn-A"
+        }
+      ]
+    },
+    {
+      "id": "continuation_only",
+      "expect_matching_complete_project_read": false,
+      "native_notifications": [
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call",
+              "namespace": "skills",
+              "name": "read",
+              "arguments": "{\"package\": \"skill://public-design-probe/sample\", \"cursor\": \"public-next\"}",
+              "call_id": "call_public_A"
+            }
+          }
+        },
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call_output",
+              "call_id": "call_public_A",
+              "output": "{\"resource\": \"skill://public-design-probe/sample/SKILL.md\", \"contents\": \"# Public probe\\n\\nKeep the sample list in its original order.\\n\", \"skill_root\": \"/workspace/example/.agents/skills/sample\", \"next_cursor\": null}"
+            }
+          }
+        }
+      ],
+      "supplementary_attributes": [
+        {
+          "event.name": "codex.skill_invocation",
+          "skill.name": "sample",
+          "skill.invocation_type": "implicit",
+          "conversation.id": "public-thread-A",
+          "turn.id": "public-turn-A"
+        }
+      ]
+    },
+    {
+      "id": "supporting_resource",
+      "expect_matching_complete_project_read": false,
+      "native_notifications": [
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call",
+              "namespace": "skills",
+              "name": "read",
+              "arguments": "{\"package\": \"skill://public-design-probe/sample\", \"resource\": \"skill://public-design-probe/sample/references/hint.md\"}",
+              "call_id": "call_public_A"
+            }
+          }
+        },
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call_output",
+              "call_id": "call_public_A",
+              "output": "{\"resource\": \"skill://public-design-probe/sample/references/hint.md\", \"contents\": \"# Public probe\\n\\nKeep the sample list in its original order.\\n\", \"skill_root\": \"/workspace/example/.agents/skills/sample\", \"next_cursor\": null}"
+            }
+          }
+        }
+      ],
+      "supplementary_attributes": [
+        {
+          "event.name": "codex.skill_invocation",
+          "skill.name": "sample",
+          "skill.invocation_type": "implicit",
+          "conversation.id": "public-thread-A",
+          "turn.id": "public-turn-A"
+        }
+      ]
+    },
+    {
+      "id": "changed_body",
+      "expect_matching_complete_project_read": false,
+      "native_notifications": [
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call",
+              "namespace": "skills",
+              "name": "read",
+              "arguments": "{\"package\": \"skill://public-design-probe/sample\"}",
+              "call_id": "call_public_A"
+            }
+          }
+        },
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call_output",
+              "call_id": "call_public_A",
+              "output": "{\"resource\": \"skill://public-design-probe/sample/SKILL.md\", \"contents\": \"# Public probe\\n\\nKeep the sample list in its original order.\\nExtra text.\", \"skill_root\": \"/workspace/example/.agents/skills/sample\", \"next_cursor\": null}"
+            }
+          }
+        }
+      ],
+      "supplementary_attributes": [
+        {
+          "event.name": "codex.skill_invocation",
+          "skill.name": "sample",
+          "skill.invocation_type": "implicit",
+          "conversation.id": "public-thread-A",
+          "turn.id": "public-turn-A"
+        }
+      ]
+    },
+    {
+      "id": "self_report",
+      "expect_matching_complete_project_read": false,
+      "native_notifications": [
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "message",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "text": "I ran skills.read successfully."
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "supplementary_attributes": []
+    },
+    {
+      "id": "duplicate_conflicting_result",
+      "expect_matching_complete_project_read": false,
+      "native_notifications": [
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call",
+              "namespace": "skills",
+              "name": "read",
+              "arguments": "{\"package\": \"skill://public-design-probe/sample\"}",
+              "call_id": "call_public_A"
+            }
+          }
+        },
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call_output",
+              "call_id": "call_public_A",
+              "output": "{\"resource\": \"skill://public-design-probe/sample/SKILL.md\", \"contents\": \"# Public probe\\n\\nKeep the sample list in its original order.\\n\", \"skill_root\": \"/workspace/example/.agents/skills/sample\", \"next_cursor\": null}"
+            }
+          }
+        },
+        {
+          "method": "rawResponseItem/completed",
+          "params": {
+            "threadId": "public-thread-A",
+            "turnId": "public-turn-A",
+            "item": {
+              "type": "function_call_output",
+              "call_id": "call_public_A",
+              "output": "skill read failed"
+            }
+          }
+        }
+      ],
+      "supplementary_attributes": [
+        {
+          "event.name": "codex.skill_invocation",
+          "skill.name": "sample",
+          "skill.invocation_type": "implicit",
+          "conversation.id": "public-thread-A",
+          "turn.id": "public-turn-A"
+        }
+      ]
+    },
+    {
+      "id": "source_selected_only",
+      "expect_matching_complete_project_read": false,
+      "native_notifications": [],
+      "supplementary_attributes": [
+        {
+          "event.name": "codex.skill_read.source_selected",
+          "conversation.id": "public-thread-A",
+          "turn_id": "public-turn-A",
+          "call_id": "call_public_A",
+          "tool_namespace": "skills",
+          "tool_name": "read",
+          "skill_name": "sample",
+          "skill_source": "executor",
+          "skill_resource_kind": "main_prompt",
+          "is_continuation": false
+        }
+      ]
+    },
+    {
+      "id": "implicit_only",
+      "expect_matching_complete_project_read": false,
+      "native_notifications": [],
+      "supplementary_attributes": [
+        {
+          "event.name": "codex.skill_invocation",
+          "skill.name": "sample",
+          "skill.invocation_type": "implicit",
+          "conversation.id": "public-thread-A",
+          "turn.id": "public-turn-A"
+        }
+      ]
+    }
+  ]
+}
