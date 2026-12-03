@@ -2,6 +2,8 @@
 
 当前实现、历史候选及验收范围见 [quality-status.md](quality-status.md)。以下记录协议与边界，不预填真实模型分数。性能优化与跨组件重构的公开开发输入、独立留出保管和工程任务计分见 [I0 基线与评估输入](iterations/i0-evaluation-baseline.md)。
 
+[正式 I4 v2 操作协议](iterations/i4-i5-cloud-preflight.md#4-i4-独立评估交接)要求独立评估者在启用前签发新冻结。匹配的各臂分别使用 2700 秒单调墙钟和 100 次派发前计数的工具调用上限。生成 token 仅为可选遥测，缺证为未知，不参与停派或评分。历史 I4 v1 按原冻结维护。下表适用于既有成对质量试验清单和校验器。
+
 运行 `python hack/ai/assets/quality_trial.py <manifest.json> --output <report.json>` 校验成对实测记录。
 仓内开发也可直接运行 `src/agent_repo_kit/assets/quality_trial.py`。输入均相对 manifest 所在目录，
 `inputs` 保存每个原始文件的 SHA256；判定不能仅提交汇总分数。
