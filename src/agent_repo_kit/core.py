@@ -4560,6 +4560,39 @@ def baseline_index_findings(root, p):
     return []
 
 
+def knowledge_inline_destinations(text):
+    """Read inline destinations, balancing parentheses in bare paths."""
+    opener = re.compile(r"\[[^\]\n]*\]\(\s*")
+    angle = re.compile(r"<([^>\n]+)>")
+    # A title ends at the first unescaped quote matching its opener.
+    closing = re.compile(r"""(?:\s+(?:"(?:[^"\\\n]|\\[^\n])*"|'(?:[^'\\\n]|\\[^\n])*'))?\s*\)""")
+    offset = 0
+    while start := opener.search(text, offset):
+        offset = first = start.end()
+        if wrapped := angle.match(text, first):
+            target, end = wrapped[1], wrapped.end()
+        else:
+            end, depth = first, 0
+            while end < len(text) and not text[end].isspace():
+                char = text[end]
+                if char == "\\" and text[end + 1:end + 2] in {"(", ")", "\\"}:
+                    end += 2
+                    continue
+                if char == "(":
+                    depth += 1
+                elif char == ")":
+                    if depth == 0:
+                        break
+                    depth -= 1
+                end += 1
+            if depth or end == first:
+                continue
+            target = re.sub(r"\\([()\\])", r"\1", text[first:end])
+        if suffix := closing.match(text, end):
+            offset = suffix.end()
+            yield target
+
+
 def knowledge_link_findings(root, p):
     """Check current local Markdown destinations, not historical/raw evidence prose."""
     base = p["paths"]["baseline"]
@@ -4571,12 +4604,11 @@ def knowledge_link_findings(root, p):
                  and not under(path.relative_to(root).as_posix(), base + "/raw")}
     documents.update({"AGENTS.md", p["paths"].get("context", "docs/project-context.md")})
     findings = []
-    pattern = r"\[[^\]\n]*\]\(\s*(?:<([^>\n]+)>|([^\s)]+))(?:\s+['\"][^\n]*?['\"])?\s*\)"
     for name in sorted(documents - obsolete):
         path = safe(root, name)
         if not path.is_file(): continue
         text = re.sub(r"<!--.*?-->|`[^`\n]*`", "", markdown_structure(path.read_text(encoding="utf-8")), flags=re.S)
-        destinations = [a or b for a, b in re.findall(pattern, text)]
+        destinations = list(knowledge_inline_destinations(text))
         destinations += [a or b for a, b in re.findall(r"(?m)^\s*\[[^\]\n]+\]:\s*(?:<([^>\n]+)>|([^\s]+))", text)]
         for target in sorted(set(destinations)):
             if target.startswith("#") or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:|^//", target):
