@@ -229,3 +229,79 @@ class BaselineExecutionTests(RepositoryCase):
         report = json.loads(run.stdout)
         self.assertEqual([check['name'] for check in report['checks']], ['one', 'two', 'three'])
         self.assertEqual(report['status'], 'PASS')
+
+    def test_diagnostic_write_failure_keeps_original_baseline_report(self):
+        p = self.prepare([{'name': 'inspect', 'argv': ['{python}', '-c', 'pass']}])
+        original = kit.atomic
+
+        def fail_sidecar(path, data, **kwargs):
+            if path.name == 'attribution.json':
+                raise OSError("fixture cannot write optional sidecar")
+            return original(path, data, **kwargs)
+
+        with patch.object(kit, 'atomic', side_effect=fail_sidecar):
+            report = kit.baseline_verify(self.root, p)
+        self.assertEqual(report["status"], "PASS")
+        self.assertNotIn("attribution", report)
+        self.assertEqual(report, kit.read_json(self.root / report["result"]))
+
+    def test_diagnostic_sidecar_exists_before_final_result_publication(self):
+        p = self.prepare([{'name': 'inspect', 'argv': ['{python}', '-c', 'pass']}])
+        original = kit.atomic
+
+        def interrupt_result(path, data, **kwargs):
+            if path.name == 'result.json':
+                report = json.loads(data)
+                pointer = report["attribution"]
+                sidecar = self.root / pointer["path"]
+                self.assertEqual(kit.digest(sidecar.read_bytes()), pointer["sha256"])
+                raise KeyboardInterrupt
+            return original(path, data, **kwargs)
+
+        with patch.object(kit, 'atomic', side_effect=interrupt_result):
+            with self.assertRaises(KeyboardInterrupt):
+                kit.baseline_verify(self.root, p)
+        [directory] = (self.root / ".ai/runtime/runs").iterdir()
+        self.assertTrue((directory / "attribution.json").is_file())
+        self.assertFalse((directory / "result.json").exists())
+        self.assertFalse((self.root / ".ai/runtime/locks/verification.lock").exists())
+
+    def test_diagnostic_collision_at_atomic_publish_retains_peer_file(self):
+        from pathlib import Path
+
+        p = self.prepare([{'name': 'inspect', 'argv': ['{python}', '-c', 'pass']}])
+        original = kit.os.link
+
+        def create_at_publication(source, destination, **kwargs):
+            sidecar = Path(destination)
+            self.assertEqual(sidecar.name, "attribution.json")
+            self.assertFalse(sidecar.with_name("result.json").exists())
+            sidecar.write_bytes(b"peer won the race")
+            return original(source, destination, **kwargs)
+
+        with patch.object(kit.os, 'link', side_effect=create_at_publication) as publish:
+            report = kit.baseline_verify(self.root, p)
+        publish.assert_called_once()
+        self.assertEqual(report["status"], "PASS")
+        self.assertNotIn("attribution", report)
+        self.assertEqual(report, kit.read_json(self.root / report["result"]))
+        directory = (self.root / report["result"]).parent
+        self.assertEqual((directory / "attribution.json").read_bytes(), b"peer won the race")
+        self.assertEqual(list(directory.glob(".ark-*")), [])
+
+    def test_diagnostic_does_not_swallow_primary_publication_io_failure(self):
+        p = self.prepare([{'name': 'inspect', 'argv': ['{python}', '-c', 'pass']}])
+        original = kit.atomic
+
+        def fail_result(path, data, **kwargs):
+            if path.name == "result.json":
+                self.assertTrue(path.with_name("attribution.json").is_file())
+                raise OSError("fixture cannot publish the primary result")
+            return original(path, data, **kwargs)
+
+        with patch.object(kit, 'atomic', side_effect=fail_result):
+            with self.assertRaisesRegex(OSError, "cannot publish the primary result"):
+                kit.baseline_verify(self.root, p)
+        [directory] = (self.root / ".ai/runtime/runs").iterdir()
+        self.assertFalse((directory / "result.json").exists())
+        self.assertFalse((self.root / ".ai/runtime/locks/verification.lock").exists())

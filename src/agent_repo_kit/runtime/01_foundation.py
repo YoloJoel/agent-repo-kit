@@ -141,7 +141,7 @@ def read_json(path, default=None):
         raise KitError(f"Invalid JSON in {path}: {exc}") from exc
 
 
-def atomic(path, data, *, expected=None):
+def atomic(path, data, *, expected=None, no_clobber=False):
     path.parent.mkdir(parents=True, exist_ok=True)
     content = data.encode("utf-8") if isinstance(data, str) else data
     fd, temporary = tempfile.mkstemp(prefix=".ark-", dir=path.parent)
@@ -152,7 +152,12 @@ def atomic(path, data, *, expected=None):
             if path.is_symlink() or not path.is_file() or path.read_bytes() != expected:
                 raise KitError(f"Concurrent content change at {path.name}; retry after reviewing the host")
             os.chmod(temporary, path.stat().st_mode & 0o777)
-        os.replace(temporary, path)
+        if no_clobber:
+            # Link the complete file in one operation, even if a peer creates
+            # the destination after it was resolved. Never replace its entry.
+            os.link(temporary, path, follow_symlinks=False)
+        else:
+            os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
