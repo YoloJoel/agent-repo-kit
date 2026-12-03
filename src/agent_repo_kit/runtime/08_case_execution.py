@@ -58,25 +58,32 @@ def python_command(executable):
     return executable == "{python}" or bool(re.fullmatch(r"python(?:\d+(?:\.\d+)?)?(?:\.exe)?", Path(executable).name.lower()))
 
 
-def run_check(root, check, run_dir, observations=None, test_paths=None, *, execution_env=None):
-    result = {"name": check["name"], "type": check.get("type", "command"), "required": check.get("required", True), "started_at": now()}
+def check_invocation(root, check, run_dir, observations, test_paths):
     argv = [sys.executable if part == "{python}" else part for part in check["argv"]]
-    cwd = root if check.get("cwd", ".") == "." else safe(root, check["cwd"])
-    result.update(argv=argv, cwd=str(cwd))
-    log = run_dir / (check["name"] + ".log")
-    started = time.monotonic()
     report_config = check.get("case_report")
     report_path = run_dir / (check["name"] + ".cases." + ("xml" if report_config and report_config.get("format") == "junit" else "json"))
-    preexisting_report = report_path.exists()
-    run_id = run_dir.name
     executed_argv = [part.replace("{case_report}", str(report_path)).replace("{run_dir}", str(run_dir)) for part in argv]
     if performance_collector(check):
         executed_argv[1] = str(safe(root, "hack/ai/assets/performance_gate.py"))
-    report_kind = report_config.get("format") if report_config else None
+    reporter = {"kind": "explicit", "format": report_config.get("format")} if report_config else {"kind": "none", "format": None}
     if observations is not None and not report_config and python_probe_supported(argv):
         executed_argv = [argv[0], str(ASSETS / "execution_probe.py"), str(report_path), str(root), dump(argv[1:]), dump(test_paths or ["tests", "src/test"])]
-        report_kind = "ark-json"
-    result["executed_argv"] = executed_argv
+        reporter = {"kind": "python-probe", "format": "ark-json"}
+    return {"argv": argv, "executed_argv": executed_argv, "report_path": report_path, "reporter": reporter}
+
+
+def run_check(root, check, run_dir, observations=None, test_paths=None, *, execution_env=None, invocation=None):
+    result = {"name": check["name"], "type": check.get("type", "command"), "required": check.get("required", True), "started_at": now()}
+    cwd = root if check.get("cwd", ".") == "." else safe(root, check["cwd"])
+    invocation = invocation or check_invocation(root, check, run_dir, observations, test_paths)
+    executed_argv, report_path = invocation["executed_argv"], invocation["report_path"]
+    result.update(argv=invocation["argv"], executed_argv=executed_argv, cwd=str(cwd))
+    log = run_dir / (check["name"] + ".log")
+    started = time.monotonic()
+    report_config = check.get("case_report")
+    preexisting_report = report_path.exists()
+    run_id = run_dir.name
+    report_kind = invocation["reporter"]["format"]
     try:
         with log.open("wb") as stream:
             completed = subprocess.run(executed_argv, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT, timeout=check.get("timeout", 300), check=False, env={**os.environ, "ARK_VERIFY_ACTIVE": "1", "ARK_RUN_ID": run_id, "ARK_CASE_REPORT": str(report_path), "PYTHONPYCACHEPREFIX": str(run_dir / "bytecode"), **(execution_env or {})})

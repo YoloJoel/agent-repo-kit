@@ -273,6 +273,10 @@ def behavior_plan(root, p, change, *, directory=None, legacy=False):
     if legacy:
         root.materialize(path)
     plan = receipt["plan"] if receipt else read_json(path, {"cases": []})
+    return validate_behavior_plan(root, p, plan)
+
+
+def validate_behavior_plan(root, p, plan):
     if not isinstance(plan, dict) or not isinstance(plan.get("cases"), list):
         raise KitError("Behavior plan must contain a cases array")
     consumers = plan.get("consumers", {})
@@ -887,128 +891,6 @@ def counterexample_results(plan, checks=None, invalidated=False):
     return {"status": "FAIL" if invalidated else status, "document": plan["document"], "rows": rows,
             "input_binding": "INVALIDATED" if invalidated else "FROZEN" if checks is not None else "PREVIEW",
             "meaning": "Each result refers to this run's exact configured check and case. Mapping adequacy requires reviewing the stimulus and assertion."}
-
-
-def baseline_verification_inputs(root, p, counterexamples=False, *, bind_revision=False):
-    """Freeze the existing ignore-aware source/test/build inventory and actual policy bytes."""
-    files = {name: item["sha256"] for name, item in inventory_files(root, p).items()
-             if not under(name, ".ai/runtime")}
-    command_inputs = set().union(*capability_index_check_inputs(root, p).values())
-    for name in sorted(command_inputs - files.keys()):
-        if not under(name, ".ai/runtime"):
-            files[name] = file_identity(root, name)
-    observed_policy = None
-    for name in (POLICY, MANIFEST):
-        path = safe(root, name)
-        content = path.read_bytes() if path.is_file() else None
-        files[name] = digest(content) if content is not None else None
-        if name == POLICY and content is not None:
-            try: observed_policy = json.loads(content)
-            except (ValueError, UnicodeError): pass
-    extra = {}
-    if bind_revision:
-        extra["source_ref"] = native_scope_revision(root)
-        host = capability_index_host(p)
-        extra["capability_index_host"] = (None if host in command_inputs or is_behavior(host, p)
-                                          else capability_index_host_input(root, p))
-    if counterexamples:
-        plan = counterexample_plan(root, p)
-        extra["counterexamples"] = plan
-        paths = {".ai/behavior-review.json", plan["document"]}
-        paths.update(row["test"] for row in plan["rows"] if row["test_file_exists"])
-        for name in paths:
-            path = safe(root, name)
-            files[name] = digest(path.read_bytes()) if path.is_file() else None
-    return {"schema_version": 1, **extra, "files": dict(sorted(files.items())), "policy": observed_policy,
-            "scope": "Repository inventory under existing ignore/exclude policy, plus literal repository check inputs, policy and installation manifest. External dependencies and other ignored inputs are not asserted captured."}
-
-
-def baseline_verify(root, p, selected=None, counterexamples=False):
-    """Run configured checks without inventing a Change or advancing any semantic gate."""
-    declared = policy_at(root)
-    if declared != p: raise KitError("Policy changed before verification; reload the configured checks")
-    if os.environ.get("ARK_VERIFY_ACTIVE"):
-        raise KitError("Recursive verification detected; a check cannot run its own baseline verifier")
-    names = {check["name"] for check in p["checks"]}
-    if selected is not None and (not isinstance(selected, list) or not selected
-            or any(not isinstance(name, str) for name in selected) or len(set(selected)) != len(selected)
-            or set(selected) - names):
-        raise KitError("Select distinct configured --check names; command candidates and unknown checks cannot execute")
-    selected_names = set(selected) if selected is not None else names
-    # Selection and policy validation precede even lock/run-directory mutations.
-    with lock(root, "verification"):
-        if policy_at(root) != p: raise KitError("Policy changed before verification; reload the configured checks")
-        run_started = datetime.now(timezone.utc).isoformat(timespec="microseconds")
-        before = baseline_verification_inputs(root, p, counterexamples, bind_revision=True)
-        source_ref = before["source_ref"]
-        if before["policy"] != p: raise KitError("Policy changed while freezing verification inputs; reload the configured checks")
-        signature = digest(dump(before).encode())
-        run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
-        run_dir = safe(root, ".ai/runtime/runs/" + run_id)
-        run_dir.mkdir(parents=True)
-        atomic(run_dir / "inputs.json", dump(before))
-        checks, findings, changed, after_signature = [], [], [], signature
-        for check in p["checks"]:
-            if performance_collector(check):
-                continue
-            stub = {"name": check["name"], "type": check.get("type", "command"), "required": check.get("required", True)}
-            reason = ("Not selected; this run leaves the configured check unexecuted." if check["name"] not in selected_names else
-                      "Inputs changed during execution; rerun against stable source and policy." if changed else
-                      "Manual/external check requires actual outside evidence; this command does not supply it." if stub["type"] != "command" else None)
-            if reason:
-                checks.append({**stub, "status": "NOT_RUN", "command_status": "NOT_RUN", "reason": reason})
-                continue
-            obligations = [row["case"] for row in before.get("counterexamples", {}).get("rows", [])
-                           if row["mapped"] and row["check"] == check["name"]]
-            observations = {"cases": obligations} if obligations else None
-            result = run_check(root, check, run_dir, observations, p["test_paths"])
-            result.setdefault("exit_code", None)
-            result.setdefault("case_execution", {"status": "PENDING", "executed": None, "empty_selection_observed": True,
-                               "meaning": "Native output contains an explicit zero-test selection. A command may contain other suites; aggregate execution count and case IDs remain unknown without a native case report."} if result.get("empty_test_selection") else
-                              {"status": "NOT_ASSESSED", "executed": None,
-                               "meaning": "No configured native case_report; command exit is not known test-case execution."})
-            try:
-                after = baseline_verification_inputs(root, p, counterexamples, bind_revision=True)
-                after_signature = digest(dump(after).encode())
-                changed = sorted(name for name in set(before["files"]) | set(after["files"])
-                                 if before["files"].get(name) != after["files"].get(name))
-                if after["source_ref"] != source_ref:
-                    changed.append("@git-head")
-                if counterexamples and after["counterexamples"] != before["counterexamples"] and not changed:
-                    changed = [before["counterexamples"]["document"]]
-            except (KitError, OSError, ValueError, TypeError, KeyError, IndexError) as exc:
-                changed, after_signature = ["@input-inventory-unavailable"], None
-                findings.append({"status": "FAIL", "code": "baseline-verification-inputs-unreadable", "message": str(exc)})
-            result["input_binding"] = "INVALIDATED" if changed else "UNCHANGED_DURING_CHECK"
-            checks.append(result)
-        if not p["checks"]:
-            findings.append({"status": "PENDING", "code": "baseline-verification-unconfigured",
-                             "message": "No confirmed policy.checks; command candidates were not executed."})
-        if changed:
-            findings.append({"status": "FAIL", "code": "baseline-verification-inputs-changed", "paths": changed,
-                             "message": "Source/test/build/config/policy inputs changed while checks ran; preserve these observations and rerun. They cannot establish current execution evidence."})
-        if native_scope_revision(root) != source_ref:
-            findings.append({"status": "FAIL", "code": "baseline-verification-revision-changed",
-                             "message": "Git HEAD changed during baseline execution; rerun against a fixed candidate revision."})
-            changed = sorted(set(changed) | {"@git-head"})
-        report = {"schema_version": 1, "report_kind": "baseline-check-execution", "phase": "baseline", "change": None,
-                  "run_id": run_id, "created_at": now(), "kit_version": VERSION,
-                  "source_ref": source_ref, "run_started": run_started,
-                  "run_finished": datetime.now(timezone.utc).isoformat(timespec="microseconds"),
-                  "selected_checks": sorted(selected_names), "configured_checks": sorted(names), "checks": checks, "findings": findings,
-                  "status": overall(findings + [{"status": item["status"]} for item in checks], []),
-                  "inputs": {"path": (run_dir / "inputs.json").relative_to(root).as_posix(), "sha256": signature,
-                             "after_sha256": after_signature, "changed_paths": changed,
-                             "binding": "INVALIDATED" if changed else "UNCHANGED_DURING_RUN"},
-                  "result": (run_dir / "result.json").relative_to(root).as_posix(),
-                  "onboarding_complete": False, "coverage_updated": False, "semantic_correctness": "NOT_ASSESSED",
-                  "meaning": "Configured command execution only. NOT_RUN and failures remain visible, including partial selections. Native case reports establish only their observed cases; command PASS, runtime metadata and input hashes do not certify semantic correctness, coverage or acceptance. Later reuse requires checking the frozen inputs again."}
-        if counterexamples:
-            evidence = counterexample_results(before["counterexamples"], checks, bool(changed))
-            report["counterexamples"] = evidence
-            report["status"] = overall([report, evidence], [])
-        atomic(run_dir / "result.json", dump(report))
-        return report
 
 
 def managed_rename_paths(behavior, renames):

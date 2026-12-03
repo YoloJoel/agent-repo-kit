@@ -1093,6 +1093,8 @@ The component SHALL notify its downstream subscriber.
         result = json.loads(json.dumps(run).replace(run["run_id"], "<run-id>"))
         for field in ("created_at", "run_started", "run_finished"):
             result.pop(field)
+        # The paired legacy comparison concerns the original receipt fields.
+        result.pop("attribution", None)
         for check in result["checks"]:
             for field in ("started_at", "finished_at", "duration_seconds"):
                 check.pop(field, None)
@@ -2937,6 +2939,225 @@ class Relay:
                 "second_archive": second_archive, "native_runs": native.runs, "regression": regression,
                 "stale_report": stale, "recovery": recovered, "handoff": relay, "overlap": work,
             }, indent=2) + "\n")
+
+    def test_attribution_receipt_records_selected_dispatch_and_registered_inputs(self):
+        self.init()
+        self.register(shared=True)
+        active = "registered"
+        inactive = "inactive"
+        marker = self.legacy_change_marker(active)
+        plan = f"openspec/changes/{active}/behavior-plan.json"
+        case = self.legacy_case("b", ["shared.py"])
+        self.write_json(plan, self.legacy_plan([case, self.legacy_case("a", ["shared.py"])], case["id"]))
+        self.write_json(".ai/inactive-plan.json", self.legacy_plan([case], case["id"]))
+        self.policy(behavior_plans={inactive: ".ai/inactive-plan.json"})
+        # The report and its explicit association under B are independent of A's argv.
+        policy = self.read_json(".ai/policy.json")
+        next(c for c in policy["checks"] if c["name"] == "check-a")["argv"].append("shared.py")
+        self.write_json(".ai/policy.json", policy)
+        revision = self.commit("Set up two checks and a registered consumer")
+
+        result = self.ark("baseline", "verify", "--check", "check-b", codes=(2,))
+        receipt = self.read_attribution(result)
+        self.assertEqual(receipt["source_ref"], revision)
+        self.assertEqual(receipt["selected_checks"], ["check-b"])
+        self.assertFalse(receipt["counterexamples"])
+        self.assertEqual(receipt["policy"]["sha256"], sha256((self.root / ".ai/policy.json").read_bytes()).hexdigest())
+        registrations = receipt["registration"]["changes"]
+        self.assertEqual([row["change"] for row in registrations], [active])
+        registered = registrations[0]
+        self.assertEqual(registered["activation"], [{"path": marker, "sha256": sha256((self.root / marker).read_bytes()).hexdigest()}])
+        self.assertEqual(registered["plan"], {"path": plan, "sha256": sha256((self.root / plan).read_bytes()).hexdigest()})
+        self.assertEqual(registered["cases"], [{"consumer": "legacy-consumer", "id": case["id"], "source": case["source"],
+                                              "check": "check-b", "case_ids": ["b-value"],
+                                              "declared_inputs": ["shared.py", "tests/b.py"]}])
+        [dispatch] = receipt["dispatch"]
+        check = next(row for row in result["checks"] if row["name"] == "check-b")
+        self.assertEqual(dispatch["argv"], check["executed_argv"])
+        self.assertEqual(dispatch["reporter"], {"kind": "explicit", "format": "ark-json"})
+        self.assertEqual(dispatch["log"], {"path": check["log"], "sha256": check["log_sha256"]})
+        observed = check["case_execution"]
+        self.assertEqual(dispatch["case_report"], {"path": observed["report"], "sha256": observed["sha256"],
+                                                   "cases": observed["cases"]})
+        self.assertEqual(receipt["filesystem_reads"], "UNKNOWN")
+
+    def test_attribution_receipt_does_not_change_hidden_read_or_focused_failure(self):
+        self.init()
+        self.register()
+        setting = "data/setting.txt"
+        self.write(setting, "original")
+        policy = self.read_json(".ai/policy.json")
+        next(c for c in policy["checks"] if c["name"] == "check-a")["argv"].append(setting)
+        self.write_json(".ai/policy.json", policy)
+        script = (self.root / "tests/b.py").read_text()
+        self.write("tests/b.py", script.replace("report =", f"passed = passed and Path({setting!r}).read_text() == 'original'\nreport ="))
+        revision = self.commit("Configure an indirect dependency")
+        original = self.ark("baseline", "verify")
+        receipt = self.read_attribution(original)
+        self.assertEqual(receipt["filesystem_reads"], "UNKNOWN")
+        self.write(setting, "changed")
+        before = self.index("--base", revision)["rows"]
+        self.assertEqual(before[1]["candidate"]["status"], "PENDING")
+        self.assertEqual(before[1]["latest_execution"]["status"], "PASS")
+        self.replace_attribution(original, {**receipt, "filesystem_reads": "NONE", "dispatch": []})
+        self.assertEqual(self.index("--base", revision)["rows"], before)
+        focused = self.ark("baseline", "verify", "--check", "check-b", codes=(1,))
+        focused_receipt = self.read_attribution(focused)
+        self.assertEqual(focused_receipt["dispatch"][0]["case_report"]["cases"], [{"id": "b-value", "status": "FAIL"}])
+        actual = self.index("--base", revision)["rows"]
+        self.assertEqual(actual[1]["candidate"]["status"], "FAIL")
+        for variant in (receipt, {**focused_receipt, "schema_version": 999},
+                        {**focused_receipt, "filesystem_reads": "NONE", "dispatch": []}):
+            with self.subTest(run=variant["run_id"], version=variant["schema_version"]):
+                self.replace_attribution(focused, variant)
+                self.assertEqual(self.index("--base", revision)["rows"], actual)
+
+    def replace_attribution(self, result, variant):
+        relative = result["attribution"]["path"]
+        self.write_json(relative, variant)
+        pointer = {**result["attribution"], "sha256": sha256((self.root / relative).read_bytes()).hexdigest()}
+        self.write_json(result["result"], {**result, "attribution": pointer})
+
+    def assert_attribution_probe_dispatch(self, explicit):
+        revision, result = self.legacy_probe_invocation_fixture(registered=False, explicit=explicit)
+        receipt = self.read_attribution(result)
+        self.assertTrue(receipt["counterexamples"])
+        self.assertEqual(receipt["source_ref"], revision)
+        b = next(check for check in receipt["dispatch"] if check["check"] == "check-b")
+        observed = next(check for check in result["checks"] if check["name"] == "check-b")
+        self.assertEqual(b["argv"], observed["executed_argv"])
+        self.assertEqual(b["reporter"], {"kind": "explicit" if explicit else "python-probe", "format": "ark-json"})
+        self.assertEqual(b["requested_cases"], ["tests/b.py:L2"])
+        self.assertEqual(b["case_report"]["cases"], [{"id": "tests/b.py:L2", "status": "PASS"}])
+
+    def test_attribution_receipt_records_same_frozen_probe_dispatch(self):
+        self.assert_attribution_probe_dispatch(False)
+
+    def test_attribution_receipt_records_same_frozen_explicit_dispatch(self):
+        self.assert_attribution_probe_dispatch(True)
+
+    def test_attribution_receipt_keeps_pre_run_registration_and_flags_later_drift(self):
+        self.init()
+        self.register(shared=True)
+        original_case = self.legacy_case("a", ["shared.py"])
+        initial = self.legacy_plan([original_case], original_case["id"])
+        marker = "openspec/changes/active/ark.json"
+        self.write_json(marker, {"id": "active"})
+        plan = "openspec/changes/active/behavior-plan.json"
+        self.write_json(plan, initial)
+        original = (self.root / plan).read_bytes()
+        # No argv mentions this Change plan. Its diagnostic change must not
+        # extend the original baseline inventory or stop the second check.
+        a_script = (self.root / "tests/a.py").read_text()
+        self.write("tests/a.py", a_script.replace("actual =", f"Path({plan!r}).write_text('{{}}')\nactual =", 1))
+        result = self.ark("baseline", "verify")
+        self.assertEqual(set(result["inputs"]["changed_paths"]), set())
+        receipt = self.read_attribution(result)
+        self.assertEqual(receipt["registration"]["publication"], "DIFFERS")
+        [frozen] = receipt["registration"]["changes"]
+        self.assertEqual(frozen["plan"]["sha256"], sha256(original).hexdigest())
+        self.assertEqual([mark["path"] for mark in frozen["activation"]], [marker])
+        self.assertEqual(frozen["cases"][0]["check"], "check-a")
+        self.assertEqual([row["command_status"] for row in receipt["dispatch"]], ["PASS", "PASS"])
+
+    def test_attribution_receipt_marks_overwritten_native_artifacts_unknown(self):
+        self.init()
+        self.register()
+        a = self.root / "tests/a.py"
+        a.write_text(a.read_text().replace("actual =", """for name in ("check-b.log", "check-b.cases.json"):
+    (Path(os.environ["ARK_CASE_REPORT"]).parent / name).write_text("changed after B ran")
+actual =""", 1))
+        result = self.ark("baseline", "verify")
+        receipt = self.read_attribution(result)
+        dispatch = {entry["check"]: entry for entry in receipt["dispatch"]}
+        self.assertEqual(dispatch["check-b"]["command_status"], "PASS")
+        self.assertIsNone(dispatch["check-b"]["log"])
+        self.assertIsNone(dispatch["check-b"]["case_report"])
+        self.assertIsNotNone(dispatch["check-a"]["log"])
+        self.assertIsNotNone(dispatch["check-a"]["case_report"])
+
+    def test_attribution_receipt_keeps_unreadable_registration_unknown(self):
+        self.init()
+        self.register()
+        self.legacy_change_marker("unreadable")
+        self.write("openspec/changes/unreadable/behavior-plan.json", "{")
+        self.write("openspec/changes/not-active/.openspec.yaml", "schema: spec-driven\n")
+        report = self.ark("baseline", "verify")
+        receipt = self.read_attribution(report)
+        [registration] = receipt["registration"]["changes"]
+        self.assertEqual(registration["change"], "unreadable")
+        self.assertEqual(registration["status"], "UNKNOWN")
+        self.assertEqual(registration["cases"], [])
+        self.assertEqual(receipt["filesystem_reads"], "UNKNOWN")
+
+    def assert_attribution_preserves_existing_sidecar(self, kind):
+        self.init()
+        self.register()
+        script = self.root / "tests/b.py"
+        actions = {
+            "file": 'sidecar.write_bytes(b"preexisting-data!")',
+            "directory": 'sidecar.mkdir()\n(sidecar / "keep").write_bytes(b"preexisting-data!")',
+            "symlink": '(sidecar.parent / "kept").write_bytes(b"preexisting-data!")\nsidecar.symlink_to("kept")',
+        }
+        setup = 'sidecar = Path(os.environ["ARK_CASE_REPORT"]).parent / "attribution.json"\n'
+        script.write_text(script.read_text().replace("actual =", setup + actions[kind] + "\nactual =", 1))
+        result = self.ark("baseline", "verify", "--check", "check-b", codes=(2,))
+        sidecar = (self.root / result["result"]).with_name("attribution.json")
+        if kind == "symlink":
+            self.assertTrue(sidecar.is_symlink())
+            self.assertEqual(sidecar.readlink(), Path("kept"))
+        original = sidecar / "keep" if kind == "directory" else sidecar
+        self.assertEqual(original.read_bytes(), b"preexisting-data!")
+        self.assertNotIn("attribution", result)
+        self.assertEqual(result, self.read_json(result["result"]))
+        observed = next(item for item in result["checks"] if item["name"] == "check-b")
+        self.assertEqual(observed["case_execution"]["cases"], [{"id": "b-value", "status": "PASS"}])
+
+    def test_attribution_preserves_preexisting_file(self):
+        self.assert_attribution_preserves_existing_sidecar("file")
+
+    def test_attribution_preserves_preexisting_directory(self):
+        self.assert_attribution_preserves_existing_sidecar("directory")
+
+    def test_attribution_preserves_preexisting_symlink(self):
+        self.assert_attribution_preserves_existing_sidecar("symlink")
+
+    def test_attribution_unencodable_registration_preserves_primary_result(self):
+        self.init()
+        self.register()
+        marker = self.legacy_change_marker("surrogate")
+        case = self.legacy_case("b", ["a.py"])
+        case["source"] = chr(0xD800)
+        path = Path(marker).parent / "behavior-plan.json"
+        self.write_json(path, self.legacy_plan([case], case["id"]))
+        self.assertIn(b"\\ud800", (self.root / path).read_bytes())
+        result = self.ark("baseline", "verify", "--check", "check-b", codes=(2,))
+        self.assertEqual(result["status"], "PENDING")
+        self.assertEqual(result, self.read_json(result["result"]))
+        self.assertNotIn("attribution", result)
+        self.assertFalse((self.root / result["result"]).with_name("attribution.json").exists())
+
+        self.write("b.py", "VALUE = 0\n")
+        failed = self.ark("baseline", "verify", "--check", "check-b", codes=(1,))
+        self.assertEqual(failed["status"], "FAIL")
+        self.assertEqual(failed, self.read_json(failed["result"]))
+        self.assertNotIn("attribution", failed)
+        self.assertFalse((self.root / failed["result"]).with_name("attribution.json").exists())
+
+    def read_attribution(self, result):
+        self.assertIn("attribution", result)
+        pointer = result["attribution"]
+        directory = Path(result["result"]).parent
+        self.assertEqual(pointer["path"], (directory / "attribution.json").as_posix())
+        self.assertEqual(pointer["schema_version"], 1)
+        raw = (self.root / pointer["path"]).read_bytes()
+        self.assertEqual(sha256(raw).hexdigest(), pointer["sha256"])
+        receipt = json.loads(raw)
+        self.assertEqual(receipt["schema_version"], 1)
+        self.assertEqual(receipt["run_id"], result["run_id"])
+        self.assertEqual(receipt["inputs_sha256"], result["inputs"]["sha256"])
+        self.assertEqual(receipt["inputs_sha256"], sha256((self.root / result["inputs"]["path"]).read_bytes()).hexdigest())
+        return receipt
 
 
 if __name__ == "__main__":
