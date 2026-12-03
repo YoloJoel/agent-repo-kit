@@ -488,11 +488,8 @@ def command_input_path(path, *, resolve_aliases):
         return None
 
 
-def direct_command_inputs(root, check, start=0, *, missing_scripts=True, resolve_aliases=False, known_files=()):
-    """Identify literal file arguments in the repository, including the executable itself."""
-    cwd = root / check.get("cwd", ".")
-    tokens = check["argv"][start:]
-    paths = set()
+def command_input_operands(tokens, *, resolve_aliases):
+    """Extract the literal operands used by native command input capture."""
     for index, token in enumerate(tokens):
         if index and tokens[index - 1] in {"-c", "-e", "--eval", "-m"}:
             continue
@@ -500,6 +497,14 @@ def direct_command_inputs(root, check, start=0, *, missing_scripts=True, resolve
         value = token.partition("=")[2] if option else token
         if not value or value.startswith(("-", "{")):
             continue
+        yield value
+
+
+def direct_command_inputs(root, check, start=0, *, missing_scripts=True, resolve_aliases=False, known_files=()):
+    """Identify literal file arguments in the repository, including the executable itself."""
+    cwd = root / check.get("cwd", ".")
+    paths = set()
+    for value in command_input_operands(check["argv"][start:], resolve_aliases=resolve_aliases):
         path = command_input_path(cwd / value, resolve_aliases=resolve_aliases)
         if (path is not None and path.is_relative_to(root)
                 and (path.is_file() or path.relative_to(root).as_posix() in known_files
