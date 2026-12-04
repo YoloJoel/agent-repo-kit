@@ -55,6 +55,8 @@ def save(path, value):
 
 
 class Rehearsal:
+    kit_revision = KIT
+
     def __init__(self, args):
         self.kit = args.kit.resolve()
         self.native = args.openspec.absolute()
@@ -110,10 +112,10 @@ class Rehearsal:
                  "--strict", "--json", "--no-interactive")
 
     def prepare(self):
-        assert self.git(self.kit, "rev-parse", KIT) == KIT
+        assert self.git(self.kit, "rev-parse", self.kit_revision) == self.kit_revision
         assert self.run("native-version", self.work, self.native, "--version").stdout.strip() == b"2.0.0"
         frozen = self.kit_bytes(ORIGIN, RECEIPT)
-        assert frozen == self.kit_bytes(KIT, RECEIPT)
+        assert frozen == self.kit_bytes(self.kit_revision, RECEIPT)
         write(self.out / "frozen-original-receipt.json", frozen)
         doc = json.loads(frozen)
         historical = doc["parent_recheck"]
@@ -125,7 +127,7 @@ class Rehearsal:
         source = self.work / "skill-source"
         source.mkdir()
         archive = self.work / "skills.tar"
-        self.run("skill-export", self.kit, "git", "archive", "--output", archive, KIT, "skills")
+        self.run("skill-export", self.kit, "git", "archive", "--output", archive, self.kit_revision, "skills")
         self.run("skill-extract", source, "tar", "-xf", archive)
         installed = self.work / "skill-install"
         installed.mkdir()
@@ -135,12 +137,12 @@ class Rehearsal:
         assert skill.is_dir() and not skill.is_symlink()
         for path in ("SKILL.md", "scripts/initialize.py", "scripts/engine.py"):
             relative = f"skills/initialize-repo/{path}"
-            assert (skill / path).read_bytes() == self.kit_bytes(KIT, relative)
+            assert (skill / path).read_bytes() == self.kit_bytes(self.kit_revision, relative)
 
         wheel_source = self.work / "wheel-source"
         wheel_source.mkdir()
         build_archive = self.work / "wheel-source.tar"
-        self.run("wheel-export", self.kit, "git", "archive", "--output", build_archive, KIT)
+        self.run("wheel-export", self.kit, "git", "archive", "--output", build_archive, self.kit_revision)
         self.run("wheel-extract", wheel_source, "tar", "-xf", build_archive)
         dist = self.work / "dist"
         dist.mkdir()
@@ -157,7 +159,7 @@ class Rehearsal:
                  "print(json.dumps({'version':core.VERSION,'distribution':importlib.metadata.version('agent-repo-kit'),"
                  "'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}))")
         identity = json.loads(self.run("wheel-installed-identity", self.work, python, "-I", "-c", probe).stdout)
-        core = self.kit_bytes(KIT, "src/agent_repo_kit/core.py")
+        core = self.kit_bytes(self.kit_revision, "src/agent_repo_kit/core.py")
         assert identity["sha256"] == digest(core)
         assert self.run("wheel-version", self.work, self.wheel_ark, "--version").stdout.decode().strip() == identity["version"]
 
@@ -233,7 +235,7 @@ class Rehearsal:
         preserved = {path: digest(raw) for path, raw in public.items() if path != SPEC}
         assert all(digest((repo / path).read_bytes()) == sha for path, sha in preserved.items())
         save(self.out / "identity.json", {
-            "kit_main": KIT, "kit_tree": self.git(self.kit, "rev-parse", f"{KIT}^{{tree}}"),
+            "kit_main": self.kit_revision, "kit_tree": self.git(self.kit, "rev-parse", f"{self.kit_revision}^{{tree}}"),
             "origin": ORIGIN, "public_receipt_sha256": digest(frozen), "catalog_sha256": SHA,
             "skill_version": data["kit_version"], "vendored_sha256": digest(core), "wheel": wheel.name,
             "wheel_sha256": digest(wheel.read_bytes()), "wheel_installed": identity,
