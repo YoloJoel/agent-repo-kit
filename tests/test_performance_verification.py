@@ -498,9 +498,11 @@ class PerformanceVerificationTests(unittest.TestCase):
         self.command([sys.executable, "-I", "-S", str(installer), str(self.repo), "--mode", "existing",
                       "--agents", "codex", "--no-hooks", "--ci", "none"])
 
-    def archive_offline_change(self, change, capability=None):
+    def archive_offline_change(self, change, *, spec=None):
         archives = self.repo / "openspec/changes/archive"
-        if cli := os.environ.get("ARK_I2_NATIVE_OPENSPEC"):
+        cli = os.environ.get("ARK_I2_NATIVE_OPENSPEC")
+        if cli is not None:
+            self.assertTrue(cli, "ARK_I2_NATIVE_OPENSPEC must name an executable when set")
             result = subprocess.run([cli, "archive", change, "--yes", "--json"], cwd=self.repo,
                                     capture_output=True, text=True, timeout=45)
             self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
@@ -509,9 +511,11 @@ class PerformanceVerificationTests(unittest.TestCase):
         archive = archives / f"2026-11-26-{change}"
         archives.mkdir(exist_ok=True)
         (archives.parent / change).rename(archive)
-        if capability:
+        if spec is not None:
+            capability, purpose = spec
             delta = (archive / f"specs/{capability}/spec.md").read_text().split("\n", 1)[1]
-            self.write(f"openspec/specs/{capability}/spec.md", "# Batch\n\n## Purpose\nBounded work.\n\n## Requirements\n" + delta)
+            self.write(f"openspec/specs/{capability}/spec.md",
+                       f"# Batch\n\n## Purpose\n{purpose}\n\n## Requirements\n" + delta)
         return archive
 
     @staticmethod
@@ -610,7 +614,8 @@ class PerformanceVerificationTests(unittest.TestCase):
         original_ledger = self.read(".ai/established.json")
         original = original_ledger["governance"]["record"]
         self.assertEqual(original["agreements"]["batch-budget"]["sha256"], old_sha)
-        archive = self.archive_offline_change("tune-service", "batch")
+        archive = self.archive_offline_change(
+            "tune-service", spec=("batch", "Complete a batch within its approved performance limit."))
         policy = self.read(".ai/policy.json")
         policy["performance_contracts"]["batch-budget"] = (archive / "successor.json").relative_to(self.repo).as_posix()
         self.json(".ai/policy.json", policy)
@@ -648,8 +653,10 @@ class PerformanceVerificationTests(unittest.TestCase):
         established = ".ai/established.json"
         receipt_path = self.repo / established
         first_archive = None
-        for rev, (change, published_path) in enumerate((("tune-service", original_path),
-                                                        ("follow-up", "contracts/next-batch.json")), 2):
+        for rev, (change, published_path, purpose) in enumerate((
+            ("tune-service", original_path, "Apply the approved batch limit at the existing agreement path."),
+            ("follow-up", "contracts/next-batch.json", "Publish the follow-up batch limit at a new agreement path."),
+        ), 2):
             with self.subTest(change=change, published_path=published_path):
                 args = ("verify", "--phase", "delivery", "--change", change)
                 prefix = f"openspec/changes/{change}/"
@@ -686,7 +693,7 @@ class PerformanceVerificationTests(unittest.TestCase):
                 ledger_before_sync = self.read(established)
                 receipt_before_sync = receipt_path.read_bytes()
                 self.assertEqual(self.ark("change", "close", change, expected="PENDING")["state"], "native-archive-required")
-                archive = self.archive_offline_change(change, capability)
+                archive = self.archive_offline_change(change, spec=(capability, purpose))
                 first_archive = first_archive or archive
 
                 policy = self.read(".ai/policy.json")
