@@ -160,6 +160,8 @@ I5 已留存 Linux Skill/wheel 安装升级、绝对和相对预算、缺源、�
 
 该 Change 继续活动，[四项未勾选任务](openspec/changes/pretest-quality-closeout/tasks.md)及[进行中的历史验证报告](openspec/changes/pretest-quality-closeout/verify-report.md)保持原样。需补两个接入输入的原始输出及具名独立审计与问题处置、固定旧发行的真实升级与回读证据，以及最终固定发行身份和成功发布检查。历史 [Actions run 44350402135](https://github.com/YoloJoel/agent-repo-kit/actions/runs/44350402135) 聚合为 `FAILURE`。已公开核对的安装 wheel、原生安装、vendored CLI 和合成仓双轮 OpenSpec 各保留原有范围。接入与审计的私有收据尚无公开可核证副本。历史证据矩阵在 Library `pretest-quality-closeout-public-evidence.md`，ID `libfile_fde3_f-272aa88a6bbc8191b2e8df638ac874ac_e4612d552810819199b55b040f849b3a`，SHA-256 `5f04aed7ff7c84fd53a8b2eb682ff14c77951e80fd94e1c612190a5ac750dd67`。
 
+两份 #18 原始 CI ZIP 已按 GitHub 摘要回读。[历史 CI 证据索引](docs/evidence/pretest-historical-ci.md)记录同一合成仓两轮原生 OpenSpec 命令、运行 ID 与行为探针红绿。四项历史任务继续开放。
+
 #83 的全仓 strict **11/11** 只确认结构。该历史 Change 的实际交付、归档与归档演练、活模型、远端 CI、正式 I4、完整 I5 和发布均未运行。发布资格保持 `FAIL_DO_NOT_PROMOTE`。
 
 **I5 合成仓跨代源码 wheel 升级（已合入并独立复验，2026-11-28）。** [PR #84](https://github.com/YoloJoel/agent-repo-kit/pull/84) 合并于 `eace773472601f4486938dee86d5f34fa9edbca8`，审核头为 `3583b7395ad87c0a3dbab03156273f497acdfce8`。实施者和设计者在独立 venv 与无远端夹具，从真实旧 Kit `0.1.0@ed5573c6e4a74c121ca31a875b21c538a644e585` 初次安装，升级到固定 #82 快照 `0.4.0-rc.13@47ab82edce95a5505dc8e838b95003195d6bf6e3`。设计者重新构建得到字节相同的两个 wheel。无显式升级的调用拒绝并保全 69 个文件及 Git 状态，显式升级保全人工内容、脏文件、Git 祖先和历史证据，二次升级仅刷新初始化报告。
