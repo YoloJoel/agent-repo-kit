@@ -8,6 +8,26 @@ from agent_repo_kit import core
 
 
 class ConsumerContinuityTests(unittest.TestCase):
+    def test_legacy_scope_policy_compares_the_original_version_number(self):
+        policy = core.default_policy("existing", [])
+        policy["legacy_metadata"] = {"scale": 0.1}
+        original = core.dump(policy)
+        marker = '\n  "schema_version": 1,'
+        self.assertEqual(original.count(marker), 1)
+        accepted = ("1", "1.0", "1.00000", "100e-2", "0.10e1", "10000000000000000e-16")
+        rejected = ("1.0000000000000001", "0.99999999999999999", "10000000000000001e-16",
+                    "1e999999999999999999999", "1e-999999999999999999999", "NaN", "Infinity",
+                    "true", '"1.0"')
+        for token in accepted + rejected:
+            with self.subTest(token=token):
+                raw = original.replace(marker, f'\n  "schema_version": {token},').encode()
+                recovered = core.legacy_scope_policy(raw)
+                if token in accepted:
+                    self.assertEqual(recovered, policy)
+                    self.assertIs(type(recovered["legacy_metadata"]["scale"]), float)
+                else:
+                    self.assertIsNone(recovered)
+
     def test_direct_python_entries_bind_project_files_without_importing_them(self):
         with TemporaryDirectory() as temporary, patch.dict("os.environ", {"PYTHONPATH": "", "PYTHONSAFEPATH": ""}):
             root = Path(temporary)

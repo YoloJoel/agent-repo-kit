@@ -1,5 +1,8 @@
 """Recreate historical scope evidence with the installers that originally wrote it."""
 import argparse
+from itertools import product
+import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -82,9 +85,14 @@ def draft(c, name, body=(), exclusions=(), scope=None, plan=EMPTY_PLAN):
     return directory
 
 
-def archived_replay(c, relative, change, base, state="PASS"):
+def archived_replay(c, relative, change, base, state="PASS", wheel_ark=None):
     before = c.artifact(f"{relative}/proposal.md")
-    report = c.verify(change, change, "delivery", base, state)
+    if wheel_ark:
+        report = c.run(wheel_ark, "verify", "--change", change, "--phase", "delivery", "--base", base,
+                       code={"PASS": 0, "PENDING": 2}[state], json_out=True)
+        assert report["status"] == state, report
+    else:
+        report = c.verify(change, change, "delivery", base, state)
     assert c.artifact(f"{relative}/proposal.md") == before
     return {"status": report["status"], "findings": sorted(code_set(report))}
 
@@ -145,7 +153,14 @@ def released_matrix(workspace, openspec, previous):
     return {"origin": origin, "published": revision, "upgraded": candidate, "rows": rows}
 
 
-def transition_matrix(workspace, openspec, previous):
+def install_scope_reader(c, reader, wheel_ark):
+    if wheel_ark:
+        c.run(wheel_ark, "init", ".", "--upgrade")
+    else:
+        install(c, reader)
+
+
+def transition_enrollment(workspace, openspec):
     c, origin, bootstrap, base = initialize(workspace, openspec, TRANSITION, True)
     enrollment = "enroll-settings-reader"
     draft(c, enrollment, scope=["config"], plan=PLAN)
@@ -153,25 +168,41 @@ def transition_matrix(workspace, openspec, previous):
     c.verify(enrollment, enrollment, "delivery", base)
     c.archive(enrollment)
     accepted = c.commit("Publish the genuinely accepted downstream reader")
+    return c, origin, bootstrap, accepted
+
+
+def policy_with_version_token(policy, token):
+    original = text_json({**policy, "schema_version": 1})
+    marker = '\n  "schema_version": 1,'
+    assert original.count(marker) == 1
+    return original.replace(marker, f'\n  "schema_version": {token},', 1)
+
+
+def publish_transition(old, name, default, version_token):
+    policy = {**old.read(".ai/policy.json"), "source_paths": [default]}
+    old.write(".ai/policy.json", policy_with_version_token(policy, version_token))
+    start = old.commit("Record the historical scope policy") if old.git("status", "--porcelain") else old.git("rev-parse", "HEAD")
+    draft(old, name, ["config"], plan=PLAN)
+    old.verify(name, name, "ready", start)
+    old.write(BODY, "# Settings\nPreserve the reviewed runtime input.\n")
+    source = old.commit("Record the candidate revision before measuring")
+    result = old.verify(name, name, "delivery", start)
+    assert result["source_ref"] == source
+    archive = old.archive(name)
+    published = old.commit("Publish archive and the historical runtime receipt")
+    return source, archive, published, result
+
+
+def transition_matrix(workspace, openspec, previous, *, reader_scripts=ROOT / SCRIPTS, wheel_ark=None, policy_origin=False):
+    c, origin, bootstrap, accepted = transition_enrollment(workspace, openspec)
     rows = {}
     for relation in ("equal", "different"):
         worktree = workspace / f"transition-{relation}"
         c.git("worktree", "add", "--detach", str(worktree), accepted)
         old = Consumer(worktree, openspec)
-        policy = old.read(".ai/policy.json")
         default = "config" if relation == "equal" else "fallback"
-        policy["source_paths"] = [default]
-        old.write_json(".ai/policy.json", policy)
-        start = old.commit("Record the historical default for this installation") if relation == "different" else accepted
         name = f"transition-inferred-{relation}"
-        draft(old, name, ["config"], plan=PLAN)
-        old.verify(name, name, "ready", start)
-        old.write(BODY, "# Settings\nPreserve the reviewed runtime input.\n")
-        source = old.commit("Record the candidate revision before measuring")
-        result = old.verify(name, name, "delivery", start)
-        assert result["source_ref"] == source
-        archive = old.archive(name)
-        published = old.commit("Publish archive and the historical runtime receipt")
+        source, archive, published, result = publish_transition(old, name, default, "1")
         receipt_path = f"{archive}/consumer-runtime.json"
         report_path = f"{archive}/verification.json"
         receipt = old.artifact(receipt_path)
@@ -205,18 +236,156 @@ def transition_matrix(workspace, openspec, previous):
                     reader.write_json(report_path, {**reader.read(report_path), **altered})
                 reader.git("add", "-A")
                 reader.git("commit", "--amend", "--no-edit")
-            install(reader, ROOT / SCRIPTS)
+            install_scope_reader(reader, reader_scripts, wheel_ark)
             updated = reader.commit("Install the archival reader")
             assert reader.artifact(receipt_path) == receipt
             expected = "PASS" if label == "valid" else "PENDING"
             readback = resolved_native_scope(reader, name)
-            observed = archived_replay(reader, archive, name, updated, expected)
+            observed = archived_replay(reader, archive, name, updated, expected, wheel_ark)
             if label == "valid":
                 assert not readback["scope_unverified"] and scope(reader, name) == original_scope
             else:
                 assert readback["scope_unverified"] and "native-scope-origin" in observed["findings"]
             row["variants"][label] = {**observed, "scope": readback, "report_edit": altered}
+            if policy_origin and label == "valid":
+                row["reader_engine_sha256"] = reader.artifact("hack/ai/ark.py")["sha256"]
+        if policy_origin:
+            row["policy_origin"] = historical_policy_controls(
+                old, workspace, archive, name, source, published, reader_scripts, wheel_ark)
+            if relation == "equal":
+                row["duplicate_sequence"] = duplicate_sequence_control(
+                    old, workspace, name, published, reader_scripts, wheel_ark)
     return {"origin": origin, "rows": rows}
+
+
+def read_delivery(target, change, base, wheel_ark):
+    command = [wheel_ark] if wheel_ark else [sys.executable, "-I", "-S", "hack/ai/ark.py"]
+    result = subprocess.run([*command, "verify", "--change", change, "--phase", "delivery", "--base", base],
+                            cwd=target.root, env={**os.environ, "OPENSPEC_TELEMETRY": "0"},
+                            capture_output=True, text=True, timeout=120)
+    return result, json.loads(result.stdout) if result.stdout else {}
+
+
+def historical_version_matrix(workspace, openspec, reader_scripts, wheel_ark):
+    original, origin, _, accepted = transition_enrollment(workspace, openspec)
+    policy_path = ".ai/policy.json"
+    rows = {}
+    versions = (("decimal", "1.0"), ("exponent", "100e-2"))
+    relations = (("equal", "config"), ("different", "fallback"))
+    for (label, token), (relation, default) in product(versions, relations):
+        case = f"{label}-{relation}"
+        name = f"transition-{case}"
+        old = clean_archive_clone(original, workspace / f"old-{name}", accepted)
+        source, archive, published, delivery = publish_transition(old, name, default, token)
+        historical = [old.git("rev-parse", f"{revision}:{policy_path}") for revision in (source, published)]
+        for revision in (source, published):
+            raw = old.git("show", f"{revision}:{policy_path}")
+            assert type(json.loads(raw)["schema_version"]) is float and f'"schema_version": {token},' in raw
+        assert old.read(f"{archive}/verification.json")["source_ref"] == source
+        expected_scope = scope(old, name)
+
+        reader = clean_archive_clone(old, workspace / f"reader-{name}", published)
+        reader.write_json(policy_path, {**reader.read(policy_path), "schema_version": 1})
+        reader.commit("Set the current workspace policy to integer v1")
+        install_scope_reader(reader, reader_scripts, wheel_ark)
+        head = reader.commit("Install the current reader")
+        current_policy = reader.read(policy_path)
+        assert type(current_policy["schema_version"]) is int
+        current_versions = {}
+        for label, version in (("float", 1.0), ("bool", True), ("string", "1")):
+            reader.write_json(policy_path, {**current_policy, "schema_version": version})
+            rejected, report = read_delivery(reader, name, head, wheel_ark)
+            current_versions[label] = rejected.returncode
+            assert rejected.returncode == 1 and report["error"].startswith("Unsupported policy schema_version")
+        reader.git("restore", "--", policy_path)
+        originals = reader.git("ls-tree", "-r", published, "--", archive)
+        result, report = read_delivery(reader, name, head, wheel_ark)
+        readback = resolved_native_scope(reader, name)
+        assert reader.git("ls-tree", "-r", head, "--", archive) == originals
+        assert set(reader.git("diff", "--name-only", "--", archive).splitlines()).issubset({
+            f"{archive}/verification.json", f"{archive}/verify-report.md"})
+        reader.git("restore", "--", archive)
+        assert not reader.git("diff", "--name-only", "--", archive, policy_path)
+        assert [reader.git("rev-parse", f"{revision}:{policy_path}") for revision in (source, published)] == historical
+        rows[case] = {"version_token": token, "source": source, "published": published, "policy_blobs": historical,
+                          "writer_run": delivery["run_id"], "read_run": report.get("run_id"),
+                          "archive_exit": result.returncode, "status": report.get("status"),
+                          "findings": sorted(code_set(report)), "expected_scope": expected_scope,
+                          "scope": readback, "current_policy_rejections": current_versions,
+                          "reader_engine_sha256": reader.artifact("hack/ai/ark.py")["sha256"]}
+    return {"origin": origin, "rows": rows}
+
+
+def historical_policy_controls(old, workspace, archive, change, source, published, reader_scripts, wheel_ark):
+    policy_path = ".ai/policy.json"
+    report_path = f"{archive}/verification.json"
+    valid = old.read(policy_path)
+    variants = {"missing": None, "array": "[]\n", "empty": "{}\n", "invalid-json": "{\n",
+                "wrong-version": text_json({**valid, "schema_version": 2}),
+                "boolean-version": text_json({**valid, "schema_version": True}),
+                "string-version": text_json({**valid, "schema_version": "1"}),
+                "above-one": policy_with_version_token(valid, "1.0000000000000001"),
+                "below-one": policy_with_version_token(valid, "0.99999999999999999"),
+                "above-one-exponent": policy_with_version_token(valid, "10000000000000001e-16"),
+                "overflow-exponent": policy_with_version_token(valid, "1e999999999999999999999"),
+                "underflow-exponent": policy_with_version_token(valid, "1e-999999999999999999999"),
+                "bad-paths": text_json({**valid, "paths": {**valid["paths"], "baseline": "../baseline"}}),
+                "bad-roots": text_json({**valid, "source_paths": "config"}),
+                "bad-exclude": text_json({**valid, "exclude": [None]})}
+    rows = {}
+    # Build independent histories. The original archive, source, and acceptance refs remain in place.
+    for origin in ("delivery", "archive"):
+        for label, raw in variants.items():
+            target = clean_archive_clone(old, workspace / f"{change}-{origin}-{label}", source)
+            if origin == "archive":
+                target.git("read-tree", "--reset", "-u", published)
+            path = target.root / policy_path
+            if raw is None:
+                path.unlink()
+            else:
+                target.write(policy_path, raw)
+            disputed = target.commit(f"Record the {label} {origin} policy in an isolated history")
+            if origin == "delivery":
+                target.git("read-tree", "--reset", "-u", published)
+                target.write_json(report_path, {**target.read(report_path), "source_ref": disputed})
+                archive_ref = target.commit("Publish the isolated archive with its designated source")
+            else:
+                archive_ref = disputed
+                target.git("checkout", published, "--", policy_path)
+                target.commit("Restore a valid current policy after the historical archive")
+            install_scope_reader(target, reader_scripts, wheel_ark)
+            head = target.commit("Install the current reader")
+            expected_records = [f"{archive}/proposal.md", f"{archive}/consumer-runtime.json", report_path]
+            originals = {name: target.artifact(name) for name in expected_records}
+            for name in expected_records[:2]:
+                assert originals[name] == old.artifact(name)
+            result, report = read_delivery(target, change, head, wheel_ark)
+            assert not target.git("diff", "--name-only", archive_ref, "HEAD", "--", archive)
+            assert not target.git("diff", "--name-only", "--", *expected_records[:2])
+            target.git("restore", "--", archive)
+            assert all(target.artifact(name) == artifact for name, artifact in originals.items())
+            rows[f"{origin}-{label}"] = {"exit_code": result.returncode, "status": report.get("status"),
+                                          "findings": sorted(code_set(report)), "run_id": report.get("run_id"),
+                                          "exception": result.stderr.splitlines()[-1] if result.stderr else None}
+    return rows
+
+
+def duplicate_sequence_control(old, workspace, change, published, reader_scripts, wheel_ark):
+    target = clean_archive_clone(old, workspace / "duplicate-acceptance-sequence", published)
+    install_scope_reader(target, reader_scripts, wheel_ark)
+    directory = ".ai/consumer-acceptance"
+    original_path = f"{directory}/enroll-settings-reader.json"
+    original = target.artifact(original_path)
+    record = {**target.read(original_path)["record"], "change": "parallel-acceptance"}
+    assert type(record["sequence"]) is int
+    target.write_json(f"{directory}/parallel-acceptance.json", {
+        "record": record, "sha256": sha(text_json(record).encode())})
+    head = target.commit("Record an independent acceptance using the same sequence")
+    result, report = read_delivery(target, change, head, wheel_ark)
+    assert target.artifact(original_path) == original
+    assert result.returncode == 1 and report["status"] == "FAIL"
+    assert report["error"] == "Consumer acceptance order is invalid; restore the original receipts"
+    return {"exit_code": result.returncode, **report}
 
 
 def clean_archive_clone(c, target, revision):
@@ -419,7 +588,14 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--fingerprint", action="store_true", help="Rebuild the released-main fingerprint comparisons.")
     mode.add_argument("--checkout-inputs", action="store_true", help="Replay versioned attributes and selective input reads.")
+    mode.add_argument("--policy-origin", action="store_true", help="Replay the transitional archives and invalid historical policy variants.")
+    mode.add_argument("--version-origin", action="store_true", help="Replay authentic old archives with decimal and exponent spellings of numeric v1.")
+    reader = parser.add_mutually_exclusive_group()
+    reader.add_argument("--reader-scripts", type=Path, default=ROOT / SCRIPTS)
+    reader.add_argument("--wheel-ark", type=Path)
     args = parser.parse_args()
+    if not (args.policy_origin or args.version_origin) and (args.reader_scripts != ROOT / SCRIPTS or args.wheel_ark):
+        parser.error("Custom installed readers require --policy-origin or --version-origin")
     openspec = shutil.which(args.openspec)
     if not openspec:
         parser.error("Supply a local OpenSpec executable")
@@ -429,12 +605,39 @@ def main():
             artifact = {"comparison": R14, "checkout_replay": checkout_fingerprint_matrix(workspace, openspec)}
         elif args.fingerprint:
             artifact = {"comparison": R13, "fingerprint_replay": released_fingerprint_matrix(workspace, openspec)}
+        elif args.policy_origin:
+            previous = saved_installer(workspace, PREVIOUS)
+            artifact = {"comparison": PREVIOUS, "transition": transition_matrix(
+                workspace, openspec, previous, reader_scripts=args.reader_scripts.resolve(),
+                wheel_ark=args.wheel_ark.resolve() if args.wheel_ark else None, policy_origin=True)}
+        elif args.version_origin:
+            artifact = {"version_origin": historical_version_matrix(
+                workspace, openspec, args.reader_scripts.resolve(), args.wheel_ark.resolve() if args.wheel_ark else None)}
         else:
             previous = saved_installer(workspace, PREVIOUS)
             artifact = {"comparison": PREVIOUS, "released": released_matrix(workspace, openspec, previous),
                         "transition": transition_matrix(workspace, openspec, previous)}
     artifact.update(status="PASS", engine_sha256=sha((ROOT / SCRIPTS / "engine.py").read_bytes()))
+    if args.policy_origin:
+        engines = {row["reader_engine_sha256"] for row in artifact["transition"]["rows"].values()}
+        artifact["engine_sha256"], = engines
+        failures = [f"{relation}/{label}" for relation, row in artifact["transition"]["rows"].items()
+                    for label, control in row["policy_origin"].items()
+                    if control["exit_code"] != 2 or control["status"] != "PENDING"
+                    or "native-scope-origin" not in control["findings"] or control["exception"]]
+        if failures:
+            artifact.update(status="FAIL", failures=failures)
+    elif args.version_origin:
+        rows = artifact["version_origin"]["rows"]
+        artifact["engine_sha256"], = {row["reader_engine_sha256"] for row in rows.values()}
+        failures = [relation for relation, row in rows.items()
+                    if row["archive_exit"] != 0 or row["status"] != "PASS" or row["scope"]["scope_unverified"]
+                    or {key: row["scope"][key] for key in row["expected_scope"]} != row["expected_scope"]]
+        if failures:
+            artifact.update(status="FAIL", failures=failures)
     args.output.write_text(text_json(artifact), encoding="utf-8")
+    if artifact["status"] != "PASS":
+        parser.exit(1, f"Historical policy controls failed ({args.output})\n")
     print(f"Historical matrices passed ({args.output})")
 
 

@@ -1,3 +1,6 @@
+from decimal import Decimal
+
+
 NATIVE_SCOPE_ACCEPTANCE = "consumer-scope.json"
 NATIVE_DELIVERY = "native-delivery.json"
 NATIVE_SCOPE_VERSION = 2
@@ -248,6 +251,43 @@ class LegacyFingerprintTree(VersionedCheckoutTree):
                 fingerprint_file(self, path)
 
 
+def legacy_scope_policy(raw):
+    """Read the v1 policy fields needed for historical scope, without consulting today's tree."""
+    if raw is None:
+        return None
+    try:
+        content = raw.decode("utf-8")
+        policy = json.loads(content)
+        if not isinstance(policy, dict):
+            return None
+        version = policy.get("schema_version")
+        if type(version) is float:
+            # Compare only the exact version token. Keep the parsed policy used by the fingerprint.
+            token = json.loads(content, parse_float=str)["schema_version"]
+            if not isinstance(token, str) or Decimal(token) != 1:
+                return None
+        elif type(version) is not int or version != 1:
+            return None
+        paths = policy.get("paths")
+        if (policy.get("mode") not in ("new", "existing") or not isinstance(paths, dict)
+                or any(not isinstance(policy.get(key), list) for key in ("source_paths", "exclude", "test_paths", "checks"))
+                or any(not isinstance(pattern, str) or not pattern for pattern in policy["exclude"])):
+            return None
+        required = ("baseline", "specs", "changes", "adr", "templates")
+        optional = ("context", "standard", "questions", "decision_view", "decision_details", "evidence")
+        relative = [paths.get(key) for key in required]
+        relative.extend(paths[key] for key in optional if key in paths)
+        relative.extend(path for path in policy["source_paths"] if path != ".")
+        relative.extend(policy["test_paths"])
+        for path in relative:
+            repository_path(path)
+            if b"\0" in path.encode("utf-8"):
+                return None
+        return policy
+    except (KitError, ValueError, ArithmeticError):
+        return None
+
+
 @lru_cache(maxsize=8)
 def prove_legacy_native_scope(root, revision, relative, proposal, expected):
     if git_file(root, revision, f"{relative}/proposal.md") != proposal:
@@ -256,7 +296,9 @@ def prove_legacy_native_scope(root, revision, relative, proposal, expected):
         with tempfile.TemporaryDirectory(prefix="ark-legacy-evidence-") as temporary:
             snapshot = LegacyFingerprintTree(root, revision, Path(temporary))
             with snapshot.read_inputs():
-                policy = read_json(fingerprint_file(snapshot, POLICY))
+                policy = legacy_scope_policy(fingerprint_file(snapshot, POLICY).read_bytes())
+                if policy is None:
+                    return None
                 # External roots are live machine-local inputs, not historical Git evidence.
                 if read_json(fingerprint_file(snapshot, ".ai/external-review.json"), {}).get("dependencies"):
                     return None
@@ -301,10 +343,10 @@ def legacy_report_scope(root, directory, proposal, ref, policy):
 
 
 def legacy_native_scope(root, directory, proposal, ref, claim):
-    policy = git_file(root, ref, POLICY) if ref else None
-    if not policy or not proposal:
+    policy = legacy_scope_policy(git_file(root, ref, POLICY)) if ref else None
+    if policy is None or not proposal:
         return None
-    policy, proposal = json.loads(policy), proposal.decode()
+    proposal = proposal.decode()
     included, omitted, contextual, _ = proposal_scope_paths(root, policy, proposal, None, legacy=True)
     scope = proposal_scope_metadata(policy, included, omitted)
     if "scope" not in claim:
@@ -325,10 +367,9 @@ def legacy_native_scope(root, directory, proposal, ref, claim):
     source = legacy_delivery_source(root, ref, report, claim.get("change"))
     if not source or any(report.get(key) != claim.get(key) for key in ("run_id", "fingerprint")):
         return None
-    old_policy = git_file(root, source, POLICY)
-    if not old_policy:
+    old_policy = legacy_scope_policy(git_file(root, source, POLICY))
+    if old_policy is None:
         return None
-    old_policy = json.loads(old_policy)
     included, omitted, _, _ = proposal_scope_paths(root, old_policy, proposal, source, legacy=True)
     historical = proposal_scope_metadata(old_policy, included, omitted)
     return historical if runtime_scope_identity(historical) == expected else None
