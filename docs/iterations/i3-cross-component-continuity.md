@@ -373,3 +373,21 @@ Git 原生 Change 的 `close` 同时保留 `consumer-scope.json` 和 `native-del
 候选内核 SHA-256 为 `a42a171254cd00c3e7249b0e85b14682658e57ad6954e14e93c11801be856079`。环境为 Linux x86_64、Git 2.56.1、Python 3.12.14、Node 24.22.3 和 OpenSpec 2.0.0。
 
 用 `python tools/qualify_legacy_native_scope.py --checkout-inputs --openspec <本地 OpenSpec 2.0.0> --output /tmp/i3-checkout-inputs.json` 重建对照。[旧档检出原始记录](../evidence/engineering-evolution/i3-legacy-checkout-inputs-review.json)
+
+## 历史归档策略无法证明时的诊断
+
+基线为 [PR #105 合并提交](https://github.com/YoloJoel/agent-repo-kit/commit/f69a680d54fd7bfbc89ed92f2afccecb2ec290e6)。用 `ef7b8e9aef8969194bc0d0f10b426c2cb9808e5b` 的原生初始化助手生成公开合成仓和归档。在隔离副本分别改变首次归档或交付来源提交中的策略，保留有效的当前工作树策略。主线上的实装 Skill 和 wheel 各复现 32 个对照中的 28 个异常结果。数组触发未捕获异常，空对象可能返回 `PASS/0`，策略缺失已经返回 `PENDING/2`。
+
+读端先核对历史 v1 对象、必要映射、路径与列表类型和原有排除规则，再认定范围来源。历史版本字段沿用数值 v1。从原始 JSON 保留小数或指数的版本字面量，仅对该字段作十进制精确比较。`1`、`1.0` 和 `100e-2` 可用于历史范围重建。近似值和无法转换的极端指数保持待核。当前策略仍要求整数 `1`。缺证用现有 `native-scope-origin`，不以现行策略补写原收据。同一条命令生成新的验证报告，提交中的历史归档、提案和消费者收据原字节保留。复验脚本在 disposable 检出将报告恢复到实跑前字节并比较。
+
+在原生 OpenSpec 2.0.0 下，用已安装 Skill 的助手目录运行 `python tools/qualify_legacy_native_scope.py --policy-origin --reader-scripts <installed-skill-scripts> --openspec <openspec> --output <report.json>`。本地源码 wheel 安装到独立 venv 后，用 `--wheel-ark <venv-bin-ark>` 替换 `--reader-scripts`。每路覆盖 2 个整数版本接续正例、8 个既有回执负例、归档和交付历史策略的 60 个负例（两种范围关系，各 15 种输入），以及 1 个重复验收序号拒绝。
+
+合计两路各 **75/75** 个归档回放对照，包含 4 个历史数值正例，覆盖两种范围关系和 `1.0`、`100e-2` 两种写法。原生 OpenSpec 2.0.0 的既有默认、`--fingerprint` 和 `--checkout-inputs` 矩阵均通过，全仓 strict **11/11**、Toolkit **1/1**。`python3 tools/build_native.py --check` 无过期或额外分发件。分发内核 SHA-256 为 `fae27c19441950bede4170825257471eb7a324468a3a0b7e97e9852bd32087cc`。全量复验命令为 `ARK_I2_NATIVE_OPENSPEC=<openspec> PYTHONPATH=src python3 -m unittest discover -s tests -v`。
+
+独立复审发现首个候选 `ae9fc7554ea090a9c79a2af771b1faa52c17ba14` 错用当前整数约束。用同一个已安装的 `ef7b8e9` 写端让 `1.0` 随真实交付和原生归档进入历史，然后只将读端工作区改回整数 `1`。运行上述复验命令并以 `--version-origin` 替换 `--policy-origin`。默认范围相同和不同时，#105 的 Skill 与 wheel 均 `PASS/0`，首个候选两路均 `PENDING/2`，修订后均恢复 `PASS/0`。上一轮也用同一份合成归档树 `ddc1be96bb675828f15d5da6339a8bae5881e556` 在六个读端检出中对照。各轮均保留历史策略 blob 和归档树。两路各自拒绝把 `1.0`、`true` 或字符串 `"1"` 用作当前策略版本。
+
+第二次独立复审发现 `ea693dcde877032b235347cb2e271fa4746f36e6` 会把 `1.0000000000000001` 等三个近似写法舍入为 v1。本轮在归档首次记录与交付来源分别复现，两个安装入口均观察到 12 个虚假通过。修复后两路均给出 `native-scope-origin / PENDING / 2`，保留真实旧写端的等值小数与指数正例。单元回归还对照两侧邻近值、指数边界、字符串、布尔和非有限值。用于指纹的原始文件及解析出的其余字段保留。
+
+边界留档。旧 CLI 用 Python 的 `!= 1` 比较，实装写端也能交付并归档布尔 `true`，#105 两路可以回读。旧 JSON Schema 的 `const: 1` 要求数值。本轮修复数值 v1，布尔归档在此证据规则下仍为待核，不将旧 CLI 的隐式转换视为数值协议。字符串 `"1"`、其他数值以及类型或路径不合格的策略继续待核。
+
+此修复仅处理可复现的历史策略缺证诊断。既有先前未命名的两项过渡诊断没有逐一识别或关闭。实机外部对端、真实消费者、I4、I5、CI 和发布未运行。
