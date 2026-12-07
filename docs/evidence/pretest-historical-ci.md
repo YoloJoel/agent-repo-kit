@@ -1,6 +1,6 @@
 # Historical CI evidence for pretest qualification
 
-[PR #18](https://github.com/YoloJoel/agent-repo-kit/pull/18) ran [Actions 44350402135](https://github.com/YoloJoel/agent-repo-kit/actions/runs/44350402135), attempt 1, at head `514195ea9507ec0237c18f7567e9599f763612eb`. The aggregate was **FAILURE**. The two retained ZIPs match GitHub's full SHA-256 and byte counts. The evidence below was read from those original files. No job was rerun.
+[PR #18](https://github.com/YoloJoel/agent-repo-kit/pull/18) ran [Actions 44350402135](https://github.com/YoloJoel/agent-repo-kit/actions/runs/44350402135), attempt 1, at head `514195ea9507ec0237c18f7567e9599f763612eb`. The aggregate was **FAILURE**. The two retained ZIPs match GitHub's full SHA-256 and byte counts. The original ZIPs support the two artifact sections below. The installed-distribution section draws on the original job logs. No job was rerun.
 
 | Artifact | Producing job | ZIP bytes and SHA-256 |
 | --- | --- | --- |
@@ -28,13 +28,27 @@ These are Kit API report statuses and run IDs. After the second archive, the rec
 
 `source-facts/source-facts.json` records PASS with no mismatches for its synthetic control-hub probe. Original, changed-rule and restored `make test` commands each exited 0. The probe observed that the original suite passed even with the wrong rule. This bounds what those original tests establish.
 
+## Installed distribution jobs
+
+The five successful jobs in attempt 1 checked out PR merge-test commit `ceb7a5fedb84072678b34971410d4e8d95bcae22`. Its tree `79daf08153d291604f4e6c0086c519786ee4ce34` matches the run head tree. All five built and installed `agent_repo_kit-0.3.2-py3-none-any.whl` with `python -m pip install .`. Each recorded 201 discovered tests from `python -m unittest discover -s tests -v` in the checkout. The three successful non-Linux jobs skipped the same two Linux source-fact probes. The installed entry smoke reported `ark --version` as `0.3.2` and ran `python -m agent_repo_kit --help` successfully. [Fixed workflow, steps 5–7](https://github.com/YoloJoel/agent-repo-kit/blob/ceb7a5fedb84072678b34971410d4e8d95bcae22/.github/workflows/verify.yml#L23-L30)
+
+| Original job | Wheel bytes | SHA-256 from pip build log | Passed | Skipped |
+| --- | ---: | --- | ---: | ---: |
+| [Linux 3.11](https://github.com/YoloJoel/agent-repo-kit/actions/runs/44350402135/job/134964139647) | 120,340 | `08ac579294655a744f43414d68b46ecdd3049a96b7aa88e9a2097f4d91929101` | 201 | 0 |
+| [Linux 3.13](https://github.com/YoloJoel/agent-repo-kit/actions/runs/44350402135/job/134964139985) | 120,340 | `9e96662804d2cf8bceebaf65ca2ae239443612f890645da2413c9aac7213e055` | 201 | 0 |
+| [Windows 3.11](https://github.com/YoloJoel/agent-repo-kit/actions/runs/44350402135/job/134964139102) | 120,364 | `6ae45ef74d8e3ee67ea4fdcf4634671bfe8efb1e601e70e23b696ce814efd7af` | 199 | 2 |
+| [Windows 3.13](https://github.com/YoloJoel/agent-repo-kit/actions/runs/44350402135/job/134964139858) | 120,364 | `803215b7cb31ae05c0a71152cfd8140783d9df5ce5a9911aa583db765edb52f6` | 199 | 2 |
+| [macOS 3.13](https://github.com/YoloJoel/agent-repo-kit/actions/runs/44350402135/job/134964140080) | 120,340 | `f4bfacbaa148451ed85707d01623e8d439cd3701eb21bebd2a9e4cf7230491ae` | 199 | 2 |
+
+Astra verified the five rows against the original job logs. The supplement rechecked the run, job and step results from GitHub metadata and the Linux 3.11 fields against a preserved original-log excerpt. The five digests identify what the builders recorded. The run retained only the two ZIPs listed above, so independent hashing of the historical wheel bytes remains unverified. The suite's upgrade fixture writes `0.1.0` into its generated manifest and policy. Actual old-wheel upgrade, cold-checkout readback, and successful publication remain open. [Upgrade fixture](https://github.com/YoloJoel/agent-repo-kit/blob/ceb7a5fedb84072678b34971410d4e8d95bcae22/tests/test_upgrade.py#L8-L38)
+
 ## Remaining historical gates
 
 | Open task | Scope of the recovered evidence |
 | --- | --- |
 | Two onboarding outputs | Synthetic initialization and Git-ref install evidence. The designated source-only and existing-governance outputs are still missing. |
 | Independent comparison and issue disposition | Synthetic behavior and source-fact controls. The named independent comparison of the designated generated products against source, the preservation receipts and issue dispositions are still missing. |
-| Installed distribution, upgrade and continuation | [Linux 3.11 wheel job 134964139647](https://github.com/YoloJoel/agent-repo-kit/actions/runs/44350402135/job/134964139647) succeeded for distribution install, installed-asset tests and entry-point smoke. The PR merge-test checkout `ceb7a5fedb84072678b34971410d4e8d95bcae22` has tree `79daf08153d291604f4e6c0086c519786ee4ce34`, identical to the run head tree. The native installer and two same-repository OpenSpec rounds add separate evidence. The exact historical distribution bytes, an upgrade with those bytes and cold-checkout readback remain unproven. The [later source-built wheel pair](i5-cross-generation-wheel-upgrade.md) has its own scope. |
-| Final identity and successful publication | The run remains FAILURE. [macOS 3.11 job 134964140010](https://github.com/YoloJoel/agent-repo-kit/actions/runs/44350402135/job/134964140010) was cancelled with no steps recorded. The fixed release identity and successful publication checks remain open. |
+| Installed distribution, upgrade and continuation | The five successful wheel jobs above cover historical build, installation, installed-asset tests and entry-point smoke. The native installer and two same-repository OpenSpec rounds add separate evidence. The exact historical distribution bytes, an upgrade with those bytes and cold-checkout readback remain unproven. The [later source-built wheel pair](i5-cross-generation-wheel-upgrade.md) has its own scope. |
+| Final identity and successful publication | The run remains FAILURE. [macOS 3.11 job 134964140010](https://github.com/YoloJoel/agent-repo-kit/actions/runs/44350402135/job/134964140010) was cancelled with no steps recorded. Astra's original-log lookup returned `404 BlobNotFound`. The fixed release identity and successful publication checks remain open. |
 
-The [original tasks](../../openspec/changes/pretest-quality-closeout/tasks.md) and [verification report](../../openspec/changes/pretest-quality-closeout/verify-report.md) retain their historical status. Release remains `FAIL_DO_NOT_PROMOTE`.
+The [original tasks](../../openspec/changes/pretest-quality-closeout/tasks.md) and [verification report](../../openspec/changes/pretest-quality-closeout/verify-report.md) retain their historical status. Formal I4 and full I5 remain `NOT_RUN`. Release remains `FAIL_DO_NOT_PROMOTE`.
