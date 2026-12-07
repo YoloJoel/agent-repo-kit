@@ -1115,6 +1115,7 @@ def file_change_metadata(root, p, directory, *, recovered_scope=None):
     records = [item for path in deltas for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)]
     removed = [item["id"] for item in records if item["section"] == "REMOVED"]
     scope, scope_unverified = recovered_scope, False
+    runtime_receipt_unverified = False
     scope_revision = native_scope_revision(root) if scope is None else None
     if scope is None and archived:
         relative = (directory / "proposal.md").relative_to(root).as_posix()
@@ -1122,12 +1123,14 @@ def file_change_metadata(root, p, directory, *, recovered_scope=None):
         archived_proposal = git_file(root, ref, relative) if ref else (directory / "proposal.md").read_bytes()
         scope, _ = archived_native_scope(root, directory, archived_proposal, ref,
                                         native_scope_legacy_claim(root, directory, name, ref))
+        runtime_receipt_unverified = legacy_runtime_receipt_unverified(root, directory, name, ref)
         if ref or (directory / NATIVE_SCOPE_ACCEPTANCE).is_file() or native_delivery_expected(root, directory):
             scope_revision = None
             scope_unverified = scope is None
     return {"schema_version": 1, "id": name, "kind": kind or ("feature" if deltas else "unclassified"),
             **(scope or file_change_scope(root, p, proposal, scope_revision, details=True)),
             "scope_unverified": scope_unverified,
+            **({"runtime_receipt_unverified": True} if runtime_receipt_unverified else {}),
             "scope_revision": scope_revision, "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
             "removed_requirements": sorted(set(removed)), "state": "complete" if archived else "draft", "origin": "files"}
 

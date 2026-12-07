@@ -326,6 +326,31 @@ def legacy_delivery_source(root, ref, report, owner):
     return source
 
 
+def legacy_runtime_receipt_unverified(root, directory, owner, ref):
+    """Check the original receipt only when the archive proves it was required."""
+    if not ref:
+        return False
+    report = native_verification_report(root, directory, ref)
+    inputs = report.get("consumer_runtime_inputs")
+    if (report.get("schema_version") != 1 or "native_scope_version" in report
+            or not isinstance(inputs, dict) or not inputs
+            or not legacy_delivery_source(root, ref, report, owner)):
+        return False
+    try:
+        ledger = json.loads(git_file(root, ref, ".ai/established.json") or b"{}")
+    except (ValueError, UnicodeError):
+        return False
+    established = ledger.get("consumer_inputs") if isinstance(ledger, dict) else None
+    if not (isinstance(established, dict) and all(
+            isinstance(entry, dict) and entry.get("change") == owner and entry == established.get(path)
+            for path, entry in inputs.items())):
+        return False
+    try:
+        return not native_scope_file(root, directory, CONSUMER_RUNTIME_RECEIPT, ref)
+    except (KitError, OSError):
+        return True
+
+
 def legacy_report_scope(root, directory, proposal, ref, policy):
     report = native_verification_report(root, directory, ref)
     owner = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name)

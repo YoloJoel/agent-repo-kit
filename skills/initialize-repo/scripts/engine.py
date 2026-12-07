@@ -5966,6 +5966,31 @@ def legacy_delivery_source(root, ref, report, owner):
     return source
 
 
+def legacy_runtime_receipt_unverified(root, directory, owner, ref):
+    """Check the original receipt only when the archive proves it was required."""
+    if not ref:
+        return False
+    report = native_verification_report(root, directory, ref)
+    inputs = report.get("consumer_runtime_inputs")
+    if (report.get("schema_version") != 1 or "native_scope_version" in report
+            or not isinstance(inputs, dict) or not inputs
+            or not legacy_delivery_source(root, ref, report, owner)):
+        return False
+    try:
+        ledger = json.loads(git_file(root, ref, ".ai/established.json") or b"{}")
+    except (ValueError, UnicodeError):
+        return False
+    established = ledger.get("consumer_inputs") if isinstance(ledger, dict) else None
+    if not (isinstance(established, dict) and all(
+            isinstance(entry, dict) and entry.get("change") == owner and entry == established.get(path)
+            for path, entry in inputs.items())):
+        return False
+    try:
+        return not native_scope_file(root, directory, CONSUMER_RUNTIME_RECEIPT, ref)
+    except (KitError, OSError):
+        return True
+
+
 def legacy_report_scope(root, directory, proposal, ref, policy):
     report = native_verification_report(root, directory, ref)
     owner = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", directory.name)
@@ -7154,6 +7179,7 @@ def file_change_metadata(root, p, directory, *, recovered_scope=None):
     records = [item for path in deltas for item in spec_records(path.read_text(encoding="utf-8"), path.parent.name)]
     removed = [item["id"] for item in records if item["section"] == "REMOVED"]
     scope, scope_unverified = recovered_scope, False
+    runtime_receipt_unverified = False
     scope_revision = native_scope_revision(root) if scope is None else None
     if scope is None and archived:
         relative = (directory / "proposal.md").relative_to(root).as_posix()
@@ -7161,12 +7187,14 @@ def file_change_metadata(root, p, directory, *, recovered_scope=None):
         archived_proposal = git_file(root, ref, relative) if ref else (directory / "proposal.md").read_bytes()
         scope, _ = archived_native_scope(root, directory, archived_proposal, ref,
                                         native_scope_legacy_claim(root, directory, name, ref))
+        runtime_receipt_unverified = legacy_runtime_receipt_unverified(root, directory, name, ref)
         if ref or (directory / NATIVE_SCOPE_ACCEPTANCE).is_file() or native_delivery_expected(root, directory):
             scope_revision = None
             scope_unverified = scope is None
     return {"schema_version": 1, "id": name, "kind": kind or ("feature" if deltas else "unclassified"),
             **(scope or file_change_scope(root, p, proposal, scope_revision, details=True)),
             "scope_unverified": scope_unverified,
+            **({"runtime_receipt_unverified": True} if runtime_receipt_unverified else {}),
             "scope_revision": scope_revision, "requirements": sorted({item["id"] for item in records} | set(proposal_field(proposal, "Current-Requirements").split())),
             "removed_requirements": sorted(set(removed)), "state": "complete" if archived else "draft", "origin": "files"}
 
@@ -12458,9 +12486,13 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
     actual_paths, renames = diff
     changed = actual_paths if candidate_paths is None else candidate_paths
     findings = []
-    if metadata.get("scope_unverified"):
-        return [{"status": "PENDING", "code": "native-scope-origin",
-                 "message": "Restore the verified delivery scope inputs and original archive, or verify a follow-up Change with explicit Scope."}]
+    if metadata.get("scope_unverified") or metadata.get("runtime_receipt_unverified"):
+        message = "Restore the verified delivery scope inputs and original archive, or verify a follow-up Change with explicit Scope."
+        if metadata.get("runtime_receipt_unverified"):
+            receipt = (directory / CONSUMER_RUNTIME_RECEIPT).relative_to(root).as_posix()
+            message = (f"Archived Change {change} has a missing or mismatched {CONSUMER_RUNTIME_RECEIPT}. "
+                       f"Restore the original archived bytes at {receipt}, or verify a follow-up Change with explicit Scope.")
+        return [{"status": "PENDING", "code": "native-scope-origin", "message": message}]
     scope_paths = candidate_behavior_paths(root, p, actual_paths, comparison, renames, governed=governed)
     if (scope_complete or comparison or governed and governance_source(root) != "local") and peer_scopes is not None:
         outside = [path for path in scope_paths
