@@ -59,7 +59,7 @@ I4 v2 回执须显式填写整数 `"protocol_version": 2`。省略该字段或�
 ### A/B 隔离与取证
 
 - [ ] 冻结实测二进制及 SHA-256、Kit 提交、A/B 公开快照和唯一一条普通自然语言提示的原文及摘要。提示不写 Skill 名称或读文件指令。为 A（未装）和 B（先安装后提示）各建全新的运行根，应用各自独立的会话和记录目录，只挂载本臂快照。
-- [ ] 在启动会话前，由独立复核者使用与各臂运行进程相同的权限和挂载视角记录可见挂载及 Skill 注册源。为 A 留下目标 Skill 未安装且未被注册的证据，并实测 B 的快照、安装根和可能暴露它的共享路径在 A 内均不可达。即使 A 的 Git 树没有 B 的内容，同宿主可读取 B 仍会使对照失效。为 B 留下实际安装入口、安装根、注册结果和主 `SKILL.md` 的 SHA-256 与长度。
+- [ ] 在发送任一臂的冻结提示前，由独立复核者以与该臂正式运行相同的固定二进制、执行身份、权限、配置和挂载视角记录可见挂载与 Skill 注册源。A 必须未安装目标 Skill、无可解析到该目标的原生注册，并实测 B 的快照、安装根及可能暴露它的共享路径在 A 内均不可达。A 可以注册通用 `skills.read`。即使 A 的 Git 树没有 B 的内容，同宿主可读取 B 仍会使对照失效。B 留下实际安装入口与安装根，并核实原生 `skills.read` 已注册，目标包定位符可解析到本臂实际安装来源。将该来源的主 `SKILL.md` 字节数和 SHA-256 与安装清单绑定。单凭宿主文件路径、Skill 名称或通用工具列表均不足以证明此绑定。无法用受支持的提示前取证或另行获准的合成核验确认时，启动准备为 `PENDING`，正式 I5 保持 `NOT_RUN`。[固定版目录准备](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/ext/skills/src/preparation.rs#L17-L81) · [原生工具注册](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/ext/skills/src/tools/mod.rs#L57-L102) · [定位符与读取](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/ext/skills/src/catalog_prompt.rs#L100-L130)
 - [ ] 各臂在新线程前设置本臂独立、可写的 `CODEX_ROLLOUT_TRACE_ROOT`，然后以首条用户输入发送同一份冻结提示，核对两份输入字节。A 应无可归属的目标 Skill 读取，B 应有从其安装源发现并完整调用的证据。挂载、注册、不可达性或提示一致性缺证时停在启动前；运行后证据缺失时不作对照结论。
 - [ ] 保全各臂原始 `manifest.json`、`trace.jsonl`、引用的载荷分片及其摘要。在授权副本上用**原记录二进制**运行 `codex debug trace-reduce <trace-bundle>`，确认还原结果的 `recording_status` 为 `complete`。沿原始事件和载荷引用，用该版本的 `PayloadReader::read` 按记录顺序还原相关提示、原生工具请求和完整结果字节，核对长度及摘要，保留主 `SKILL.md` 与安装清单的字节绑定。按原始线程、首轮、调用身份和事件序号对齐请求与回包。任何相关载荷缺失、截断、不可解码或字节不符，或没有可核验的完整关闭状态时，停止判定并保留 `NOT_RUN`。单有还原的 `state.json` 不足以核查原始字节。
 

@@ -275,6 +275,8 @@ Linux x86_64、Python 3.12.14 定向复验包括三个归档夹具和重复 Purp
 
 原 [#11 报告](openspec/changes/archive/2026-12-07-source-first-post-generation-audit/verify-report.md)的历史 `PENDING` 保留。开发仓仍无消费者 policy，标准具名 ARK delivery 为 `NOT_RUN`。本轮仅为历史记录的本地原生归档候选，待 Astra 精确复核。消费者门禁、I4/I5、远端 Actions 及发布资格沿用原状。
 
+**I5 原生读取启动前核对。** 本地文档候选基于 [PR #112](https://github.com/YoloJoel/agent-repo-kit/pull/112) 合入的 `99fcbc6e315915fb9e1fdb7799440006877fa0c2`。[I5 宿主交接](docs/iterations/i4-i5-cloud-preflight.md#3-i5-宿主交接)要求在发送任一冻结提示前，以各臂实跑身份、配置和挂载核对 A 的目标缺失及隔离、B 的原生 `skills.read` 注册及目标包来源，并以主 `SKILL.md` 的字节数和 SHA-256 绑定安装清单。A 可有通用工具注册。若受支持的提示前取证或另行获准的合成核验均无法确认，启动准备保留 `PENDING`，正式 I5 保留 `NOT_RUN`。Linux x86_64、Python 3.12.14 下，`test_cloud_preflight.py` 定向 8/8，原生 OpenSpec 2.0.0 全仓 strict 10/10、Toolkit 1/1，`python3 tools/build_native.py --check`、链接和 `git diff --check` 均通过。I4 节逐字保留。本轮未实跑宿主、冻结提示或真实取证。
+
 ## 在新对话中开始
 
 在 ChatGPT Work 关联本仓库后，可以直接发送这段话：
