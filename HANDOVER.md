@@ -164,6 +164,8 @@ I5 已留存 Linux Skill/wheel 安装升级、绝对和相对预算、缺源、�
 
 两份 #18 原始 CI ZIP 已按 GitHub 摘要回读。[历史 CI 证据索引](docs/evidence/pretest-historical-ci.md)记录同一合成仓两轮原生 OpenSpec 命令、运行 ID 与行为探针红绿。四项历史任务继续开放。
 
+[历史 CI wheel 摘要补录](docs/evidence/pretest-historical-ci.md#installed-distribution-jobs)索引 #18 原运行 attempt 1 的五份成功作业。Linux 各通过 201 项、零跳过，Windows 和 macOS 3.13 各通过 199 项、跳过 2 项，均发现 201 项。原始 wheel 字节、真实旧版升级、冷检出及成功发布仍缺证。macOS 3.11 取消，聚合仍为 `FAILURE`，四项历史义务开放。正式 I4、完整 I5 仍为 `NOT_RUN`，发布资格维持 `FAIL_DO_NOT_PROMOTE`。
+
 #83 的全仓 strict **11/11** 只确认结构。该历史 Change 的实际交付、归档与归档演练、活模型、远端 CI、正式 I4、完整 I5 和发布均未运行。发布资格保持 `FAIL_DO_NOT_PROMOTE`。
 
 **I5 合成仓跨代源码 wheel 升级（已合入并独立复验，2026-11-28）。** [PR #84](https://github.com/YoloJoel/agent-repo-kit/pull/84) 合并于 `eace773472601f4486938dee86d5f34fa9edbca8`，审核头为 `3583b7395ad87c0a3dbab03156273f497acdfce8`。实施者和设计者在独立 venv 与无远端夹具，从真实旧 Kit `0.1.0@ed5573c6e4a74c121ca31a875b21c538a644e585` 初次安装，升级到固定 #82 快照 `0.4.0-rc.13@47ab82edce95a5505dc8e838b95003195d6bf6e3`。设计者重新构建得到字节相同的两个 wheel。无显式升级的调用拒绝并保全 69 个文件及 Git 状态，显式升级保全人工内容、脏文件、Git 祖先和历史证据，二次升级仅刷新初始化报告。
