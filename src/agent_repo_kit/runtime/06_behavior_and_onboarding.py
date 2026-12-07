@@ -921,7 +921,8 @@ def onboarding_status(root, p, record=False):
     coverage = coverage_status(root, p)
     behaviors = behavior_status(root, p)
     specs = baseline_spec_status(root, p)
-    audits = baseline_audit_status(root, p)
+    current_reports = {}
+    audits = baseline_audit_status(root, p, current_reports=current_reports)
     expected = {"AGENTS.md", p["paths"]["baseline"] + "/README.md"} | {path.relative_to(root).as_posix() for path in safe(root, p["paths"]["specs"]).glob("**/*.md")}
     if safe(root, ".ai/project-entry.json").is_file():
         expected.add(".ai/project-entry.json")
@@ -942,13 +943,18 @@ def onboarding_status(root, p, record=False):
         expected.add(behavior_review["document"])
     audited, topics, findings = set(), set(), []
     for item in audits["reports"]:
-        if any(not safe(root, name).is_file() or digest(safe(root, name).read_bytes()) != sha for name, sha in item["inputs"].items()):
+        report = current_reports.get(item["report"])
+        if report is None:
             continue
         audited.update(item["artifacts"])
-        report = read_json(safe(root, item["report"]))
-        for check in report.get("quality_checks", []):
-            if isinstance(check, dict) and check.get("status") == "PASS" and isinstance(check.get("checked"), str) and check["checked"].strip():
-                topics.add(check.get("topic"))
+        checks = report.get("quality_checks", [])
+        if not isinstance(checks, list):
+            continue
+        for check in checks:
+            if (isinstance(check, dict) and check.get("status") == "PASS"
+                    and isinstance(check.get("topic"), str)
+                    and isinstance(check.get("checked"), str) and check["checked"].strip()):
+                topics.add(check["topic"])
     missing = sorted(expected - audited)
     if missing:
         findings.append({"status": "PENDING", "code": "onboarding-artifacts-unaudited", "paths": missing, "message": "Source audit must include project entry, capability map, explanations and current specs, not a token subset."})
