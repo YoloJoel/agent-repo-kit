@@ -4,6 +4,8 @@ import json
 import shutil
 import subprocess
 import sys
+from pathlib import Path
+from unittest.mock import patch
 
 from agent_repo_kit import core as kit
 from test_workflows import RepositoryCase
@@ -78,6 +80,162 @@ class SourceAuditTests(RepositoryCase):
         report['passes'][1]['findings'][0]['resolution'] = ''
         with self.assertRaisesRegex(kit.KitError, 'resolution'):
             self.record(p, report)
+
+    def test_invalid_disposition_types_leave_registration_unchanged(self):
+        p, report = self.prepare()
+        report['passes'][-1]['findings'][0] = {**report['passes'][0]['findings'][0]}
+        self.assertEqual(self.record(p, report)['status'], 'PENDING')
+        ledger = self.root / p['paths']['baseline'] / 'audits.json'
+        evidence = self.root / kit.evidence_root(p) / 'audits'
+
+        def retained():
+            return {path: path.read_bytes() for path in [ledger, *evidence.rglob('*')] if path.is_file()}
+
+        before = retained()
+        finding = report['passes'][-1]['findings'][0]
+        for status in ('fixed', 'rejected'):
+            for fields in ({}, {'resolution': None}, {'resolution': 42}, {'resolution': False},
+                           {'resolution': []}, {'resolution': {}}, {'resolution': '\t \u2003\n'}):
+                with self.subTest(status=status, fields=fields):
+                    report['passes'][-1]['findings'][0] = {**finding, 'status': status, **fields}
+                    with self.assertRaisesRegex(kit.KitError, 'resolution'):
+                        self.record(p, report)
+                    self.assertEqual(retained(), before)
+        for status, reason in [('fixed', '  Corrected the empty-key claim.  '), ('rejected', '  原行为与证据一致。  ')]:
+            report['passes'][-1]['findings'][0] = {**finding, 'status': status, 'resolution': reason}
+            self.assertEqual(self.record(p, report)['status'], 'PASS')
+            self.assertEqual(json.loads((self.root / 'manual/audit.json').read_bytes())['passes'][-1]['findings'][0]['resolution'], reason)
+        self.assertTrue(all(path.read_bytes() == body for path, body in before.items() if path != ledger))
+
+    def test_legacy_unsupported_disposition_is_not_current_proof(self):
+        p, report = self.prepare()
+        p['paths'].update(baseline='review/baseline', changes='native/work', evidence='review/evidence')
+        change = 'native/work/preserve-lookup'
+        name = change + '/review/source-audit.json'
+        ledger = 'review/baseline/audits.json'
+        self.write(change + '/proposal.md', '## Why\nPreserve lookup behavior.\n')
+        repaired = copy.deepcopy(report)
+        report['passes'][-1]['findings'][0]['resolution'] = None
+        self.write(name, kit.dump(report))
+        record = {'report': name, 'reviewer': 'agent', 'files': ['app.py'], 'artifacts': ['manual/current.md'],
+                  'review_mode': report['review_mode'], 'open_findings': [], 'level': 'agent-declared-source-audit',
+                  'recorded_at': '2026-11-01T00:00:00Z', 'inputs': {
+                      path: kit.digest((self.root / path).read_bytes()) for path in (name, 'app.py', 'manual/current.md')}}
+        snapshot = 'review/evidence/audits/' + kit.digest(kit.dump(record).encode())
+        self.write(ledger, kit.dump({'schema_version': 1, 'reports': {name: record}}))
+        self.write(snapshot + '/record.json', kit.dump(record))
+        self.write(snapshot + '/report.json', kit.dump(report))
+        paths = (name, ledger, snapshot + '/record.json', snapshot + '/report.json')
+        before = {path: (self.root / path).read_bytes() for path in paths}
+
+        for selection in (name, None):
+            result = kit.baseline_audit_status(self.root, p, selection)
+            self.assertEqual(result['status'], 'PENDING')
+            self.assertEqual([(f['code'], f['ids']) for f in result['findings']], [('source-audit-disposition', ['AUD-001'])])
+            self.assertEqual(result['reports'], [record])
+            self.assertEqual(result['rounds'][-1]['closed'], ['AUD-001'])
+        self.assertTrue(all((self.root / path).read_bytes() == body for path, body in before.items()))
+
+        self.write(name, kit.dump(repaired))
+        stale = kit.baseline_audit_status(self.root, p, name)
+        self.assertEqual(stale['status'], 'PENDING')
+        self.assertEqual([f['code'] for f in stale['findings']], ['source-audit-stale'])
+        (self.root / name).write_bytes(before[name])
+
+        archive = self.root / 'native/work/archive/2026-11-01-preserve-lookup'
+        archive.parent.mkdir(parents=True)
+        (self.root / change).rename(archive)
+        history = kit.baseline_audit_status(self.root, p, name)
+        self.assertEqual(history['status'], 'PENDING')
+        self.assertEqual(history['findings'][0]['code'], 'source-audit-historical')
+        self.assertEqual(history['historical_reports'][0]['status'], 'HISTORICAL')
+        self.assertEqual((archive / 'review/source-audit.json').read_bytes(), before[name])
+        self.assertTrue(all((self.root / path).read_bytes() == before[path] for path in paths[1:]))
+
+    def test_unregistered_draft_stays_stale_without_hiding_other_audits(self):
+        p, report = self.prepare()
+        self.assertEqual(self.record(p, report)['status'], 'PASS')
+        name = 'manual/audit.json'
+        path = self.root / name
+        original = path.read_bytes()
+        other = copy.deepcopy(report)
+        other['passes'][-1]['findings'][0]['status'] = 'open'
+        self.write('manual/other-audit.json', kit.dump(other))
+        kit.baseline_audit_record(self.root, p, 'manual/other-audit.json', ['app.py'], ['manual/current.md'], 'agent')
+        ledger = self.root / p['paths']['baseline'] / 'audits.json'
+        evidence = self.root / kit.evidence_root(p) / 'audits'
+        kept = {f: f.read_bytes() for f in [ledger, *evidence.rglob('*')] if f.is_file()}
+        drafted = copy.deepcopy(report)
+        drafted['passes'][-1]['findings'][0] = {'status': 'open'}
+        for raw in (kit.dump(drafted).encode(), b'{"passes": ['):
+            path.write_bytes(raw)
+            read = Path.read_bytes
+            reads = []
+
+            def record_read(file):
+                if file == path:
+                    reads.append(file)
+                return read(file)
+
+            with patch.object(Path, 'read_bytes', record_read):
+                named = kit.baseline_audit_status(self.root, p, name)
+            self.assertEqual(reads, [path])
+            self.assertEqual(named['status'], 'PENDING')
+            self.assertEqual([(f['code'], f['changed']) for f in named['findings']], [('source-audit-stale', [name])])
+            self.assertEqual(named['rounds'], [])
+            aggregate = kit.baseline_audit_status(self.root, p)
+            self.assertEqual(aggregate['status'], 'PENDING')
+            self.assertIn(('manual/other-audit.json', 'source-audit-open'),
+                          [(f['path'], f['code']) for f in aggregate['findings']])
+            self.assertEqual(path.read_bytes(), raw)
+            self.assertTrue(all(f.read_bytes() == content for f, content in kept.items()))
+        path.write_bytes(original)
+        self.assertEqual(kit.baseline_audit_status(self.root, p, name)['status'], 'PASS')
+
+    def test_onboarding_uses_only_bound_audit_content_for_quality_topics(self):
+        p, report = self.prepare()
+        report['quality_checks'] = [
+            {'topic': 'project-entry', 'status': 'PASS', 'checked': 'Read the project entry.'},
+        ]
+        self.record(p, report)
+        name = 'manual/audit.json'
+        path = self.root / name
+        read_json = kit.read_json
+
+        def separate_reads(file, *args, **kwargs):
+            self.assertNotEqual(file, path, 'Onboarding must not reload the report after checking its digest')
+            return read_json(file, *args, **kwargs)
+
+        with patch.object(kit, 'read_json', separate_reads):
+            current = kit.onboarding_status(self.root, p)
+        quality = next(f for f in current['findings'] if f['code'] == 'onboarding-quality-unreviewed')
+        self.assertNotIn('project-entry', quality['topics'])
+        self.write(name, '{ "passes": [')
+        with patch.object(kit, 'read_json', separate_reads):
+            stale = kit.onboarding_status(self.root, p)
+        quality = next(f for f in stale['findings'] if f['code'] == 'onboarding-quality-unreviewed')
+        self.assertIn('project-entry', quality['topics'])
+        self.assertEqual(stale['audit_status'], 'PENDING')
+
+    def test_matching_malformed_report_cannot_establish_current_proof(self):
+        p, report = self.prepare()
+        self.record(p, report)
+        name = 'manual/audit.json'
+        ledger_path = self.root / p['paths']['baseline'] / 'audits.json'
+        ledger = json.loads(ledger_path.read_bytes())
+        finding = report['passes'][-1]['findings'][0]
+        del finding['id']
+        self.write(name, kit.dump(report))
+        raw = (self.root / name).read_bytes()
+        # Model a matching but incompatible legacy entry without re-registering it.
+        ledger['reports'][name]['inputs'][name] = kit.digest(raw)
+        ledger_path.write_text(kit.dump(ledger), encoding='utf-8')
+        registered = ledger_path.read_bytes()
+        result = kit.baseline_audit_status(self.root, p, name)
+        self.assertEqual(result['status'], 'PENDING')
+        self.assertEqual([(f['code'], f['path']) for f in result['findings']], [('source-audit-invalid', name)])
+        self.assertEqual((self.root / name).read_bytes(), raw)
+        self.assertEqual(ledger_path.read_bytes(), registered)
 
     def test_new_recheck_findings_cannot_be_silently_closed_without_another_review(self):
         p, report = self.prepare()
@@ -185,7 +343,18 @@ class SourceAuditTests(RepositoryCase):
         clean = copy.deepcopy(report)
         clean['passes'][-1]['findings'][0].update(status='fixed', resolution='Corrected the current claim.')
         self.record(p, clean)
-        result = kit.baseline_audit_status(self.root, p)
+        moved = archived / 'review/source-audit.json'
+        read = Path.read_bytes
+        moved_reads = []
+
+        def record_read(file):
+            if file == moved:
+                moved_reads.append(file)
+            return read(file)
+
+        with patch.object(Path, 'read_bytes', record_read):
+            result = kit.baseline_audit_status(self.root, p)
+        self.assertEqual(moved_reads, [moved])
         self.assertEqual(result['status'], 'PENDING')
         self.assertEqual(result['historical_reports'], [])
         self.assertTrue(any(f['code'] == 'source-audit-open' and f['path'] == path for f in result['findings']))

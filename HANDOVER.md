@@ -255,6 +255,12 @@ Linux x86_64、Python 3.12.14 定向复验包括三个归档夹具和重复 Purp
 | 阻碍与授权 | 独立评估已找回原 `schedule` 134 项的冻结题包并核对全部 32 个源码文件。仍缺两组指定原始实跑的回执（执行 ID、实际模型及配置、宿主、依赖和时间），保留 `NOT_RUN`。I4 首次独立评估前，由负责人指定独立评估者并确认性能优化、跨组件重构各至少一项未见任务已固定并受控保管。内部模型、私有模块 M 和发布资格按原口径验收。升级 Marketplace pin、Tag 或 Release 另依发布授权。 |
 | I3 已知限制 | 并行分支各自封存同一验收序号时，合流后仍拒绝该顺序。基于已合入的 [#105](https://github.com/YoloJoel/agent-repo-kit/pull/105) 固定主线 `f69a680d54fd7bfbc89ed92f2afccecb2ec290e6`，本地候选收紧 [`ef7b8e9` 历史归档策略诊断](docs/iterations/i3-cross-component-continuity.md#历史归档策略无法证明时的诊断)，缺证返回 `native-scope-origin / PENDING / 2`，历史版本改按原始数值精确取证。旧版实装写端的 `1.0`、`100e-2` 在两条读端均可回放，近似值和无法转换的指数继续待核，当前策略仍要求整数 `1`。原归档字节保留。旧 CLI 对布尔 `true` 的隐式放行与旧 JSON Schema 不一致，布尔历史仍待核。两项先前未命名的过渡诊断仍留待单列核对。 |
 
+**#11 源优先审计处置理由与登记回读（本地替代候选）**。基线为 [#106 已合入主线](https://github.com/YoloJoel/agent-repo-kit/commit/2323807f0427972ac55c0c1e55033f4bb1df5ca3)。登记 `fixed` 或 `rejected` 要求非空白字符串理由，无效写入退出 1 且保留台账及快照。回读先核对同一次读取所得原字节的台账摘要，再解析匹配内容。摘要不符时，具名、汇总和 onboarding 均以 `source-audit-stale / PENDING / 2` 给出变化路径，汇总仍显示无关未决项。onboarding 的质量主题取自同一份已核验报告。摘要匹配、但旧处置缺合格理由的当前证据为 `source-audit-disposition / PENDING / 2`，保留原回合描述。匹配内容缺必要回合或 finding 字段为 `source-audit-invalid / PENDING / 2`。已关闭归档仍可按历史回读。本轮保留台账、报告和快照字节。
+
+[复验脚本](tools/qualify_source_audit_disposition.py)在 Linux 无远端合成字典仓实际运行已安装 Skill 的 vendored CLI 及独立 wheel，各 31 项。被拒候选 `6144540` 的两路三种入口都在缺 ID 的草稿上重现 `FAIL/1`。替代候选对缺 ID、截断 JSON 均待核，恢复原字节即具名 `PASS/0`。原 #11 写端实跑证实无 `pass_count` 的两种旧记录可继续定位，合法处置 `PASS/0`，缺理由待核。审计定向 17/17，原生 OpenSpec 2.0.0 全仓 strict 11/11、Toolkit 1/1，分发生成与差异检查通过。绑定原生 OpenSpec 后，串行 `PYTHONPATH=src python3 -m unittest discover -s tests -v` 为 625/625、零跳过。
+
+按 [#85 公开合成矩阵](docs/evidence/i5-source-first-audit-qualification.md) 重跑具名普通交付。实际 OpenSpec 2.0.0 与两路安装入口的结果均为有效审计 `PASS/0`、相关审计所绑定的说明文件漂移 `PENDING/2`、复查重登 `PASS/0`、仅无关报告未决仍 `PASS/0`。每轮实际 worker 3/3。Skill run ID 依次为 `20261207T024818-1a4bad33`、`20261207T024820-6aaf38f0`、`20261207T024821-47484289`、`20261207T024823-082de241`，wheel 为 `20261207T024830-e059463c`、`20261207T024831-29f3b593`、`20261207T024832-70e5d6bb`、`20261207T024833-88e188dc`。#85、#103 原证据保留，本轮归档资格未提升。Mac、Windows、Actions、I4/I5 和发布未运行。下一步是独立复审这个精确本地替代候选。
+
 ## 在新对话中开始
 
 在 ChatGPT Work 关联本仓库后，可以直接发送这段话：

@@ -144,6 +144,25 @@ def knowledge_status(root, p, scope=None, scope_exclusions=()):
             "meaning": "Source/document currency and declared coverage, not certified semantic completeness or executed cases"}
 
 
+def audit_report_bytes(path):
+    try:
+        return path.read_bytes() if path.is_file() else None
+    except FileNotFoundError:
+        return None
+
+
+def decode_audit_report(raw, path):
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeError) as exc:
+        raise KitError(f"Invalid JSON in {path}: {exc}") from exc
+
+
+def audit_has_resolution(finding):
+    reason = finding.get("resolution")
+    return isinstance(reason, str) and bool(reason.strip())
+
+
 def baseline_audit_record(root, p, report, files, artifacts, reviewer):
     """Bind a source-first audit and its rechecks to exact inputs, without certifying semantics."""
     if not reviewer.strip() or not files or not artifacts:
@@ -154,7 +173,12 @@ def baseline_audit_record(root, p, report, files, artifacts, reviewer):
     for relative in paths:
         if not safe(root, relative).is_file():
             raise KitError(f"Audit input missing: {relative}")
-    data = read_json(safe(root, report))
+    report_path = safe(root, report)
+    raw = audit_report_bytes(report_path)
+    if raw is None:
+        raise KitError(f"Audit input missing: {report}")
+    data = decode_audit_report(raw, report_path)
+    report_sha256 = digest(raw)
     if not isinstance(data, dict) or data.get("review_mode") not in {"same-agent-separate-pass", "independent-reviewer"}:
         raise KitError("Declare actual same-agent-separate-pass or independent-reviewer mode")
     passes = data.get("passes", [])
@@ -198,15 +222,16 @@ def baseline_audit_record(root, p, report, files, artifacts, reviewer):
                 raise KitError("Persist first-pass findings as open before fixes/dispositions")
             if index > 0 and identity not in previous_ids and finding["status"] != "open":
                 raise KitError("New recheck findings stay open until a further scoped source review")
-            if finding["status"] != "open" and not str(finding.get("resolution", "")).strip():
-                raise KitError("Fixed/rejected findings need resolution and recheck reasoning")
+            if finding["status"] != "open" and not audit_has_resolution(finding):
+                raise KitError("Fixed/rejected findings need a nonblank string resolution with recheck reasoning")
         if not previous_ids.issubset(ids):
             raise KitError("Recheck must retain every prior finding with its actual disposition")
         previous_ids = ids
     open_ids = sorted(finding["id"] for finding in passes[-1]["findings"] if finding["status"] == "open")
     record = {"report": report, "reviewer": reviewer, "files": sorted(set(files)), "artifacts": sorted(set(artifacts)),
               "review_mode": data["review_mode"], "pass_count": len(passes),
-              "inputs": {name: digest(safe(root, name).read_bytes()) for name in paths}, "open_findings": open_ids,
+              "inputs": {name: report_sha256 if name == report else digest(safe(root, name).read_bytes())
+                         for name in paths}, "open_findings": open_ids,
               "level": "agent-declared-source-audit", "recorded_at": now()}
     base = p["paths"]["baseline"]
     ledger = read_json(safe(root, base + "/audits.json"), {"schema_version": 1, "reports": {}})
@@ -221,10 +246,9 @@ def baseline_audit_record(root, p, report, files, artifacts, reviewer):
     return baseline_audit_status(root, p, report)
 
 
-def archived_audit_report(root, p, item):
+def archived_audit_report(root, p, original, expected):
     """Locate an unchanged audit moved by native archive, without rebasing its evidence."""
     changes = safe(root, p["paths"]["changes"])
-    original = safe(root, item["report"])
     try:
         parts = original.relative_to(changes).parts
     except ValueError:
@@ -237,38 +261,91 @@ def archived_audit_report(root, p, item):
     if len(matches) != 1 or not any((matches[0] / name).is_file() for name in ("proposal.md", "ark.json")):
         return None
     moved = safe(root, matches[0].joinpath(*parts[1:]).relative_to(root).as_posix())
-    if moved.is_file() and digest(moved.read_bytes()) == item["inputs"].get(item["report"]):
-        return moved.relative_to(root).as_posix()
+    raw = audit_report_bytes(moved)
+    if raw is not None and digest(raw) == expected:
+        return moved.relative_to(root).as_posix(), raw
     return None
 
 
-def baseline_audit_status(root, p, report=None):
+def audit_report_rounds(data, report):
+    passes = data.get("passes") if isinstance(data, dict) else None
+    if not isinstance(passes, list) or len(passes) < 2:
+        raise KitError("Recorded report lacks source-first and source-recheck passes")
+    rounds, previous_open, unsupported = [], set(), set()
+    for number, review_pass in enumerate(passes, 1):
+        kind = "source-first" if number == 1 else "source-recheck"
+        if not isinstance(review_pass, dict) or review_pass.get("kind") != kind:
+            raise KitError("Recorded report has an invalid review pass")
+        reported = review_pass.get("findings")
+        if not isinstance(reported, list) or any(
+                not isinstance(finding, dict)
+                or not isinstance(finding.get("id"), str) or not finding["id"].strip()
+                or finding.get("status") not in ("open", "fixed", "rejected")
+                for finding in reported):
+            raise KitError("Recorded report has an invalid finding ID or status")
+        open_ids = {finding["id"] for finding in reported if finding["status"] == "open"}
+        unsupported.update(finding["id"] for finding in reported
+                           if finding["status"] != "open" and not audit_has_resolution(finding))
+        rounds.append({"report": report, "round": number, "kind": kind,
+                       "open": sorted(open_ids), "new_or_reopened": sorted(open_ids - previous_open),
+                       "closed": sorted(previous_open - open_ids),
+                       "diagnostic": "Repeated unresolved findings; inspect missing evidence/root cause and checkpoint if blocked." if open_ids and open_ids == previous_open else None})
+        previous_open = open_ids
+    return rounds, unsupported
+
+
+def baseline_audit_status(root, p, report=None, *, current_reports=None):
     ledger = read_json(safe(root, p["paths"]["baseline"] + "/audits.json"), {"reports": {}})
     records = [item for name, item in ledger["reports"].items() if report is None or name == report]
     findings, rounds, current, historical = [], [], [], []
     for item in records:
-        archived = archived_audit_report(root, p, item)
-        if archived and not item["open_findings"]:
+        name = item["report"]
+        path = safe(root, name)
+        expected_report = item["inputs"].get(name)
+        archive_match = archived_audit_report(root, p, path, expected_report)
+        if archive_match and not item["open_findings"]:
+            archived, _ = archive_match
             historical.append({**item, "archived_report": archived, "status": "HISTORICAL",
                                "meaning": "Closed native Change audit retained as history; it does not establish current baseline freshness."})
             if report is not None:
-                findings.append({"status": "PENDING", "code": "source-audit-historical", "path": item["report"],
+                findings.append({"status": "PENDING", "code": "source-audit-historical", "path": name,
                                  "archived_report": archived, "message": "This closed audit belongs to an archived Change; review current inputs for a current audit."})
             continue
         current.append(item)
-        source_report = read_json(safe(root, archived or item["report"]), {})
-        previous_open = set()
-        for number, review_pass in enumerate(source_report.get("passes", []), 1):
-            open_ids = {finding["id"] for finding in review_pass.get("findings", []) if finding.get("status") == "open"}
-            rounds.append({"report": item["report"], "round": number, "kind": review_pass.get("kind"),
-                           "open": sorted(open_ids), "new_or_reopened": sorted(open_ids - previous_open),
-                           "closed": sorted(previous_open - open_ids),
-                           "diagnostic": "Repeated unresolved findings; inspect missing evidence/root cause and checkpoint if blocked." if open_ids and open_ids == previous_open else None})
-            previous_open = open_ids
-        changed = [name for name, expected in item["inputs"].items() if not safe(root, name).is_file() or digest(safe(root, name).read_bytes()) != expected]
+        raw = audit_report_bytes(path)
+        report_sha256 = digest(raw) if raw is not None else None
+        unsupported, verified_data = set(), None
+        # A draft can be partial. Interpret only the bytes bound by this ledger entry.
+        if archive_match or (report_sha256 is not None and report_sha256 == expected_report):
+            checked_path, checked_raw = archive_match if archive_match else (name, raw)
+            try:
+                data = decode_audit_report(checked_raw, checked_path)
+                observed_rounds, unsupported = audit_report_rounds(data, name)
+                rounds.extend(observed_rounds)
+                verified_data = data
+            except KitError as exc:
+                findings.append({"status": "PENDING", "code": "source-audit-invalid", "path": checked_path,
+                                 "message": f"{exc}; recheck and record fresh evidence."})
+        changed = []
+        for relative, expected in item["inputs"].items():
+            if relative == name:
+                actual = report_sha256
+            else:
+                input_path = safe(root, relative)
+                actual = digest(input_path.read_bytes()) if input_path.is_file() else None
+            if actual is None or actual != expected:
+                changed.append(relative)
+        if name not in item["inputs"]:
+            changed.append(name)
+        if current_reports is not None and verified_data is not None and not changed:
+            current_reports[name] = verified_data
         if changed:
             findings.append({"status": "PENDING", "code": "source-audit-stale", "path": item["report"], "changed": changed,
                              "message": "Source, generated artifacts or audit report changed; recheck the affected scope and record fresh evidence."})
+        elif unsupported:
+            findings.append({"status": "PENDING", "code": "source-audit-disposition", "path": item["report"],
+                             "ids": sorted(unsupported),
+                             "message": "Recorded fixed/rejected findings lack nonblank string resolutions; recheck and record fresh evidence."})
         if item["open_findings"]:
             findings.append({"status": "PENDING", "code": "source-audit-open", "path": item["report"], "ids": item["open_findings"],
                              "message": "Unresolved source-audit findings remain; do not claim audit closure."})
