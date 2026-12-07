@@ -114,6 +114,8 @@ I5 已留存 Linux Skill/wheel 安装升级、绝对和相对预算、缺源、�
 
 红例与基线 bundle 见 Library `kit-baseline-handoff-preflight-c1b740d.zip`，ID `libfile_fde3_f-d1aa9f1a17a481919cfc2dac6ea26709_e4612d552810819199b55b040f849b3a`，SHA-256 `7a428f1b623115a1d549cde8b5e105411277bc694a1251fb040bb6474e25f86f`。五场景映射、原生命令和退出码、归档逐字比较及独立复跑入口见 `kit-baseline-handoff-delta-evidence.zip`，ID `libfile_fde3_f-44e35966b86c8191a9eb21b14e3e05a2_e4612d552810819199b55b040f849b3a`，SHA-256 `9cac85c4a5fb69ae15e876548bcf32f146b06b5281984fd75e742dce807d14e4`。
 
+[#10 Baseline 规格交接补充检查](docs/evidence/baseline-spec-contributor-checks.md)记录当前两项 strict、同输入回执与历史 CI 的五场景映射。默认首轮活模型仍为 `PENDING`，标准具名 ARK delivery 为 `NOT_RUN`，#10 正式归档仍为 `NO-GO`。
+
 **I5 历史源优先审计 strict 修复（#80 已合入，2026-11-28）。** [PR #80](https://github.com/YoloJoel/agent-repo-kit/pull/80) 的两个远端提交经独立复核，合并提交为 `d61dcebbc5be87d8b31cb4756505eaa9c4500e66`。Change 随 PR 保持活动。 原 [PR #11](https://github.com/YoloJoel/agent-repo-kit/pull/11) 合并于 `46c91b10e02d262d095ed153c6dd1233d47fe0be`，当时三个任务勾选，发布任务随后按原 PR 和历史 CI 补记完成，现有四个任务均已勾选。原 `ADDED` delta 与已接纳的 `REQ-SOURCE-AUDIT-001` 冲突。提交 `17be05e61bc8b285c1dfd81007949e469bf7c0f3` 的 [MODIFIED delta](openspec/changes/archive/2026-12-07-source-first-post-generation-audit/specs/toolkit/spec.md) 逐字采用现行 Toolkit 要求及六个场景。前两个历史场景逐字保留，冲突场景保留原未解决分支及后来接纳的持续复核，实际审查边界和两项归档场景沿用现行规范。
 
 原生 OpenSpec 2.0.0 的目标 strict 从 FAIL/1 变为 **1/1**、退出 0。现行 Toolkit **1/1**、已归档任务 **10/10**，均退出 0。全仓 strict **5/11**、退出 1，其余六项诊断逐条不变。Kit 分发一致性通过。一次性工作树的 `openspec archive source-first-post-generation-audit --yes --json` 退出 0，五个文件原样移动到 `openspec/changes/archive/2026-11-28-source-first-post-generation-audit/`。现行 Toolkit、既有归档的 44 个文件和原始证据逐字保留。演练树 Toolkit **1/1**、归档任务 **11/11**，均退出 0，全仓 **4/10**、退出 1，六项诊断一致。候选保留活动 Change。
