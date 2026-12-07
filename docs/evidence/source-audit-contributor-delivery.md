@@ -1,6 +1,6 @@
 # #11 源优先审计的 Kit 贡献交付证据
 
-本记录针对 Kit 开发仓仍活动的 [`source-first-post-generation-audit`](../../openspec/changes/source-first-post-generation-audit/proposal.md)。2026-12-07 03:32 UTC，维护者选择使用 [Kit 现有贡献流程](../../AGENTS.md)补齐此 Change 的证据。记录提交独立复核，正式归档资格另行裁定。
+本记录针对 #107 基线时仍活动的 Kit 开发仓 Change [`source-first-post-generation-audit`](../../openspec/changes/archive/2026-12-07-source-first-post-generation-audit/proposal.md)。2026-12-07 03:32 UTC，维护者选择使用 [Kit 现有贡献流程](../../AGENTS.md)补齐此 Change 的证据。记录提交独立复核，正式归档资格另行裁定。
 
 ## 被测对象与历史边界
 
@@ -8,10 +8,10 @@
 | --- | --- |
 | 实测基线 | [#107 合并提交](https://github.com/YoloJoel/agent-repo-kit/commit/d9aefe09a154455b42072f8d96d405957e34bda1) `d9aefe09a154455b42072f8d96d405957e34bda1`，tree `41329ff2123dcd929efbc333ea357e3bd8e8184d` |
 | 前轮获批头 | [#107 审查头](https://github.com/YoloJoel/agent-repo-kit/commit/e4c901c42b4612a36393a9240a6099e9f450da8c) `e4c901c42b4612a36393a9240a6099e9f450da8c`，同一 tree，`git diff --exit-code <审查头> <合并提交>` 退出 0 |
-| [活动 delta](../../openspec/changes/source-first-post-generation-audit/specs/toolkit/spec.md) | Git blob `2aea3963569773522a482be6ecbdc26d3086c512`，SHA-256 `bff09fe9aa1172b835b59fec6c1a18911ca9a1f67b89a9264e0cd4b65c9ac34d` |
+| [被测 delta](../../openspec/changes/archive/2026-12-07-source-first-post-generation-audit/specs/toolkit/spec.md) | Git blob `2aea3963569773522a482be6ecbdc26d3086c512`，SHA-256 `bff09fe9aa1172b835b59fec6c1a18911ca9a1f67b89a9264e0cd4b65c9ac34d` |
 | [现行 Toolkit Spec](../../openspec/specs/toolkit/spec.md) | Git blob `5865dbea2ccd221798a1f827f98f9102b724981c`，SHA-256 `eaddacba6591acca3c66fe5846ecaa653f3cc0ab11dbf08bb6019e4549d72bc3` |
 | `REQ-SOURCE-AUDIT-001` | 从 Requirement 标题至下一项要求前，去掉首尾空白后，delta 与现行规范的要求正文及六个场景逐字一致，片段 SHA-256 `f05a8deae58f41d95d64dc1b38c8f264c9b5dfb873b958205c7886ed4503c30c` |
-| [#11 原验证报告](../../openspec/changes/source-first-post-generation-audit/verify-report.md) | Git blob `718eec1fc7db278779829d7942b98be763fda9f0` 与 [#11 首次合入](https://github.com/YoloJoel/agent-repo-kit/commit/46c91b10e02d262d095ed153c6dd1233d47fe0be)一致，原结论 `PENDING`。原 [审计材料](source-first-audit-use.json) blob `5c54bd74bb88f2434992566b0aaea653a67f996d` 也保持原样。 |
+| [#11 原验证报告](../../openspec/changes/archive/2026-12-07-source-first-post-generation-audit/verify-report.md) | Git blob `718eec1fc7db278779829d7942b98be763fda9f0` 与 [#11 首次合入](https://github.com/YoloJoel/agent-repo-kit/commit/46c91b10e02d262d095ed153c6dd1233d47fe0be)一致，原结论 `PENDING`。原 [审计材料](source-first-audit-use.json) blob `5c54bd74bb88f2434992566b0aaea653a67f996d` 也保持原样。 |
 | Catalog 冲突处置 | [DEC-CATALOG-003](../decisions/dec-catalog-003.md) Git blob `56e538a595555445b994ba7d7581d39a8d2b63b0` 承接维护者 2026-12-05 的公开合成 Catalog 升序决定。[#103 复验](catalog-ascending-approval.md)记录实际升序、旧降序负对照与独立列表行为。#11 原台账的路径和登记摘要可核，原字节未找回。原 `AUD-CATALOG-003` 仍按历史记录显示当时未决。 |
 
 ## 适用贡献检查与原始回执
@@ -33,4 +33,4 @@
 
 ## 交付边界
 
-上述结果是维护者选定的 **具名 Kit 贡献流程证据**。开发仓当前无 `.ai/policy.json`，标准 `ark verify --phase delivery --change source-first-post-generation-audit` 为 **NOT_RUN**，没有有效的具名 ARK 交付回执。#85 合成消费者的验证使用其自身基线和配置。消费仓归档规则沿用原状，本 Change 保持活动，原 `PENDING` 报告与历史回执保留。原生关闭或归档、GitHub Actions、Mac、Windows、真实消费者、I4/I5 与发布均未在本轮运行或提升。下一步由 Astra 独立核对候选及回执，正式归档另审。
+上述结果是维护者选定的 **具名 Kit 贡献流程证据**。开发仓当前无 `.ai/policy.json`，标准 `ark verify --phase delivery --change source-first-post-generation-audit` 为 **NOT_RUN**，没有有效的具名 ARK 交付回执。#85 合成消费者的验证使用其自身基线和配置。消费仓归档规则沿用原状。此轮贡献证据采集时，Change 保持活动，原 `PENDING` 报告与历史回执保留。原生关闭或归档、GitHub Actions、Mac、Windows、真实消费者、I4/I5 与发布均未在本轮运行或提升。贡献证据已通过独立核对并随 [#108](https://github.com/YoloJoel/agent-repo-kit/pull/108) 合入。[本地归档候选](../../HANDOVER.md#源优先审计历史归档候选)另行复核。
