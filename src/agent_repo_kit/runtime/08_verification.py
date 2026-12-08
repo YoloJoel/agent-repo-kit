@@ -583,9 +583,13 @@ def change_findings(root, p, change, phase, base=None, *, refs=None, candidate_p
     actual_paths, renames = diff
     changed = actual_paths if candidate_paths is None else candidate_paths
     findings = []
-    if metadata.get("scope_unverified"):
-        return [{"status": "PENDING", "code": "native-scope-origin",
-                 "message": "Restore the verified delivery scope inputs and original archive, or verify a follow-up Change with explicit Scope."}]
+    if metadata.get("scope_unverified") or metadata.get("runtime_receipt_unverified"):
+        message = "Restore the verified delivery scope inputs and original archive, or verify a follow-up Change with explicit Scope."
+        if metadata.get("runtime_receipt_unverified"):
+            receipt = (directory / CONSUMER_RUNTIME_RECEIPT).relative_to(root).as_posix()
+            message = (f"Archived Change {change} has a missing or mismatched {CONSUMER_RUNTIME_RECEIPT}. "
+                       f"Restore the original archived bytes at {receipt}, or verify a follow-up Change with explicit Scope.")
+        return [{"status": "PENDING", "code": "native-scope-origin", "message": message}]
     scope_paths = candidate_behavior_paths(root, p, actual_paths, comparison, renames, governed=governed)
     if (scope_complete or comparison or governed and governance_source(root) != "local") and peer_scopes is not None:
         outside = [path for path in scope_paths

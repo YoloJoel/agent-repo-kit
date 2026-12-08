@@ -197,6 +197,76 @@ class ConsumerContinuityTests(unittest.TestCase):
             self.assertEqual(core.runtime_scope_identity(core.legacy_native_scope(
                 root, directory, proposal, publication, inferred)), recorded)
 
+    def test_legacy_runtime_receipt_requires_matching_archive_evidence_and_bytes(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            policy = core.default_policy("existing", [])
+            policy["source_paths"] = ["config"]
+            core.git(root, "init")
+
+            def commit(message):
+                core.git(root, "add", "-A")
+                core.git(root, "-c", "user.name=Scope Fixture", "-c", "user.email=fixture@example.invalid",
+                         "commit", "-m", message)
+                return core.native_scope_revision(root)
+
+            core.atomic(root / ".ai/policy.json", core.dump(policy))
+            source = commit("Record the historical scope policy")
+            ledger = {}
+            cases = ("missing", "recorded", "other-owner", "no-inputs", "other-phase", "current-format")
+            for name in cases:
+                archive = root / f"openspec/changes/archive/2026-11-26-{name}"
+                relative = f"config/{name}.md"
+                entry = {"change": name, "sha256": "b" * 64, "previous": None}
+                ledger[relative] = {**entry, "change": "unrelated"} if name == "other-owner" else entry
+                report = {"schema_version": 1, "change": name, "phase": "delivery", "status": "PASS",
+                          "run_id": "20261126T000000-00000001", "fingerprint": "a" * 64,
+                          "source_ref": source, "consumer_runtime_inputs": {relative: entry}}
+                if name == "no-inputs":
+                    report.pop("consumer_runtime_inputs")
+                if name == "other-phase":
+                    report["phase"] = "ready"
+                if name == "current-format":
+                    report["native_scope_version"] = core.NATIVE_SCOPE_VERSION
+                core.atomic(archive / "proposal.md", "# Fixture\n\nKind: maintenance\nScope: `config`\n")
+                core.atomic(archive / "verification.json", core.dump(report))
+                if name == "recorded":
+                    record = {"schema_version": 1, "change": name, "inputs": {relative: entry}}
+                    core.atomic(archive / core.CONSUMER_RUNTIME_RECEIPT, core.dump(core.sealed_governance(record)))
+            core.atomic(root / ".ai/established.json", core.dump({"consumer_inputs": ledger}))
+            published = commit("Publish the isolated archives and original ledger")
+
+            for name in cases:
+                with self.subTest(change=name):
+                    archive = root / f"openspec/changes/archive/2026-11-26-{name}"
+                    self.assertEqual(core.legacy_runtime_receipt_unverified(root, archive, name, published),
+                                     name == "missing")
+            missing = root / "openspec/changes/archive/2026-11-26-missing"
+            # Current copies of the ledger, report, or receipt cannot replace publication evidence.
+            (root / ".ai/established.json").unlink()
+            (missing / "verification.json").unlink()
+            core.atomic(missing / core.CONSUMER_RUNTIME_RECEIPT, "{}\n")
+            findings = core.change_findings(root, policy, "missing", "structure", refs=(None, None, False),
+                                            diff=([], []))
+            finding, = findings
+            self.assertEqual((finding["status"], finding["code"]), ("PENDING", "native-scope-origin"))
+            self.assertIn("Archived Change missing has a missing or mismatched consumer-runtime.json", finding["message"])
+            self.assertIn("openspec/changes/archive/2026-11-26-missing/consumer-runtime.json", finding["message"])
+            self.assertIn("explicit Scope", finding["message"])
+
+            receipt = (root / "openspec/changes/archive/2026-11-26-recorded" / core.CONSUMER_RUNTIME_RECEIPT)
+            original = receipt.read_bytes()
+            receipt.unlink()
+            self.assertTrue(core.legacy_runtime_receipt_unverified(root, receipt.parent, "recorded", published))
+            for data in (b"", original[:len(original) // 2], original + b"\n"):
+                with self.subTest(receipt=data):
+                    receipt.write_bytes(data)
+                    self.assertTrue(core.legacy_runtime_receipt_unverified(root, receipt.parent, "recorded", published))
+                    self.assertEqual(receipt.read_bytes(), data)
+            core.git(root, "restore", "--", receipt.relative_to(root).as_posix())
+            self.assertEqual(receipt.read_bytes(), original)
+            self.assertFalse(core.legacy_runtime_receipt_unverified(root, receipt.parent, "recorded", published))
+
     def test_consumer_junit_needs_emitter_run_identity(self):
         with TemporaryDirectory() as temporary:
             report = Path(temporary) / "cases.xml"
