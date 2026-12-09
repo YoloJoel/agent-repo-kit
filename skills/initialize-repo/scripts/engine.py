@@ -8936,6 +8936,7 @@ def capability_index_check_refresh(root, p, base, changed):
 
 
 def capability_index(root, p, write=False, base=None, *, refresh_only=False):
+    root = root.resolve()
     host = capability_index_host(p)
     specs = capability_index_requirements(root, p)
     map_record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
@@ -10675,6 +10676,7 @@ def document_policy_json(raw):
 
 def document_policy_git_copies(root, comparison_for_head=None):
     """Read this project's policy blobs from the containing worktree."""
+    root = root.resolve()
     top = document_worktree_top(root)
     if top is None:
         markers = (parent / ".git" for parent in root.parents)
@@ -13430,7 +13432,7 @@ def impact(root, p, base=None):
 def local_check(root, p, base=None, local=True):
     token = LOCAL_CHECK_COMPARISON.set(local)
     try:
-        return scoped_local_check(root, p, base, local)
+        return scoped_local_check(root.resolve(), p, base, local)
     finally:
         LOCAL_CHECK_COMPARISON.reset(token)
 

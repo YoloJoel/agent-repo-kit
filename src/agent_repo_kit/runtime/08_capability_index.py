@@ -1085,6 +1085,7 @@ def capability_index_check_refresh(root, p, base, changed):
 
 
 def capability_index(root, p, write=False, base=None, *, refresh_only=False):
+    root = root.resolve()
     host = capability_index_host(p)
     specs = capability_index_requirements(root, p)
     map_record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})

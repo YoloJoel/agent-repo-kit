@@ -67,6 +67,16 @@ raise SystemExit(0 if passed else 1)
     def read_json(self, name):
         return json.loads((self.root / name).read_bytes())
 
+    def use_project_parent_alias(self):
+        alias = self.workspace / "project-root-alias"
+        try:
+            alias.symlink_to(self.root.parent, target_is_directory=True)
+        except OSError as exc:
+            if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                self.skipTest(f"Directory symlink unavailable: {exc}")
+            raise
+        self.root = alias / self.root.name
+
     def init(self, *args):
         report = json.loads(self.run_command(sys.executable, "-I", "-S", str(self.installed / "scripts/initialize.py"),
                                              str(self.root), "--no-hooks", *args))
@@ -409,6 +419,13 @@ raise SystemExit(0 if passed else 1)
         self.assertEqual(host.read_bytes(), current)
 
     def test_check_skips_unadopted_or_unrelated_index_projection(self):
+        self.assert_check_skips_unadopted_or_unrelated_index_projection()
+
+    def test_check_skips_unadopted_or_unrelated_index_projection_through_root_alias(self):
+        self.use_project_parent_alias()
+        self.assert_check_skips_unadopted_or_unrelated_index_projection()
+
+    def assert_check_skips_unadopted_or_unrelated_index_projection(self):
         from agent_repo_kit import core
 
         self.init()
@@ -851,6 +868,13 @@ raise SystemExit(0 if passed else 1)
         self.assertEqual((self.root / host).read_bytes(), original)
 
     def test_document_binding_added_during_render_is_rechecked_before_publication(self):
+        self.assert_document_binding_added_during_render_is_rechecked_before_publication()
+
+    def test_document_binding_added_during_render_is_rechecked_through_root_alias(self):
+        self.use_project_parent_alias()
+        self.assert_document_binding_added_during_render_is_rechecked_before_publication()
+
+    def assert_document_binding_added_during_render_is_rechecked_before_publication(self):
         from agent_repo_kit import core
 
         host = "manual/rules.md"
@@ -860,6 +884,7 @@ raise SystemExit(0 if passed else 1)
         self.register()
         self.commit("Ordinary project without a native document registration")
         former = (self.root / ".ai/policy.json").read_bytes()
+        self.assertEqual(core.document_policy_git_copies(self.root), {"index": former, "HEAD": former})
         registered = self.document_binding(self.read_json(".ai/policy.json"), host, original)
         p = core.policy_at(self.root)
         render = core.capability_index_markdown
@@ -873,6 +898,8 @@ raise SystemExit(0 if passed else 1)
         with patch.object(core, "capability_index_markdown", side_effect=stage_binding):
             with self.assertRaisesRegex(core.KitError, r"manual/rules\.md.*native-rules"):
                 core.capability_index(self.root, p, write=True)
+        self.assertEqual(self.git("show", "HEAD:.ai/policy.json"), former.decode().strip())
+        self.assertEqual((self.root / ".ai/policy.json").read_bytes(), former)
         self.assertEqual((self.root / host).read_bytes(), original)
 
     def test_without_git_preserves_ordinary_adoption_and_current_document_binding(self):
