@@ -1,12 +1,12 @@
 # #10 Baseline 规格交接补充检查
 
-本记录补充 Kit 活动 Change [`complete-baseline-spec-handoff`](../../openspec/changes/complete-baseline-spec-handoff/proposal.md) 的贡献证据。被测 Linux 云端检出为 [#109 合并提交](https://github.com/YoloJoel/agent-repo-kit/commit/aa8f2b71588891dfa1e8905fa3893c71e1e33da0) `aa8f2b71588891dfa1e8905fa3893c71e1e33da0`，tree `e3306cafc38486d770f2fbb6e95a5d188c3f043a`，Python 3.12.14，x86_64。
+本记录补充当时仍活动的 Kit 开发仓 Change [`complete-baseline-spec-handoff`](../../openspec/changes/archive/2026-12-09-complete-baseline-spec-handoff/proposal.md) 的贡献证据。被测 Linux 云端检出为 [#109 合并提交](https://github.com/YoloJoel/agent-repo-kit/commit/aa8f2b71588891dfa1e8905fa3893c71e1e33da0) `aa8f2b71588891dfa1e8905fa3893c71e1e33da0`，tree `e3306cafc38486d770f2fbb6e95a5d188c3f043a`，Python 3.12.14，x86_64。
 
 | 对象 | 固定 Git blob |
 | --- | --- |
-| [活动 delta](../../openspec/changes/complete-baseline-spec-handoff/specs/toolkit/spec.md) | `6aa907e8791b520bfbc783a5ce5aba8f5286fa77` |
+| [被测 delta](../../openspec/changes/archive/2026-12-09-complete-baseline-spec-handoff/specs/toolkit/spec.md) | `6aa907e8791b520bfbc783a5ce5aba8f5286fa77` |
 | [当前 Toolkit Spec](../../openspec/specs/toolkit/spec.md#L504) | `5865dbea2ccd221798a1f827f98f9102b724981c` |
-| [#10 原报告](../../openspec/changes/complete-baseline-spec-handoff/verify-report.md) | `21796194517239743446377ab24408e37140c874`，结论 `PENDING` |
+| [#10 原报告](../../openspec/changes/archive/2026-12-09-complete-baseline-spec-handoff/verify-report.md) | `21796194517239743446377ab24408e37140c874`，结论 `PENDING` |
 | [#10 原 Catalog 证据](baseline-spec-use.json) | `c68cd48a5ee1e5857b82e93a65059575ac299170` |
 
 取两份规范的 `REQ-BASELINE-SPEC-001` 要求块，去除首尾空白后逐字相等，包含五个场景，SHA-256 为 `3cd4fe6be60f508006831eaa81aafa57bb99439f8aa9cf5bd29c67435f869c63`。原报告和 Catalog 证据与 #10 合并提交 `bd49e8de698db920136359060df3a99bfeed995e` 字节相同。
@@ -63,8 +63,8 @@ ZIP 内唯一成员 `openspec-qualification.json` 记录 OpenSpec 2.0.0、Python
 | `test_unpromoted_current_clause_cannot_produce_zero_target_verification_pass` | 41 | 11 |
 | `test_zero_current_targets_are_pending_without_inventing_missing_mappings` | 423 | 13 |
 
-五场景按上表及原场景映射核对。Mac 首轮补齐已安装 Skill 的实际作者动作；源码与测试定位保全、缺证、证据漂移和空验证目标的判定仍各由对应的本地断言支持。归档另行审核时，五个 Change 文件应以同模式、同 blob 迁移，当前 Toolkit 和原 Catalog 证据应逐字保留。活动路径迁移后只修复实际受影响的链接。本轮保留活动路径。
+五场景按上表及原场景映射核对。Mac 首轮补齐已安装 Skill 的实际作者动作；源码与测试定位保全、缺证、证据漂移和空验证目标的判定仍各由对应的本地断言支持。#116 补证合入时保留活动路径。本归档候选以原生 OpenSpec 迁移五个文件，模式和 blob 原样保留；现行 Toolkit 与原 Catalog 证据逐字保留。
 
 ## 交接边界
 
-#10 保持活动，原报告 `PENDING`。开发仓无 `.ai/policy.json`，标准 `ark verify --phase delivery --change complete-baseline-spec-handoff` 为 `NOT_RUN`，无具名 ARK 交付回执。正式归档保持 **NO-GO**，待独立审阅本补证及其归档适用性后另行裁定。消费者具名交付门槛及 #11 的决定保持原范围。本轮未重跑产品全量、当前 Actions、Mac、Windows 或活模型；正式 I4/I5 与发布资格沿用原状态。
+维护者选择的 Kit 开发仓贡献流程证据经 [#116](https://github.com/YoloJoel/agent-repo-kit/pull/116) 独立复核并合入，本地原生归档候选待精确复核。原报告结论仍为 `PENDING`。开发仓无 `.ai/policy.json`，标准 `ark verify --phase delivery --change complete-baseline-spec-handoff` 为 `NOT_RUN`，无具名 ARK 交付回执。消费者具名交付门槛及 #11 的决定保持原范围。正式 I4/I5 与发布资格沿用原状态。
