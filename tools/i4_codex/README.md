@@ -47,20 +47,19 @@ The socket cases check one failed entry exchange and one confirmed settlement fo
 
 ## Prepare and compile on the authorized Mac
 
-Use a disposable Git checkout of official Codex 0.174.0 commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01` and pinned Rust/Cargo 1.99.1. The original `codex-rs/Cargo.lock` SHA-256 is `cb9b7cac8bed0ce58befec281079723f6a2f270b985c42fdc8877f4a93071edd`. Use the already prepared public dependency cache. Do not edit the lock or install this evaluation binary over everyday Codex.
+Use a disposable Git checkout of official Codex 0.174.0 commit `2d42293d1d32079068f1e4ed8aa70fdbf146ec01`, native Apple Silicon Rust/Cargo 1.99.1, and the existing public dependency cache. Supply a local directory with the checksum manifest, archive and binding for `ptrcomp_sandbox_release_aarch64-apple-darwin` from the [official V8 v152.2.0 release](https://github.com/openai/codex/releases/tag/rusty-v8-v152.2.0). The helper verifies the manifest against the pinned upstream digest and verifies both staged files before setting the two V8 override paths. It performs no asset downloads. Use the approved network restrictions for the build process and its children. Cargo offline mode alone does not enforce those restrictions.
+
+The original `codex-rs/Cargo.lock` SHA-256 is `cb9b7cac8bed0ce58befec281079723f6a2f270b985c42fdc8877f4a93071edd`. The release Bazel path synchronizes workspace versions before build. This helper uses the same Cargo operation with `--offline` only in a fresh subordinate build checkout. It accepts exactly the 182 workspace version changes from `0.0.0` to `0.174.0`, with the complete remaining lock structure identical, and requires the independently observed SHA-256 `159847a9a6d4ab06688dde5111aba7bc3f10b8fa8e678b5e2ef56d690148d366`. The input checkout keeps its original lock. [Pinned upstream synchronization step](https://github.com/openai/codex/blob/2d42293d1d32079068f1e4ed8aa70fdbf146ec01/.github/actions/build-bazel-release/action.yml#L20-L24)
 
 ```sh
 python3 tools/i4_codex/prepare.py check "$UPSTREAM_COPY"
 python3 tools/i4_codex/prepare.py prepare "$UPSTREAM_COPY"
-python3 tools/i4_codex/prepare.py build "$UPSTREAM_COPY" --output "$NEW_BUILD_OUTPUT"
-"$NEW_BUILD_OUTPUT/debug/codex" --version
-(
-  cd "$UPSTREAM_COPY/codex-rs"
-  CARGO_TARGET_DIR="$NEW_BUILD_OUTPUT" cargo test --locked --offline -p codex-core i4_budget::tests
-)
+python3 tools/i4_codex/prepare.py build "$UPSTREAM_COPY" \
+  --output "$NEW_BUILD_OUTPUT" --v8-dir "$VERIFIED_V8_DIR"
+"$NEW_BUILD_OUTPUT/verified/aarch64-apple-darwin/debug/codex" --version
 ```
 
-The current cloud receipt proves pinned source/lock and exact overlay application. Building the overlay, running its Rust unit tests, and observing a real Codex handler remain separate Mac tasks. The ordinary synthetic supervisor tests cover a real Unix socket, concurrent final-slot allocation, same call ID reuse, exact deadline and ledger failures with a controlled clock, and file effects. They do not re-run the full real 2700-second clock.
+The build uses the dev profile and the locked Apple Silicon target. It checks the exact staged archive and binding paths immediately before and after Cargo build, including on Cargo failure, and rechecks the derived lock and overlay. The successful receipt and executable are flushed in a private staging directory and presented together by renaming it to `verified/`. A receipt write or publication failure leaves no executable at the final path. Keep `verified/build-receipt.json` with the build log. It records both lock identities, the V8 digests, the target, profile, toolchain, attempted commands and exits, and the binary hash. When writable, the output root may contain a separate failure diagnostic. Keep this evaluation binary separate from everyday Codex. Full native handler coverage and the real 2700-second deadline still require independent evidence.
 
 ## Readiness blockers
 
