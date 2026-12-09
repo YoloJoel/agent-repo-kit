@@ -41,7 +41,7 @@ def impact(root, p, base=None):
 def local_check(root, p, base=None, local=True):
     token = LOCAL_CHECK_COMPARISON.set(local)
     try:
-        return scoped_local_check(root, p, base, local)
+        return scoped_local_check(root.resolve(), p, base, local)
     finally:
         LOCAL_CHECK_COMPARISON.reset(token)
 

@@ -39,6 +39,7 @@ def document_policy_json(raw):
 
 def document_policy_git_copies(root, comparison_for_head=None):
     """Read this project's policy blobs from the containing worktree."""
+    root = root.resolve()
     top = document_worktree_top(root)
     if top is None:
         markers = (parent / ".git" for parent in root.parents)
