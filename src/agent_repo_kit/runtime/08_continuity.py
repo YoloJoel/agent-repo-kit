@@ -100,12 +100,14 @@ def module_implementation(root, cwd, module, options, *, stdlib_runner=False, pr
             # This installed runner is an execution adapter. Its selected project
             # tests and supporting modules still need explicit observation inputs.
             return [] if index == 0 and module == "unittest" and stdlib_runner else None
-    if not all(path.is_relative_to(root) and path.is_file() for path in files):
+    # Match the resolved search parents without hiding symlinked module files.
+    project_root = command_input_path(root, resolve_aliases=True)
+    if project_root is None or not all(path.is_relative_to(project_root) and path.is_file() for path in files):
         return None
-    relative = sorted(path.relative_to(root).as_posix() for path in files)
+    relative = sorted(path.relative_to(project_root).as_posix() for path in files)
     try:
         for path in relative:
-            safe(root, path)
+            safe(project_root, path)
     except KitError:
         return None
     return relative

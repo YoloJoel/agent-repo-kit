@@ -47,6 +47,50 @@ class ConsumerContinuityTests(unittest.TestCase):
             (root / "observer" / "__main__.py").unlink()
             self.assertEqual(entry("-m", "observer"), (set(), None, False))
 
+    def test_python_module_entries_accept_repository_root_alias_only(self):
+        with TemporaryDirectory() as temporary, patch.dict("os.environ", {"PYTHONPATH": "", "PYTHONSAFEPATH": ""}):
+            container = Path(temporary).resolve()
+            physical_parent = container / "physical"
+            root = physical_parent / "project"
+            package = root / "observer"
+            package.mkdir(parents=True)
+            for source in ("__init__.py", "__main__.py"):
+                (package / source).write_text("raise AssertionError('must never import to determine identity')\n")
+            alias = container / "alias"
+            try:
+                alias.symlink_to(physical_parent, target_is_directory=True)
+            except OSError as exc:
+                self.skipTest(f"Directory symlink unavailable: {exc}")
+
+            def entry(repository, module="observer", **options):
+                check = {"argv": ["{python}", "-m", module], "case_report": {"format": "ark-json"}}
+                return core.consumer_command_inputs(repository, check, **options)
+
+            aliased_root = alias / "project"
+            paths = ["observer/__init__.py", "observer/__main__.py"]
+            expected = (set(paths), paths, True)
+            unresolved = (set(), None, False)
+            self.assertEqual(entry(root), expected)
+            for resolve_aliases in (False, True):
+                with self.subTest(resolve_aliases=resolve_aliases):
+                    self.assertEqual(entry(aliased_root, resolve_aliases=resolve_aliases), expected)
+            self.assertEqual(entry(aliased_root, "missing_observer"), unresolved)
+
+            outside = physical_parent / "outside"
+            outside.mkdir()
+            external_module = outside / "external_observer.py"
+            external_module.write_text("raise AssertionError('must never import external code')\n")
+            with patch.dict("os.environ", {"PYTHONPATH": str(alias / "outside")}):
+                self.assertEqual(entry(aliased_root, "external_observer"), unresolved)
+
+            (package / "__main__.py").unlink()
+            self.assertEqual(entry(aliased_root), unresolved)
+            for target in (external_module, package / "__init__.py"):
+                with self.subTest(target=target.name):
+                    (package / "__main__.py").symlink_to(target)
+                    self.assertEqual(entry(aliased_root), unresolved)
+                    (package / "__main__.py").unlink()
+
     def test_catalog_replays_forward_and_reverse_in_acceptance_order(self):
         def row(identity, previous=None):
             return {"id": identity, "identity": identity, "consumer": "subscriber",
