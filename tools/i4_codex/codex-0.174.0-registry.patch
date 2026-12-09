@@ -1,0 +1,146 @@
+diff --git a/codex-rs/core/Cargo.toml b/codex-rs/core/Cargo.toml
+index 90937d2b8f77e8180f9c63f60ce8cfd5a2816e04..d9a395a04cdae7b407da6263169f5ad186fdcfad 100644
+--- a/codex-rs/core/Cargo.toml
++++ b/codex-rs/core/Cargo.toml
+@@ -126,7 +126,9 @@ tempfile = { workspace = true }
+ thiserror = { workspace = true }
+ tokio = { workspace = true, features = [
+     "io-std",
++    "io-util",
+     "macros",
++    "net",
+     "process",
+     "rt-multi-thread",
+     "signal",
+diff --git a/codex-rs/core/src/tools/registry.rs b/codex-rs/core/src/tools/registry.rs
+index 7779afeae6fe65272427f161b85cacb22b644db8..0b4bd93e94ff8f0bb31774040006326ab45f064a 100644
+--- a/codex-rs/core/src/tools/registry.rs
++++ b/codex-rs/core/src/tools/registry.rs
+@@ -15,6 +15,9 @@ use crate::session::session::Session;
+ use crate::session::turn_context::TurnContext;
+ use crate::tools::context::AbortedToolOutput;
+ use crate::tools::context::FunctionToolOutput;
++#[path = "budget_gate.rs"]
++mod i4_budget;
++
+ use crate::tools::context::ToolCallSource;
+ use crate::tools::context::ToolCallState;
+ use crate::tools::context::ToolEnvironments;
+@@ -894,17 +897,30 @@ impl ToolRegistry {
+                 .await;
+                 err
+             };
++        // Reserve before environment resolution, hooks or approval can wait.
++        if tool.mcp_server_name().is_some() {
++            let err = i4_budget::unsupported_external();
++            return Err(fail_before_execution(dispatch_trace, &invocation, err).await);
++        }
++        let i4_attempt = match i4_budget::reserve(&invocation).await {
++            Ok(attempt) => attempt,
++            Err(err) => return Err(fail_before_execution(dispatch_trace, &invocation, err).await),
++        };
+         let environments = match tool.live_environment_resolver() {
+             Some(resolve) => resolve(&invocation).await,
+             None => tool.environments_for_input(&invocation),
+         };
+         invocation.environments = match environments {
+             Ok(environments) => environments,
+-            Err(err) => return Err(fail_before_execution(dispatch_trace, &invocation, err).await),
++            Err(err) => {
++                i4_attempt.abandon("native_stop").await;
++                return Err(fail_before_execution(dispatch_trace, &invocation, err).await);
++            }
+         };
+         match apply_pre_tool_use(tool.as_ref(), &mut invocation).await {
+             Ok(()) => {}
+             Err(PreToolUseError::Blocked(message)) => {
++                i4_attempt.abandon("approval").await;
+                 if tool.is_builtin_control_tool() {
+                     let mut analytics = ControlToolCallGuard::new(&invocation);
+                     analytics.finish(ControlToolCallStatus::Rejected);
+@@ -920,9 +936,13 @@ impl ToolRegistry {
+                 return Err(err);
+             }
+             Err(PreToolUseError::Failed(err)) => {
++                i4_attempt.abandon("native_stop").await;
+                 return Err(fail_before_execution(dispatch_trace, &invocation, err).await);
+             }
+-            Err(PreToolUseError::Cancelled(err)) => return Err(err),
++            Err(PreToolUseError::Cancelled(err)) => {
++                i4_attempt.abandon("cancelled").await;
++                return Err(err);
++            }
+         }
+
+         if let Some(assessment) = &invocation.step_context.serving_assessment {
+@@ -963,6 +983,8 @@ impl ToolRegistry {
+         if registered_tool.native_review == NativeReview::Required
+             && let Err(err) = super::review_native_tool_call(&invocation).await
+         {
++            let reason = if cancellation_token.is_cancelled() { "cancelled" } else { "approval" };
++            i4_attempt.abandon(reason).await;
+             return Err(fail_before_execution(dispatch_trace, &invocation, err).await);
+         }
+
+@@ -982,12 +1004,14 @@ impl ToolRegistry {
+         let reason = match start_denial {
+             Ok(reason) => reason,
+             Err(error) => {
++                i4_attempt.abandon("native_stop").await;
+                 let err = FunctionCallError::Fatal(error.to_string());
+                 return Err(fail_before_execution(dispatch_trace, &invocation, err).await);
+             }
+         };
+         if let Some(reason) = reason {
+             drop(invocation_guard);
++            i4_attempt.abandon("native_stop").await;
+             let result = AnyToolResult {
+                 call_id: invocation.call_id.clone(),
+                 payload: invocation.payload.clone(),
+@@ -1035,7 +1059,14 @@ impl ToolRegistry {
+                 log_payload.as_ref(),
+                 &tool_result_tags,
+                 &extra_trace_fields,
+-                || handle_any_tool(tool.as_ref(), invocation.clone(), call_state.as_deref()),
++                || {
++                    handle_any_tool(
++                        tool.as_ref(),
++                        invocation.clone(),
++                        call_state.as_deref(),
++                        &i4_attempt,
++                    )
++                },
+                 |result| {
+                     (
+                         result.result.log_output(),
+@@ -1164,12 +1195,30 @@ async fn handle_any_tool(
+     tool: &dyn CoreToolRuntime,
+     invocation: ToolInvocation,
+     call_state: Option<&ToolCallState>,
++    i4_attempt: &i4_budget::Attempt,
+ ) -> Result<AnyToolResult, FunctionCallError> {
++    let attempt = i4_budget::enter(&invocation, i4_attempt).await?;
++    // The supervisor exchange itself may have waited: preserve Codex's own stop decision.
++    match invocation.session.tool_start_denial() {
++        Ok(None) => {}
++        Ok(Some(reason)) => {
++            i4_attempt.abandon("native_stop").await;
++            return Err(FunctionCallError::RespondToModel(format!(
++                "aborted before handler start: {reason}"
++            )));
++        }
++        Err(error) => {
++            i4_attempt.abandon("native_stop").await;
++            return Err(FunctionCallError::Fatal(error.to_string()));
++        }
++    }
+     let call_id = invocation.call_id.clone();
+     let payload = invocation.payload.clone();
+     if let Some(state) = call_state {
+         let _ = state.handler_started_at.set(Instant::now());
+     }
++    i4_attempt.mark_accounted();
++    tracing::info!(target: "kit.i4.dispatch", attempt, "handler entry");
+     let output = tool.handle(invocation.clone()).await?;
+     let post_tool_use_payload =
+         CoreToolRuntime::post_tool_use_payload(tool, &invocation, output.as_ref());
