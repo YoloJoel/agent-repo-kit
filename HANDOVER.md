@@ -338,3 +338,5 @@ Linux x86_64、Python 3.12.14 定向 12/12、零跳过、退出 0。经项目级
 - [构建入口](tools/i4_codex/prepare.py)的 `check`、`prepare`、`build` 和产物的 `--version` 四步退出码依次为 **0/0/0/0**；独立观察器及外层运行器也均退出 0。版本输出 `codex-cli 0.174.0`。
 - `aarch64-apple-darwin` Mach-O arm64 二进制 SHA-256：`de508854a5809cb97f137f522ad523c01ee73e974b5eaf4730091c8b32903682`；`verified/build-receipt.json` SHA-256：`1559c1d6282c618bd051bbf3d3119cd02ff8bfd2e8af8e7130438d8da93d9409`。原始 Cargo.lock 在源和准备副本的构建前后均为 `cb9b7cac8bed0ce58befec281079723f6a2f270b985c42fdc8877f4a93071edd`；回执中的派生锁构建前后均为 `159847a9a6d4ab06688dde5111aba7bc3f10b8fa8e678b5e2ef56d690148d366`。
 - 首次观察到 `verified/` 时，二进制和回执均已在场；`before_exit_observed=false`，未观测到构建进程退出前的发布瞬间。这是该候选真实离线构建及版本查询的证据，不是中间状态始终不可见、真实工具派发或停机的证明。正式 I4/I5 均为 `NOT_RUN`，发布资格仍为 `FAIL_DO_NOT_PROMOTE`。
+
+**I4 宽裕预算等价性交接。** 在 #121 合入主线 `5b2d7844798067bc0f4a85d71821fbe01cacf180` 上，只补预检手册 §4 对冻结基准实际 MCP 可调用性的三种裁定。固定补丁在预算登记前拒绝对应 registry 路由。正式工具范围缩减仍须 Joel 批准，等价性仍须独立实证。本轮只核对固定源码、链接和文档差异。正式 I4/I5 均为 `NOT_RUN`，发布资格仍为 `FAIL_DO_NOT_PROMOTE`。[预检手册 §4](docs/iterations/i4-i5-cloud-preflight.md#隔离与等价性)
