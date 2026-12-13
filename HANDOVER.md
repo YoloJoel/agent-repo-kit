@@ -340,3 +340,7 @@ Linux x86_64、Python 3.12.14 定向 12/12、零跳过、退出 0。经项目级
 - 首次观察到 `verified/` 时，二进制和回执均已在场；`before_exit_observed=false`，未观测到构建进程退出前的发布瞬间。这是该候选真实离线构建及版本查询的证据，不是中间状态始终不可见、真实工具派发或停机的证明。正式 I4/I5 均为 `NOT_RUN`，发布资格仍为 `FAIL_DO_NOT_PROMOTE`。
 
 **I4 宽裕预算等价性交接。** 在 #121 合入主线 `5b2d7844798067bc0f4a85d71821fbe01cacf180` 上，只补预检手册 §4 对冻结基准实际 MCP 可调用性的三种裁定。固定补丁在预算登记前拒绝对应 registry 路由。正式工具范围缩减仍须 Joel 批准，等价性仍须独立实证。本轮只核对固定源码、链接和文档差异。正式 I4/I5 均为 `NOT_RUN`，发布资格仍为 `FAIL_DO_NOT_PROMOTE`。[预检手册 §4](docs/iterations/i4-i5-cloud-preflight.md#隔离与等价性)
+
+**I5 Mac 公开夹具预检客户端（修订候选）。** 固定 [Kit #122 主线](https://github.com/YoloJoel/agent-repo-kit/commit/136a5f22951cd1cd4cb119e9b9d03a43f6ff2cff) 与 Codex `3abf31016e5dce07567454292571151829135df0`。[预检入口](tools/i5_macos/preflight.py)核对外部批准摘要、两臂 UID/GID、公开夹具及磁盘上的二进制，并拒绝 setuid/setgid。离线对照经 `fs/readFile` 与固定 `command/exec` 分别检查本臂和对臂。匹配请求的对臂成功回包立即停止，告警只记发起臂、通道及已批准的夹具摘要。对臂 `fs/readFile` 的成功回包须携带标准规范 Base64（允许空值）；非规范编码、错 ID、超时、未配置、缺文件或无关错误仍待核。固定版服务器自述版本精确为 `0.172.0-alpha.2`，冲突即停止；版本自述和磁盘哈希均不能绑定实际启动进程。
+
+Darwin 同一匿名管道的两端可返回不同 inode，候选仅检查描述符类型与方向。原生 `probe` 入口在打开任何描述符前拒绝，等待独立可信的启动器回执，须绑定独立建立的两条管道及方向、实际子进程及 UID/二进制、干净未登录配置和生效的出站阻断。Linux Python 3.12.14 在独立恢复的精确候选上定向 21/21、零跳过，包含双臂的有效与畸形 Base64、双臂双通道告警、Darwin 同管道模拟、版本拒绝和实际预检 CLI 的阻断。分发与差异检查通过。正式 I4/I5 仍为 `NOT_RUN`，发布资格为 `FAIL_DO_NOT_PROMOTE`。未启动 Mac、原生 App Server、模型或 Actions。
