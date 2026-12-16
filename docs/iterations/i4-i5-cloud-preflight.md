@@ -119,3 +119,25 @@ I4 v2 回执须显式填写整数 `"protocol_version": 2`。省略该字段或�
 | `sealed_data_stays_with_evaluator` | 同宿主隔离核验或独立两端证据。题目、真值、评分器、密封材料和原始账本由授权评估端保管；公开 Kit 交接只记录获准披露的状态或受控引用。 |
 
 独立评估的实际入口由授权方选定。Kit 中这个脚本只读脱敏标签与布尔项，公开预检通过后仍需真实启动授权、等价性和边界证据及独立裁定。正式 I4、完整 I5 和发布资格各按原门槛结论登记。
+
+## 5. Mac 单一入口候选
+
+在入口脚本的 Git 检出中运行，使用一个已获准的私有目录存放计划。评估产品固定为 rc.14 提交 `05003cfe3602174f5a54d246222e222396d4fbea`，完整树 `a228e271449ad7ca67e632008b77f97ef828585a`。计划也固定其引擎摘要、Skills 树和目标 `SKILL.md` 的字节数与摘要。实际安装身份仍需对应的受控证据。
+
+```sh
+target=05003cfe3602174f5a54d246222e222396d4fbea
+python3 -IB tools/macos_acceptance.py plan --suite all --target "$target" > "$KIT_APPROVED_PLAN"
+python3 -IB tools/macos_acceptance.py preflight --suite all --target "$target" --plan "$KIT_APPROVED_PLAN"
+python3 -IB tools/macos_acceptance.py run --suite all --target "$target" \
+  --plan "$KIT_APPROVED_PLAN" --out "$KIT_NEW_PRIVATE_RUN"
+python3 -IB tools/macos_acceptance.py verify --run "$KIT_NEW_PRIVATE_RUN" \
+  --receipt-sha256 "$KIT_RECEIPT_SHA256"
+```
+
+`plan` 输出模板后退出 0。另可选择 `--suite i4` 或 `i5`，计划、预算和臂顺序必须与所选范围完全一致。`--plan -` 从标准输入读同一份有界 JSON。计划中的可选引用只接受小写 SHA-256，最多说明某项材料被登记。入口不访问引用对应的材料，也不允许计划指定命令、路径、凭据、提示或真值。
+
+`preflight` 和 `run` 用同一检查，分列缺项、已有引用但未经验证、以及当前尚无支持适配的项目。本片尚无 I4 独立评估和真实派发及停机适配，也无 I5 可信 Mac 启动器和固定原始 trace 读取器。两路在首条模型请求前返回 `BLOCKED/2`，执行臂为空。I4 的冻结和保管、宽裕等价、完整派发、独立效果与停机均须另证。I5 须另证隔离、B 的原生注册和安装绑定、完整首轮请求与回包，以及适用门禁和分发。识别到 Darwin arm64 只表示进程报告的运行平台。
+
+获准写入时，`run` 仅在全新、权限为 `0700` 的目录写入私有计划副本与阻断回执。回执绑定原始计划字节、目录身份和入口脚本摘要，若 Git 对象可核验也记录其提交。写完后，`run` 回读原目录的 `receipt.json`，从实际字节计算 `receipt_sha256` 并写到标准输出。独立操作者应在运行时单独留存该值，以 `KIT_RECEIPT_SHA256` 传给 `verify`。已有目录不覆盖，输出无法写入或父路径无法解析时返回不含路径的结构化阻断结果，退出 2。
+
+`verify` 在原目录复核，拒绝缺件、复制到另一目录、绑定变化和与外部摘要不同的回执字节。摘要缺失时，只报告结构一致、完整性待证，省略回执自述的宿主。匹配外部摘要表示字节与独立留存的值一致，宿主来源仍未获证。两种阻断回执均返回 2。`verify` 不执行重放或签发正式证据。未来观察到真实判据失败时使用退出 1；本片未连接真实适配，无该类结果。正式 I4/I5 均为 `NOT_RUN`，生产推广为 `FAIL_DO_NOT_PROMOTE`。
