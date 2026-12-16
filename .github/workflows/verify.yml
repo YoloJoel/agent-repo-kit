@@ -61,34 +61,9 @@ jobs:
           cd "$RUNNER_TEMP/ark-claude-project"
           "$claude" plugin marketplace add "$GITHUB_WORKSPACE" --scope project
           "$claude" plugin install agent-repo-kit@agent-repo-kit --scope project
-          python - <<'PY'
-          import hashlib, json, os, subprocess, sys
-          from pathlib import Path
-          root = Path(os.environ["GITHUB_WORKSPACE"])
-          config = Path(os.environ["CLAUDE_CONFIG_DIR"])
-          expected = json.loads((root / ".claude-plugin/plugin.json").read_text())
-          market = json.loads((root / ".claude-plugin/marketplace.json").read_text())
-          release = next(p for p in market["plugins"] if p["name"] == expected["name"])
-          registry = json.loads((config / "plugins/installed_plugins.json").read_text())
-          key = expected["name"] + "@" + market["name"]
-          record, = [p for p in registry["plugins"][key] if p["scope"] == "project"]
-          installed = Path(record["installPath"])
-          manifest = json.loads((installed / ".claude-plugin/plugin.json").read_text())
-          scripts = installed / "skills/initialize-repo/scripts"
-          bundle = json.loads((scripts / "resources.json").read_text())
-          assert manifest["name"] == expected["name"], "installed plugin identity differs"
-          assert expected["version"] == release["version"] == record["version"] == manifest["version"] == bundle["version"], "Marketplace/installed release lags the plugin version"
-          assert record["gitCommitSha"] == release["source"]["sha"], "installed commit differs from the Marketplace pin"
-          engine_sha = hashlib.sha256((scripts / "engine.py").read_bytes()).hexdigest()
-          assert engine_sha == bundle["engine_sha256"], "installed engine differs from its bundle"
-          subprocess.run([sys.executable, "-I", "-S", str(scripts / "initialize.py"), ".",
-                          "--agents", "claude", "--no-hooks", "--ci", "none"], check=True)
-          assert hashlib.sha256(Path("hack/ai/ark.py").read_bytes()).hexdigest() == engine_sha
-          result = {"status": "PASS", "version": manifest["version"], "commit": record["gitCommitSha"],
-                    "engine_sha256": engine_sha, "scope": record["scope"], "model_session": "NOT_RUN"}
-          (Path(os.environ["RUNNER_TEMP"]) / "claude-marketplace-qualification.json").write_text(json.dumps(result, indent=2) + "\n")
-          print(json.dumps(result))
-          PY
+          python "$GITHUB_WORKSPACE/tools/check_eval_release.py" \
+            --root "$GITHUB_WORKSPACE" --claude-config "$CLAUDE_CONFIG_DIR" \
+            --output "$RUNNER_TEMP/claude-marketplace-qualification.json"
       - name: Install standard Skills into an isolated project
         env:
           DISABLE_TELEMETRY: '1'
