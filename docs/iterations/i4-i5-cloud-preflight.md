@@ -141,3 +141,11 @@ python3 -IB tools/macos_acceptance.py verify --run "$KIT_NEW_PRIVATE_RUN" \
 获准写入时，`run` 仅在全新、权限为 `0700` 的目录写入私有计划副本与阻断回执。回执绑定原始计划字节、目录身份和入口脚本摘要，若 Git 对象可核验也记录其提交。写完后，`run` 回读原目录的 `receipt.json`，从实际字节计算 `receipt_sha256` 并写到标准输出。独立操作者应在运行时单独留存该值，以 `KIT_RECEIPT_SHA256` 传给 `verify`。已有目录不覆盖，输出无法写入或父路径无法解析时返回不含路径的结构化阻断结果，退出 2。
 
 `verify` 在原目录复核，拒绝缺件、复制到另一目录、绑定变化和与外部摘要不同的回执字节。摘要缺失时，只报告结构一致、完整性待证，省略回执自述的宿主。匹配外部摘要表示字节与独立留存的值一致，宿主来源仍未获证。两种阻断回执均返回 2。`verify` 不执行重放或签发正式证据。未来观察到真实判据失败时使用退出 1；本片未连接真实适配，无该类结果。正式 I4/I5 均为 `NOT_RUN`，生产推广为 `FAIL_DO_NOT_PROMOTE`。
+
+### I5 受管子进程的 stdio 观测
+
+`tools/i5_macos/darwin_stdio.py` 供未来受管执行端在发送首条请求前调用。执行端先用 `prepare_arm` 通过现有固定版本、计划摘要和本臂本地输入门禁。取得实际子进程后，将仍持有的 `Popen` 对象交给 `observe_owned_child`。这两个函数不启动进程、不读写管道，也不接受计划指定命令或 CLI 传入的 PID、文件描述符。
+
+观测器要求父端与子进程在同一已批准的实验 UID/GID 下。对直接子进程读取内核报告的父子关系、创建时间、账号及可执行路径；校验固定输入文件后再取一次样本。子进程的 stdin 和 stdout 各须与父端持有的相反方向端点互为内核 peer，且是两对不同的管道。回执只留固定类别、本臂与重新校验的文件摘要，省略计划归属、PID、路径和管道标识。跨 UID 的普通观察者如果无法取样，就没有这份证明。[Apple 进程信息接口](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/sys/proc_info.h#L59-L82) · [管道配对字段](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/kern/sys_pipe.c#L1744-L1745)
+
+在 Mac 的 Kit 检出根目录，可执行 `python3 -B -m tools.i5_macos.darwin_stdio`。此能力检查只观察当前进程新建的两对匿名管道，并用串接另一对管道的端点做负控；不启动子进程，也不向管道传数据。退出 0 表示观察接口及负控通过。受管子进程的观测是有时效的本地样本，磁盘摘要与内核报告的路径不能独立证明进程映像字节，管道配对也不能证明路径或出站隔离。两种结果均保留 `PENDING` 和 `I5=NOT_RUN`，不授权启动 App Server 或发送任何请求。
