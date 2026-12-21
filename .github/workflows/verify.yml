@@ -77,7 +77,8 @@ jobs:
           scripts = installed / "skills/initialize-repo/scripts"
           bundle = json.loads((scripts / "resources.json").read_text())
           assert manifest["name"] == expected["name"], "installed plugin identity differs"
-          assert expected["version"] == release["version"] == record["version"] == manifest["version"] == bundle["version"], "Marketplace/installed release lags the plugin version"
+          # The catalog can pin a different release than the workspace plugin.
+          assert release["version"] == record["version"] == manifest["version"] == bundle["version"], "installed version differs from the Marketplace pin"
           assert record["gitCommitSha"] == release["source"]["sha"], "installed commit differs from the Marketplace pin"
           engine_sha = hashlib.sha256((scripts / "engine.py").read_bytes()).hexdigest()
           assert engine_sha == bundle["engine_sha256"], "installed engine differs from its bundle"
