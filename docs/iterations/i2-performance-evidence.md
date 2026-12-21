@@ -24,7 +24,9 @@
 python tools/fixtures/i2-performance/recompute.py docs/evidence/engineering-evolution/i2-performance/qualification.json
 ```
 
-重新采集通过模拟已安装 Skill 文件夹、vendored CLI 和一次性业务 Git 仓执行。下面的测试退出码与每个 CLI 实测结果分别记录，由测试校验。
+默认回归使用 `synthetic-governance-fixture`：服务、完整性与隔离守卫、采集子进程和协议判定仍实跑；时间样本为确定性测试输入，只验证判定和治理，不是性能实测。超窗口、绝对/相对不达标与批准后的通过仍按同一门槛裁定。
+
+显式设置非空的 `ARK_I2_EVIDENCE_DIR` 使用原有 `bounded-fixture` 和真实墙钟，才会输出供复算的性能证据。重新采集通过模拟已安装 Skill 文件夹、vendored CLI 和一次性业务 Git 仓执行。下面的测试退出码与每个 CLI 实测结果分别记录，由测试校验。
 
 ```sh
 ARK_I2_EVIDENCE_DIR=/tmp/ark-i2-review PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:tests \

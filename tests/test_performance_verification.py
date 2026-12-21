@@ -37,7 +37,10 @@ class PerformanceVerificationTests(unittest.TestCase):
             self.write("service/" + name, (FIXTURE / name).read_text())
         self.write("tests/check.py", "assert 2 + 2 == 4  # REQ-BATCH-002 smoke check\n")
         self.write("contracts/authority.md", "# Budget\nBUDGET-WORK: bounded complete jobs in the batch profile.\n")
-        self.load = {"profile": "bounded-fixture", "domains": {"left": [2, 3, 4, 2, 3, 4] * 5, "right": [5, 6, 7, 5, 6, 7] * 5},
+        # Ordinary tests check governance and report interpretation, not host speed.
+        # Evidence export retains the original wall-clock benchmark and report profile.
+        profile = "bounded-fixture" if os.environ.get("ARK_I2_EVIDENCE_DIR") else "synthetic-governance-fixture"
+        self.load = {"profile": profile, "domains": {"left": [2, 3, 4, 2, 3, 4] * 5, "right": [5, 6, 7, 5, 6, 7] * 5},
                      "warmup": 1, "window_seconds": 5, "repetitions": 4,
                      "expected": {str(value): sum(hashlib.sha256(f"{value}:{part}".encode()).digest()[0] for part in range(1400))
                                   for value in (2, 3, 4, 5, 6, 7, 17)}}
@@ -164,6 +167,14 @@ class PerformanceVerificationTests(unittest.TestCase):
                     raw = json.loads(observed[mode]["raw"])
                     self.assertTrue(all(trial["contention"] == {"exhausted": True, "reentered": False} for trial in raw["trials"]))
                     self.assertTrue(all(trial["completed"] == 60 for trial in raw["trials"]))
+        if self.load["profile"] == "synthetic-governance-fixture":
+            self.mode("over-window")
+            result = self.verify("delivery", "PENDING")["performance"]["contracts"][0]
+            self.assertEqual(result["status"], "PENDING", result)
+            self.assertIn("sampling conditions differ", result["reason"])
+            raw = self.read(result["raw"]["path"])
+            self.assertEqual(raw["conditions"]["window_seconds"], "exceeded")
+
         self.mode("candidate")
         self.write("service/collect.py", (FIXTURE / "collect.py").read_text() + "\n# same-path collector edit\n")
         stale = self.verify("delivery", "PENDING")
@@ -199,6 +210,10 @@ class PerformanceVerificationTests(unittest.TestCase):
         self.commit()
         self.mode("slow")
         breach = self.verify("delivery", "FAIL")
+        contract = breach["performance"]["contracts"][0]
+        latency = next(metric for metric in contract["metrics"] if metric["name"] == "batch-p99")
+        self.assertEqual(latency["absolute"]["status"], "FAIL")
+        self.assertTrue(all(guard["status"] == "PASS" for guard in contract["guards"]))
         self.ark("check", "--base", self.original, expected="FAIL")
         self.mode("candidate")
         self.verify("delivery")

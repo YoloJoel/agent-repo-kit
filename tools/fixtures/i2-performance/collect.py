@@ -1,4 +1,4 @@
-"""Exercise the service and capture wall time and guard observations."""
+"""Run the neutral service and report wall-clock or explicitly synthetic samples."""
 import json
 import os
 from pathlib import Path
@@ -7,6 +7,21 @@ import sys
 import time
 
 from worker import Pool, calculate
+
+
+SYNTHETIC_PROFILE = "synthetic-governance-fixture"
+
+
+def synthetic_elapsed_ns(mode):
+    # Deliberate test inputs, not timings of the miniature service. Keep the original
+    # above 60 ms, candidate below it, slow between 60 ms and 2 s, and all ordinary
+    # samples within the 5 s window. The gate still decides from measurements.
+    return {
+        "original": 180_000_000,
+        "slow": 700_000_000,
+        "omit": 5_000_000,
+        "over-window": 5_100_000_000,
+    }.get(mode, 12_000_000)
 
 
 def observed(load, config):
@@ -24,9 +39,10 @@ def exercise(load, config):
     offered = [(domain, value) for domain, values in load["domains"].items() for value in values]
     expected = [load["expected"][str(value)] for _, value in offered]
     calculate.cache_clear()
-    started = time.perf_counter_ns()
+    synthetic = load["profile"] == SYNTHETIC_PROFILE
+    started = None if synthetic else time.perf_counter_ns()
     outputs = [service.emit(domain, value, mode) for domain, value in offered]
-    elapsed = time.perf_counter_ns() - started
+    elapsed = synthetic_elapsed_ns(mode) if started is None else time.perf_counter_ns() - started
     domains = {domain: expected[index] for index, (domain, _) in enumerate(offered)}
     isolated = service.state == domains
     clean = service.emit("release-probe", 17, mode) == load["expected"]["17"]
