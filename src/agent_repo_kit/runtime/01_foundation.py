@@ -40,7 +40,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from urllib.parse import unquote
 
-VERSION = "0.4.0-rc.13"
+VERSION = "0.4.0-rc.14"
 ASSETS = Path(__file__).parent / "assets"
 POLICY = ".ai/policy.json"
 MANIFEST = ".ai/manifest.json"
