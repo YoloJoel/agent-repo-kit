@@ -63,7 +63,7 @@ flowchart LR
 <details>
 <summary>已有安装升级与主线能力自检命令</summary>
 
-更新 Marketplace 索引与已安装插件：
+更新 Marketplace 索引与已安装插件（须有私有仓库的 Git 访问权限）：
 
 ```bash
 claude plugin marketplace update agent-repo-kit
@@ -96,7 +96,7 @@ npx skills@1.8.1 add <已检出的工具仓目录> --skill "*" -a codex --copy -
 
 安装后在业务仓调用 `$initialize-repo`（OpenCode 使用 `-a opencode` 并调用 `initialize-repo`）。
 
-> 主线 Skill 包含 `initialize-repo`、`baseline-repo` 和专项入口 `optimize-performance`。上方 Claude Marketplace 的公开 pin 仍提供前两个入口。初始化助手与运行内核随 Skill 打包，仅需 **Python 3.11+ 标准库**。
+> 主线 Skill 包含 `initialize-repo`、`baseline-repo` 和专项入口 `optimize-performance`。上方 Claude Marketplace 固定到 `0.4.0-rc.14` 评估版，同样提供这三个入口。初始化助手与运行内核随 Skill 打包，仅需 **Python 3.11+ 标准库**。
 
 ---
 
@@ -132,7 +132,7 @@ python hack/ai/ark.py check --base <提交或分支>
 
 | 渠道 / 基线 | 当前状态 | 说明与边界 |
 | --- | --- | --- |
-| **Claude Marketplace** | 公开目录固定在 `0.4.0-rc.13`（[`ed21df0`](.claude-plugin/marketplace.json)） | [历史 Ubuntu 安装任务](https://github.com/YoloJoel/agent-repo-kit/actions/runs/45112299128/job/137487160053)验证公开 pin。隔离 Linux 客户端另从临时 Marketplace 索引安装主线候选 `a8e41f3` 并核对缓存。该轮模型会话未运行。[宿主证据](docs/evidence/i5-claude-marketplace-install.json) |
+| **Claude Marketplace** | 私有仓库的索引固定在 `0.4.0-rc.14` 评估版（[`05003cf`](.claude-plugin/marketplace.json)） | [历史 Ubuntu 安装任务](https://github.com/YoloJoel/agent-repo-kit/actions/runs/45112299128/job/137487160053)验证了当时的 `rc.13` pin；不覆盖当前 `rc.14`。隔离 Linux 客户端另从临时 Marketplace 索引安装主线候选 `a8e41f3` 并核对缓存。该轮模型会话未运行。[宿主证据](docs/evidence/i5-claude-marketplace-install.json) |
 | **已接入业务仓** | 以仓内 `hack/ai/ark.py` 为准 | 版本字符串相同的内核也可能来自不同提交。按实际文件计算 SHA-256，显式升级后复核。 |
 | **主线实现** | `optimize-performance` 和普通 Change 的性能约束已合入 | Linux 的实际 Skill 和 wheel 安装已实跑固定旧版升级、绝对预算、相对配对和缺源控制。[#73 绝对预算](docs/evidence/i5-marketplace-upgrade.json) · [#74 相对预算与缺源](docs/evidence/i5-marketplace-relative.json) |
 | **生成质量门禁** | **`FAIL_DO_NOT_PROMOTE`** | 外部 `schedule` 24 题的两份冻结裁定为 `23/24 FAIL`；已启封的 `circuitbreaker` 两份为 `23/24 PASS`、`24/24 PASS`。原 `schedule` 双副本 ≥121/134、内网模型与模块 M 各按独立口径验收。 |

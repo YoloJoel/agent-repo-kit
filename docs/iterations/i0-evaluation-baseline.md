@@ -6,7 +6,7 @@
 
 | 入口 | 当前定位 | 使用和取证 |
 | --- | --- | --- |
-| Claude Marketplace | [配置](../../.claude-plugin/marketplace.json)固定 `0.4.0-rc.13@ed21df0fa4ec8c8f4e177bb67cd83b999217fdad`。该提交的初始化器内核 SHA-256 为 `33ecf46319adbe46df4dbd443104bdf1c146a7cfc65956c0ee05dc3334ba5d46`。 | 标准安装按 [README](../../README.md)使用 Marketplace，保留实际插件来源和内核指纹。 |
+| Claude Marketplace | 本轮历史索引固定 `0.4.0-rc.13@ed21df0fa4ec8c8f4e177bb67cd83b999217fdad`；当前指向见 [Marketplace 索引](../../.claude-plugin/marketplace.json)。该提交的初始化器内核 SHA-256 为 `33ecf46319adbe46df4dbd443104bdf1c146a7cfc65956c0ee05dc3334ba5d46`。 | 标准安装按 [README](../../README.md)使用 Marketplace，保留实际插件来源和内核指纹。 |
 | 主线 | [PR #59](https://github.com/YoloJoel/agent-repo-kit/pull/59) 模块化、[PR #60](https://github.com/YoloJoel/agent-repo-kit/pull/60) 多语言线索已合入。两项都包含在 `ef7cce2`。`2f950ce` 内核 SHA-256 为 `5a31c013b52826393f823d8bf421a557fe27e06336cb51a98d4e1686ea91dc29`。 | 从明确检出的主线提交安装 Skill，或在隔离消费者调用该提交的初始化助手。运行 `baseline work-packet` 时读取 `decision_hazards`。Python 用 AST，C/C++、Java、TypeScript/JavaScript 和 Go 用结构化词法线索，其他语言可能只有通用词法候选。语义仍需源代码和执行核验。 |
 | 已接入消费者 | `hack/ai/ark.py` 由消费者保存。版本字符串可与安装渠道相同，实际文件可能来自此前的初始化。 | 每轮从消费者文件计算 SHA-256。明确升级时从已核对提交的初始化助手传 `--upgrade`，再核对实际内核、`doctor` 和所需子命令。 |
 
