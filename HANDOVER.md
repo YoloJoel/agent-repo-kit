@@ -4,7 +4,7 @@
 
 | 项目 | 状态 |
 | --- | --- |
-| 公开分发 | 仓库已公开。[GitHub 评估预发布](https://github.com/YoloJoel/agent-repo-kit/releases/tag/v0.4.0-rc.14)只提供标签源码；[Claude Marketplace](.claude-plugin/marketplace.json)已通过 [#136](https://github.com/YoloJoel/agent-repo-kit/pull/136) 固定到同一评估版 `0.4.0-rc.14`（源码 `05003cf`）。 |
+| 公开分发 | 仓库已公开。[GitHub 评估预发布](https://github.com/YoloJoel/agent-repo-kit/releases/tag/v0.4.0-rc.14)只提供标签源码；[Claude Marketplace](.claude-plugin/marketplace.json)已通过 [#136](https://github.com/YoloJoel/agent-repo-kit/pull/136) 固定到同一评估版 `0.4.0-rc.14`（源码 `05003cf`）。`main` 的 Claude 插件清单、Python 包版本与随包内核也同步为 `0.4.0-rc.14`，不改变既有标签、分发固定提交或验收范围。 |
 | 已完成 | rc.14 候选在 Linux 上通过 Python 全量 **673/673**（零跳过）与原生 OpenSpec 2.0.0 strict；[#132](https://github.com/YoloJoel/agent-repo-kit/pull/132) 的 Mac 公开夹具 I4/I5 均为 `SIM_PASS`。切换索引时另在云端 Linux 验证了所固定源码的初始化与 `rc.13` → `rc.14` 升级。 |
 | 下一步 | 由维护者按 [README 的升级命令](README.md#快速开始)在 Windows 本地手动更新 Claude Code 插件并核对版本；已接入的测试仓另行验证 `initialize-repo` 显式升级。Windows 宿主验证目前为 `NOT_RUN`，不是正式 I4/I5 的替代。 |
 | 本轮不再安排 | 正式 I4/I5、生产 Codex 调度、真实模型调用及原生 Skill 调用未验证，正式 I4/I5 保持 `NOT_RUN`；生产推广仍为 `FAIL_DO_NOT_PROMOTE`。Mac 模拟通过不改变这一判定。 |
