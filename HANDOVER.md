@@ -1,8 +1,17 @@
-# ChatGPT Work 研发交接
+# agent-repo-kit 维护交接
 
-维护 `YoloJoel/agent-repo-kit` 时，每个新对话从 `main` 的本页接手。这里记录执行进度；[目标架构](docs/target-architecture.md)和[迭代设计](docs/iterations/engineering-evolution.md)记录已批准的范围与退出条件。[现行工具包 Spec](openspec/specs/toolkit/spec.md)与[质量状态](docs/quality-status.md)分别说明当前行为承诺和已取得的资格。
+## 当前状态：rc.14 评估轮次已收尾
 
-## 接力进度
+| 项目 | 状态 |
+| --- | --- |
+| 公开分发 | 仓库已公开。[GitHub 评估预发布](https://github.com/YoloJoel/agent-repo-kit/releases/tag/v0.4.0-rc.14)只提供标签源码；[Claude Marketplace](.claude-plugin/marketplace.json)已通过 [#136](https://github.com/YoloJoel/agent-repo-kit/pull/136) 固定到同一评估版 `0.4.0-rc.14`（源码 `05003cf`）。 |
+| 已完成 | rc.14 候选在 Linux 上通过 Python 全量 **673/673**（零跳过）与原生 OpenSpec 2.0.0 strict；[#132](https://github.com/YoloJoel/agent-repo-kit/pull/132) 的 Mac 公开夹具 I4/I5 均为 `SIM_PASS`。切换索引时另在云端 Linux 验证了所固定源码的初始化与 `rc.13` → `rc.14` 升级。 |
+| 下一步 | 由维护者按 [README 的升级命令](README.md#快速开始)在 Windows 本地手动更新 Claude Code 插件并核对版本；已接入的测试仓另行验证 `initialize-repo` 显式升级。Windows 宿主验证目前为 `NOT_RUN`，不是正式 I4/I5 的替代。 |
+| 本轮不再安排 | 正式 I4/I5、生产 Codex 调度、真实模型调用及原生 Skill 调用未验证，正式 I4/I5 保持 `NOT_RUN`；生产推广仍为 `FAIL_DO_NOT_PROMOTE`。Mac 模拟通过不改变这一判定。 |
+
+接手先看本节、[现行工具包 Spec](openspec/specs/toolkit/spec.md)和[质量状态](docs/quality-status.md)。下方按发生时点保留历史，不是当前待办；有关 `rc.13`、正式验收前置条件与当时阻断的描述按各自记录理解。[目标架构](docs/target-architecture.md)和[迭代设计](docs/iterations/engineering-evolution.md)记录范围与退出条件。
+
+## 历史交接记录
 
 **消费仓能力索引（已合入并验收，2026-11-27）。** [PR #66](https://github.com/YoloJoel/agent-repo-kit/pull/66) 经 Astra 独立审查的头为 `576b838a1318139780984ef71714019b992c2dc5`，合并提交为 `145e7b65bdec7d576de68ed00321d679995e87b2`。消费仓可用 `ark baseline capability-index` 只读查询，并以显式 `--write` 刷新已有项目上下文中的索引。新增承诺已同步到[当前工具包 Spec](openspec/specs/toolkit/spec.md)。验收依据见[归档设计与矩阵](openspec/changes/archive/2026-11-27-add-consumer-capability-index/design.md)和[任务记录](openspec/changes/archive/2026-11-27-add-consumer-capability-index/tasks.md)。
 
@@ -68,7 +77,7 @@ Astra 在 `272f29e32f04652ebb5485980210327cfe73be62` 确认前三项修订，另
 
 原生治理仓的两个安装入口均完成 `extract-sequence-owner` 和 `add-batch-ingress` 的真实 OpenSpec 归档，第二轮从包含首轮归档记录的提交创建无运行缓存的 worktree 接续。第二轮注入订阅排序回归后，下游 `transport` 业务实跑返回 FAIL/1。重放旧报告得到 PENDING/2，重新实跑得到 PASS/0。最终冷克隆可回查两笔已封存运行的历史 PASS，本次归档后的新 HEAD 上当前业务行显示 STALE。
 
-独立验收证据包为 Library `kit-main-58ca9a87-final.zip`，ID `libfile_fde3_f-075a4c2fd6448191b2de940b82a5922f_e4612d552810819199b55b040f849b3a`，SHA-256 `60e8ffce14a962a7bd00463f38ae92a2e5ab52220691c2055e0b25366272425f`。包内 `REVIEW.md` 和 `matrix.json` 索引安装矩阵、原始命令记录和归档证据。仓库级 OpenSpec strict 实跑为 **3/12**，九个既有 Change 校验失败。共享输入归属专项、正式 I4、GitHub CI 和发布均为 `NOT_RUN`。
+独立验收证据包为非公开证据包 `kit-main-58ca9a87-final.zip`，SHA-256 `60e8ffce14a962a7bd00463f38ae92a2e5ab52220691c2055e0b25366272425f`。包内 `REVIEW.md` 和 `matrix.json` 索引安装矩阵、原始命令记录和归档证据。仓库级 OpenSpec strict 实跑为 **3/12**，九个既有 Change 校验失败。共享输入归属专项、正式 I4、GitHub CI 和发布均为 `NOT_RUN`。
 
 **I5 本地安装与升级兼容（#73 已合入，2026-11-28）。** [PR #73](https://github.com/YoloJoel/agent-repo-kit/pull/73) 的独立复验为 **8/8**，合并提交为 `5b85b60260ed36af5f8a19453e179a92f48c3a29`。从 [#72 合并后的固定提交](https://github.com/YoloJoel/agent-repo-kit/commit/68872df8789bb37da1053986ed16277b1764f3f7) 实装候选 Skill 和 wheel，从公开 Marketplace `0.4.0-rc.13@ed21df0fa4ec8c8f4e177bb67cd83b999217fdad` 实装旧版。两内核都显示 `0.4.0-rc.13`，源提交和消费仓实际内核 SHA-256 不同。[复跑驱动](tools/qualify_marketplace_compat.py)和[资格记录](docs/evidence/i5-marketplace-upgrade.json)索引实际命令、退出码、原始报告和可恢复快照。
 
@@ -88,7 +97,7 @@ Astra 在 `272f29e32f04652ebb5485980210327cfe73be62` 确认前三项修订，另
 
 用缓存内初始化器接入两个合成仓，均运行普通 `ark check --base`。没有调用 `optimize-performance`，业务断言通过，性能上限 6 对应实测 `9/9/9` FAIL/1、`3/3/3` PASS/0。两次隔离配置的 `claude auth status` 均退出 1，活模型发现、调用及会话内普通 Change 保持 `NOT_RUN`。历史 [Ubuntu 安装任务](https://github.com/YoloJoel/agent-repo-kit/actions/runs/45112299128/job/137487160053)验证公开 pin，[Phase 2 宿主记录](docs/evidence/quality-repair/phase2-live-hosts.json)验证旧版 `--plugin-dir`，各自保留原范围。完整 I5、正式 I4、共享证据归属、远端 CI 和发布未运行，发布资格仍为 `FAIL_DO_NOT_PROMOTE`。
 
-本轮宿主验收的本地回归与上文 #74 的测试分别记录。Linux x86_64、Python 3.12.14 和显式绑定的原生 OpenSpec 2.0.0 下，全量 **532/532** 在快照 `77b35cb2cb49e32910defb7dbb82e1c8f66dd333` 通过。审查头 `a23070207810c5633fda31930f5b5e2d8abefc33` 相对该快照只调整了三处文档标点，其定向 **16/16**、分发一致性检查及当前 Toolkit Spec 严格校验均通过。验证包 `kit-i5-claude-validation-and-diff.zip` 的 Library ID 为 `libfile_fde3_f-18fa49345eb48191969a02b542ff2f74_e4612d552810819199b55b040f849b3a`，SHA-256 为 `e42753abc9df0b6f8ab4f5fd24a91f6531b676e707f00404be4c0d9af24b04c1`。包内 `validation.json` 索引精确提交，`full.log`、`final-targeted.log` 和 `tested-to-final.diff` 保留实际结果与差异。
+本轮宿主验收的本地回归与上文 #74 的测试分别记录。Linux x86_64、Python 3.12.14 和显式绑定的原生 OpenSpec 2.0.0 下，全量 **532/532** 在快照 `77b35cb2cb49e32910defb7dbb82e1c8f66dd333` 通过。审查头 `a23070207810c5633fda31930f5b5e2d8abefc33` 相对该快照只调整了三处文档标点，其定向 **16/16**、分发一致性检查及当前 Toolkit Spec 严格校验均通过。验证包 `kit-i5-claude-validation-and-diff.zip` 的SHA-256 为 `e42753abc9df0b6f8ab4f5fd24a91f6531b676e707f00404be4c0d9af24b04c1`。包内 `validation.json` 索引精确提交，`full.log`、`final-targeted.log` 和 `tested-to-final.diff` 保留实际结果与差异。
 
 **I5 仓库 OpenSpec 严格校验复验（#76 已合入，2026-11-28）。** [PR #76](https://github.com/YoloJoel/agent-repo-kit/pull/76) 的记录提交 `568468d3321f51236598fc0125987ed232259fdf` 经 Astra 独立批准，合并提交为 `3dceff23a97600bee8e855b6ce46ba83de0ce92b`。在 #75 固定合并提交和 #71 合并对照 `58ca9a87355d327fdb078a5a4b4862635b36dfec` 上，以同一原生 OpenSpec 2.0.0 实跑。全仓 strict 两树均为 **3/12**、退出 1，九个顶层历史 Change 的结果和诊断逐条一致。当前 Toolkit Spec 两树均 **1/1**、退出 0，零诊断。已归档任务检查两树均 **9/9**、退出 0。两个 `openspec/` 树逐字相同，复验前后检出均干净。该轮未发现当前 Toolkit 需求失败，归档重放与模拟归档未运行。[逐目标证据与复跑索引](docs/evidence/i5-openspec-strict-qualification.md)
 
@@ -98,13 +107,13 @@ I5 已留存 Linux Skill/wheel 安装升级、绝对和相对预算、缺源、�
 
 先确认目标通过，再在一次性检出和固定 delta 提交的独立工作树各执行一次 `openspec archive fix-local-delivery-integrity --yes --json`。两次均退出 0，现行 Toolkit 和既有归档的 38 个文件逐字不变，演练树的归档任务完成度 **10/10**、退出 0，全仓 **3/11**、退出 1。#77 的合并树将 Change 保留在顶层，已归档任务检查仍为 **9/9**。未修改运行时、门禁或现行规范，未重跑 Python 全量。全仓严格检查仍为红，发布资格继续为 `FAIL_DO_NOT_PROMOTE`。
 
-首轮红例和基线 bundle 保存在 Library `kit-fix-local-delivery-preflight-3dceff2.zip`，ID `libfile_fde3_f-5ecae9dc037c8191adb1527e0a66ae49_e4612d552810819199b55b040f849b3a`，SHA-256 `eff6a2d1d6ba99d1ed3d6673f7608c51f7427f890e1264fb12e63221a2ad8a12`。两次演练的原始命令、退出码、摘要比较及复跑脚本见 `kit-fix-local-delivery-integrity-evidence.zip`，ID `libfile_fde3_f-eb8cec582898819198250b9480c65905_e4612d552810819199b55b040f849b3a`，SHA-256 `a6118de82ae248952ab58f5486c7d34c3dd38a0b2e77d8c080fc4731226bb858`。
+首轮红例和基线 bundle 保存在非公开证据包 `kit-fix-local-delivery-preflight-3dceff2.zip`，SHA-256 `eff6a2d1d6ba99d1ed3d6673f7608c51f7427f890e1264fb12e63221a2ad8a12`。两次演练的原始命令、退出码、摘要比较及复跑脚本见 `kit-fix-local-delivery-integrity-evidence.zip`，SHA-256 `a6118de82ae248952ab58f5486c7d34c3dd38a0b2e77d8c080fc4731226bb858`。
 
 **I5 历史交付完整性 Change 原生归档（#78 已合入，2026-11-28）。** [PR #78](https://github.com/YoloJoel/agent-repo-kit/pull/78) 的候选 `e248e8734d188bd02ce1547daef7c06c28868c3f` 经 Astra 独立复核，合并提交为 `c1b740d661bd13558c10d2063414b0bdfeb87204`。从 #77 的固定合并提交，以同一原生 OpenSpec 2.0.0 验证 `fix-local-delivery-integrity` 严格校验 **1/1**、退出 0，并确认九个原任务均已完成。执行 `openspec archive fix-local-delivery-integrity --yes --json`，退出 0。六个文件按原字节移动到 `openspec/changes/archive/2026-11-28-fix-local-delivery-integrity/`，Git 将它们识别为六个 `R100`。现行 Toolkit 和既有归档的 38 个文件逐字不变。归档 delta 仍逐字匹配现行需求块，原 #9 的三个场景和自动验证类型均保留。[原始验证报告](openspec/changes/archive/2026-11-28-fix-local-delivery-integrity/verify-report.md)
 
 归档后当前 Toolkit **1/1**、归档任务完成度 **10/10**，均退出 0。全仓严格检查 **3/11**、退出 1。失败项仍为 `automatic-whole-repo-onboarding`、`behavior-evidence-quality`、`complete-baseline-spec-handoff`、`onboarding-content-completeness`、`pretest-quality-closeout`、`project-artifact-quality`、`source-first-post-generation-audit` 和 `source-grounded-spec-facts`，八项诊断逐条不变。Kit 分发一致性检查通过。历史报告保留原归属，本轮未重跑 Python 全量或业务验证，远端 CI、活模型、正式 I4、完整 I5 和发布为 `NOT_RUN`。发布资格保持 `FAIL_DO_NOT_PROMOTE`。
 
-归档前检查点见 Library `kit-i5-integrity-archive-checkpoint.zip`，ID `libfile_fde3_f-dd7272fa4bc88191aa959444605c0c13_e4612d552810819199b55b040f849b3a`，SHA-256 `4c87dec482f62584942259e5e71a9fc728d54691291b59b97041dfa6674a8f3f`。原始命令、退出码、字节比较和复跑脚本见 `kit-i5-integrity-native-archive-evidence.zip`，ID `libfile_fde3_f-fd9c980fd37481919b58c8331b8d81a5_e4612d552810819199b55b040f849b3a`，SHA-256 `389756b7114d0716b9786f49ab80c052c5dbe8ec7dfe4c80e3ba6da223149fa7`。
+归档前检查点见非公开证据包 `kit-i5-integrity-archive-checkpoint.zip`，SHA-256 `4c87dec482f62584942259e5e71a9fc728d54691291b59b97041dfa6674a8f3f`。原始命令、退出码、字节比较和复跑脚本见 `kit-i5-integrity-native-archive-evidence.zip`，SHA-256 `389756b7114d0716b9786f49ab80c052c5dbe8ec7dfe4c80e3ba6da223149fa7`。
 
 **I5 历史 Baseline 规格交接 strict 修复（#79 已合入，2026-11-28）。** [PR #79](https://github.com/YoloJoel/agent-repo-kit/pull/79) 的两个提交经独立复核，合并提交为 `848ba7abd765dbb5f164e2c0efbb4162cadfe562`。Change 随 PR 保持活动。 [PR #10](https://github.com/YoloJoel/agent-repo-kit/pull/10) 的合并提交为 `bd49e8de698db920136359060df3a99bfeed995e`。原 Change 有四个已勾选任务和一项已接纳需求 `REQ-BASELINE-SPEC-001`。原 `ADDED` delta 遇到已存在的需求，strict 返回 FAIL/1。提交 `544c99faf6750d0231f0c4f7b11bcfc8caf951a6` 的 [MODIFIED delta](openspec/changes/archive/2026-12-09-complete-baseline-spec-handoff/specs/toolkit/spec.md) 逐字采用现行 Toolkit 需求及全部五个场景。两个原场景逐字保留，原入库场景沿用现行稳定 Baseline 契约链接，源码和测试行号仍由已接纳的证据保全场景要求。零验证目标继续报告 PENDING。现行 Toolkit、以前归档和 #10 的原始报告与证据保持原字节。
 
@@ -112,7 +121,7 @@ I5 已留存 Linux Skill/wheel 安装升级、绝对和相对预算、缺源、�
 
 [原验证报告](openspec/changes/archive/2026-12-09-complete-baseline-spec-handoff/verify-report.md)的结论仍为 PENDING。[原始复核证据](docs/evidence/baseline-spec-use.json)中规格链接为 PASS，四个 CATALOG 需求因缺少持久必验映射使覆盖判定为 PENDING、退出 2。十个一次性探针保留真实执行记录。原生演练验证可迁移及任务完成度，正式归档的交付资格仍待独立核对适用范围和新鲜证据。本轮未重跑业务验证或 Python 全量，远端 CI、活模型、正式 I4、完整 I5 和发布为 `NOT_RUN`。发布资格保持 `FAIL_DO_NOT_PROMOTE`。
 
-红例与基线 bundle 见 Library `kit-baseline-handoff-preflight-c1b740d.zip`，ID `libfile_fde3_f-d1aa9f1a17a481919cfc2dac6ea26709_e4612d552810819199b55b040f849b3a`，SHA-256 `7a428f1b623115a1d549cde8b5e105411277bc694a1251fb040bb6474e25f86f`。五场景映射、原生命令和退出码、归档逐字比较及独立复跑入口见 `kit-baseline-handoff-delta-evidence.zip`，ID `libfile_fde3_f-44e35966b86c8191a9eb21b14e3e05a2_e4612d552810819199b55b040f849b3a`，SHA-256 `9cac85c4a5fb69ae15e876548bcf32f146b06b5281984fd75e742dce807d14e4`。
+红例与基线 bundle 见非公开证据包 `kit-baseline-handoff-preflight-c1b740d.zip`，SHA-256 `7a428f1b623115a1d549cde8b5e105411277bc694a1251fb040bb6474e25f86f`。五场景映射、原生命令和退出码、归档逐字比较及独立复跑入口见 `kit-baseline-handoff-delta-evidence.zip`，SHA-256 `9cac85c4a5fb69ae15e876548bcf32f146b06b5281984fd75e742dce807d14e4`。
 
 [#10 Baseline 规格交接贡献检查](docs/evidence/baseline-spec-contributor-checks.md)记录 #110 的五场景映射、#114 同产品树全量里的 13 条原始结果、#115 基线的定向 13/13（零跳过、退出 0）及 OpenSpec 2.0.0 两项 strict 各 1/1（退出 0）。维护者为 #10 单独选择 Kit 开发仓贡献流程，[#116](https://github.com/YoloJoel/agent-repo-kit/pull/116) 的补证经独立复核并合入。标准具名 ARK delivery 为 `NOT_RUN`。
 
@@ -126,7 +135,7 @@ I5 已留存 Linux Skill/wheel 安装升级、绝对和相对预算、缺源、�
 
 [原验证报告](openspec/changes/archive/2026-12-07-source-first-post-generation-audit/verify-report.md)和[历史证据](docs/evidence/source-first-audit-use.json)的审计结论仍为 PENDING。原复核保留已接纳排序规格与源码的冲突 `AUD-CATALOG-003`，恢复源字节只消除过期诊断。实际审查方式为同一审查代理分轮执行，十个一次性探针仍按原范围保存。原生演练仅确认文件迁移与任务完成度。正式归档资格仍需依据明确的冲突处置和适用的新鲜交付证据核对。本轮未重新执行源审计、业务验证或 Python 全量，活模型、正式 I4、完整 I5、远端 CI 和发布为 `NOT_RUN`。发布资格保持 `FAIL_DO_NOT_PROMOTE`。
 
-基线红例和恢复 bundle 见 Library `kit-source-audit-preflight-848ba7a.zip`，ID `libfile_fde3_f-697d38f552cc819191ecc0a1f72c9f6d_e4612d552810819199b55b040f849b3a`，SHA-256 `c5e29413b91ec5b2d73079df8c4cd52661ccecb7408a9eda2b94699a0084e378`。需求映射、原生命令、退出码、字节核验及复跑脚本见 `kit-source-audit-delta-evidence.zip`，ID `libfile_fde3_f-da755be6bd108191939d74c8b055988c_e4612d552810819199b55b040f849b3a`，SHA-256 `2600c9757619f19db0ee50ceff1c0a483779b4cdc374c6cce12612cab756e6ba`。
+基线红例和恢复 bundle 见非公开证据包 `kit-source-audit-preflight-848ba7a.zip`，SHA-256 `c5e29413b91ec5b2d73079df8c4cd52661ccecb7408a9eda2b94699a0084e378`。需求映射、原生命令、退出码、字节核验及复跑脚本见 `kit-source-audit-delta-evidence.zip`，SHA-256 `2600c9757619f19db0ee50ceff1c0a483779b4cdc374c6cce12612cab756e6ba`。
 
 **I5 Baseline 修订时保全证据（#81 已合入，2026-11-28）。** [PR #81](https://github.com/YoloJoel/agent-repo-kit/pull/81) 的四个远端提交经逐个独立复核，合并提交为 `35709ca93322ae385133b6e3bb88d7495d41091c`。 以 #79 合并提交固定公开输入，从 #10 原证据核对 563 字节 Catalog 源。新增[持续回归](tests/test_baseline_revision_evidence.py)在临时消费仓保留 `REQ-CATALOG-004` 的需求 ID、场景、空目录前提、大小写排序结果和稳定契约链接，将源码与实际断言测试各自的精确行段移到按需求 ID 登记的支持证据。两段位置与字节摘要在修订前后相同。现有校验器最初报告旧 Spec 中的两处直接引用，退出 1。修订后的结构校验与两次真实业务断言均通过。漏掉测试定位或把预期改成插入顺序时，专项断言分别拒绝，结构校验仍通过。恢复后重新执行通过。
 
@@ -134,13 +143,13 @@ I5 已留存 Linux Skill/wheel 安装升级、绝对和相对预算、缺源、�
 
 #10 与 #11 原报告保留 `PENDING`。已安装 `baseline-repo` 的默认无额外提示实跑仍为 `PENDING`。具名 ARK delivery 在开发仓因缺少 `.ai/policy.json` 于执行检查前退出 1，无收据，交付为 `NOT_RUN`。归档资格待核，本轮未执行实际归档。远端 CI、正式 I4、完整 I5 和发布为 `NOT_RUN`，发布资格保持 `FAIL_DO_NOT_PROMOTE`。
 
-本轮原始命令、定向夹具轨迹、全量输出及逐目标 strict 结果见 Library `kit-revision-post80-3a9243d-validation.zip`，ID `libfile_fde3_f-d821dcf8c6a48191a778fee8c61f35e1_e4612d552810819199b55b040f849b3a`，SHA-256 `c32fdf19eb41d0e759381f85dfeb9db070c9fb4988bb3bc55721b0cd1f59144c`。
+本轮原始命令、定向夹具轨迹、全量输出及逐目标 strict 结果见非公开证据包 `kit-revision-post80-3a9243d-validation.zip`，SHA-256 `c32fdf19eb41d0e759381f85dfeb9db070c9fb4988bb3bc55721b0cd1f59144c`。
 
 **修订保全专项的 CRLF 复审修复（随 #81 合入，2026-11-28）。** 在旧候选 `762a48affa8d39391907e55fc3243b219d9c70d1` 上，仅把临时夹具的文本写入切换为 CRLF，原冻结源码从 563 字节变为 583 字节，源码行段断言在执行业务检查前失败。测试提交 `9cedef34b3a0752039b1d0a8651ca4d5dea1aa11` 按原字节落盘，并检查落盘字节和摘要。Linux 普通写入与 CRLF 文本模拟各通过 **1/1**。模拟中的断言测试仍使用 CRLF，源码仍为原始 563 字节，原源码与测试行段、真实行为及反例拒绝均保留。实际 Windows 为 `NOT_RUN`。
 
 该修复提交以原生 OpenSpec 2.0.0 显式绑定并加入 `PATH` 实跑全量 **533/533**、零跳过（1010.009 秒），原规格交接定向 **11/11**。两个 Change 与 Toolkit strict 各 **1/1**，既有归档任务 **10/10**，分发一致性通过。全仓 strict **5/11**、退出 1，六项诊断与修复前一致。#10 与 #11 原报告继续为 `PENDING`。默认 `baseline-repo` 宿主启动待验，具名 ARK delivery、本轮实际归档、正式 I4、完整 I5、远端 CI 与发布均为 `NOT_RUN`，发布资格保持 `FAIL_DO_NOT_PROMOTE`。本段仅记录验收。
 
-红绿轨迹、实际命令、原生结果与全量日志见 Library `kit-revision-crlf-9cedef3-validation.zip`，ID `libfile_fde3_f-b54925fca2188191a10fa8abfb6feff9_e4612d552810819199b55b040f849b3a`，SHA-256 `5108b091ac207492e997f9361fe8063a05ff4fecdf011135fe8823e8b2acfbf0`。
+红绿轨迹、实际命令、原生结果与全量日志见非公开证据包 `kit-revision-crlf-9cedef3-validation.zip`，SHA-256 `5108b091ac207492e997f9361fe8063a05ff4fecdf011135fe8823e8b2acfbf0`。
 
 **I5 五项历史活动 delta 修复（已合入，2026-11-28）。** [PR #82](https://github.com/YoloJoel/agent-repo-kit/pull/82) 的六个提交经 Astra 独立审核，审查头为 `40e2c488cfa985f1d2928d07c40af2169d8912d5`，合并提交为 `47ab82edce95a5505dc8e838b95003195d6bf6e3`。从 #81 合并提交 `35709ca93322ae385133b6e3bb88d7495d41091c` 核对原接纳提交、验收报告和现行场景。原 `ADDED` 与已存在需求冲突，自动接入另有一份会漏掉两个现行产物质量场景的旧 `MODIFIED`。下列提交各只改一个活动 delta，采用已接纳的现行块。自动接入单独保留默认接入六个和产物质量七个现行场景。原场景文本与验证类型、现行 Toolkit 和历史证据均保留。
 
@@ -158,13 +167,13 @@ I5 已留存 Linux Skill/wheel 安装升级、绝对和相对预算、缺源、�
 
 产物质量、接入内容完整性和自动接入的原报告仍为 `PENDING`。行为证据只保留原有已执行检查的结论，历史消费仓的 `PARTIAL/PENDING` 与失败继续可查。源码事实报告仍绑定原有本地实跑与当时实现头 CI，过期原始资料和未经证实的比较结论维持原边界。归档演练验证文件搬迁和任务完成度，交付资格仍需独立核对新鲜证据。默认 `baseline-repo` 宿主实跑仍待验，具名 delivery、Python 全量、远端 CI、正式 I4、完整 I5 和发布未运行。发布资格保持 `FAIL_DO_NOT_PROMOTE`。
 
-原始红例及基线恢复点见 Library `kit-strict-batch-35709ca-preflight.zip`，ID `libfile_fde3_f-3dcdc1deb8e48191b6238b587dece83c_e4612d552810819199b55b040f849b3a`，SHA-256 `35d3a831bd91bd0e4db02fee532cc5f721c7d2f765b55f4918033e6403a6cc43`。需求映射、逐提交命令与退出码、完整诊断及独立归档演练见 `kit-strict-batch-4135fc4-evidence.zip`，ID `libfile_fde3_f-416f948086e0819194e8cf0665818210_e4612d552810819199b55b040f849b3a`，SHA-256 `c643368abbb3d8059f4d34db11fb520e7eb5ef59f992eb9a0adb10be9ac60685`。
+原始红例及基线恢复点见非公开证据包 `kit-strict-batch-35709ca-preflight.zip`，SHA-256 `35d3a831bd91bd0e4db02fee532cc5f721c7d2f765b55f4918033e6403a6cc43`。需求映射、逐提交命令与退出码、完整诊断及独立归档演练见 `kit-strict-batch-4135fc4-evidence.zip`，SHA-256 `c643368abbb3d8059f4d34db11fb520e7eb5ef59f992eb9a0adb10be9ac60685`。
 
 **发布前收尾的历史 delta 结构修复（已合入，2026-11-28）。** [PR #83](https://github.com/YoloJoel/agent-repo-kit/pull/83) 的审查头为 `bf03bd689b98a69acb34dcb80057e21b097db706`，合并提交为 `cc04846dd614c0792837e20f6cb42d9d055bf399`。固定 #82 合并提交 `47ab82edce95a5505dc8e838b95003195d6bf6e3` 为本轮基线。[PR #18 历史实现头](https://github.com/YoloJoel/agent-repo-kit/commit/514195ea9507ec0237c18f7567e9599f763612eb) 与基线的 `pretest-quality-closeout` 整棵 Change 一致。修复提交 `ea0958ec80849f6ab174dce3856ef5ffacbdb4c1` 只协调[活动 delta](openspec/changes/pretest-quality-closeout/specs/toolkit/spec.md) 的两个 `MODIFIED` 块。归档保留原要求及两个原场景，补齐已接纳的 Git 范围场景（2 → 3）；行为证据保留五个原场景和全部原义务，按已接纳的正文及场景补齐六个（5 → 11）。两个块与现行 Toolkit 对应内容逐字相同。另两个 delta 块、所有现行 Spec、既有归档、原始证据、测试、运行时和验证器逐字保留。
 
-在 Linux x86_64、Python 3.12.14 和 Node 24.22.3 上，先核对原生 OpenSpec 2.0.0，再显式设定 `ARK_I2_NATIVE_OPENSPEC` 指向实跑的可执行文件。基线及修复提交分别实跑 `openspec validate pretest-quality-closeout --type change --strict --json --no-interactive` 和 `openspec validate --all --strict --json --no-interactive`。基线目标退出 1（上述两个遗漏场景诊断），全仓 **10/11**、退出 1；修复提交目标 **1/1**、全仓 **11/11**，均退出 0。其余十个目标的结论与诊断逐条相同。两树的当前 Toolkit strict **1/1**、既有归档任务检查 **10/10**，及 `python3 tools/build_native.py --check` 均退出 0。基线原始命令、输出与 Git 恢复点在 Library `kit-pretest-structural-baseline.zip`，ID `libfile_fde3_f-3188e61b6ea8819195269f1d076de77b_e4612d552810819199b55b040f849b3a`，SHA-256 `2cc55c61717328f78c8196054ca8dbb6fedc0557a8129a990161089516278fc0`。
+在 Linux x86_64、Python 3.12.14 和 Node 24.22.3 上，先核对原生 OpenSpec 2.0.0，再显式设定 `ARK_I2_NATIVE_OPENSPEC` 指向实跑的可执行文件。基线及修复提交分别实跑 `openspec validate pretest-quality-closeout --type change --strict --json --no-interactive` 和 `openspec validate --all --strict --json --no-interactive`。基线目标退出 1（上述两个遗漏场景诊断），全仓 **10/11**、退出 1；修复提交目标 **1/1**、全仓 **11/11**，均退出 0。其余十个目标的结论与诊断逐条相同。两树的当前 Toolkit strict **1/1**、既有归档任务检查 **10/10**，及 `python3 tools/build_native.py --check` 均退出 0。基线原始命令、输出与 Git 恢复点在非公开证据包 `kit-pretest-structural-baseline.zip`，SHA-256 `2cc55c61717328f78c8196054ca8dbb6fedc0557a8129a990161089516278fc0`。
 
-该 Change 继续活动，[四项未勾选任务](openspec/changes/pretest-quality-closeout/tasks.md)及[进行中的历史验证报告](openspec/changes/pretest-quality-closeout/verify-report.md)保持原样。需补两个接入输入的原始输出及具名独立审计与问题处置、固定旧发行的真实升级与回读证据，以及最终固定发行身份和成功发布检查。历史 [Actions run 44350402135](https://github.com/YoloJoel/agent-repo-kit/actions/runs/44350402135) 聚合为 `FAILURE`。已公开核对的安装 wheel、原生安装、vendored CLI 和合成仓双轮 OpenSpec 各保留原有范围。接入与审计的私有收据尚无公开可核证副本。历史证据矩阵在 Library `pretest-quality-closeout-public-evidence.md`，ID `libfile_fde3_f-272aa88a6bbc8191b2e8df638ac874ac_e4612d552810819199b55b040f849b3a`，SHA-256 `5f04aed7ff7c84fd53a8b2eb682ff14c77951e80fd94e1c612190a5ac750dd67`。
+该 Change 继续活动，[四项未勾选任务](openspec/changes/pretest-quality-closeout/tasks.md)及[进行中的历史验证报告](openspec/changes/pretest-quality-closeout/verify-report.md)保持原样。需补两个接入输入的原始输出及具名独立审计与问题处置、固定旧发行的真实升级与回读证据，以及最终固定发行身份和成功发布检查。历史 [Actions run 44350402135](https://github.com/YoloJoel/agent-repo-kit/actions/runs/44350402135) 聚合为 `FAILURE`。已公开核对的安装 wheel、原生安装、vendored CLI 和合成仓双轮 OpenSpec 各保留原有范围。接入与审计的私有收据尚无公开可核证副本。历史证据矩阵在非公开证据包 `pretest-quality-closeout-public-evidence.md`，SHA-256 `5f04aed7ff7c84fd53a8b2eb682ff14c77951e80fd94e1c612190a5ac750dd67`。
 
 两份 #18 原始 CI ZIP 已按 GitHub 摘要回读。[历史 CI 证据索引](docs/evidence/pretest-historical-ci.md)记录同一合成仓两轮原生 OpenSpec 命令、运行 ID 与行为探针红绿。四项历史任务继续开放。
 
@@ -182,7 +191,7 @@ I5 已留存 Linux Skill/wheel 安装升级、绝对和相对预算、缺源、�
 
 **原生 ADR 结构诊断（#86 已合入，2026-11-28）。** [PR #86](https://github.com/YoloJoel/agent-repo-kit/pull/86) 已合入 `main@83a3d3c5bc0e528efa0f4b88eee72570adf491d3`。[归档 Change](openspec/changes/archive/2026-11-28-explain-native-adr-structure-blocker/proposal.md) 的设计提交 `a90a32016bf55904f1cc6b8b90ec94bc21f6bbc1` 以 #85 合并树为基线。产品提交 `240ceb4a3e94b3eb8259951e85f24335cc14b123` 为原 `adr-structure` 补充项目相对路径、按既有顺序排列的实际缺失标题和操作指引。可编辑草稿经项目 ADR 评审补齐。Accepted 原件交项目 ADR 负责人核对并保全。扫描、区分大小写的字面匹配、严重性、退出码和业务门禁沿用原规则，短格式仍受四标题门禁约束。
 
-两条回归在设计树上因缺少 `path` 失败。此前独立安装复验在 Linux x86_64、Python 3.12.14 上通过实际 wheel、隔离安装的 Skill 助手、vendored CLI 和无缓存检出比较了修复前后 **102** 个阶段。短 ADR 的 wheel 脚手架 PASS/0，Skill 健康和 vendored 检查 FAIL/1。确认共用需求映射后，正常四标题 ADR 结构 PASS/0。Accepted 原件及原生 Spec、配置逐字保留。两种入口的实跑业务断言均为 PASS/0、FAIL/1、恢复 PASS/0。缺状态、编号重复、悬空或自指继任、Accepted 正文保护仍执行，合法继任保留旧短 ADR 的结构失败。精确双 wheel、完整 Skill、含 run ID 的原始命令和无远端复跑脚本见 Library `libfile_fde3_f-233a3b721abc8191acf27c267fd1b26e_e4612d552810819199b55b040f849b3a`，SHA-256 `1dfae0b1dc2ba85209763c097983a29f15e398dc9417c06e4dc880800f91e067`。验收范围见[测试计划](openspec/changes/archive/2026-11-28-explain-native-adr-structure-blocker/test-plan.md)。
+两条回归在设计树上因缺少 `path` 失败。此前独立安装复验在 Linux x86_64、Python 3.12.14 上通过实际 wheel、隔离安装的 Skill 助手、vendored CLI 和无缓存检出比较了修复前后 **102** 个阶段。短 ADR 的 wheel 脚手架 PASS/0，Skill 健康和 vendored 检查 FAIL/1。确认共用需求映射后，正常四标题 ADR 结构 PASS/0。Accepted 原件及原生 Spec、配置逐字保留。两种入口的实跑业务断言均为 PASS/0、FAIL/1、恢复 PASS/0。缺状态、编号重复、悬空或自指继任、Accepted 正文保护仍执行，合法继任保留旧短 ADR 的结构失败。精确双 wheel、完整 Skill、含 run ID 的原始命令和无远端复跑脚本仅留于非公开验收记录；SHA-256 `1dfae0b1dc2ba85209763c097983a29f15e398dc9417c06e4dc880800f91e067`。验收范围见[测试计划](openspec/changes/archive/2026-11-28-explain-native-adr-structure-blocker/test-plan.md)。
 
 两组安装端从无缓存 Git 检出用真实 `ark check --base` 验证受评审的测试专用变更。四标题组的业务 worker 实跑 FAIL/1 后恢复 PASS/0，每次一个 worker。短 ADR 组仍在结构阶段 FAIL/1，两个对照均执行零个业务 worker。项目自声明规则保留原判定。安装证据和产品 bundle 已从 Library 回读，并在恢复树离线重建两端 wheel 和复跑对照。
 
@@ -374,4 +383,4 @@ Darwin 同一匿名管道的两端可返回不同 inode，候选仅检查描述�
 
 **I5 受管 stdio 观测候选。** 在 #134 之后补上 [Darwin 观测接口](tools/i5_macos/darwin_stdio.py)，复用现行计划和本臂输入门禁。对受管端仍持有的直接子进程，在固定文件校验前后核对本臂身份、创建时间、可执行路径和两对互为 peer 的管道。R2 保留这些观测并省略计划归属。命令行只提供当前进程自己的管道能力检查，不接收任意 PID、描述符或启动命令。它不接通现有一键入口的启动门禁。后续仍需获准的独立实验身份、私有可写路径和可现场复核的生效路径及出站隔离；进程映像绑定、原始 trace 和正式结果继续单列。正式 I4/I5 为 `NOT_RUN`，发布判定为 `FAIL_DO_NOT_PROMOTE`。
 
-**Claude Marketplace rc.14 评估入口（2026-12-21）。** 维护者授权将私有仓库的 Marketplace pin 从 `0.4.0-rc.13@ed21df0` 切到评估标签 `v0.4.0-rc.14` 对应的 `05003cfe3602174f5a54d246222e222396d4fbea`，供 Windows 本地更新与手动验证。仅变更分发索引、安装校验取值和说明，不改标签、Release、运行内核或业务仓。云端 Linux（Python 3.12.16）核对清单、内核摘要，实跑初始化及 `rc.13` → `rc.14` 升级；本地校验脚本接受正确 pin、拒绝错误版本和提交，未运行 GitHub Actions。Windows Claude Code 实机及正式 I4/I5 保持 `NOT_RUN`，生产资格仍为 `FAIL_DO_NOT_PROMOTE`。
+**Claude Marketplace rc.14 评估入口（2026-12-21）。** 维护者授权将 Marketplace pin 从 `0.4.0-rc.13@ed21df0` 切到评估标签 `v0.4.0-rc.14` 对应的 `05003cfe3602174f5a54d246222e222396d4fbea`，供 Windows 本地更新与手动验证。仅变更分发索引、安装校验取值和说明，不改标签、Release、运行内核或业务仓。云端 Linux（Python 3.12.16）核对清单、内核摘要，实跑初始化及 `rc.13` → `rc.14` 升级；本地校验脚本接受正确 pin、拒绝错误版本和提交，未运行 GitHub Actions。Windows Claude Code 实机及正式 I4/I5 保持 `NOT_RUN`，生产资格仍为 `FAIL_DO_NOT_PROMOTE`。
