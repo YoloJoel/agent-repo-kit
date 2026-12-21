@@ -4,7 +4,7 @@
 
 ---
 
-维护本仓库的 ChatGPT Work 对话从 [HANDOVER.md](HANDOVER.md) 接手；其中有当前迭代、开放工作和下一步。业务仓安装方式见本页「快速开始」。
+当前公开评估版为 [`v0.4.0-rc.14`](https://github.com/YoloJoel/agent-repo-kit/releases/tag/v0.4.0-rc.14)。Claude Marketplace 已指向同一评估版本。评估轮次已收尾，不代表生产验收通过；详见[维护交接](HANDOVER.md)和[质量状态](docs/quality-status.md)。
 
 ## 为什么需要 agent-repo-kit
 
@@ -63,7 +63,7 @@ flowchart LR
 <details>
 <summary>已有安装升级与主线能力自检命令</summary>
 
-更新 Marketplace 索引与已安装插件（须有私有仓库的 Git 访问权限）：
+仓库已公开，无需私库访问权限。已安装旧版时，先更新 Marketplace 索引，再更新插件：
 
 ```bash
 claude plugin marketplace update agent-repo-kit
@@ -71,7 +71,7 @@ claude plugin update agent-repo-kit@agent-repo-kit
 claude plugin list --json
 ```
 
-核对插件显示版本和 [.claude-plugin/marketplace.json](.claude-plugin/marketplace.json) 的固定提交后开启新会话或执行 `/reload-plugins`（若旧版 CLI 需指定原安装范围，请追加 `--scope project` 或 `--scope local`）。更新插件缓存不会自动覆盖业务仓内 `hack/ai/ark.py`，随后在业务仓调用 `initialize-repo` 显式升级即可保留人工内容、Spec、ID 与历史。
+核对插件版本为 `0.4.0-rc.14`，固定源码提交见 [.claude-plugin/marketplace.json](.claude-plugin/marketplace.json)。如按项目或本地范围安装，在 `claude plugin update` 上补相应的 `--scope project` 或 `--scope local`。更新后开启新会话或执行 `/reload-plugins`。插件更新不会覆盖业务仓里的 `hack/ai/ark.py`；如需升级该副本，在业务仓另行调用 `initialize-repo` 执行显式升级。
 
 复测主线能力时，从要验证的 Git 提交安装 Skill，或在隔离业务副本调用该提交的初始化助手。已接入的副本使用该助手的 `--upgrade`。核对消费端 `hack/ai/ark.py` 的 SHA-256 后运行：
 
@@ -132,12 +132,13 @@ python hack/ai/ark.py check --base <提交或分支>
 
 | 渠道 / 基线 | 当前状态 | 说明与边界 |
 | --- | --- | --- |
-| **Claude Marketplace** | 私有仓库的索引固定在 `0.4.0-rc.14` 评估版（[`05003cf`](.claude-plugin/marketplace.json)） | [历史 Ubuntu 安装任务](https://github.com/YoloJoel/agent-repo-kit/actions/runs/45112299128/job/137487160053)验证了当时的 `rc.13` pin；不覆盖当前 `rc.14`。隔离 Linux 客户端另从临时 Marketplace 索引安装主线候选 `a8e41f3` 并核对缓存。该轮模型会话未运行。[宿主证据](docs/evidence/i5-claude-marketplace-install.json) |
+| **Claude Marketplace** | [公开索引](.claude-plugin/marketplace.json)固定 `0.4.0-rc.14`（源码 `05003cf`） | [#136](https://github.com/YoloJoel/agent-repo-kit/pull/136) 已切换。云端 Linux 已验证固定版本的初始化及 `rc.13` → `rc.14` 升级；Windows Claude Code 尚未实机验证。历史 `rc.13` 宿主结果见[证据](docs/evidence/i5-claude-marketplace-install.json)，不计作当前版本的宿主验收。 |
+| **GitHub 评估预发布** | [`v0.4.0-rc.14`](https://github.com/YoloJoel/agent-repo-kit/releases/tag/v0.4.0-rc.14) 仅发布标签源码 | Linux 全量 673/673；Mac 公开夹具 I4/I5 为 `SIM_PASS`，正式 I4/I5 未执行，本轮不再安排。 |
 | **已接入业务仓** | 以仓内 `hack/ai/ark.py` 为准 | 版本字符串相同的内核也可能来自不同提交。按实际文件计算 SHA-256，显式升级后复核。 |
 | **主线实现** | `optimize-performance` 和普通 Change 的性能约束已合入 | Linux 的实际 Skill 和 wheel 安装已实跑固定旧版升级、绝对预算、相对配对和缺源控制。[#73 绝对预算](docs/evidence/i5-marketplace-upgrade.json) · [#74 相对预算与缺源](docs/evidence/i5-marketplace-relative.json) |
 | **生成质量门禁** | **`FAIL_DO_NOT_PROMOTE`** | 外部 `schedule` 24 题的两份冻结裁定为 `23/24 FAIL`；已启封的 `circuitbreaker` 两份为 `23/24 PASS`、`24/24 PASS`。原 `schedule` 双副本 ≥121/134、内网模型与模块 M 各按独立口径验收。 |
 
-实测范围、原始证据与未验项目见[当前能力与质量状态](docs/quality-status.md)、[质量评测协议](docs/evaluation.md)和[兼容范围](docs/compatibility.md)。后续实施按[已批准的迭代设计](docs/iterations/engineering-evolution.md)执行。
+实测范围、原始证据与未验项目见[当前能力与质量状态](docs/quality-status.md)、[质量评测协议](docs/evaluation.md)和[兼容范围](docs/compatibility.md)。历史范围和退出条件见[迭代设计](docs/iterations/engineering-evolution.md)。
 
 ---
 
@@ -154,4 +155,4 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python -m unittest discover -s tests -v
 
 - **使用与设计**：[接入指南](docs/getting-started.md) · [当前实现架构](docs/architecture.md) · [目标架构](docs/target-architecture.md) · [CLI 参考](docs/cli.md) · [本地运行与 Hook](docs/local-operation.md)
 - **验收与演进**：[实仓对标与最终验收](docs/acceptance.md) · [支持状态](docs/compatibility.md) · [历史路线图](docs/roadmap.md) · [Changelog](CHANGELOG.md)
-- **Work 研发交接**：[HANDOVER.md](HANDOVER.md) · [已批准的迭代设计](docs/iterations/engineering-evolution.md)
+- **维护交接**：[HANDOVER.md](HANDOVER.md) · [已批准的迭代设计](docs/iterations/engineering-evolution.md)

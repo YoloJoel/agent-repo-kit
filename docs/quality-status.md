@@ -1,8 +1,8 @@
 # 当前能力、修复进度与产品资格
 
-Claude Marketplace 索引固定为 `0.4.0-rc.14` 评估版（提交 `05003cfe3602174f5a54d246222e222396d4fbea`）。仓库为私有，需有访问权限。本次仅更新安装渠道，不改变正式验收与生产资格。主线具有后续回读、分能力接续、可执行反例、`decision_hazards`、`challenge-packet`、`behavior-compile` 与 178 行精简生成主路径改进，复测时记录所用提交与内核哈希。安装渠道和能力自检见 [README](../README.md)。
-rc.3 的真实消费者验收已经完成：只能作为明确子集的部分行为参考，未达到全范围静态行为基线目标。
-当前主线仍待同范围复验，工程检查与开发样本不能替代消费者复验。
+当前公开 [Claude Marketplace 索引](../.claude-plugin/marketplace.json)固定到 `0.4.0-rc.14` 评估版（`05003cfe3602174f5a54d246222e222396d4fbea`），与 [GitHub 源码预发布](https://github.com/YoloJoel/agent-repo-kit/releases/tag/v0.4.0-rc.14)为同一评估版本。Linux 候选全量 **673/673**，Mac 公开夹具 I4/I5 为 `SIM_PASS`。本轮评估已收尾；Windows Claude Code 手动验证尚未执行，正式 I4/I5 本轮不再安排，保留 `NOT_RUN`。生产推广仍为 `FAIL_DO_NOT_PROMOTE`。
+
+主线具有后续回读、分能力接续、可执行反例、`decision_hazards`、`challenge-packet`、`behavior-compile` 与精简生成主路径。安装与自检见 [README](../README.md)。rc.3 的真实消费者验收仅可作为明确子集的部分行为参考；评估收尾不表示主线已通过同范围消费者复验。
 [I0 资格索引](iterations/i0-evaluation-baseline.md)记录 Marketplace、主线与实际消费者内核的识别方式，以及原 `schedule` 134 项、外部 24 题、工程任务、宿主和发布的证据来源。
 本页记录产品能力及其验证范围。研发接力进度见 [HANDOVER.md](../HANDOVER.md)。旧 roadmap、acceptance 和迭代报告保留各自的历史范围。
 
