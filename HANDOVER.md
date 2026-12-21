@@ -374,4 +374,4 @@ Darwin 同一匿名管道的两端可返回不同 inode，候选仅检查描述�
 
 **I5 受管 stdio 观测候选。** 在 #134 之后补上 [Darwin 观测接口](tools/i5_macos/darwin_stdio.py)，复用现行计划和本臂输入门禁。对受管端仍持有的直接子进程，在固定文件校验前后核对本臂身份、创建时间、可执行路径和两对互为 peer 的管道。R2 保留这些观测并省略计划归属。命令行只提供当前进程自己的管道能力检查，不接收任意 PID、描述符或启动命令。它不接通现有一键入口的启动门禁。后续仍需获准的独立实验身份、私有可写路径和可现场复核的生效路径及出站隔离；进程映像绑定、原始 trace 和正式结果继续单列。正式 I4/I5 为 `NOT_RUN`，发布判定为 `FAIL_DO_NOT_PROMOTE`。
 
-**Claude Marketplace rc.14 评估入口（2026-12-21）。** 维护者授权将私有仓库的 Marketplace pin 从 `0.4.0-rc.13@ed21df0` 切到评估标签 `v0.4.0-rc.14` 对应的 `05003cfe3602174f5a54d246222e222396d4fbea`，供 Windows 本地更新与手动验证。仅变更分发索引和说明，不改标签、Release、运行内核或业务仓。Windows Claude Code 实机及正式 I4/I5 保持 `NOT_RUN`，生产资格仍为 `FAIL_DO_NOT_PROMOTE`。
+**Claude Marketplace rc.14 评估入口（2026-12-21）。** 维护者授权将私有仓库的 Marketplace pin 从 `0.4.0-rc.13@ed21df0` 切到评估标签 `v0.4.0-rc.14` 对应的 `05003cfe3602174f5a54d246222e222396d4fbea`，供 Windows 本地更新与手动验证。仅变更分发索引、安装校验取值和说明，不改标签、Release、运行内核或业务仓。云端 Linux（Python 3.12.16）核对清单、内核摘要，实跑初始化及 `rc.13` → `rc.14` 升级；本地校验脚本接受正确 pin、拒绝错误版本和提交，未运行 GitHub Actions。Windows Claude Code 实机及正式 I4/I5 保持 `NOT_RUN`，生产资格仍为 `FAIL_DO_NOT_PROMOTE`。
