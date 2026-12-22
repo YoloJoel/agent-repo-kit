@@ -855,6 +855,12 @@ interruptions and keep lost or blocked capabilities visible.
 - THEN `baseline behavior-tasks finish --stage challenge` SHALL fail unless a fresh, frozen `baseline verify --counterexamples` run has recorded `PASS` for those probes against the current policy, capability sources, and mapped test files
 - AND mutating the mapped test or source bytes SHALL reopen the `challenge` stage while leaving unrelated capabilities unaffected
 
+#### Scenario: A resumed L2 queue still has unfinished capabilities
+- WHEN a reviewed frozen generation queue exists and its current drafts are not complete
+- THEN baseline next SHALL prioritize the next available capability stage or report the concrete wait or blocker without changing the queue
+- AND full readback and successful onboarding closure SHALL NOT be admitted until the queue is current and complete
+- AND an explicitly partial readback SHALL remain diagnostic rather than attest whole-scope completion
+
 ### Requirement: Bounded behavior work packets preserve unresolved obligations
 
 Verification: automated

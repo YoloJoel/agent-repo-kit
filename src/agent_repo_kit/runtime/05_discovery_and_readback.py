@@ -1159,6 +1159,10 @@ def readback_open(root, p, identity, document, reviewer, mode="same-agent-separa
         raise KitError("Reader questions need unique IDs")
     if mode not in {"same-agent-separate-pass", "separate-context-attested"}:
         raise KitError("Declare the actual review mode; separate contexts are attested, not filesystem isolation")
+    generation = generation_admission(root, p)
+    unfinished_l2 = generation is not None and generation["status"] != "DRAFTS_COMPLETE"
+    if unfinished_l2 and not allow_partial:
+        raise KitError("The frozen L2 queue is incomplete; continue baseline behavior-tasks status or use --allow-partial for scoped diagnostics")
     missing = readback_missing_questions(readback_source_questions(root, p), questions)
     if missing and not allow_partial:
         raise KitError("Unasked recorded source-case stimuli; use readback-questions to copy them exactly, or --allow-partial for a deliberately incomplete round")
@@ -1178,7 +1182,8 @@ def readback_open(root, p, identity, document, reviewer, mode="same-agent-separa
             "Derive their values from the frozen Specs. If a deciding premise is missing, answer ambiguous.")
     record = {"schema_version": 2, "id": identity, "created_at": now(), "examiner": reviewer,
               "mode": mode, "specs": spec_hashes(root, p), "sources": capability_sources(root, p),
-              "reader_sha256": digest(dump(reader).encode()), "partial_round": bool(missing), "unasked_source_stimuli": missing}
+              "reader_sha256": digest(dump(reader).encode()), "partial_round": bool(missing) or unfinished_l2, "l2_incomplete_at_open": unfinished_l2,
+              "unasked_source_stimuli": missing}
     base = directory.relative_to(root).as_posix()
     transact(root, {base + "/open.json": dump(record), base + "/reader.json": dump(reader),
                     ".ai/readback-active.json": dump({"id": identity})})
@@ -1280,6 +1285,9 @@ def readback_status(root, p, identity=None):
             missing = sorted((Counter(missing) | Counter(current_missing)).elements())
         except (KitError, OSError, ValueError, TypeError, KeyError) as exc:
             findings.append({"status": "PENDING", "code": "readback-source-map-stale", "message": str(exc)})
+        if opened.get("l2_incomplete_at_open"):
+            findings.append({"status": "PENDING", "code": "readback-partial-l2",
+                             "message": "This diagnostic predates L2 completion; open a new full round after the queue drains."})
         if missing:
             findings.append({"status": "PENDING", "code": "readback-unasked-source-cases", "stimuli": missing,
                              "message": "The active round must ask all recorded source-case stimuli, not only the author's favorable cases."})

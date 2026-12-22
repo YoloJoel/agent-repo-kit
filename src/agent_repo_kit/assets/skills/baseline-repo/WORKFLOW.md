@@ -11,25 +11,55 @@ Preserve accepted native Specs, IDs, human documents, decisions, and dirty files
 
 ## 1. L1 Whole-Scope Breadth Map
 
+Before dispatch, distinguish whole-repository work from an explicit narrower request.
+Only whole-repository work may use whole-queue dispatch and reach Step 4. For a narrower
+request, use the existing map/queue, select only authorized in-scope rows and report
+scoped evidence and out-of-scope gaps. Do not replace or shrink the frozen denominator.
+
 1. Run `ark baseline inventory` and `ark baseline discover`.
 2. Inspect all in-scope source roots across the 7 responsibility groups (`api/messages`, `configuration/lifecycle`, `computation/storage`, `upgrade/background`, `operations`, `observability`, `build`).
-3. Record `<baseline>/capability-map.json` via `ark baseline coverage-record --document <map> --reviewer <id>` and freeze the denominator with `ark baseline behavior-tasks open`.
+3. On a fresh run, record `<baseline>/capability-map.json` via `ark baseline coverage-record --document <map> --reviewer <id>` and freeze the denominator with `ark baseline behavior-tasks open`. For an existing queue, resume at Step 2; do not redo L1 or reopen the denominator as a routine step. Review genuine scope drift explicitly before extending the queue.
    *L1 + `entry refresh` + confirmed `policy.checks` enables daily local checks immediately; L2 advances per capability while remaining scope stays honestly `PARTIAL`/`PENDING`.*
 
 ## 2. L2 Capability Source Pass, Self-Contained Spec & `behavior-compile`
 
-For the next capability in `ark baseline behavior-tasks status`:
-1. Start the `source` stage (`ark baseline behavior-tasks start --capability <ID> --stage source`) and run `ark baseline work-packet --capability <ID>`.
-2. Inspect `context.decision_hazards` and omitted callers/consumers using the five checks in `references/authoring-core.md`. When a local runner can disambiguate a subtle branch, run a safe read-only check/probe rather than guessing.
-3. Write self-contained `openspec/specs/<ID>/spec.md` (passing the self-containment gate in `references/authoring-core.md`) and compact `draft-<ID>.json`, then run `ark baseline behavior-compile --draft <draft> --write` (never hand-write SHA-256 scenario hashes or duplicate `evidence_catalog` blocks).
-4. Finish `source` (`ark baseline behavior-tasks finish --capability <ID> --stage source`), then record `spec` (`start --stage spec` → `finish --stage spec`).
+Use `ark baseline behavior-tasks status` as the L2 dispatch authority. For whole-repository
+work, use `next` as the exact capability and stage, and repeat until `DRAFTS_COMPLETE`.
+For narrower work, select eligible `pending`/`stale` stages from authorized rows in
+`tasks`; skip out-of-scope `next` and never start or resume an out-of-scope attempt.
+Start the selected stage with `ark baseline behavior-tasks start --capability <ID> --stage <stage>`.
+Save the work, finish with the returned `--attempt` token, then refresh the queue.
+A batch boundary does not stop remaining authorized work.
 
-## 3. Draft Challenge (`challenge-packet`) & Pre-Freeze Counterexample Run
+- **source:** Run `ark baseline work-packet --capability <ID>`. Inspect decision hazards
+  and callers/consumers using `references/authoring-core.md`. Persist owned draft units
+  (trigger, deciding condition, outcome, evidence anchors) in the existing reviewed behavior
+  inventory, or `<baseline>/behavior-inventory.json` if no inventory is registered. Preserve
+  native paths, unrelated rows and stable IDs. Record contrasting business `source_cases` in
+  the existing reviewed capability map and re-register changed map evidence with
+  `coverage-record --document <map> --reviewer <id>`. Do not reopen the queue or run global
+  readback/audit merely to save stage outputs. Run a safe read-only probe where useful.
+- **spec:** Write the self-contained current Spec and compact `draft-<ID>.json`. Run
+  `ark baseline behavior-compile --draft <draft> --write`; do not hand-write scenario hashes
+  or duplicate evidence catalogs. If authoring or later repairs invalidate an earlier stage,
+  use the queue's first stale stage instead of forcing completion.
 
-1. Start `challenge` and generate one self-contained review packet:
-   `ark baseline challenge-packet --capability <ID> --output .ai/runtime/challenge-<ID>.json`
-2. Pass **only** that file to a fresh challenger context when available (otherwise perform a separate source pass and disclose `same-agent-separate-pass`). Fix supported contradictions or missing conditions in `spec.md` and `draft-<ID>.json`, then re-run `behavior-compile --write`.
-3. If `policy.checks` has an available automated runner, run `ark baseline counterexamples` and `ark baseline verify --counterexamples` now before finishing `challenge` (retaining missing/skipped cases as `NOT_RUN`).
+## 3. Per-Capability Challenge and L2 Exit
+
+- **challenge:** Run `ark baseline challenge-packet --capability <ID> --output .ai/runtime/challenge-<ID>.json`.
+  Give only that packet to a fresh challenger when available, otherwise disclose
+  `same-agent-separate-pass`. Fix proven defects and recompile. Where mapped automated
+  probes are available, run `ark baseline counterexamples` and
+  `ark baseline verify --counterexamples` before finishing; missing runs remain `NOT_RUN`.
+- A blocked or running capability does not stop unrelated `next` work. When no work is
+  offered, resolve concrete blockers or wait for active workers. Resume a confirmed stopped
+  worker with `behavior-tasks resume --capability <ID> --stage <stage> --attempt <old-token>`;
+  keep its replacement token. If scope drift needs reconciliation, retain the frozen rows
+  and record the actual map review before extending them.
+- For whole-repository work, enter Step 4 only on fresh `DRAFTS_COMPLETE`. An empty `next`, a finished batch, or a
+  local readback is not readiness. Before then leave global closure pending, and if
+  genuinely blocked, report the next item and blocker from the existing queue. An explicit
+  partial readback may support diagnostics, not whole-scope closure.
 
 ## 4. Views, Blind Readback & Two-Pass Audit Closure
 

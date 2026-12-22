@@ -3647,6 +3647,10 @@ def readback_open(root, p, identity, document, reviewer, mode="same-agent-separa
         raise KitError("Reader questions need unique IDs")
     if mode not in {"same-agent-separate-pass", "separate-context-attested"}:
         raise KitError("Declare the actual review mode; separate contexts are attested, not filesystem isolation")
+    generation = generation_admission(root, p)
+    unfinished_l2 = generation is not None and generation["status"] != "DRAFTS_COMPLETE"
+    if unfinished_l2 and not allow_partial:
+        raise KitError("The frozen L2 queue is incomplete; continue baseline behavior-tasks status or use --allow-partial for scoped diagnostics")
     missing = readback_missing_questions(readback_source_questions(root, p), questions)
     if missing and not allow_partial:
         raise KitError("Unasked recorded source-case stimuli; use readback-questions to copy them exactly, or --allow-partial for a deliberately incomplete round")
@@ -3666,7 +3670,8 @@ def readback_open(root, p, identity, document, reviewer, mode="same-agent-separa
             "Derive their values from the frozen Specs. If a deciding premise is missing, answer ambiguous.")
     record = {"schema_version": 2, "id": identity, "created_at": now(), "examiner": reviewer,
               "mode": mode, "specs": spec_hashes(root, p), "sources": capability_sources(root, p),
-              "reader_sha256": digest(dump(reader).encode()), "partial_round": bool(missing), "unasked_source_stimuli": missing}
+              "reader_sha256": digest(dump(reader).encode()), "partial_round": bool(missing) or unfinished_l2, "l2_incomplete_at_open": unfinished_l2,
+              "unasked_source_stimuli": missing}
     base = directory.relative_to(root).as_posix()
     transact(root, {base + "/open.json": dump(record), base + "/reader.json": dump(reader),
                     ".ai/readback-active.json": dump({"id": identity})})
@@ -3768,6 +3773,9 @@ def readback_status(root, p, identity=None):
             missing = sorted((Counter(missing) | Counter(current_missing)).elements())
         except (KitError, OSError, ValueError, TypeError, KeyError) as exc:
             findings.append({"status": "PENDING", "code": "readback-source-map-stale", "message": str(exc)})
+        if opened.get("l2_incomplete_at_open"):
+            findings.append({"status": "PENDING", "code": "readback-partial-l2",
+                             "message": "This diagnostic predates L2 completion; open a new full round after the queue drains."})
         if missing:
             findings.append({"status": "PENDING", "code": "readback-unasked-source-cases", "stimuli": missing,
                              "message": "The active round must ask all recorded source-case stimuli, not only the author's favorable cases."})
@@ -4783,6 +4791,7 @@ def source_case_status(root, p, map_record, coverage, behaviors):
 
 def onboarding_inputs(root, p):
     paths = {POLICY, MANIFEST, "AGENTS.md", ".ai/project-entry.json", ".ai/project-entry-review.json", ".ai/capability-coverage-review.json", ".ai/openspec-review.json", "openspec/config.yaml", p["paths"]["baseline"] + "/README.md", p["paths"]["baseline"] + "/knowledge.json", p["paths"]["baseline"] + "/audits.json"}
+    paths.add(GENERATION_TASKS)
     paths.update(capability_sources(root, p))
     coverage_recorded = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
     if coverage_recorded:
@@ -4891,6 +4900,10 @@ def onboarding_status(root, p, record=False):
     overall_findings.extend(discovery["findings"])
     readback = readback_status(root, p)
     overall_findings.extend(readback["findings"])
+    generation = generation_admission(root, p)
+    if generation is not None and generation["status"] != "DRAFTS_COMPLETE":
+        overall_findings.append({"status": "PENDING", "code": "onboarding-l2-incomplete",
+                                 "message": generation["reason"] + " Global closure remains pending; inspect baseline behavior-tasks status."})
     overall_findings = list({dump(item): item for item in overall_findings}.values())
     result = {"status": overall(overall_findings, []), "completion": "COMPLETE_DECLARED" if not overall_findings else "PARTIAL", "source_cases": source_cases,
             "discovery": discovery, "readback": readback, "entry_status": entry["status"], "configuration_status": overall(configuration, []), "coverage": coverage, "behavior_review": behaviors, "specification_status": specs["specification_status"],
@@ -4900,6 +4913,8 @@ def onboarding_status(root, p, record=False):
             "verification_gaps": {"missing_mapping_count": len(verification), "missing_mapping_by_spec": {path: sum(item.get("path") == path for item in verification) for path in sorted({item.get("path", "") for item in verification})}},
             "structure_rechecked": True, "behavior_verification": "NOT_ASSESSED",
             "meaning": "Current declared onboarding quality and coverage, not zero defects or runtime verification. init-report.json is a historical setup snapshot."}
+    if generation is not None:
+        result["generation"] = generation
     return finish_onboarding(root, p, result, record, initial_inputs)
 
 
@@ -6842,6 +6857,30 @@ def generation_tasks(root, p, action="status", capability=None, stage=None, atte
             "running": running, "meaning": "Stage receipts track authoring and wall time. Audit, readback and executed verification remain separate."}
 
 
+def generation_admission(root, p):
+    """Summarize an existing queue for whole-scope closure, without writing it."""
+    if not safe(root, GENERATION_TASKS).exists():
+        return None  # Existing installations may predate the optional authoring ledger.
+    try:
+        queue = generation_tasks(root, p)
+    except (KitError, OSError, KeyError, ValueError, TypeError, AttributeError, IndexError) as exc:
+        return {"status": "PENDING", "next": None, "running": [], "scope": {},
+                "reason": f"Cannot read or revalidate the existing L2 queue: {exc}"}
+    result = {key: queue[key] for key in ("status", "denominator", "complete", "excluded", "next", "running", "scope")}
+    result["blocked"] = [{"capability": row["capability"], "reason": row["reason"]}
+                         for row in queue["tasks"] if row["state"] == "blocked"]
+    if any(value for key, value in queue["scope"].items() if key != "map_current") or not queue["scope"]["map_current"]:
+        result["reason"] = "Review the changed capability map and production scope explicitly; preserve the frozen queue."
+    elif queue["next"]:
+        result["reason"] = "Continue the next available frozen capability stage."
+    elif queue["running"]:
+        result["reason"] = ("Waiting for active attempts and unresolved blocked capabilities." if result["blocked"]
+                            else "Waiting for active attempts; resume only a confirmed interrupted attempt.")
+    elif queue["status"] != "DRAFTS_COMPLETE":
+        result["reason"] = "Resolve blocked capabilities without discarding frozen evidence."
+    return result
+
+
 def baseline_next(root, p, record=False, compact=False):
     """Derive recoverable work from existing authorities; do not create another ledger."""
     report = onboarding_status(root, p)
@@ -6856,14 +6895,23 @@ def baseline_next(root, p, record=False, compact=False):
     ]
     tasks, assigned = [], set()
     for stage, prefixes, action in stages:
-        selected = [item for item in report.get("findings", []) if item.get("code", "").startswith(prefixes) and dump(item) not in assigned]
+        selected = [item for item in report.get("findings", []) if item.get("code", "").startswith(prefixes) and item["code"] != "onboarding-l2-incomplete" and dump(item) not in assigned]
         if selected:
             tasks.append({"stage": stage, "action": action, "findings": selected})
             assigned.update(dump(item) for item in selected)
-    others = [item for item in report.get("findings", []) if dump(item) not in assigned]
+    others = [item for item in report.get("findings", []) if dump(item) not in assigned
+              and item.get("code") != "onboarding-l2-incomplete"]
     if others: tasks.append({"stage": "reconcile", "action": "Resolve the remaining concrete findings, retaining unavailable evidence as pending.", "findings": others})
     # Keep verification debt visible after accessible discovery/authoring work.
     tasks.sort(key=lambda task: task["stage"] == "verification")
+    generation = report.get("generation")
+    l2_pending = generation is not None and generation["status"] != "DRAFTS_COMPLETE"
+    if l2_pending:
+        tasks = [task for task in tasks if task["stage"] not in {"readback", "audit", "specify"}]
+        tasks.insert(0, {"stage": "l2-generation", "action": generation["reason"],
+                         "work": generation["next"], "running": generation["running"],
+                         "blocked_count": len(generation.get("blocked", [])),
+                         "findings": [item for item in report["findings"] if item["code"] == "onboarding-l2-incomplete"]})
     progress = None
     if record:
         path = safe(root, ".ai/runtime/onboarding-progress.json")
@@ -6875,7 +6923,7 @@ def baseline_next(root, p, record=False, compact=False):
                     "diagnostic": "Same inputs/findings observed repeatedly: finish a concrete source/evidence task or checkpoint the actual blocker; rerunning checks alone cannot advance work." if repeated >= 2 and tasks else None}
         atomic(path, dump(progress))
     if compact:
-        summaries = [{"stage": t["stage"], "action": t["action"], "finding_count": len(t["findings"])} for t in tasks]
+        summaries = [{"stage": t["stage"], "action": t["action"], "finding_count": len(t["findings"]), **({"work": t["work"], "running": t["running"], "blocked_count": t["blocked_count"]} if "work" in t else {})} for t in tasks]
         examples = [{k: (v[:300] + "…" if isinstance(v, str) and len(v) > 300 else v)
                      for k, v in item.items() if k in {"status", "code", "path", "unit", "candidate", "message"}}
                     for item in (tasks[0]["findings"][:5] if tasks else [])]

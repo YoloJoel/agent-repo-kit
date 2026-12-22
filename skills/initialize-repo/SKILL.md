@@ -45,10 +45,12 @@ reproducible environment evidence. Run `engineering-status`; readiness is not ex
 5. For existing code, continue with **baseline-repo**: establish the L1 whole-scope capability map
    (`coverage-record` + `behavior-tasks open`), then advance L2 per capability using
    `work-packet` (`decision_hazards`) → self-contained `spec.md` + `behavior-compile` →
-   `challenge-packet` + `verify --counterexamples` → frozen Spec-only `readback` → two-pass
-   `audit-record`. Keep the whole capability map as the completion denominator; never pass one
-   batch as whole-repository completion. Stop only for a real blocker, execution interruption, or
-   explicit user pause.
+   `challenge-packet` + `verify --counterexamples`. Reuse any existing queue on upgrade;
+   on a whole-repository request, keep consuming `behavior-tasks status` until
+   `DRAFTS_COMPLETE`, then perform separate frozen Spec-only readback and two-pass audit.
+   On an explicit narrower request, select only in-scope queued stages; do not drain work
+   outside that scope, change the frozen whole-repository denominator, or start whole-repository
+   closure. Continue authorized work until completion, a real blocker, interruption, or pause.
 6. For new code, keep historical baseline not applicable. Establish actual user goals
    and initial requirements/decisions; do not invent a product or architecture.
 7. Run vendored `python hack/ai/ark.py doctor` and `verify --phase structure`; use the

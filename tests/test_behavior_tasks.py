@@ -47,6 +47,118 @@ class BehaviorTaskTests(RepositoryCase):
         token = self.call('start', cap, stage)['attempt']
         return self.call('finish', cap, stage, token)
 
+    def test_partial_queue_routes_cli_before_global_closure(self):
+        self.setup_tasks()
+        for stage in ('source', 'spec', 'challenge'):
+            self.complete('alpha', stage)
+        next_cli = [*self.cli[:-1], 'next']
+        q = self.root / kit.GENERATION_TASKS
+        frozen = q.read_bytes()
+        for flags in ([], ['--compact']):
+            result = subprocess.run([*next_cli, *flags], capture_output=True, text=True)
+            report = json.loads(result.stdout)
+            self.assertEqual(report['next']['stage'], 'l2-generation')
+            self.assertEqual(report['next']['work'], {'capability': 'beta', 'stage': 'source'})
+            self.assertFalse(any(x['stage'] in ('readback', 'audit') for x in report['remaining_stages']))
+        report = kit.onboarding_status(self.root, self.p, record=True)
+        self.assertEqual(report['generation']['status'], 'PENDING')
+        self.assertIn('onboarding-l2-incomplete', {f['code'] for f in report['findings']})
+        self.assertEqual(q.read_bytes(), frozen)
+        for stage in ('source', 'spec', 'challenge'):
+            self.complete('beta', stage)
+        report = kit.onboarding_status(self.root, self.p)
+        self.assertEqual(report['generation']['status'], 'DRAFTS_COMPLETE')
+        self.assertNotIn('onboarding-l2-incomplete', {f['code'] for f in report['findings']})
+        self.assertIn('onboarding-final-check-stale', {f['code'] for f in report['findings']})
+
+    def test_large_frozen_queue_continues_past_completed_and_running_work(self):
+        self.setup_tasks()
+        third = dict(self.caps[0], id='gamma', purpose='Confirm another observable stage.')
+        extra = [dict(third, id=f'pending-{i:02}', purpose=f'Pending capability {i}.') for i in range(48)]
+        excluded = [dict(third, id=f'support-{i:02}', kind='supporting', status='excluded',
+                         reason=f'Synthetic supporting item {i} outside semantic scope.') for i in range(11)]
+        self.caps.extend([third, *extra, *excluded])
+        self.units.append(dict(self.units[1], id='OBS-gamma', capability='gamma',
+                               requirement='REQ-GAMMA-001'))
+        self.save_units()
+        spec_path = self.root / self.spec
+        spec_path.write_text(spec_path.read_text() + '### Requirement: REQ-GAMMA-001\n'
+                             'The operation SHALL return the observed value.\n'
+                             '#### Scenario: Empty input\n- WHEN input is absent\n- THEN return None\n')
+        map_path = 'docs/baseline/native-capabilities.json'
+        self.write(map_path, kit.dump({'capabilities': self.caps}))
+        kit.coverage_record(self.root, self.p, map_path, 'reviewed synthetic scope')
+        self.assertEqual(self.call('open')['denominator'], 62)
+        for cap in ('alpha', 'beta', 'gamma'):
+            for stage in ('source', 'spec', 'challenge'):
+                self.complete(cap, stage)
+        ticket = self.call('start', 'pending-00', 'source')['attempt']
+        q = self.root / kit.GENERATION_TASKS
+        frozen = q.read_bytes()
+        report = kit.baseline_next(self.root, self.p, compact=True)
+        self.assertEqual(report['next']['work'], {'capability': 'pending-01', 'stage': 'source'})
+        self.assertEqual(report['next']['running'][0]['attempt'], ticket)
+        summary = kit.generation_admission(self.root, self.p)
+        self.assertEqual((summary['denominator'], summary['complete'], summary['excluded']), (62, 3, 11))
+        self.assertEqual(q.read_bytes(), frozen)
+
+    def test_partial_readback_with_all_current_questions_stays_diagnostic(self):
+        self.setup_tasks()
+        questions = kit.readback_source_questions(self.root, self.p)
+        self.assertTrue(questions)
+        self.write('questions.json', kit.dump({'questions': questions}))
+        with self.assertRaisesRegex(kit.KitError, 'frozen L2 queue is incomplete'):
+            kit.readback_open(self.root, self.p, 'early', 'questions.json', 'examiner')
+        self.assertFalse((self.root / '.ai/readback-active.json').exists())
+        result = kit.readback_open(self.root, self.p, 'debug', 'questions.json', 'examiner', allow_partial=True)
+        opened = kit.read_json((self.root / result['reader']).with_name('open.json'))
+        self.assertTrue(opened['partial_round'])
+        self.assertFalse(opened['unasked_source_stimuli'])
+        self.assertIn('readback-partial-l2', {f['code'] for f in kit.readback_status(self.root, self.p)['findings']})
+
+    def test_fresh_author_persists_stage_outputs_before_next_cli_stage(self):
+        self.setup_tasks()
+        case = self.caps[0]['source_cases'].pop()
+        draft = self.units.pop(1)
+        self.save_units()
+        path = self.root / self.spec
+        alpha, beta = path.read_text().split('### Requirement: REQ-BETA-001')
+        path.write_text(alpha)
+        # Freeze an empty authored queue as a new setup would, before any stage output.
+        (self.root / kit.GENERATION_TASKS).unlink()
+        (self.root / '.ai/capability-coverage-review.json').unlink()  # reset only the fresh test setup
+        map_path = 'docs/baseline/native-capabilities.json'
+        def record_map():
+            self.write(map_path, kit.dump({'capabilities': self.caps}))
+            kit.coverage_record(self.root, self.p, map_path, 'reviewed source')
+        record_map()
+        self.call('open')
+        for stage in ('source', 'spec', 'challenge'):
+            self.complete('alpha', stage)
+        def stage_cli(action, stage, attempt=None):
+            args = [*self.cli, action, '--capability', 'beta', '--stage', stage]
+            if attempt:
+                args += ['--attempt', attempt]
+            return json.loads(subprocess.check_output(args, text=True))
+        initial = stage_cli('start', 'source')['attempt']
+        challenge = draft.pop('challenge')
+        self.units.append(draft)
+        self.save_units()
+        self.caps[0]['source_cases'].append(case)
+        record_map()
+        stage_cli('finish', 'source', initial)
+        self.assertEqual(self.call()['next'], {'capability': 'beta', 'stage': 'spec'})
+        spec = stage_cli('start', 'spec')['attempt']
+        path.write_text(alpha + '### Requirement: REQ-BETA-001' + beta)
+        stage_cli('finish', 'spec', spec)
+        self.assertEqual(self.call()['next'], {'capability': 'beta', 'stage': 'challenge'})
+        token = stage_cli('start', 'challenge')['attempt']
+        draft['challenge'] = challenge
+        self.save_units()
+        stage_cli('finish', 'challenge', token)
+        self.assertEqual(self.call()['status'], 'DRAFTS_COMPLETE')
+        self.assertFalse((self.root / '.ai/readback-active.json').exists())
+
     def test_killed_worker_other_capability_finishes_and_resume_keeps_current_stages(self):
         self.setup_tasks()
         spec_path = self.root / self.spec
