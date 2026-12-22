@@ -31,7 +31,7 @@ Start the selected stage with `ark baseline behavior-tasks start --capability <I
 Save the work, finish with the returned `--attempt` token, then refresh the queue.
 A batch boundary does not stop remaining authorized work.
 
-- **source:** Run `ark baseline work-packet --capability <ID>`. Inspect decision hazards
+- **source:** Run `ark baseline work-packet --capability <ID>`. Inspect `context.decision_hazards`
   and callers/consumers using `references/authoring-core.md`. Persist owned draft units
   (trigger, deciding condition, outcome, evidence anchors) in the existing reviewed behavior
   inventory, or `<baseline>/behavior-inventory.json` if no inventory is registered. Preserve
