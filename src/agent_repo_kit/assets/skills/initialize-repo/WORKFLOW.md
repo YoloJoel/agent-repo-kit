@@ -18,6 +18,8 @@ choose doc/specs versus OpenSpec. Honor an explicitly narrower user request.
 3. When invoked as an installed plugin/Skill, locate `scripts/initialize.py` relative to
    THIS SKILL.md and run it with an available Python 3.11+ interpreter and the target root.
    Pass `--agents claude`, `codex` or `opencode` for the runtime you actually use.
+   Pass `--upgrade` when explicitly upgrading an existing installation to this plugin version;
+   keep its current mode, reviewed map, frozen generation ledger and existing authoring receipts.
    Before the first write, pass observed native asset mappings as repeated `--path KEY=path`
    arguments, for example `--path questions=docs/baseline/open-questions.md` and
    `--path evidence=docs/agent-evidence` when the native raw-batch schema is restrictive.
