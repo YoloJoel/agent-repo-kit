@@ -865,6 +865,7 @@ def source_case_status(root, p, map_record, coverage, behaviors):
 
 def onboarding_inputs(root, p):
     paths = {POLICY, MANIFEST, "AGENTS.md", ".ai/project-entry.json", ".ai/project-entry-review.json", ".ai/capability-coverage-review.json", ".ai/openspec-review.json", "openspec/config.yaml", p["paths"]["baseline"] + "/README.md", p["paths"]["baseline"] + "/knowledge.json", p["paths"]["baseline"] + "/audits.json"}
+    paths.add(GENERATION_TASKS)
     paths.update(capability_sources(root, p))
     coverage_recorded = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
     if coverage_recorded:
@@ -973,6 +974,10 @@ def onboarding_status(root, p, record=False):
     overall_findings.extend(discovery["findings"])
     readback = readback_status(root, p)
     overall_findings.extend(readback["findings"])
+    generation = generation_admission(root, p)
+    if generation is not None and generation["status"] != "DRAFTS_COMPLETE":
+        overall_findings.append({"status": "PENDING", "code": "onboarding-l2-incomplete",
+                                 "message": generation["reason"] + " Global closure remains pending; inspect baseline behavior-tasks status."})
     overall_findings = list({dump(item): item for item in overall_findings}.values())
     result = {"status": overall(overall_findings, []), "completion": "COMPLETE_DECLARED" if not overall_findings else "PARTIAL", "source_cases": source_cases,
             "discovery": discovery, "readback": readback, "entry_status": entry["status"], "configuration_status": overall(configuration, []), "coverage": coverage, "behavior_review": behaviors, "specification_status": specs["specification_status"],
@@ -982,6 +987,8 @@ def onboarding_status(root, p, record=False):
             "verification_gaps": {"missing_mapping_count": len(verification), "missing_mapping_by_spec": {path: sum(item.get("path") == path for item in verification) for path in sorted({item.get("path", "") for item in verification})}},
             "structure_rechecked": True, "behavior_verification": "NOT_ASSESSED",
             "meaning": "Current declared onboarding quality and coverage, not zero defects or runtime verification. init-report.json is a historical setup snapshot."}
+    if generation is not None:
+        result["generation"] = generation
     return finish_onboarding(root, p, result, record, initial_inputs)
 
 

@@ -778,6 +778,30 @@ def generation_tasks(root, p, action="status", capability=None, stage=None, atte
             "running": running, "meaning": "Stage receipts track authoring and wall time. Audit, readback and executed verification remain separate."}
 
 
+def generation_admission(root, p):
+    """Summarize an existing queue for whole-scope closure, without writing it."""
+    if not safe(root, GENERATION_TASKS).exists():
+        return None  # Existing installations may predate the optional authoring ledger.
+    try:
+        queue = generation_tasks(root, p)
+    except (KitError, OSError, KeyError, ValueError, TypeError, AttributeError, IndexError) as exc:
+        return {"status": "PENDING", "next": None, "running": [], "scope": {},
+                "reason": f"Cannot read or revalidate the existing L2 queue: {exc}"}
+    result = {key: queue[key] for key in ("status", "denominator", "complete", "excluded", "next", "running", "scope")}
+    result["blocked"] = [{"capability": row["capability"], "reason": row["reason"]}
+                         for row in queue["tasks"] if row["state"] == "blocked"]
+    if any(value for key, value in queue["scope"].items() if key != "map_current") or not queue["scope"]["map_current"]:
+        result["reason"] = "Review the changed capability map and production scope explicitly; preserve the frozen queue."
+    elif queue["next"]:
+        result["reason"] = "Continue the next available frozen capability stage."
+    elif queue["running"]:
+        result["reason"] = ("Waiting for active attempts and unresolved blocked capabilities." if result["blocked"]
+                            else "Waiting for active attempts; resume only a confirmed interrupted attempt.")
+    elif queue["status"] != "DRAFTS_COMPLETE":
+        result["reason"] = "Resolve blocked capabilities without discarding frozen evidence."
+    return result
+
+
 def baseline_next(root, p, record=False, compact=False):
     """Derive recoverable work from existing authorities; do not create another ledger."""
     report = onboarding_status(root, p)
@@ -792,14 +816,23 @@ def baseline_next(root, p, record=False, compact=False):
     ]
     tasks, assigned = [], set()
     for stage, prefixes, action in stages:
-        selected = [item for item in report.get("findings", []) if item.get("code", "").startswith(prefixes) and dump(item) not in assigned]
+        selected = [item for item in report.get("findings", []) if item.get("code", "").startswith(prefixes) and item["code"] != "onboarding-l2-incomplete" and dump(item) not in assigned]
         if selected:
             tasks.append({"stage": stage, "action": action, "findings": selected})
             assigned.update(dump(item) for item in selected)
-    others = [item for item in report.get("findings", []) if dump(item) not in assigned]
+    others = [item for item in report.get("findings", []) if dump(item) not in assigned
+              and item.get("code") != "onboarding-l2-incomplete"]
     if others: tasks.append({"stage": "reconcile", "action": "Resolve the remaining concrete findings, retaining unavailable evidence as pending.", "findings": others})
     # Keep verification debt visible after accessible discovery/authoring work.
     tasks.sort(key=lambda task: task["stage"] == "verification")
+    generation = report.get("generation")
+    l2_pending = generation is not None and generation["status"] != "DRAFTS_COMPLETE"
+    if l2_pending:
+        tasks = [task for task in tasks if task["stage"] not in {"readback", "audit", "specify"}]
+        tasks.insert(0, {"stage": "l2-generation", "action": generation["reason"],
+                         "work": generation["next"], "running": generation["running"],
+                         "blocked_count": len(generation.get("blocked", [])),
+                         "findings": [item for item in report["findings"] if item["code"] == "onboarding-l2-incomplete"]})
     progress = None
     if record:
         path = safe(root, ".ai/runtime/onboarding-progress.json")
@@ -811,7 +844,7 @@ def baseline_next(root, p, record=False, compact=False):
                     "diagnostic": "Same inputs/findings observed repeatedly: finish a concrete source/evidence task or checkpoint the actual blocker; rerunning checks alone cannot advance work." if repeated >= 2 and tasks else None}
         atomic(path, dump(progress))
     if compact:
-        summaries = [{"stage": t["stage"], "action": t["action"], "finding_count": len(t["findings"])} for t in tasks]
+        summaries = [{"stage": t["stage"], "action": t["action"], "finding_count": len(t["findings"]), **({"work": t["work"], "running": t["running"], "blocked_count": t["blocked_count"]} if "work" in t else {})} for t in tasks]
         examples = [{k: (v[:300] + "…" if isinstance(v, str) and len(v) > 300 else v)
                      for k, v in item.items() if k in {"status", "code", "path", "unit", "candidate", "message"}}
                     for item in (tasks[0]["findings"][:5] if tasks else [])]

@@ -13,6 +13,14 @@
 
 **主线回归维护（不改 rc.14 标签）。** I2 治理回归由合成且已标记的时间样本驱动，继续实跑服务和守卫，保留性能阈值、采样条件以及正常、超窗、拒绝和归档恢复等断言。真实墙钟取证入口仍需显式设置 `ARK_I2_EVIDENCE_DIR`，详见 [I2 取证说明](docs/iterations/i2-performance-evidence.md)。本变更不升级评估版、运行时代码或正式验收状态。
 
+## L2 持续调度维护
+
+已有冻结队列的业务仓在升级后读取 `ark baseline behavior-tasks status`，使用
+`next.capability`、`next.stage` 与 attempt 回执续跑，无须重做 L1 或清空已有产物。
+`baseline next` 优先呈现未完成的 L2；只有当前队列进入 `DRAFTS_COMPLETE`
+后才开始全范围 readback 和审计。显式部分 readback 是诊断证据，不是完整性声明。
+最终语义验收、业务执行和 Marketplace 安装是独立验证；真实业务仓由维护者本地续跑。
+
 ## 历史交接记录
 
 **消费仓能力索引（已合入并验收，2026-11-27）。** [PR #66](https://github.com/YoloJoel/agent-repo-kit/pull/66) 经 Astra 独立审查的头为 `576b838a1318139780984ef71714019b992c2dc5`，合并提交为 `145e7b65bdec7d576de68ed00321d679995e87b2`。消费仓可用 `ark baseline capability-index` 只读查询，并以显式 `--write` 刷新已有项目上下文中的索引。新增承诺已同步到[当前工具包 Spec](openspec/specs/toolkit/spec.md)。验收依据见[归档设计与矩阵](openspec/changes/archive/2026-11-27-add-consumer-capability-index/design.md)和[任务记录](openspec/changes/archive/2026-11-27-add-consumer-capability-index/tasks.md)。
