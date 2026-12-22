@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0-rc.15 — frozen L2 continuation repair
+
+- Route existing frozen generation work before whole-repository readback and audit. Keep partial diagnostics partial; preserve authored evidence, interrupted attempts, and explicit scope.
+- Upgrade the installed consumer explicitly with the bundled initializer; do not recreate the existing L1 or discard receipts. This is an evaluation repair, not production acceptance.
+
 ## Unreleased on main (after the rc.13 Marketplace pin)
 
 - Bind verified readback answers from partially pending rounds and refresh linked contract/case views.
