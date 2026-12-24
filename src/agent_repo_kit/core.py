@@ -1601,6 +1601,49 @@ def coverage_status(root, p, *, reviewed=None, current=None):
             "meaning": "Declared source/capability/current-requirement coverage; counts and mappings do not prove semantic completeness or assertion quality."}
 
 
+def verified_module_retirements(root, p, registry, documents):
+    """An authorized retirement preserves static evidence, never a current knowledge promise."""
+    retired = {name for name in documents if isinstance(registry.get(name), dict)
+               and registry[name].get("kind") == "module" and registry[name].get("state") == "obsolete"}
+    accepted = set()
+    if not retired:
+        return accepted
+    transition_root = evidence_root(p) + "/transitions"
+    try:
+        if isinstance(root, LegacyFingerprintTree):
+            paths = (path for path in root.entries
+                     if re.fullmatch(re.escape(transition_root) + r"/[0-9a-f]{64}\.json", path))
+        else:
+            directory = safe(root, transition_root)
+            paths = (transition_root + "/" + path.name for path in directory.iterdir()
+                     if re.fullmatch(r"[0-9a-f]{64}\.json", path.name) and not path.is_symlink()) if directory.is_dir() else ()
+        for name in paths:
+            try:
+                event = read_json(fingerprint_file(root, name))
+                if not isinstance(event, dict) or event.get("document") not in retired:
+                    continue
+                document = event["document"]
+                record = registry[document]
+                if (event.get("record") != record or digest(dump(event).encode()) != PurePosixPath(name).stem
+                        or not isinstance(record.get("decision_reviewer"), str)
+                        or not record["decision_reviewer"].strip()):
+                    continue
+                decision = fingerprint_file(root, record["decision"])
+                if (not decision.is_file() or not decision.read_bytes().strip()
+                        or digest(decision.read_bytes()) != record.get("decision_sha256")
+                        or decision.read_text(encoding="utf-8") != event.get("decision_text")):
+                    continue
+                accepted.add(document)
+                retired.remove(document)
+                if not retired:
+                    break
+            except (KitError, OSError, ValueError, KeyError, TypeError, AttributeError):
+                continue
+    except (KitError, OSError):
+        pass
+    return accepted
+
+
 def verified_module_review_receipts(root, p, targets, document_hashes):
     """Match current rows to immutable module receipts; historical batches may share a document."""
     remaining = set(targets)
@@ -1615,6 +1658,7 @@ def verified_module_review_receipts(root, p, targets, document_hashes):
     if not isinstance(registry, dict):
         return set()
     checked = set()
+    retired = verified_module_retirements(root, p, registry, {target[2] for target in remaining})
 
     def inspect(relative):
         if not isinstance(relative, str) or relative in checked:
@@ -1630,7 +1674,8 @@ def verified_module_review_receipts(root, p, targets, document_hashes):
             current = registry.get(document, {})
             if (receipt.get("kind") != "module" or receipt.get("state") != "reviewed"
                     or receipt.get("snapshot") != relative or not isinstance(current, dict)
-                    or current.get("kind") != "module" or current.get("state") == "obsolete"):
+                    or current.get("kind") != "module"
+                    or (current.get("state") not in {"reviewed", "promoted"} and document not in retired)):
                 return
             values = {key: value for key, value in receipt.items() if key not in {"snapshot", "source_ref"}}
             if digest(dump(values).encode()) != relative.rsplit("/", 1)[-1]:

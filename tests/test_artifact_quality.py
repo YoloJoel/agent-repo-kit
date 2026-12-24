@@ -243,6 +243,36 @@ class ArtifactQualityTests(RepositoryCase):
         coverage.write_text(kit.dump(old))
         self.assertEqual(kit.coverage_status(self.root, p)['source_review_pending'], 1)
 
+    def test_retired_module_review_needs_verified_retirement_and_matching_receipt(self):
+        p = self.prepare()
+        kit.baseline_inventory(self.root, p)
+        doc = 'manual/module.md'
+        self.write(doc, '# Module\n## Purpose\nReview lookup.\n## Flow\nRead values.\n'
+                   '## State and failure\nMissing keys raise.\n## Evidence\napp.py:L1-L2\n## Gaps\nNo runtime.\n')
+        kit.baseline_review(self.root, p, doc, ['app.py'], 'source reader')
+        self.write('manual/map.json', kit.dump({'capabilities': [{'id': 'support', 'kind': 'supporting',
+            'purpose': 'Support lookup.', 'sources': ['app.py'], 'status': 'excluded',
+            'reason': 'No standalone promise.'}]}))
+        kit.coverage_record(self.root, p, 'manual/map.json', 'reader')
+        decision = self.write('docs/adr/0001-retire.md', '# Retire\nStatus: Accepted\nKeep the original observation only.\n')
+        kit.knowledge_transition(self.root, p, doc, 'decision reviewer', 'docs/adr/0001-retire.md', obsolete=True)
+        self.assertEqual(kit.knowledge_status(self.root, p)['documents'][0]['state'], 'obsolete')
+        self.assertEqual(kit.coverage_status(self.root, p)['status'], 'PASS')
+        self.assertEqual(kit.knowledge_status(self.root, p)['documents'][0]['state'], 'obsolete')
+        transition, = (self.root / kit.evidence_root(p) / 'transitions').glob('*.json')
+        original = transition.read_bytes()
+        transition.unlink()
+        self.assertEqual(kit.coverage_status(self.root, p)['source_review_pending'], 1)
+        transition.write_bytes(original)
+        self.assertEqual(kit.coverage_status(self.root, p)['status'], 'PASS')
+        original_decision = decision.read_bytes()
+        decision.write_text('# Changed decision')
+        self.assertEqual(kit.coverage_status(self.root, p)['source_review_pending'], 1)
+        decision.write_bytes(original_decision)
+        self.assertEqual(kit.coverage_status(self.root, p)['status'], 'PASS')
+        self.write('app.py', 'def lookup(values, key):\n    return values.get(key)\n')
+        self.assertEqual(kit.coverage_status(self.root, p)['source_review_pending'], 1)
+
     def test_excluded_supporting_input_requires_actual_source_review(self):
         p = self.prepare()
         kit.baseline_inventory(self.root, p)
