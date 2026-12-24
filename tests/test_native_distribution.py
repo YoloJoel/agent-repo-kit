@@ -79,6 +79,49 @@ class NativeDistributionTests(unittest.TestCase):
         run = subprocess.run(command, cwd=self.target, capture_output=True, encoding="utf-8")
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
+    def test_native_upgrade_keeps_legacy_unbacked_receipt_pending(self):
+        for name in ('a.py', 'b.py', 'config.py'):
+            (self.target/name).write_text('value = 1\n')
+        self.assertEqual(self.run_initializer().returncode, 0)
+        policy = self.target / '.ai/policy.json'
+        p = json.loads(policy.read_text())
+        p['source_paths'] = ['a.py', 'b.py', 'config.py']
+        policy.write_text(json.dumps(p))
+        def ark(*args, codes=(0,)):
+            result = subprocess.run([sys.executable, '-I', '-S', str(self.target/'hack/ai/ark.py'), *args],
+                                    cwd=self.target, capture_output=True, encoding='utf-8')
+            self.assertIn(result.returncode, codes, result.stdout + result.stderr)
+            return json.loads(result.stdout)
+        ark('baseline', 'inventory', codes=(2,))
+        document = 'docs/baseline/module.md'
+        doc = self.target / document
+        doc.write_text('# Module\n## Purpose\nExplain support.\n## Flow\nRead values.\n'
+                       '## State and failure\nNo changes.\n## Evidence\na.py:L1\nb.py:L1\nconfig.py:L1\n## Gaps\nNo runtime.\n')
+        for name in ('a.py', 'b.py'):
+            ark('baseline', 'review', '--document', document, '--files', name, '--reviewer', name + ' reader')
+        # Model rc.15's partial write after knowledge_record rejected the source.
+        coverage = self.target/'docs/baseline/coverage.json'
+        data = json.loads(coverage.read_text())
+        data['files']['config.py'].update(status='reviewed', reviewer='legacy reader', document=document,
+            document_sha256=hashlib.sha256(doc.read_bytes()).hexdigest(), level='static')
+        coverage.write_text(json.dumps(data))
+        mapping = 'docs/baseline/map.json'
+        (self.target/mapping).write_text(json.dumps({'capabilities': [{'id': 'support', 'kind': 'supporting',
+            'purpose': 'Support configuration.', 'status': 'excluded', 'reason': 'No standalone promise.',
+            'sources': ['a.py', 'b.py', 'config.py']}]}))
+        ark('baseline','coverage-record','--document',mapping,'--reviewer','reviewer',codes=(2,))
+        snapshot_root = self.target / 'docs/baseline/raw/reviews'
+        before = files_hash(snapshot_root)
+        old_rows = json.loads(coverage.read_text())['files']
+        self.assertEqual(self.run_initializer('--upgrade').returncode, 0)
+        self.assertEqual(files_hash(snapshot_root), before)
+        self.assertEqual(json.loads(coverage.read_text())['files'], old_rows)
+        report = ark('baseline','coverage-status',codes=(2,))
+        self.assertEqual((report['production_files'],report['reviewed_production_files'],report['source_review_pending']), (3,2,1))
+        ark('baseline', 'review', '--document', document, '--files', 'config.py', '--reviewer', 'actual reader')
+        report = ark('baseline','coverage-status')
+        self.assertEqual((report['production_files'],report['reviewed_production_files'],report['source_review_pending']), (3,3,0))
+
     def test_installer_lock_does_not_turn_an_empty_repository_into_legacy_code(self):
         (self.target / "skills-lock.json").write_text('{"version": 1, "skills": {}}\n')
         result = self.run_initializer()

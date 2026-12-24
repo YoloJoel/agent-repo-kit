@@ -191,6 +191,58 @@ class ArtifactQualityTests(RepositoryCase):
         kit.baseline_review(self.root, p, 'manual/module.md', ['app.py'], 'reader')
         self.assertEqual(kit.coverage_status(self.root, p)['status'], 'PASS')
 
+    def test_nonblank_legacy_review_needs_receipt_and_historical_batches_are_valid(self):
+        self.write('a.py', 'a = 1\n')
+        self.write('b.py', 'b = 2\n')
+        p = self.initialize('existing')
+        p['source_paths'] = ['a.py', 'b.py']
+        self.configure(p, [])
+        kit.baseline_inventory(self.root, p)
+        map_path = 'manual/map.json'
+        self.write(map_path, kit.dump({'capabilities': [{'id': 'support', 'kind': 'supporting',
+            'purpose': 'Support constants.', 'sources': ['a.py', 'b.py'], 'status': 'excluded',
+            'reason': 'Not standalone promises.'}]}))
+        kit.coverage_record(self.root, p, map_path, 'reader')
+        doc = 'manual/module.md'
+        self.write(doc, '# Support\n## Purpose\nExplain constants.\n## Flow\nRead values.\n'
+                   '## State and failure\nNo writes.\n## Evidence\na.py:L1\nb.py:L1\n## Gaps\nNo runtime tested.\n')
+        # Real legacy knowledge snapshots normalized newlines, including Windows CRLF.
+        (self.root/doc).write_bytes((self.root/doc).read_bytes().replace(b"\n", b"\r\n"))
+        # Legacy baseline_review wrote coverage before rejecting an excluded source.
+        coverage = self.root / p['paths']['baseline'] / 'coverage.json'
+        old = kit.read_json(coverage)
+        old['files']['a.py'].update(status='reviewed', reviewer='reader', document=doc,
+            document_sha256=kit.digest((self.root/doc).read_bytes()))
+        coverage.write_text(kit.dump(old))
+        before = coverage.read_bytes()
+        report = kit.coverage_status(self.root, p)
+        self.assertEqual((report['source_review_pending'], report['reviewed_production_files']), (2, 0))
+        self.assertEqual(coverage.read_bytes(), before)
+
+        # Valid separate calls using the same documentation produce two immutable receipts,
+        # while the latest knowledge.json index entry contains only the second source.
+        kit.baseline_review(self.root, p, doc, ['a.py'], 'first reader')
+        snapshot = kit.knowledge_status(self.root, p)['documents'][0]['snapshot']
+        kit.baseline_review(self.root, p, doc, ['b.py'], 'second reader')
+        self.assertEqual(kit.coverage_status(self.root, p)['status'], 'PASS')
+        archive = self.root / snapshot / 'document.md'
+        original = archive.read_bytes()
+        archive.write_bytes(b'changed historical snapshot')
+        report = kit.coverage_status(self.root, p)
+        self.assertEqual((report['source_review_pending'], report['reviewed_production_files']), (1, 1))
+        self.assertIn('a.py', {f.get('path') for f in report['findings']})
+        before = coverage.read_bytes()
+        with self.assertRaisesRegex(kit.KitError, 'invalid immutable module review receipt'):
+            kit.baseline_review(self.root, p, doc, ['a.py'], 'first reader')
+        self.assertEqual(coverage.read_bytes(), before)
+        archive.write_bytes(original)
+        self.assertEqual(kit.coverage_status(self.root, p)['status'], 'PASS')
+        # Another source cannot borrow an existing record from a different reviewer.
+        old = kit.read_json(coverage)
+        old['files']['a.py']['reviewer'] = 'not the original reviewer'
+        coverage.write_text(kit.dump(old))
+        self.assertEqual(kit.coverage_status(self.root, p)['source_review_pending'], 1)
+
     def test_excluded_supporting_input_requires_actual_source_review(self):
         p = self.prepare()
         kit.baseline_inventory(self.root, p)

@@ -54,17 +54,22 @@ def baseline_review(root, p, document, files, reviewer):
             raise KitError(f"Provide valid file:L1-LN evidence for {relative}; empty/binary inputs use file@sha256:<actual digest>")
     # Publish the knowledge receipt (and its navigation) before advancing coverage.
     # A later coverage publication failure cannot create an unbacked reviewed row.
-    document_sha = digest(path.read_bytes())
+    raw_document = path.read_bytes()
+    document_sha = digest(raw_document)
+    normalized_sha = digest(raw_document.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n").encode("utf-8"))
     expected_sources = {relative: coverage["files"][relative]["sha256"] for relative in files}
-    knowledge_record(root, p, "module", document, files, reviewer)
+    knowledge = knowledge_record(root, p, "module", document, files, reviewer)
     # A retry may have retained an identical knowledge receipt after a failed
     # index publication. Refresh any outstanding navigation before coverage.
-    if baseline_index_findings(root, p):
+    if not knowledge.get("navigation_refreshed") and baseline_index_findings(root, p):
         baseline_index_refresh(root, p)
     receipt = read_json(safe(root, p["paths"]["baseline"] + "/knowledge.json"))["documents"].get(document, {})
     if (receipt.get("document_sha256") != document_sha or receipt.get("sources") != expected_sources
             or receipt.get("reviewer") != reviewer or receipt.get("kind") != "module"):
         raise KitError("Module review inputs changed; recheck knowledge evidence before advancing coverage")
+    targets = {(relative, source_sha, document, document_sha, reviewer) for relative, source_sha in expected_sources.items()}
+    if verified_module_review_receipts(root, p, targets, {document: (document_sha, normalized_sha)}) != targets:
+        raise KitError("Missing or invalid immutable module review receipt; preserve historical evidence and reconcile it before advancing coverage")
     for relative in files:
         coverage["files"][relative].update(status="reviewed", document=document, document_sha256=document_sha, reviewer=reviewer, level="static", reviewed_at=now())
     atomic(coverage_path, dump(coverage), expected=coverage_before)
@@ -126,7 +131,7 @@ def knowledge_record(root, p, kind, document, files, reviewer):
     record.update(snapshot=snapshot, source_ref=(git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None)
     previous = index["documents"].get(document)
     if previous and previous.get("snapshot") == snapshot:
-        return {"status": "PASS", "meaning": "Unchanged static declaration retained", "document": document, "snapshot": snapshot}
+        return {"status": "PASS", "meaning": "Unchanged static declaration retained", "document": document, "snapshot": snapshot, "navigation_refreshed": False}
     index["documents"][document] = record
     writes = {base + "/knowledge.json": dump(index)}
     if not safe(root, snapshot + "/record.json").exists():
@@ -134,7 +139,7 @@ def knowledge_record(root, p, kind, document, files, reviewer):
         writes[snapshot + "/document.md"] = text
     transact(root, writes)
     baseline_index_refresh(root, p)
-    return {"status": "PASS", "meaning": "Static declaration recorded; case execution and semantic review are separate", "document": document, "snapshot": snapshot}
+    return {"status": "PASS", "meaning": "Static declaration recorded; case execution and semantic review are separate", "document": document, "snapshot": snapshot, "navigation_refreshed": True}
 
 
 def knowledge_status(root, p, scope=None, scope_exclusions=()):
