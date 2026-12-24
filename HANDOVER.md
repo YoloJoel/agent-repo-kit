@@ -1,12 +1,12 @@
 # agent-repo-kit 维护交接
 
-## 当前状态：rc.15 L2 接续修复评估候选
+## 当前状态：rc.16 生产输入与审阅证据对账评估候选
 
 | 项目 | 状态 |
 | --- | --- |
-| 公开分发 | [Claude Marketplace](.claude-plugin/marketplace.json) 固定到 `0.4.0-rc.15`（源码 `e182d2ee10be80e51775fa62c5ffe24db55f1cec`），插件、包、内核版本一致。既有 [rc.14 GitHub 评估预发布](https://github.com/YoloJoel/agent-repo-kit/releases/tag/v0.4.0-rc.14) 保持原标签与证据，不移用旧版资格。 |
+| 公开分发 | [Claude Marketplace](.claude-plugin/marketplace.json) 固定到 `0.4.0-rc.16`（源码 `b821eff1a5b1c849ed1214e854a46663fd6fd36b`），插件、包、内核版本一致。既有 [rc.14 GitHub 评估预发布](https://github.com/YoloJoel/agent-repo-kit/releases/tag/v0.4.0-rc.14) 保持原标签与证据，不移用旧版资格。 |
 | 历史评估 | rc.14 候选在 Linux 上通过 Python 全量 **673/673**（零跳过）与原生 OpenSpec 2.0.0 strict；[#132](https://github.com/YoloJoel/agent-repo-kit/pull/132) 的 Mac 公开夹具 I4/I5 均为 `SIM_PASS`。切换索引时另在云端 Linux 验证了所固定源码的初始化与 `rc.13` → `rc.14` 升级。 |
-| 本轮修复 | [#140](https://github.com/YoloJoel/agent-repo-kit/pull/140) 接通冻结 L2 队列导航及全局收尾门禁。云端 Linux Claude Code 2.1.322 使用临时候选索引实装 rc.14 → rc.15，核对 pin/引擎字节，真实 vendored CLI 合成续跑保留原收据，并在 L2 完成后仍如实显示全局 PENDING。实际业务仓、Windows 宿主未验证。 |
+| 本轮修复 | [#142](https://github.com/YoloJoel/agent-repo-kit/pull/142) 已独立复审合入，核对生产输入、源范围与不可变审阅收据。修复树云端 Linux 全量 710 个用例中 709 PASS、1 ERROR（原版同样受 AF_UNIX 权限限制）；同字节公开 socket 单例在 Mac 补测 1/1 PASS，零 FAIL、零 SKIP。rc.16 仅版本、生成分发资产、变更记录及 pin 文档更新，原生分发 11/11、OpenSpec strict、wheel 及缓存字节核对通过。云端 Linux Claude Code 2.1.322 临时索引实装 rc.15 → rc.16，合成旧仓保留冻结队列、既有收据与人工资产，旧假 PASS 转 PENDING 后由有效重审恢复；全局 onboarding 仍 PENDING。实际业务仓、Windows 宿主未验证。 |
 | 下一步 | 维护者按 [README](README.md#快速开始)更新插件，再执行随插件初始化助手的 `--upgrade`，保留已冻结任务，按 next 续跑。Windows 宿主验证为 `NOT_RUN`，非正式 I4/I5 的替代。 |
 | 本轮不再安排 | 正式 I4/I5、生产 Codex 调度、真实模型调用及原生 Skill 调用未验证，正式 I4/I5 保持 `NOT_RUN`；生产推广仍为 `FAIL_DO_NOT_PROMOTE`。Mac 模拟通过不改变这一判定。 |
 
@@ -14,7 +14,7 @@
 
 **主线回归维护（不改 rc.14 标签）。** I2 治理回归由合成且已标记的时间样本驱动，继续实跑服务和守卫，保留性能阈值、采样条件以及正常、超窗、拒绝和归档恢复等断言。真实墙钟取证入口仍需显式设置 `ARK_I2_EVIDENCE_DIR`，详见 [I2 取证说明](docs/iterations/i2-performance-evidence.md)。本变更不升级评估版、运行时代码或正式验收状态。
 
-## L2 持续调度维护
+## L2 持续调度维护（rc.15 / [#140](https://github.com/YoloJoel/agent-repo-kit/pull/140) 的历史接续修复）
 
 已有冻结队列的业务仓在升级后读取 `ark baseline behavior-tasks status`，使用
 `next.capability`、`next.stage` 与 attempt 回执续跑，无须重做 L1 或清空已有产物。
@@ -22,7 +22,7 @@
 后才开始全范围 readback 和审计。显式部分 readback 是诊断证据，不是完整性声明。
 最终语义验收、业务执行和 Marketplace 安装是独立验证；真实业务仓由维护者本地续跑。
 
-## 当前质量加固候选（待独立复审，不改变评估版 pin）
+## rc.16 质量加固（已独立复审合入）
 
 覆盖判定对所有登记生产输入核对当前模块审查证据，支持性排除不再等同于文件已审查；
 discovery 的 specified 候选须绑定候选源所属能力的实际 Requirement 与 source case。
@@ -38,7 +38,7 @@ review snapshot 的源、文档、reviewer 与记录摘要（兼容 CRLF 文档�
 通过退役事件固化为可信；保留其历史事实
 而不恢复为当前承诺。工作流要求独立反查源范围、补齐既有
 冻结队列、精确观察高风险分支及副作用。DRAFTS_COMPLETE 仍仅表示草稿队列闭合，
-现有行为和执行验证门槛保持不变。合成反例回归及实测限制见本候选 PR，
+现有行为和执行验证门槛保持不变。合成反例回归及实测限制见 [#142](https://github.com/YoloJoel/agent-repo-kit/pull/142)，
 真实业务质量仍待维护者独立本地复验。正式 I4/I5 不安排，生产仍 FAIL_DO_NOT_PROMOTE。
 
 ## 历史交接记录
