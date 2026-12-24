@@ -518,7 +518,42 @@ def coverage_status(root, p, *, reviewed=None, current=None):
             "meaning": "Declared source/capability/current-requirement coverage; counts and mappings do not prove semantic completeness or assertion quality."}
 
 
-def verified_module_retirements(root, p, registry, documents):
+def immutable_module_review_record(root, p, relative):
+    """Read the immutable identity encoded in a module-review snapshot directory."""
+    review_root = evidence_root(p) + "/reviews"
+    if not isinstance(relative, str) or not re.fullmatch(re.escape(review_root) + r"/[0-9a-f]{64}", relative):
+        return None
+    try:
+        receipt = read_json(fingerprint_file(root, relative + "/record.json"))
+        if (not isinstance(receipt, dict) or receipt.get("kind") != "module"
+                or receipt.get("state") != "reviewed" or receipt.get("snapshot") != relative
+                or not isinstance(receipt.get("reviewer"), str) or not receipt["reviewer"].strip()
+                or not isinstance(receipt.get("sources"), dict) or not receipt["sources"]
+                or not isinstance(receipt.get("document"), str) or not isinstance(receipt.get("document_sha256"), str)):
+            return None
+        values = {key: value for key, value in receipt.items() if key not in {"snapshot", "source_ref"}}
+        if digest(dump(values).encode()) != relative.rsplit("/", 1)[-1]:
+            return None
+        return receipt
+    except (KitError, OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def module_snapshot_matches_document(root, receipt, document_hashes):
+    # Older knowledge writers stored text with universal-newline conversion.
+    # The record binds the raw original doc SHA; accept the exact raw or its
+    # normalized UTF-8 document snapshot, not arbitrary replacement bytes.
+    hashes = document_hashes.get(receipt["document"], ())
+    if not hashes or receipt["document_sha256"] != hashes[0]:
+        return False
+    try:
+        snapshot = fingerprint_file(root, receipt["snapshot"] + "/document.md")
+        return snapshot.is_file() and digest(snapshot.read_bytes()) in hashes
+    except (KitError, OSError):
+        return False
+
+
+def verified_module_retirements(root, p, registry, documents, document_hashes):
     """An authorized retirement preserves static evidence, never a current knowledge promise."""
     retired = {name for name in documents if isinstance(registry.get(name), dict)
                and registry[name].get("kind") == "module" and registry[name].get("state") == "obsolete"}
@@ -544,6 +579,15 @@ def verified_module_retirements(root, p, registry, documents):
                 if (event.get("record") != record or digest(dump(event).encode()) != PurePosixPath(name).stem
                         or not isinstance(record.get("decision_reviewer"), str)
                         or not record["decision_reviewer"].strip()):
+                    continue
+                # A retirement transition may only change lifecycle/decision
+                # metadata. It cannot bless corrupted original reviewer, source,
+                # document, or snapshot fields after a prior substantive review.
+                origin = immutable_module_review_record(root, p, record.get("snapshot"))
+                original_fields = {key: value for key, value in record.items()
+                                   if key not in {"decision", "decision_sha256", "decision_reviewer"}}
+                original_fields.update(state="reviewed", promoted_to=[])
+                if origin != original_fields or not module_snapshot_matches_document(root, origin, document_hashes):
                     continue
                 decision = fingerprint_file(root, record["decision"])
                 if (not decision.is_file() or not decision.read_bytes().strip()
@@ -575,7 +619,7 @@ def verified_module_review_receipts(root, p, targets, document_hashes):
     if not isinstance(registry, dict):
         return set()
     checked = set()
-    retired = verified_module_retirements(root, p, registry, {target[2] for target in remaining})
+    retired = verified_module_retirements(root, p, registry, {target[2] for target in remaining}, document_hashes)
 
     def inspect(relative):
         if not isinstance(relative, str) or relative in checked:
@@ -584,18 +628,13 @@ def verified_module_review_receipts(root, p, targets, document_hashes):
         if not re.fullmatch(re.escape(review_root) + r"/[0-9a-f]{64}", relative):
             return
         try:
-            receipt = read_json(fingerprint_file(root, relative + "/record.json"))
-            if not isinstance(receipt, dict):
+            receipt = immutable_module_review_record(root, p, relative)
+            if receipt is None:
                 return
-            document = receipt.get("document")
+            document = receipt["document"]
             current = registry.get(document, {})
-            if (receipt.get("kind") != "module" or receipt.get("state") != "reviewed"
-                    or receipt.get("snapshot") != relative or not isinstance(current, dict)
-                    or current.get("kind") != "module"
+            if (not isinstance(current, dict) or current.get("kind") != "module"
                     or (current.get("state") not in {"reviewed", "promoted"} and document not in retired)):
-                return
-            values = {key: value for key, value in receipt.items() if key not in {"snapshot", "source_ref"}}
-            if digest(dump(values).encode()) != relative.rsplit("/", 1)[-1]:
                 return
             sources = receipt.get("sources")
             reviewer, doc_sha = receipt.get("reviewer"), receipt.get("document_sha256")
@@ -605,11 +644,7 @@ def verified_module_review_receipts(root, p, targets, document_hashes):
                        for path, source_sha in sources.items() if isinstance(source_sha, str)} & remaining
             if not matches:
                 return
-            # Older knowledge writers stored text with universal-newline conversion.
-            # The record binds the raw original doc SHA; accept the exact raw or its
-            # normalized UTF-8 document snapshot, not arbitrary replacement bytes.
-            snapshot = fingerprint_file(root, relative + "/document.md")
-            if not snapshot.is_file() or digest(snapshot.read_bytes()) not in document_hashes[document]:
+            if not module_snapshot_matches_document(root, receipt, document_hashes):
                 return
             remaining.difference_update(matches)
         except (KitError, OSError, ValueError, KeyError, TypeError, AttributeError):

@@ -273,6 +273,52 @@ class ArtifactQualityTests(RepositoryCase):
         self.write('app.py', 'def lookup(values, key):\n    return values.get(key)\n')
         self.assertEqual(kit.coverage_status(self.root, p)['source_review_pending'], 1)
 
+    def test_retirement_cannot_launder_corrupted_current_origin_receipt(self):
+        self.write('a.py', 'a = 1\n')
+        self.write('b.py', 'b = 2\n')
+        p = self.initialize('existing')
+        p['source_paths'] = ['a.py', 'b.py']
+        self.configure(p, [])
+        kit.baseline_inventory(self.root, p)
+        doc = 'manual/module.md'
+        self.write(doc, '# Support\n## Purpose\nExplain constants.\n## Flow\nRead values.\n'
+                   '## State and failure\nNo effects.\n## Evidence\na.py:L1\nb.py:L1\n## Gaps\nNo runtime.\n')
+        for name in ('a.py', 'b.py'):
+            kit.baseline_review(self.root, p, doc, [name], name + ' reader')
+        self.write('manual/map.json', kit.dump({'capabilities': [{'id': 'support', 'kind': 'supporting',
+            'purpose': 'Support constants.', 'sources': ['a.py', 'b.py'], 'status': 'excluded',
+            'reason': 'Not standalone promises.'}]}))
+        kit.coverage_record(self.root, p, 'manual/map.json', 'reader')
+        registry = self.root / p['paths']['baseline'] / 'knowledge.json'
+        original = registry.read_bytes()
+        decision = 'docs/adr/0001-retire.md'
+        self.write(decision, '# Retire\nStatus: Accepted\nKeep original observations.\n')
+        for damage in ('reviewer', 'source'):
+            with self.subTest(damage=damage):
+                registry.write_bytes(original)
+                data = kit.read_json(registry)
+                row = data['documents'][doc]
+                if damage == 'reviewer':
+                    row['reviewer'] = 'unrelated reviewer'
+                else:
+                    row['sources']['b.py'] = '0' * 64
+                registry.write_text(kit.dump(data))
+                kit.knowledge_transition(self.root, p, doc, 'decision reviewer', decision, obsolete=True)
+                report = kit.coverage_status(self.root, p)
+                self.assertEqual((report['source_review_pending'], report['reviewed_production_files']), (2, 0))
+                self.assertEqual(kit.knowledge_status(self.root, p)['documents'][0]['state'], 'obsolete')
+        registry.write_bytes(original)
+        kit.knowledge_transition(self.root, p, doc, 'decision reviewer', decision, obsolete=True)
+        report = kit.coverage_status(self.root, p)
+        self.assertEqual((report['status'], report['source_review_pending'], report['reviewed_production_files']), ('PASS', 0, 2))
+        row = kit.knowledge_status(self.root, p)['documents'][0]
+        snapshot = self.root / row['snapshot'] / 'record.json'
+        old = snapshot.read_bytes()
+        snapshot.unlink()
+        self.assertEqual(kit.coverage_status(self.root, p)['source_review_pending'], 2)
+        snapshot.write_bytes(old)
+        self.assertEqual(kit.coverage_status(self.root, p)['status'], 'PASS')
+
     def test_excluded_supporting_input_requires_actual_source_review(self):
         p = self.prepare()
         kit.baseline_inventory(self.root, p)

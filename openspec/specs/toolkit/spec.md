@@ -770,7 +770,7 @@ Existing-code onboarding SHALL require source-derived behavior review separately
 - WHEN an existing reviewed coverage row lacks matching immutable module knowledge evidence
 - THEN review SHALL remain PENDING without modifying the original row; valid historical batches sharing the same document remain eligible
 - WHEN a reviewed module is retired by a recorded decision
-- THEN matching immutable original review and retirement evidence MAY support current file-review accounting while the retired artifact remains historical, not a current knowledge contract
+- THEN matching immutable original review and retirement evidence, including the unchanged original receipt fields before lifecycle transition, MAY support current file-review accounting while the retired artifact remains historical, not a current knowledge contract
 - WHEN a specified source candidate cites cases or requirements of unrelated capabilities
 - THEN discovery SHALL keep it pending unless its cited cases and requirements share owning source scope with the candidate
 - AND these structural associations SHALL NOT certify sampled behavior or semantic completeness
