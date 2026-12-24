@@ -964,7 +964,9 @@ def baseline_findings(root, p, scope=None):
             continue
         document = item.get("document")
         document_path = safe(root, document) if document else None
-        if item.get("status") != "reviewed" or item.get("sha256") != detail["sha256"] or not document_path or not document_path.is_file() or item.get("document_sha256") != digest(document_path.read_bytes()):
+        if (item.get("status") != "reviewed" or not isinstance(item.get("reviewer"), str) or not item["reviewer"].strip()
+                or item.get("sha256") != detail["sha256"] or not document_path or not document_path.is_file()
+                or item.get("document_sha256") != digest(document_path.read_bytes())):
             findings.append({"status": "PENDING", "code": "baseline-unverified", "path": relative, "message": f"Baseline needs source/document review: {relative}"})
     return findings
 

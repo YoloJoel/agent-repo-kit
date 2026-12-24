@@ -32,6 +32,8 @@ def source_reference_valid(text, relative, content):
 
 
 def baseline_review(root, p, document, files, reviewer):
+    if not isinstance(reviewer, str) or not reviewer.strip() or not files:
+        raise KitError("Module review needs a reviewer identity and actual source scope")
     path = safe(root, document)
     if not path.is_file():
         raise KitError("Write the module explanation before recording a review.")
@@ -39,19 +41,33 @@ def baseline_review(root, p, document, files, reviewer):
     if FILL in text or not knowledge_sections_present(p, "module", text):
         raise KitError("Module explanation must fill the module template: Purpose, Flow, State and failure, Evidence, Gaps.")
     coverage_path = safe(root, p["paths"]["baseline"] + "/coverage.json")
+    coverage_before = coverage_path.read_bytes()
     coverage = read_json(coverage_path)
     for relative in files:
         source = safe(root, relative)
-        if relative not in coverage["files"] or not source.is_file():
+        if (relative not in coverage["files"] or not source.is_file() or excluded(relative, p)
+                or not any(under(relative, prefix) for prefix in p.get("source_paths", ["."]))):
             raise KitError(f"File is not in the current inventory: {relative}")
         if digest(source.read_bytes()) != coverage["files"][relative]["sha256"]:
             raise KitError(f"Inventory is stale for {relative}; refresh it first.")
         if not source_reference_valid(text, relative, source.read_bytes()):
             raise KitError(f"Provide valid file:L1-LN evidence for {relative}; empty/binary inputs use file@sha256:<actual digest>")
-    for relative in files:
-        coverage["files"][relative].update(status="reviewed", document=document, document_sha256=digest(path.read_bytes()), reviewer=reviewer, level="static", reviewed_at=now())
-    atomic(coverage_path, dump(coverage))
+    # Publish the knowledge receipt (and its navigation) before advancing coverage.
+    # A later coverage publication failure cannot create an unbacked reviewed row.
+    document_sha = digest(path.read_bytes())
+    expected_sources = {relative: coverage["files"][relative]["sha256"] for relative in files}
     knowledge_record(root, p, "module", document, files, reviewer)
+    # A retry may have retained an identical knowledge receipt after a failed
+    # index publication. Refresh any outstanding navigation before coverage.
+    if baseline_index_findings(root, p):
+        baseline_index_refresh(root, p)
+    receipt = read_json(safe(root, p["paths"]["baseline"] + "/knowledge.json"))["documents"].get(document, {})
+    if (receipt.get("document_sha256") != document_sha or receipt.get("sources") != expected_sources
+            or receipt.get("reviewer") != reviewer or receipt.get("kind") != "module"):
+        raise KitError("Module review inputs changed; recheck knowledge evidence before advancing coverage")
+    for relative in files:
+        coverage["files"][relative].update(status="reviewed", document=document, document_sha256=document_sha, reviewer=reviewer, level="static", reviewed_at=now())
+    atomic(coverage_path, dump(coverage), expected=coverage_before)
     return {"status": "PASS", "meaning": "Static review declaration recorded; semantic correctness still requires review and behavioral verification.", "files": files}
 
 
@@ -486,12 +502,13 @@ def coverage_status(root, p, *, reviewed=None, current=None):
     # source review. Account for the independently inventoried denominator.
     source_review = baseline_findings(root, p, sorted(current_sources)) if current_sources else []
     findings += source_review
+    pending_current_sources = {f.get("path") for f in source_review} & set(current_sources)
     missing = sorted(set(current_sources) - mapped)
     if missing:
         findings.append({"status": "PENDING", "code": "capability-unmapped-sources", "count": len(missing), "sample": missing[:10], "message": "Production/build/config sources are outside the declared capability coverage."})
     return {"status": overall(findings, []), "production_files": len(current_sources), "mapped_files": len(mapped),
-            "unmapped_files": len(missing), "source_review_pending": len(source_review),
-            "reviewed_production_files": len(current_sources) - len(source_review),
+            "unmapped_files": len(missing), "source_review_pending": len(pending_current_sources),
+            "reviewed_production_files": len(current_sources) - len(pending_current_sources),
             "capabilities": capabilities, "findings": findings,
             "meaning": "Declared source/capability/current-requirement coverage; counts and mappings do not prove semantic completeness or assertion quality."}
 

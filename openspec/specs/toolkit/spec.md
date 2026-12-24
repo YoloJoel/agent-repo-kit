@@ -764,6 +764,9 @@ Existing-code onboarding SHALL require source-derived behavior review separately
 - WHEN coverage is evaluated before the inputs have current module review evidence
 - THEN coverage SHALL remain PENDING and expose production source-review counts
 - AND next-work navigation SHALL route the outstanding source review to discovery
+- AND current source-review counts SHALL use distinct current input paths, retaining historical removal blockers separately
+- WHEN a module review is rejected or its knowledge evidence cannot be recorded
+- THEN it SHALL NOT advance the production coverage receipt
 - WHEN a specified source candidate cites cases or requirements of unrelated capabilities
 - THEN discovery SHALL keep it pending unless its cited cases and requirements share owning source scope with the candidate
 - AND these structural associations SHALL NOT certify sampled behavior or semantic completeness
