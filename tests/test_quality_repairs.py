@@ -191,6 +191,32 @@ class DiscoveryRepairTests(RepositoryCase):
         self.assertEqual(result['unreviewed'],1)
         self.assertEqual(result['findings'][0]['kind'],'return-true')
 
+    def test_unrelated_capability_case_and_requirement_cannot_reconcile_candidate(self):
+        p = self.prepare()
+        spec = 'openspec/specs/transport/spec.md'
+        self.write(spec, '# Transport\n### Requirement: REQ-TRANSPORT-001\nThe system SHALL return false when offline.\n')
+        self.write('openspec/specs/consumer/spec.md', '# Consumer\n### Requirement: REQ-CONSUMER-001\nThe system SHALL submit.\n')
+        def cap(name, path):
+            return {'id': name, 'kind': 'business', 'status': 'specified', 'purpose': name,
+                    'sources': [path], 'requirements': ['REQ-' + name.upper() + '-001'],
+                    'source_cases': [{'id': name, 'stimulus': name + ' input', 'path': path,
+                                      'reference': path + ':L2', 'source_outcome': False}]}
+        self.write('docs/baseline/map.json', kit.dump({'capabilities': [cap('transport', 'transport.py'), cap('consumer', 'consumer.py')]}))
+        kit.coverage_record(self.root, p, 'docs/baseline/map.json', 'reviewer')
+        scan = kit.discovery_scan(self.root, p)
+        rows = [{**row, 'disposition': 'specified', 'reason': 'Reviewed actual branch.',
+                 'requirements': ['REQ-CONSUMER-001'], 'source_cases': ['consumer']}
+                if row['path'] == 'transport.py' else {**row, 'disposition': 'baseline', 'reason': 'Retained.'}
+                for row in scan['candidates']]
+        path = 'docs/discovery.json'
+        self.write(path, kit.dump({'schema_version': 1, 'candidates': rows}))
+        self.assertGreater(kit.discovery_record(self.root, p, path, 'reviewer')['unreviewed'], 0)
+        for row in rows:
+            if row['path'] == 'transport.py':
+                row.update(requirements=['REQ-TRANSPORT-001'], source_cases=['transport'])
+        self.write(path, kit.dump({'schema_version': 1, 'candidates': rows}))
+        self.assertEqual(kit.discovery_record(self.root, p, path, 'reviewer')['status'], 'PASS')
+
     def test_missing_dependency_surfaces_consumer_without_inventory_edge(self):
         p=self.prepare()
         result=kit.behavior_impact(self.root,p,['transport.py'])

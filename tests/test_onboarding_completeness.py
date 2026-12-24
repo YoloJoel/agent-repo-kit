@@ -46,6 +46,28 @@ class OnboardingCompletenessTests(RepositoryCase):
     def spec(self, contract, identity='REQ-LOOKUP-001', capability='lookup'):
         return self.write(f'openspec/specs/{capability}/spec.md', f'# {capability}\n## Purpose\nThe {capability} contract.\n## Requirements\n### Requirement: {identity} Lookup\nVerification: automated\nBaseline: {contract}\nThe system SHALL return a stored value and raise KeyError for a missing key without mutation.\n#### Scenario: Stored key\n- WHEN a stored key is queried\n- THEN its value is returned\n')
 
+    def test_source_audit_cannot_ignore_production_inputs(self):
+        p = self.prepare()
+        p['source_paths'].append('worker.py')
+        self.configure(p, [])
+        self.write('worker.py', 'def execute():\n    return 1\n')
+        report = 'docs/baseline/audit.json'
+        artifact = self.contract(p)
+        data = {'review_mode': 'independent-reviewer', 'passes': [
+            {'kind': kind, 'sources': [{'path': 'app.py', 'evidence': 'app.py:L1-L2', 'checked': 'Read lookup paths.'}],
+             'artifacts': [{'path': artifact, 'checked': 'Reviewed claims.'}], 'findings': []}
+            for kind in ('source-first', 'source-recheck')]}
+        self.write(report, kit.dump(data))
+        self.assertEqual(kit.baseline_audit_record(self.root, p, report, ['app.py'], [artifact], 'reader')['status'], 'PASS')
+        finding = next(f for f in kit.onboarding_status(self.root, p)['findings']
+                       if f['code'] == 'onboarding-production-unaudited')
+        self.assertEqual(finding['paths'], ['worker.py'])
+        for row in data['passes']:
+            row['sources'].append({'path': 'worker.py', 'evidence': 'worker.py:L1-L2', 'checked': 'Read execution outcome.'})
+        self.write(report, kit.dump(data))
+        kit.baseline_audit_record(self.root, p, report, ['app.py', 'worker.py'], [artifact], 'reader')
+        self.assertNotIn('onboarding-production-unaudited', {f['code'] for f in kit.onboarding_status(self.root, p)['findings']})
+
     def test_initializer_generates_content_but_does_not_claim_review_or_cli_execution(self):
         p = self.prepare()
         text = (self.root/'openspec/config.yaml').read_text(encoding='utf-8')

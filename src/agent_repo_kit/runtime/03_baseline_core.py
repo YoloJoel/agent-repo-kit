@@ -464,7 +464,7 @@ def coverage_record(root, p, document, reviewer):
 def coverage_status(root, p, *, reviewed=None, current=None):
     record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
     current_sources = capability_sources(root, p)
-    findings, capabilities, mapped, included = source_scope_findings(root, p), [], set(), set()
+    findings, capabilities, mapped = source_scope_findings(root, p), [], set()
     if current is None:
         current = current_requirement_ids(root, p)
     if not record:
@@ -480,17 +480,19 @@ def coverage_status(root, p, *, reviewed=None, current=None):
             capabilities.append({"id": item["id"], "kind": item["kind"], "status": item["status"], "source_files": len(sources), "requirements": item.get("requirements", [])})
             if item["status"] == "pending" or item["status"] == "excluded" and item["kind"] == "business":
                 findings.append({"status": "PENDING", "code": "capability-incomplete", "message": f"Business scope is not fully specified: {item['id']}"})
-            if item["status"] != "excluded":
-                included |= sources
             if item["kind"] == "business" and item["status"] == "specified" and (not item.get("requirements") or not set(item["requirements"]).issubset(current)):
                 findings.append({"status": "PENDING", "code": "capability-spec-missing", "message": f"{item['id']} needs real current requirements; a baseline link or future uncreated owner is not a spec."})
-        if included:
-            findings += baseline_findings(root, p, sorted(included))
+    # Excluding a standalone capability does not exempt its production input from
+    # source review. Account for the independently inventoried denominator.
+    source_review = baseline_findings(root, p, sorted(current_sources)) if current_sources else []
+    findings += source_review
     missing = sorted(set(current_sources) - mapped)
     if missing:
         findings.append({"status": "PENDING", "code": "capability-unmapped-sources", "count": len(missing), "sample": missing[:10], "message": "Production/build/config sources are outside the declared capability coverage."})
     return {"status": overall(findings, []), "production_files": len(current_sources), "mapped_files": len(mapped),
-            "unmapped_files": len(missing), "capabilities": capabilities, "findings": findings,
+            "unmapped_files": len(missing), "source_review_pending": len(source_review),
+            "reviewed_production_files": len(current_sources) - len(source_review),
+            "capabilities": capabilities, "findings": findings,
             "meaning": "Declared source/capability/current-requirement coverage; counts and mappings do not prove semantic completeness or assertion quality."}
 
 

@@ -759,6 +759,17 @@ Existing-code onboarding SHALL require source-derived behavior review separately
 - WHEN production/build/config inputs remain outside configured source_paths
 - THEN coverage/discovery SHALL identify the omitted paths instead of certifying whole-repository coverage
 
+#### Scenario: Excluded supporting responsibility and unrelated candidate evidence
+- GIVEN current production inputs map to a supporting responsibility excluded from standalone specification
+- WHEN coverage is evaluated before the inputs have current module review evidence
+- THEN coverage SHALL remain PENDING and expose production source-review counts
+- AND next-work navigation SHALL route the outstanding source review to discovery
+- WHEN a specified source candidate cites cases or requirements of unrelated capabilities
+- THEN discovery SHALL keep it pending unless its cited cases and requirements share owning source scope with the candidate
+- AND these structural associations SHALL NOT certify sampled behavior or semantic completeness
+- WHEN current two-pass audits cover the declared artifacts but omit some production inputs
+- THEN onboarding SHALL expose the missing source paths and remain PENDING
+
 #### Scenario: A macro prefix or skipped native case is offered as proof
 - WHEN a native assertion snippet is unbalanced or occurs only inside another identifier
 - THEN it SHALL not establish an executable assertion location

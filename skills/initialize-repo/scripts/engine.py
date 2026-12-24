@@ -1547,7 +1547,7 @@ def coverage_record(root, p, document, reviewer):
 def coverage_status(root, p, *, reviewed=None, current=None):
     record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
     current_sources = capability_sources(root, p)
-    findings, capabilities, mapped, included = source_scope_findings(root, p), [], set(), set()
+    findings, capabilities, mapped = source_scope_findings(root, p), [], set()
     if current is None:
         current = current_requirement_ids(root, p)
     if not record:
@@ -1563,17 +1563,19 @@ def coverage_status(root, p, *, reviewed=None, current=None):
             capabilities.append({"id": item["id"], "kind": item["kind"], "status": item["status"], "source_files": len(sources), "requirements": item.get("requirements", [])})
             if item["status"] == "pending" or item["status"] == "excluded" and item["kind"] == "business":
                 findings.append({"status": "PENDING", "code": "capability-incomplete", "message": f"Business scope is not fully specified: {item['id']}"})
-            if item["status"] != "excluded":
-                included |= sources
             if item["kind"] == "business" and item["status"] == "specified" and (not item.get("requirements") or not set(item["requirements"]).issubset(current)):
                 findings.append({"status": "PENDING", "code": "capability-spec-missing", "message": f"{item['id']} needs real current requirements; a baseline link or future uncreated owner is not a spec."})
-        if included:
-            findings += baseline_findings(root, p, sorted(included))
+    # Excluding a standalone capability does not exempt its production input from
+    # source review. Account for the independently inventoried denominator.
+    source_review = baseline_findings(root, p, sorted(current_sources)) if current_sources else []
+    findings += source_review
     missing = sorted(set(current_sources) - mapped)
     if missing:
         findings.append({"status": "PENDING", "code": "capability-unmapped-sources", "count": len(missing), "sample": missing[:10], "message": "Production/build/config sources are outside the declared capability coverage."})
     return {"status": overall(findings, []), "production_files": len(current_sources), "mapped_files": len(mapped),
-            "unmapped_files": len(missing), "capabilities": capabilities, "findings": findings,
+            "unmapped_files": len(missing), "source_review_pending": len(source_review),
+            "reviewed_production_files": len(current_sources) - len(source_review),
+            "capabilities": capabilities, "findings": findings,
             "meaning": "Declared source/capability/current-requirement coverage; counts and mappings do not prove semantic completeness or assertion quality."}
 
 
@@ -3271,14 +3273,32 @@ def discovery_status(root, p):
     entries = {item.get("id"): item for item in data.get("candidates", []) if isinstance(item, dict)}
     current = current_requirement_ids(root, p)
     coverage = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
-    capabilities = read_json(safe(root, coverage["document"]), {}).get("capabilities", []) if coverage and safe(root, coverage["document"]).is_file() else []
-    samples = {case["id"] for capability in capabilities for case in capability.get("source_cases", [])}
+    map_path = safe(root, coverage["document"]) if coverage else None
+    current_map = bool(map_path and map_path.is_file() and digest(map_path.read_bytes()) == coverage.get("sha256")
+                       and coverage.get("sources") == scan["sources"])
+    capabilities = read_json(map_path, {}).get("capabilities", []) if current_map else []
     for candidate in scan["candidates"]:
         item = entries.get(candidate["id"], {})
         disposition = item.get("disposition")
         valid = (item.get("source_sha256") == candidate["source_sha256"] and isinstance(item.get("reason"), str) and bool(item["reason"].strip()))
         if disposition == "specified":
-            valid = valid and bool(item.get("requirements")) and set(item["requirements"]).issubset(current) and bool(item.get("source_cases")) and set(item["source_cases"]).issubset(samples)
+            # A global ID hit is not a source-to-Spec association. The cited
+            # cases and requirements must share owning capability scope with
+            # the candidate, including cross-file behavior within that scope.
+            reqs, cases = item.get("requirements"), item.get("source_cases")
+            valid = valid and isinstance(reqs, list) and bool(reqs) and all(isinstance(r, str) for r in reqs) and set(reqs).issubset(current)
+            valid = valid and isinstance(cases, list) and bool(cases) and all(isinstance(c, str) for c in cases)
+            if valid:
+                linked_reqs, linked_cases = set(), set()
+                for capability in capabilities:
+                    if candidate["path"] not in capability.get("sources", []) or capability.get("status") != "specified":
+                        continue
+                    own_reqs = set(reqs) & set(capability.get("requirements", []))
+                    own_cases = set(cases) & {case["id"] for case in capability.get("source_cases", [])}
+                    if own_reqs and own_cases:
+                        linked_reqs.update(own_reqs)
+                        linked_cases.update(own_cases)
+                valid = linked_reqs == set(reqs) and linked_cases == set(cases)
         elif disposition not in {"baseline", "excluded"}:
             valid = False
         if not valid:
@@ -4868,12 +4888,13 @@ def onboarding_status(root, p, record=False):
     behavior_review, _ = behavior_data(root, p)
     if behavior_review:
         expected.add(behavior_review["document"])
-    audited, topics, findings = set(), set(), []
+    audited, audited_sources, topics, findings = set(), set(), set(), []
     for item in audits["reports"]:
         report = current_reports.get(item["report"])
         if report is None:
             continue
         audited.update(item["artifacts"])
+        audited_sources.update(item["files"])
         checks = report.get("quality_checks", [])
         if not isinstance(checks, list):
             continue
@@ -4882,6 +4903,11 @@ def onboarding_status(root, p, record=False):
                     and isinstance(check.get("topic"), str)
                     and isinstance(check.get("checked"), str) and check["checked"].strip()):
                 topics.add(check["topic"])
+    production = set(capability_sources(root, p))
+    missing_sources = sorted(production - audited_sources)
+    if missing_sources:
+        findings.append({"status": "PENDING", "code": "onboarding-production-unaudited", "paths": missing_sources,
+                         "message": "Current source-first and recheck audit reports must account for every production input, not only the selected artifacts."})
     missing = sorted(expected - audited)
     if missing:
         findings.append({"status": "PENDING", "code": "onboarding-artifacts-unaudited", "paths": missing, "message": "Source audit must include project entry, capability map, explanations and current specs, not a token subset."})
@@ -4907,7 +4933,8 @@ def onboarding_status(root, p, record=False):
     overall_findings = list({dump(item): item for item in overall_findings}.values())
     result = {"status": overall(overall_findings, []), "completion": "COMPLETE_DECLARED" if not overall_findings else "PARTIAL", "source_cases": source_cases,
             "discovery": discovery, "readback": readback, "entry_status": entry["status"], "configuration_status": overall(configuration, []), "coverage": coverage, "behavior_review": behaviors, "specification_status": specs["specification_status"],
-            "audit_status": audits["status"], "artifact_link_status": overall(artifact_links, []), "verification_mapping_status": overall(verification + verification_targets, []),
+            "audit_status": audits["status"], "source_audit_coverage": {"production_files": len(production),
+                "audited_files": len(production & audited_sources), "pending_files": len(missing_sources)}, "artifact_link_status": overall(artifact_links, []), "verification_mapping_status": overall(verification + verification_targets, []),
             "verification_requirement_count": len(verification_records), "findings": overall_findings,
             "execution": "Not assessed by this quality declaration; cite actual build/test/external runs separately. Compilation is not business testing.",
             "verification_gaps": {"missing_mapping_count": len(verification), "missing_mapping_by_spec": {path: sum(item.get("path") == path for item in verification) for path in sorted({item.get("path", "") for item in verification})}},
@@ -6888,7 +6915,7 @@ def baseline_next(root, p, record=False, compact=False):
         ("verification", ("current-requirement-test", "behavior-assertion", "behavior-test-", "behavior-verification", "behavior-manual-"),
          "Inspect actual assertions and selected native cases; missing execution evidence does not call for rewriting a correct Spec."),
         ("project", ("project-entry", "openspec-config", "rule-source"), "Read project-entry/configuration guidance and reconcile the actual project inputs."),
-        ("discover", ("discovery-", "capability-", "behavior-source"), "Run baseline discover; review contrasting paths and actual enablement, then reconcile candidates."),
+        ("discover", ("discovery-", "capability-", "behavior-source", "baseline-unverified", "baseline-uninventoried", "baseline-removed"), "Run baseline discover; review listed production inputs, record module reviews, inspect contrasting paths and actual enablement, then reconcile candidates."),
         ("specify", ("behavior-", "spec-", "source-case"), "Review the affected behavior units and complete their current Requirement/Scenario outcomes."),
         ("readback", ("readback-",), "Freeze reader questions with readback-open, commit predictions, then adjudicate against source."),
         ("audit", ("source-audit", "onboarding-"), "Reopen source, record remaining findings, repair and recheck the affected scope."),
@@ -6897,7 +6924,10 @@ def baseline_next(root, p, record=False, compact=False):
     for stage, prefixes, action in stages:
         selected = [item for item in report.get("findings", []) if item.get("code", "").startswith(prefixes) and item["code"] != "onboarding-l2-incomplete" and dump(item) not in assigned]
         if selected:
-            tasks.append({"stage": stage, "action": action, "findings": selected})
+            task = {"stage": stage, "action": action, "findings": selected}
+            if stage == "discover":
+                task["source_review_pending"] = report.get("coverage", {}).get("source_review_pending", 0)
+            tasks.append(task)
             assigned.update(dump(item) for item in selected)
     others = [item for item in report.get("findings", []) if dump(item) not in assigned
               and item.get("code") != "onboarding-l2-incomplete"]
@@ -6923,7 +6953,7 @@ def baseline_next(root, p, record=False, compact=False):
                     "diagnostic": "Same inputs/findings observed repeatedly: finish a concrete source/evidence task or checkpoint the actual blocker; rerunning checks alone cannot advance work." if repeated >= 2 and tasks else None}
         atomic(path, dump(progress))
     if compact:
-        summaries = [{"stage": t["stage"], "action": t["action"], "finding_count": len(t["findings"]), **({"work": t["work"], "running": t["running"], "blocked_count": t["blocked_count"]} if "work" in t else {})} for t in tasks]
+        summaries = [{"stage": t["stage"], "action": t["action"], "finding_count": len(t["findings"]), **({"source_review_pending": t["source_review_pending"]} if "source_review_pending" in t else {}), **({"work": t["work"], "running": t["running"], "blocked_count": t["blocked_count"]} if "work" in t else {})} for t in tasks]
         examples = [{k: (v[:300] + "…" if isinstance(v, str) and len(v) > 300 else v)
                      for k, v in item.items() if k in {"status", "code", "path", "unit", "candidate", "message"}}
                     for item in (tasks[0]["findings"][:5] if tasks else [])]
@@ -7028,7 +7058,7 @@ def baseline_findings(root, p, scope=None):
     current = inventory_files(root, p)
     for relative in sorted(set(current) - set(coverage.get("files", {}))):
         if is_behavior(relative, p) and (not scope or any(under(relative, prefix) for prefix in scope)) and any(under(relative, prefix) for prefix in p.get("source_paths", ["."])):
-            findings.append({"status": "PENDING", "code": "baseline-uninventoried", "message": f"No baseline inventory record for {relative}; inspect its origin and refresh scope."})
+            findings.append({"status": "PENDING", "code": "baseline-uninventoried", "path": relative, "message": f"No baseline inventory record for {relative}; inspect its origin and refresh scope."})
     for relative, item in coverage.get("files", {}).items():
         if scope and not any(under(relative, prefix) for prefix in scope):
             continue
@@ -7036,12 +7066,12 @@ def baseline_findings(root, p, scope=None):
             continue
         detail = current.get(relative)
         if not detail:
-            findings.append({"status": "PENDING", "code": "baseline-removed", "message": f"Historical behavior was removed at {relative}; record its compatibility decision before refreshing inventory."})
+            findings.append({"status": "PENDING", "code": "baseline-removed", "path": relative, "message": f"Historical behavior was removed at {relative}; record its compatibility decision before refreshing inventory."})
             continue
         document = item.get("document")
         document_path = safe(root, document) if document else None
         if item.get("status") != "reviewed" or item.get("sha256") != detail["sha256"] or not document_path or not document_path.is_file() or item.get("document_sha256") != digest(document_path.read_bytes()):
-            findings.append({"status": "PENDING", "code": "baseline-unverified", "message": f"Baseline needs source/document review: {relative}"})
+            findings.append({"status": "PENDING", "code": "baseline-unverified", "path": relative, "message": f"Baseline needs source/document review: {relative}"})
     return findings
 
 

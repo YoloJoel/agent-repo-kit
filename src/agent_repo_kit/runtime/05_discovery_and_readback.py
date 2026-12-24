@@ -783,14 +783,32 @@ def discovery_status(root, p):
     entries = {item.get("id"): item for item in data.get("candidates", []) if isinstance(item, dict)}
     current = current_requirement_ids(root, p)
     coverage = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
-    capabilities = read_json(safe(root, coverage["document"]), {}).get("capabilities", []) if coverage and safe(root, coverage["document"]).is_file() else []
-    samples = {case["id"] for capability in capabilities for case in capability.get("source_cases", [])}
+    map_path = safe(root, coverage["document"]) if coverage else None
+    current_map = bool(map_path and map_path.is_file() and digest(map_path.read_bytes()) == coverage.get("sha256")
+                       and coverage.get("sources") == scan["sources"])
+    capabilities = read_json(map_path, {}).get("capabilities", []) if current_map else []
     for candidate in scan["candidates"]:
         item = entries.get(candidate["id"], {})
         disposition = item.get("disposition")
         valid = (item.get("source_sha256") == candidate["source_sha256"] and isinstance(item.get("reason"), str) and bool(item["reason"].strip()))
         if disposition == "specified":
-            valid = valid and bool(item.get("requirements")) and set(item["requirements"]).issubset(current) and bool(item.get("source_cases")) and set(item["source_cases"]).issubset(samples)
+            # A global ID hit is not a source-to-Spec association. The cited
+            # cases and requirements must share owning capability scope with
+            # the candidate, including cross-file behavior within that scope.
+            reqs, cases = item.get("requirements"), item.get("source_cases")
+            valid = valid and isinstance(reqs, list) and bool(reqs) and all(isinstance(r, str) for r in reqs) and set(reqs).issubset(current)
+            valid = valid and isinstance(cases, list) and bool(cases) and all(isinstance(c, str) for c in cases)
+            if valid:
+                linked_reqs, linked_cases = set(), set()
+                for capability in capabilities:
+                    if candidate["path"] not in capability.get("sources", []) or capability.get("status") != "specified":
+                        continue
+                    own_reqs = set(reqs) & set(capability.get("requirements", []))
+                    own_cases = set(cases) & {case["id"] for case in capability.get("source_cases", [])}
+                    if own_reqs and own_cases:
+                        linked_reqs.update(own_reqs)
+                        linked_cases.update(own_cases)
+                valid = linked_reqs == set(reqs) and linked_cases == set(cases)
         elif disposition not in {"baseline", "excluded"}:
             valid = False
         if not valid:

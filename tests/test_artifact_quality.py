@@ -123,6 +123,25 @@ class ArtifactQualityTests(RepositoryCase):
             'absent': 'Merged into present; its missing-key scenario in REQ-LOOKUP-001 now states the observable error.'}}))
         self.assertEqual(kit.coverage_record(self.root, p, path, 'reader')['status'], 'PASS')
 
+    def test_excluded_supporting_input_requires_actual_source_review(self):
+        p = self.prepare()
+        kit.baseline_inventory(self.root, p)
+        path = 'manual/capabilities.json'
+        self.write(path, kit.dump({'capabilities': [{'id': 'support', 'kind': 'supporting',
+            'purpose': 'Support configuration.', 'sources': ['app.py'], 'status': 'excluded',
+            'reason': 'Not a standalone business promise.'}]}))
+        report = kit.coverage_record(self.root, p, path, 'reader')
+        self.assertEqual(report['mapped_files'], report['production_files'])
+        self.assertEqual(report['status'], 'PENDING')
+        self.assertIn('baseline-unverified', {f['code'] for f in report['findings']})
+        nav = kit.baseline_next(self.root, p, compact=True)
+        discover = next(t for t in nav['remaining_stages'] if t['stage'] == 'discover')
+        self.assertEqual(discover['source_review_pending'], 1)
+        self.write('manual/module.md', '# Support\n## Purpose\nExplain support.\n## Flow\nRead values.\n'
+                   '## State and failure\nMissing keys raise.\n## Evidence\napp.py:L1-L2\n## Gaps\nNo runtime tested.\n')
+        kit.baseline_review(self.root, p, 'manual/module.md', ['app.py'], 'reader')
+        self.assertEqual(kit.coverage_status(self.root, p)['status'], 'PASS')
+
     def test_exclusions_require_rationale_and_do_not_hide_business_scope(self):
         p = self.prepare()
         item = {'id': 'lookup', 'kind': 'business', 'purpose': 'Lookup.', 'sources': ['app.py'], 'status': 'excluded'}

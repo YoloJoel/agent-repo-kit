@@ -22,6 +22,16 @@
 后才开始全范围 readback 和审计。显式部分 readback 是诊断证据，不是完整性声明。
 最终语义验收、业务执行和 Marketplace 安装是独立验证；真实业务仓由维护者本地续跑。
 
+## 当前质量加固候选（待独立复审，不改变评估版 pin）
+
+覆盖判定对所有登记生产输入核对当前模块审查证据，支持性排除不再等同于文件已审查；
+discovery 的 specified 候选须绑定候选源所属能力的实际 Requirement 与 source case。
+onboarding 对所有当前 source-first/recheck 审计的来源范围取并集，对未审查生产输入继续 PENDING；
+next 将模块审查欠账归入 discovery 并展示数量；工作流要求独立反查源范围、补齐既有
+冻结队列、精确观察高风险分支及副作用。DRAFTS_COMPLETE 仍仅表示草稿队列闭合，
+现有行为和执行验证门槛保持不变。合成反例回归及实测限制见本候选 PR，
+真实业务质量仍待维护者独立本地复验。正式 I4/I5 不安排，生产仍 FAIL_DO_NOT_PROMOTE。
+
 ## 历史交接记录
 
 **消费仓能力索引（已合入并验收，2026-11-27）。** [PR #66](https://github.com/YoloJoel/agent-repo-kit/pull/66) 经 Astra 独立审查的头为 `576b838a1318139780984ef71714019b992c2dc5`，合并提交为 `145e7b65bdec7d576de68ed00321d679995e87b2`。消费仓可用 `ark baseline capability-index` 只读查询，并以显式 `--write` 刷新已有项目上下文中的索引。新增承诺已同步到[当前工具包 Spec](openspec/specs/toolkit/spec.md)。验收依据见[归档设计与矩阵](openspec/changes/archive/2026-11-27-add-consumer-capability-index/design.md)和[任务记录](openspec/changes/archive/2026-11-27-add-consumer-capability-index/tasks.md)。

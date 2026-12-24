@@ -809,7 +809,7 @@ def baseline_next(root, p, record=False, compact=False):
         ("verification", ("current-requirement-test", "behavior-assertion", "behavior-test-", "behavior-verification", "behavior-manual-"),
          "Inspect actual assertions and selected native cases; missing execution evidence does not call for rewriting a correct Spec."),
         ("project", ("project-entry", "openspec-config", "rule-source"), "Read project-entry/configuration guidance and reconcile the actual project inputs."),
-        ("discover", ("discovery-", "capability-", "behavior-source"), "Run baseline discover; review contrasting paths and actual enablement, then reconcile candidates."),
+        ("discover", ("discovery-", "capability-", "behavior-source", "baseline-unverified", "baseline-uninventoried", "baseline-removed"), "Run baseline discover; review listed production inputs, record module reviews, inspect contrasting paths and actual enablement, then reconcile candidates."),
         ("specify", ("behavior-", "spec-", "source-case"), "Review the affected behavior units and complete their current Requirement/Scenario outcomes."),
         ("readback", ("readback-",), "Freeze reader questions with readback-open, commit predictions, then adjudicate against source."),
         ("audit", ("source-audit", "onboarding-"), "Reopen source, record remaining findings, repair and recheck the affected scope."),
@@ -818,7 +818,10 @@ def baseline_next(root, p, record=False, compact=False):
     for stage, prefixes, action in stages:
         selected = [item for item in report.get("findings", []) if item.get("code", "").startswith(prefixes) and item["code"] != "onboarding-l2-incomplete" and dump(item) not in assigned]
         if selected:
-            tasks.append({"stage": stage, "action": action, "findings": selected})
+            task = {"stage": stage, "action": action, "findings": selected}
+            if stage == "discover":
+                task["source_review_pending"] = report.get("coverage", {}).get("source_review_pending", 0)
+            tasks.append(task)
             assigned.update(dump(item) for item in selected)
     others = [item for item in report.get("findings", []) if dump(item) not in assigned
               and item.get("code") != "onboarding-l2-incomplete"]
@@ -844,7 +847,7 @@ def baseline_next(root, p, record=False, compact=False):
                     "diagnostic": "Same inputs/findings observed repeatedly: finish a concrete source/evidence task or checkpoint the actual blocker; rerunning checks alone cannot advance work." if repeated >= 2 and tasks else None}
         atomic(path, dump(progress))
     if compact:
-        summaries = [{"stage": t["stage"], "action": t["action"], "finding_count": len(t["findings"]), **({"work": t["work"], "running": t["running"], "blocked_count": t["blocked_count"]} if "work" in t else {})} for t in tasks]
+        summaries = [{"stage": t["stage"], "action": t["action"], "finding_count": len(t["findings"]), **({"source_review_pending": t["source_review_pending"]} if "source_review_pending" in t else {}), **({"work": t["work"], "running": t["running"], "blocked_count": t["blocked_count"]} if "work" in t else {})} for t in tasks]
         examples = [{k: (v[:300] + "…" if isinstance(v, str) and len(v) > 300 else v)
                      for k, v in item.items() if k in {"status", "code", "path", "unit", "candidate", "message"}}
                     for item in (tasks[0]["findings"][:5] if tasks else [])]
@@ -949,7 +952,7 @@ def baseline_findings(root, p, scope=None):
     current = inventory_files(root, p)
     for relative in sorted(set(current) - set(coverage.get("files", {}))):
         if is_behavior(relative, p) and (not scope or any(under(relative, prefix) for prefix in scope)) and any(under(relative, prefix) for prefix in p.get("source_paths", ["."])):
-            findings.append({"status": "PENDING", "code": "baseline-uninventoried", "message": f"No baseline inventory record for {relative}; inspect its origin and refresh scope."})
+            findings.append({"status": "PENDING", "code": "baseline-uninventoried", "path": relative, "message": f"No baseline inventory record for {relative}; inspect its origin and refresh scope."})
     for relative, item in coverage.get("files", {}).items():
         if scope and not any(under(relative, prefix) for prefix in scope):
             continue
@@ -957,12 +960,12 @@ def baseline_findings(root, p, scope=None):
             continue
         detail = current.get(relative)
         if not detail:
-            findings.append({"status": "PENDING", "code": "baseline-removed", "message": f"Historical behavior was removed at {relative}; record its compatibility decision before refreshing inventory."})
+            findings.append({"status": "PENDING", "code": "baseline-removed", "path": relative, "message": f"Historical behavior was removed at {relative}; record its compatibility decision before refreshing inventory."})
             continue
         document = item.get("document")
         document_path = safe(root, document) if document else None
         if item.get("status") != "reviewed" or item.get("sha256") != detail["sha256"] or not document_path or not document_path.is_file() or item.get("document_sha256") != digest(document_path.read_bytes()):
-            findings.append({"status": "PENDING", "code": "baseline-unverified", "message": f"Baseline needs source/document review: {relative}"})
+            findings.append({"status": "PENDING", "code": "baseline-unverified", "path": relative, "message": f"Baseline needs source/document review: {relative}"})
     return findings
 
 
