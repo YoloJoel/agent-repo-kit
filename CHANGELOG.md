@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0-rc.16 — production-source coverage and evidence reconciliation
+
+- Reconcile current production-source review coverage against actual inventory and capability scope; keep missing or stale evidence pending even when draft tasks finish.
+- Bind review findings to valid immutable knowledge receipts, preserve legitimate historical batches and authorized retirement evidence, and prevent failed reviews or stale paths from advancing coverage.
+- Strengthen source-to-contract risk challenges, audit scope, and continuation guidance without weakening readback, verification, or onboarding gates. Explicitly upgrade existing consumers and retain previous assets. This remains an evaluation candidate, not production acceptance.
+
 ## 0.4.0-rc.15 — frozen L2 continuation repair
 
 - Route existing frozen generation work before whole-repository readback and audit. Keep partial diagnostics partial; preserve authored evidence, interrupted attempts, and explicit scope.
