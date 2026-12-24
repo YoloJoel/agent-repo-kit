@@ -1,12 +1,12 @@
 # 当前能力、修复进度与产品资格
 
-当前公开 [Claude Marketplace 索引](../.claude-plugin/marketplace.json)固定到 `0.4.0-rc.15` 接续修复评估候选（`e182d2ee10be80e51775fa62c5ffe24db55f1cec`）。[#140](https://github.com/YoloJoel/agent-repo-kit/pull/140) 修复 L2 导航与全局收尾门禁；已在云端 Linux 使用真实 Claude Code 与临时候选索引升级，验证合成旧仓续跑。历史 [rc.14 源码预发布](https://github.com/YoloJoel/agent-repo-kit/releases/tag/v0.4.0-rc.14) 的 Linux 全量 **673/673**、Mac 公开夹具 I4/I5 `SIM_PASS` 只对应其原评估版。Windows 实际业务仓、正式 I4/I5 未验证，本轮生产推广仍为 `FAIL_DO_NOT_PROMOTE`。
+当前公开 [Claude Marketplace 索引](../.claude-plugin/marketplace.json)固定到 `0.4.0-rc.16` 生产输入与审阅证据对账评估候选（`b821eff1a5b1c849ed1214e854a46663fd6fd36b`）。[#142](https://github.com/YoloJoel/agent-repo-kit/pull/142) 独立复审后合入；修复树全量 710 个 Python 用例在云端 Linux 为 709 PASS、1 ERROR（原版同样 AF_UNIX 权限受限），公开同字节单例另在 Mac 1/1 PASS，零 FAIL、零 SKIP。rc.16 版本与分发变更另有原生分发 11/11、OpenSpec strict、wheel 与真实 Claude Code 2.1.322 临时索引安装/升级验证；合成消费仓保留原冻结队列、人工资产及合法分批收据，旧无有效不可变收据的审阅保持 PENDING，重新审阅才恢复覆盖 PASS。全局 onboarding 仍 PENDING。此前 rc.15（`e182d2ee10be80e51775fa62c5ffe24db55f1cec`）的 [#140](https://github.com/YoloJoel/agent-repo-kit/pull/140) 修复 L2 导航与全局收尾门禁；历史 [rc.14 源码预发布](https://github.com/YoloJoel/agent-repo-kit/releases/tag/v0.4.0-rc.14) 的 Linux 全量 **673/673**、Mac 公开夹具 I4/I5 `SIM_PASS` 只对应其原评估版。Windows 实际业务仓、正式 I4/I5 未验证，本轮生产推广仍为 `FAIL_DO_NOT_PROMOTE`。
 
 主线具有后续回读、分能力接续、可执行反例、`decision_hazards`、`challenge-packet`、`behavior-compile` 与精简生成主路径。安装与自检见 [README](../README.md)。rc.3 的真实消费者验收仅可作为明确子集的部分行为参考；评估收尾不表示主线已通过同范围消费者复验。
 [I0 资格索引](iterations/i0-evaluation-baseline.md)记录 Marketplace、主线与实际消费者内核的识别方式，以及原 `schedule` 134 项、外部 24 题、工程任务、宿主和发布的证据来源。
 本页记录产品能力及其验证范围。研发接力进度见 [HANDOVER.md](../HANDOVER.md)。旧 roadmap、acceptance 和迭代报告保留各自的历史范围。
 
-主线已合入 `optimize-performance` 与普通 Change 的性能门禁。Linux 实测包括 [#73 的旧版升级和绝对预算](evidence/i5-marketplace-upgrade.json)、[#74 的相对配对及缺源](evidence/i5-marketplace-relative.json)，以及 [Claude Code 2.1.332 从临时 Marketplace 索引安装固定候选并核查缓存](evidence/i5-claude-marketplace-install.json)。宿主活模型发现和调用仍为 `NOT_RUN`，完整 I5 和发布资格未取得。上述历史宿主验收不覆盖当前 `rc.15` pin；资格保持 `FAIL_DO_NOT_PROMOTE`。
+主线已合入 `optimize-performance` 与普通 Change 的性能门禁。Linux 实测包括 [#73 的旧版升级和绝对预算](evidence/i5-marketplace-upgrade.json)、[#74 的相对配对及缺源](evidence/i5-marketplace-relative.json)，以及 [Claude Code 2.1.332 从临时 Marketplace 索引安装固定候选并核查缓存](evidence/i5-claude-marketplace-install.json)。宿主活模型发现和调用仍为 `NOT_RUN`，完整 I5 和发布资格未取得。上述历史宿主验收不覆盖当前 `rc.16` pin；资格保持 `FAIL_DO_NOT_PROMOTE`。
 
 | 层次 | 当前候选具备的能力 | 不能据此声称 |
 | --- | --- | --- |
