@@ -12,9 +12,11 @@ Pair every `decision_hazards` clue from `baseline discover` or `baseline work-pa
 4. **Callback Reentrancy & Retry Cancellation (`callback-or-reentrancy`):** Check snapshot vs live collection iteration during dispatch. Trace what happens when callback 1 unregisters callback 2, or unregisters its own `entry_id` and then raises an error: do retries stop immediately, does the entry stay removed, and how do failure counters and error maps update?
 5. **Partial Commit Before Downstream Failure (`exception-side-effect`):** Trace mutations committed before a later callback or audit/transport sink raises. State explicitly whether prior state/counters remain committed or roll back and which exception propagates.
 
+6. **Business-generic high-risk checks:** Trace exact status/error codes, missing/null inputs, equality thresholds, length/capacity limits, ordering of validation and effects, state transitions and rollback, concurrent ownership/retry/recovery, and effective runtime build/configuration precedence. Compare a normal input with its nearest contrasting input from the real source; write independently observable fields (return, error, state, outgoing effect, persistence) for each applicable path. Do not mark an uninspected variant N/A.
+
 ## 2. Spec Self-Containment Gate (Preventing `ambiguous` Blind Readback)
 
-Re-read `openspec/specs/<capability>/spec.md` with source hidden. A blind Spec-only reader MUST be able to derive every observable outcome without guessing:
+Re-read `openspec/specs/<capability>/spec.md` with source hidden. A blind Spec-only reader MUST be able to derive every observable outcome without guessing; carry the contrasting cases into frozen readback and keep hypotheses or unsupported outcomes pending:
 - Exact input types/validation rules, initial defaults, and dynamic update precedence.
 - Duplicate registration cardinality, ordering, and unregister return values (`True`/`False`).
 - Reentrancy rules (snapshot vs live check, self-unregister + error retry stopping, counter deltas).

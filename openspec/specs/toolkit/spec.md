@@ -759,6 +759,24 @@ Existing-code onboarding SHALL require source-derived behavior review separately
 - WHEN production/build/config inputs remain outside configured source_paths
 - THEN coverage/discovery SHALL identify the omitted paths instead of certifying whole-repository coverage
 
+#### Scenario: Excluded supporting responsibility and unrelated candidate evidence
+- GIVEN current production inputs map to a supporting responsibility excluded from standalone specification
+- WHEN coverage is evaluated before the inputs have current module review evidence
+- THEN coverage SHALL remain PENDING and expose production source-review counts
+- AND next-work navigation SHALL route the outstanding source review to discovery
+- AND current source-review counts SHALL use distinct current input paths, retaining historical removal blockers separately
+- WHEN a module review is rejected or its knowledge evidence cannot be recorded
+- THEN it SHALL NOT advance the production coverage receipt
+- WHEN an existing reviewed coverage row lacks matching immutable module knowledge evidence
+- THEN review SHALL remain PENDING without modifying the original row; valid historical batches sharing the same document remain eligible
+- WHEN a reviewed module is retired by a recorded decision
+- THEN matching immutable original review and retirement evidence, including the unchanged original receipt fields before lifecycle transition, MAY support current file-review accounting while the retired artifact remains historical, not a current knowledge contract
+- WHEN a specified source candidate cites cases or requirements of unrelated capabilities
+- THEN discovery SHALL keep it pending unless its cited cases and requirements share owning source scope with the candidate
+- AND these structural associations SHALL NOT certify sampled behavior or semantic completeness
+- WHEN current two-pass audits cover the declared artifacts but omit some production inputs
+- THEN onboarding SHALL expose the missing source paths and remain PENDING
+
 #### Scenario: A macro prefix or skipped native case is offered as proof
 - WHEN a native assertion snippet is unbalanced or occurs only inside another identifier
 - THEN it SHALL not establish an executable assertion location

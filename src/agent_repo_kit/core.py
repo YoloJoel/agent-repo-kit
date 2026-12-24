@@ -1115,6 +1115,8 @@ def source_reference_valid(text, relative, content):
 
 
 def baseline_review(root, p, document, files, reviewer):
+    if not isinstance(reviewer, str) or not reviewer.strip() or not files:
+        raise KitError("Module review needs a reviewer identity and actual source scope")
     path = safe(root, document)
     if not path.is_file():
         raise KitError("Write the module explanation before recording a review.")
@@ -1122,19 +1124,38 @@ def baseline_review(root, p, document, files, reviewer):
     if FILL in text or not knowledge_sections_present(p, "module", text):
         raise KitError("Module explanation must fill the module template: Purpose, Flow, State and failure, Evidence, Gaps.")
     coverage_path = safe(root, p["paths"]["baseline"] + "/coverage.json")
+    coverage_before = coverage_path.read_bytes()
     coverage = read_json(coverage_path)
     for relative in files:
         source = safe(root, relative)
-        if relative not in coverage["files"] or not source.is_file():
+        if (relative not in coverage["files"] or not source.is_file() or excluded(relative, p)
+                or not any(under(relative, prefix) for prefix in p.get("source_paths", ["."]))):
             raise KitError(f"File is not in the current inventory: {relative}")
         if digest(source.read_bytes()) != coverage["files"][relative]["sha256"]:
             raise KitError(f"Inventory is stale for {relative}; refresh it first.")
         if not source_reference_valid(text, relative, source.read_bytes()):
             raise KitError(f"Provide valid file:L1-LN evidence for {relative}; empty/binary inputs use file@sha256:<actual digest>")
+    # Publish the knowledge receipt (and its navigation) before advancing coverage.
+    # A later coverage publication failure cannot create an unbacked reviewed row.
+    raw_document = path.read_bytes()
+    document_sha = digest(raw_document)
+    normalized_sha = digest(raw_document.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n").encode("utf-8"))
+    expected_sources = {relative: coverage["files"][relative]["sha256"] for relative in files}
+    knowledge = knowledge_record(root, p, "module", document, files, reviewer)
+    # A retry may have retained an identical knowledge receipt after a failed
+    # index publication. Refresh any outstanding navigation before coverage.
+    if not knowledge.get("navigation_refreshed") and baseline_index_findings(root, p):
+        baseline_index_refresh(root, p)
+    receipt = read_json(safe(root, p["paths"]["baseline"] + "/knowledge.json"))["documents"].get(document, {})
+    if (receipt.get("document_sha256") != document_sha or receipt.get("sources") != expected_sources
+            or receipt.get("reviewer") != reviewer or receipt.get("kind") != "module"):
+        raise KitError("Module review inputs changed; recheck knowledge evidence before advancing coverage")
+    targets = {(relative, source_sha, document, document_sha, reviewer) for relative, source_sha in expected_sources.items()}
+    if verified_module_review_receipts(root, p, targets, {document: (document_sha, normalized_sha)}) != targets:
+        raise KitError("Missing or invalid immutable module review receipt; preserve historical evidence and reconcile it before advancing coverage")
     for relative in files:
-        coverage["files"][relative].update(status="reviewed", document=document, document_sha256=digest(path.read_bytes()), reviewer=reviewer, level="static", reviewed_at=now())
-    atomic(coverage_path, dump(coverage))
-    knowledge_record(root, p, "module", document, files, reviewer)
+        coverage["files"][relative].update(status="reviewed", document=document, document_sha256=document_sha, reviewer=reviewer, level="static", reviewed_at=now())
+    atomic(coverage_path, dump(coverage), expected=coverage_before)
     return {"status": "PASS", "meaning": "Static review declaration recorded; semantic correctness still requires review and behavioral verification.", "files": files}
 
 
@@ -1193,7 +1214,7 @@ def knowledge_record(root, p, kind, document, files, reviewer):
     record.update(snapshot=snapshot, source_ref=(git(root, "rev-parse", "HEAD", optional=True) or b"").decode().strip() or None)
     previous = index["documents"].get(document)
     if previous and previous.get("snapshot") == snapshot:
-        return {"status": "PASS", "meaning": "Unchanged static declaration retained", "document": document, "snapshot": snapshot}
+        return {"status": "PASS", "meaning": "Unchanged static declaration retained", "document": document, "snapshot": snapshot, "navigation_refreshed": False}
     index["documents"][document] = record
     writes = {base + "/knowledge.json": dump(index)}
     if not safe(root, snapshot + "/record.json").exists():
@@ -1201,7 +1222,7 @@ def knowledge_record(root, p, kind, document, files, reviewer):
         writes[snapshot + "/document.md"] = text
     transact(root, writes)
     baseline_index_refresh(root, p)
-    return {"status": "PASS", "meaning": "Static declaration recorded; case execution and semantic review are separate", "document": document, "snapshot": snapshot}
+    return {"status": "PASS", "meaning": "Static declaration recorded; case execution and semantic review are separate", "document": document, "snapshot": snapshot, "navigation_refreshed": True}
 
 
 def knowledge_status(root, p, scope=None, scope_exclusions=()):
@@ -1547,7 +1568,7 @@ def coverage_record(root, p, document, reviewer):
 def coverage_status(root, p, *, reviewed=None, current=None):
     record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
     current_sources = capability_sources(root, p)
-    findings, capabilities, mapped, included = source_scope_findings(root, p), [], set(), set()
+    findings, capabilities, mapped = source_scope_findings(root, p), [], set()
     if current is None:
         current = current_requirement_ids(root, p)
     if not record:
@@ -1563,21 +1584,221 @@ def coverage_status(root, p, *, reviewed=None, current=None):
             capabilities.append({"id": item["id"], "kind": item["kind"], "status": item["status"], "source_files": len(sources), "requirements": item.get("requirements", [])})
             if item["status"] == "pending" or item["status"] == "excluded" and item["kind"] == "business":
                 findings.append({"status": "PENDING", "code": "capability-incomplete", "message": f"Business scope is not fully specified: {item['id']}"})
-            if item["status"] != "excluded":
-                included |= sources
             if item["kind"] == "business" and item["status"] == "specified" and (not item.get("requirements") or not set(item["requirements"]).issubset(current)):
                 findings.append({"status": "PENDING", "code": "capability-spec-missing", "message": f"{item['id']} needs real current requirements; a baseline link or future uncreated owner is not a spec."})
-        if included:
-            findings += baseline_findings(root, p, sorted(included))
+    # Excluding a standalone capability does not exempt its production input from
+    # source review. Account for the independently inventoried denominator.
+    source_review = baseline_findings(root, p, sorted(current_sources)) if current_sources else []
+    findings += source_review
+    pending_current_sources = {f.get("path") for f in source_review} & set(current_sources)
     missing = sorted(set(current_sources) - mapped)
     if missing:
         findings.append({"status": "PENDING", "code": "capability-unmapped-sources", "count": len(missing), "sample": missing[:10], "message": "Production/build/config sources are outside the declared capability coverage."})
     return {"status": overall(findings, []), "production_files": len(current_sources), "mapped_files": len(mapped),
-            "unmapped_files": len(missing), "capabilities": capabilities, "findings": findings,
+            "unmapped_files": len(missing), "source_review_pending": len(pending_current_sources),
+            "reviewed_production_files": len(current_sources) - len(pending_current_sources),
+            "capabilities": capabilities, "findings": findings,
             "meaning": "Declared source/capability/current-requirement coverage; counts and mappings do not prove semantic completeness or assertion quality."}
 
 
+def immutable_module_review_record(root, p, relative):
+    """Read the immutable identity encoded in a module-review snapshot directory."""
+    review_root = evidence_root(p) + "/reviews"
+    if not isinstance(relative, str) or not re.fullmatch(re.escape(review_root) + r"/[0-9a-f]{64}", relative):
+        return None
+    try:
+        receipt = read_json(fingerprint_file(root, relative + "/record.json"))
+        if (not isinstance(receipt, dict) or receipt.get("kind") != "module"
+                or receipt.get("state") != "reviewed" or receipt.get("snapshot") != relative
+                or not isinstance(receipt.get("reviewer"), str) or not receipt["reviewer"].strip()
+                or not isinstance(receipt.get("sources"), dict) or not receipt["sources"]
+                or not isinstance(receipt.get("document"), str) or not isinstance(receipt.get("document_sha256"), str)):
+            return None
+        values = {key: value for key, value in receipt.items() if key not in {"snapshot", "source_ref"}}
+        if digest(dump(values).encode()) != relative.rsplit("/", 1)[-1]:
+            return None
+        return receipt
+    except (KitError, OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
 
+
+def module_snapshot_matches_document(root, receipt, document_hashes):
+    # Older knowledge writers stored text with universal-newline conversion.
+    # The record binds the raw original doc SHA; accept the exact raw or its
+    # normalized UTF-8 document snapshot, not arbitrary replacement bytes.
+    hashes = document_hashes.get(receipt["document"], ())
+    if not hashes or receipt["document_sha256"] != hashes[0]:
+        return False
+    try:
+        snapshot = fingerprint_file(root, receipt["snapshot"] + "/document.md")
+        return snapshot.is_file() and digest(snapshot.read_bytes()) in hashes
+    except (KitError, OSError):
+        return False
+
+
+def verified_module_retirements(root, p, registry, documents, document_hashes):
+    """An authorized retirement preserves static evidence, never a current knowledge promise."""
+    retired = {name for name in documents if isinstance(registry.get(name), dict)
+               and registry[name].get("kind") == "module" and registry[name].get("state") == "obsolete"}
+    accepted = set()
+    if not retired:
+        return accepted
+    transition_root = evidence_root(p) + "/transitions"
+    try:
+        if isinstance(root, LegacyFingerprintTree):
+            paths = (path for path in root.entries
+                     if re.fullmatch(re.escape(transition_root) + r"/[0-9a-f]{64}\.json", path))
+        else:
+            directory = safe(root, transition_root)
+            paths = (transition_root + "/" + path.name for path in directory.iterdir()
+                     if re.fullmatch(r"[0-9a-f]{64}\.json", path.name) and not path.is_symlink()) if directory.is_dir() else ()
+        for name in paths:
+            try:
+                event = read_json(fingerprint_file(root, name))
+                if not isinstance(event, dict) or event.get("document") not in retired:
+                    continue
+                document = event["document"]
+                record = registry[document]
+                if (event.get("record") != record or digest(dump(event).encode()) != PurePosixPath(name).stem
+                        or not isinstance(record.get("decision_reviewer"), str)
+                        or not record["decision_reviewer"].strip()):
+                    continue
+                # A retirement transition may only change lifecycle/decision
+                # metadata. It cannot bless corrupted original reviewer, source,
+                # document, or snapshot fields after a prior substantive review.
+                origin = immutable_module_review_record(root, p, record.get("snapshot"))
+                original_fields = {key: value for key, value in record.items()
+                                   if key not in {"decision", "decision_sha256", "decision_reviewer"}}
+                original_fields.update(state="reviewed", promoted_to=[])
+                if origin != original_fields or not module_snapshot_matches_document(root, origin, document_hashes):
+                    continue
+                decision = fingerprint_file(root, record["decision"])
+                if (not decision.is_file() or not decision.read_bytes().strip()
+                        or digest(decision.read_bytes()) != record.get("decision_sha256")
+                        or decision.read_text(encoding="utf-8") != event.get("decision_text")):
+                    continue
+                accepted.add(document)
+                retired.remove(document)
+                if not retired:
+                    break
+            except (KitError, OSError, ValueError, KeyError, TypeError, AttributeError):
+                continue
+    except (KitError, OSError):
+        pass
+    return accepted
+
+
+def verified_module_review_receipts(root, p, targets, document_hashes):
+    """Match current rows to immutable module receipts; historical batches may share a document."""
+    remaining = set(targets)
+    if not remaining:
+        return set()
+    review_root = evidence_root(p) + "/reviews"
+    try:
+        registry = read_json(fingerprint_file(root, p["paths"]["baseline"] + "/knowledge.json"),
+                             {"documents": {}})["documents"]
+    except (KitError, OSError, KeyError, TypeError):
+        return set()
+    if not isinstance(registry, dict):
+        return set()
+    checked = set()
+    retired = verified_module_retirements(root, p, registry, {target[2] for target in remaining}, document_hashes)
+
+    def inspect(relative):
+        if not isinstance(relative, str) or relative in checked:
+            return
+        checked.add(relative)
+        if not re.fullmatch(re.escape(review_root) + r"/[0-9a-f]{64}", relative):
+            return
+        try:
+            receipt = immutable_module_review_record(root, p, relative)
+            if receipt is None:
+                return
+            document = receipt["document"]
+            current = registry.get(document, {})
+            if (not isinstance(current, dict) or current.get("kind") != "module"
+                    or (current.get("state") not in {"reviewed", "promoted"} and document not in retired)):
+                return
+            sources = receipt.get("sources")
+            reviewer, doc_sha = receipt.get("reviewer"), receipt.get("document_sha256")
+            if not isinstance(sources, dict) or not isinstance(reviewer, str) or not isinstance(doc_sha, str):
+                return
+            matches = {(path, source_sha, document, doc_sha, reviewer)
+                       for path, source_sha in sources.items() if isinstance(source_sha, str)} & remaining
+            if not matches:
+                return
+            if not module_snapshot_matches_document(root, receipt, document_hashes):
+                return
+            remaining.difference_update(matches)
+        except (KitError, OSError, ValueError, KeyError, TypeError, AttributeError):
+            return
+
+    # The common case is one current snapshot per document. Only scan historical
+    # receipts once if a batch was superseded; do not walk the archive for each file.
+    for document in sorted({target[2] for target in remaining}):
+        item = registry.get(document)
+        if isinstance(item, dict):
+            inspect(item.get("snapshot"))
+    if remaining:
+        try:
+            if isinstance(root, LegacyFingerprintTree):
+                snapshots = (path.rsplit("/", 1)[0] for path in root.entries
+                             if re.fullmatch(re.escape(review_root) + r"/[0-9a-f]{64}/record.json", path))
+            else:
+                directory = safe(root, review_root)
+                snapshots = (review_root + "/" + path.name for path in directory.iterdir()
+                             if path.is_dir() and not path.is_symlink()) if directory.is_dir() else ()
+            for snapshot in snapshots:
+                inspect(snapshot)
+                if not remaining:
+                    break
+        except (KitError, OSError):
+            pass
+    return set(targets) - remaining
+
+
+def baseline_findings(root, p, scope=None):
+    if p["mode"] == "new" and not safe(root, p["paths"]["baseline"] + "/coverage.json").exists():
+        return []
+    coverage = read_json(safe(root, p["paths"]["baseline"] + "/coverage.json"), {"files": {}})
+    findings, targets, document_hashes = [], set(), {}
+    current = inventory_files(root, p)
+    for relative in sorted(set(current) - set(coverage.get("files", {}))):
+        if is_behavior(relative, p) and (not scope or any(under(relative, prefix) for prefix in scope)) and any(under(relative, prefix) for prefix in p.get("source_paths", ["."])):
+            findings.append({"status": "PENDING", "code": "baseline-uninventoried", "path": relative, "message": f"No baseline inventory record for {relative}; inspect its origin and refresh scope."})
+    for relative, item in coverage.get("files", {}).items():
+        if scope and not any(under(relative, prefix) for prefix in scope):
+            continue
+        if not is_behavior(relative, p):
+            continue
+        detail = current.get(relative)
+        if not detail:
+            findings.append({"status": "PENDING", "code": "baseline-removed", "path": relative, "message": f"Historical behavior was removed at {relative}; record its compatibility decision before refreshing inventory."})
+            continue
+        document, reviewer = item.get("document"), item.get("reviewer")
+        if isinstance(document, str) and document not in document_hashes:
+            document_path = fingerprint_file(root, document)
+            if document_path.is_file():
+                raw = document_path.read_bytes()
+                try:
+                    normalized = raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
+                except UnicodeError:
+                    normalized = raw
+                document_hashes[document] = (digest(raw), digest(normalized))
+            else:
+                document_hashes[document] = ()
+        hashes = document_hashes.get(document, ()) if isinstance(document, str) else ()
+        if (item.get("status") != "reviewed" or not isinstance(reviewer, str) or not reviewer.strip()
+                or item.get("sha256") != detail["sha256"] or not hashes
+                or item.get("document_sha256") != hashes[0]):
+            findings.append({"status": "PENDING", "code": "baseline-unverified", "path": relative, "message": f"Baseline needs source/document review: {relative}"})
+        else:
+            targets.add((relative, detail["sha256"], document, hashes[0], reviewer))
+    verified = verified_module_review_receipts(root, p, targets, document_hashes)
+    for relative, _, _, _, _ in sorted(targets - verified):
+        findings.append({"status": "PENDING", "code": "baseline-unverified", "path": relative,
+                         "message": f"Baseline needs a matching immutable module review receipt for {relative}; re-review without deleting historical evidence."})
+    return findings
 BEHAVIOR_DIMENSIONS = {"normal", "negative", "boundary", "recovery", "concurrency", "resources", "compatibility"}
 BEHAVIOR_SURFACES = {"api", "messages", "configuration", "lifecycle", "computation", "upgrade", "storage", "background",
                      "operations", "observability", "build"}
@@ -3271,14 +3492,32 @@ def discovery_status(root, p):
     entries = {item.get("id"): item for item in data.get("candidates", []) if isinstance(item, dict)}
     current = current_requirement_ids(root, p)
     coverage = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
-    capabilities = read_json(safe(root, coverage["document"]), {}).get("capabilities", []) if coverage and safe(root, coverage["document"]).is_file() else []
-    samples = {case["id"] for capability in capabilities for case in capability.get("source_cases", [])}
+    map_path = safe(root, coverage["document"]) if coverage else None
+    current_map = bool(map_path and map_path.is_file() and digest(map_path.read_bytes()) == coverage.get("sha256")
+                       and coverage.get("sources") == scan["sources"])
+    capabilities = read_json(map_path, {}).get("capabilities", []) if current_map else []
     for candidate in scan["candidates"]:
         item = entries.get(candidate["id"], {})
         disposition = item.get("disposition")
         valid = (item.get("source_sha256") == candidate["source_sha256"] and isinstance(item.get("reason"), str) and bool(item["reason"].strip()))
         if disposition == "specified":
-            valid = valid and bool(item.get("requirements")) and set(item["requirements"]).issubset(current) and bool(item.get("source_cases")) and set(item["source_cases"]).issubset(samples)
+            # A global ID hit is not a source-to-Spec association. The cited
+            # cases and requirements must share owning capability scope with
+            # the candidate, including cross-file behavior within that scope.
+            reqs, cases = item.get("requirements"), item.get("source_cases")
+            valid = valid and isinstance(reqs, list) and bool(reqs) and all(isinstance(r, str) for r in reqs) and set(reqs).issubset(current)
+            valid = valid and isinstance(cases, list) and bool(cases) and all(isinstance(c, str) for c in cases)
+            if valid:
+                linked_reqs, linked_cases = set(), set()
+                for capability in capabilities:
+                    if candidate["path"] not in capability.get("sources", []) or capability.get("status") != "specified":
+                        continue
+                    own_reqs = set(reqs) & set(capability.get("requirements", []))
+                    own_cases = set(cases) & {case["id"] for case in capability.get("source_cases", [])}
+                    if own_reqs and own_cases:
+                        linked_reqs.update(own_reqs)
+                        linked_cases.update(own_cases)
+                valid = linked_reqs == set(reqs) and linked_cases == set(cases)
         elif disposition not in {"baseline", "excluded"}:
             valid = False
         if not valid:
@@ -4868,12 +5107,13 @@ def onboarding_status(root, p, record=False):
     behavior_review, _ = behavior_data(root, p)
     if behavior_review:
         expected.add(behavior_review["document"])
-    audited, topics, findings = set(), set(), []
+    audited, audited_sources, topics, findings = set(), set(), set(), []
     for item in audits["reports"]:
         report = current_reports.get(item["report"])
         if report is None:
             continue
         audited.update(item["artifacts"])
+        audited_sources.update(item["files"])
         checks = report.get("quality_checks", [])
         if not isinstance(checks, list):
             continue
@@ -4882,6 +5122,11 @@ def onboarding_status(root, p, record=False):
                     and isinstance(check.get("topic"), str)
                     and isinstance(check.get("checked"), str) and check["checked"].strip()):
                 topics.add(check["topic"])
+    production = set(capability_sources(root, p))
+    missing_sources = sorted(production - audited_sources)
+    if missing_sources:
+        findings.append({"status": "PENDING", "code": "onboarding-production-unaudited", "paths": missing_sources,
+                         "message": "Current source-first and recheck audit reports must account for every production input, not only the selected artifacts."})
     missing = sorted(expected - audited)
     if missing:
         findings.append({"status": "PENDING", "code": "onboarding-artifacts-unaudited", "paths": missing, "message": "Source audit must include project entry, capability map, explanations and current specs, not a token subset."})
@@ -4907,7 +5152,8 @@ def onboarding_status(root, p, record=False):
     overall_findings = list({dump(item): item for item in overall_findings}.values())
     result = {"status": overall(overall_findings, []), "completion": "COMPLETE_DECLARED" if not overall_findings else "PARTIAL", "source_cases": source_cases,
             "discovery": discovery, "readback": readback, "entry_status": entry["status"], "configuration_status": overall(configuration, []), "coverage": coverage, "behavior_review": behaviors, "specification_status": specs["specification_status"],
-            "audit_status": audits["status"], "artifact_link_status": overall(artifact_links, []), "verification_mapping_status": overall(verification + verification_targets, []),
+            "audit_status": audits["status"], "source_audit_coverage": {"production_files": len(production),
+                "audited_files": len(production & audited_sources), "pending_files": len(missing_sources)}, "artifact_link_status": overall(artifact_links, []), "verification_mapping_status": overall(verification + verification_targets, []),
             "verification_requirement_count": len(verification_records), "findings": overall_findings,
             "execution": "Not assessed by this quality declaration; cite actual build/test/external runs separately. Compilation is not business testing.",
             "verification_gaps": {"missing_mapping_count": len(verification), "missing_mapping_by_spec": {path: sum(item.get("path") == path for item in verification) for path in sorted({item.get("path", "") for item in verification})}},
@@ -6888,7 +7134,7 @@ def baseline_next(root, p, record=False, compact=False):
         ("verification", ("current-requirement-test", "behavior-assertion", "behavior-test-", "behavior-verification", "behavior-manual-"),
          "Inspect actual assertions and selected native cases; missing execution evidence does not call for rewriting a correct Spec."),
         ("project", ("project-entry", "openspec-config", "rule-source"), "Read project-entry/configuration guidance and reconcile the actual project inputs."),
-        ("discover", ("discovery-", "capability-", "behavior-source"), "Run baseline discover; review contrasting paths and actual enablement, then reconcile candidates."),
+        ("discover", ("discovery-", "capability-", "behavior-source", "baseline-unverified", "baseline-uninventoried", "baseline-removed"), "Run baseline discover; review listed production inputs, record module reviews, inspect contrasting paths and actual enablement, then reconcile candidates."),
         ("specify", ("behavior-", "spec-", "source-case"), "Review the affected behavior units and complete their current Requirement/Scenario outcomes."),
         ("readback", ("readback-",), "Freeze reader questions with readback-open, commit predictions, then adjudicate against source."),
         ("audit", ("source-audit", "onboarding-"), "Reopen source, record remaining findings, repair and recheck the affected scope."),
@@ -6897,7 +7143,10 @@ def baseline_next(root, p, record=False, compact=False):
     for stage, prefixes, action in stages:
         selected = [item for item in report.get("findings", []) if item.get("code", "").startswith(prefixes) and item["code"] != "onboarding-l2-incomplete" and dump(item) not in assigned]
         if selected:
-            tasks.append({"stage": stage, "action": action, "findings": selected})
+            task = {"stage": stage, "action": action, "findings": selected}
+            if stage == "discover":
+                task["source_review_pending"] = report.get("coverage", {}).get("source_review_pending", 0)
+            tasks.append(task)
             assigned.update(dump(item) for item in selected)
     others = [item for item in report.get("findings", []) if dump(item) not in assigned
               and item.get("code") != "onboarding-l2-incomplete"]
@@ -6923,7 +7172,7 @@ def baseline_next(root, p, record=False, compact=False):
                     "diagnostic": "Same inputs/findings observed repeatedly: finish a concrete source/evidence task or checkpoint the actual blocker; rerunning checks alone cannot advance work." if repeated >= 2 and tasks else None}
         atomic(path, dump(progress))
     if compact:
-        summaries = [{"stage": t["stage"], "action": t["action"], "finding_count": len(t["findings"]), **({"work": t["work"], "running": t["running"], "blocked_count": t["blocked_count"]} if "work" in t else {})} for t in tasks]
+        summaries = [{"stage": t["stage"], "action": t["action"], "finding_count": len(t["findings"]), **({"source_review_pending": t["source_review_pending"]} if "source_review_pending" in t else {}), **({"work": t["work"], "running": t["running"], "blocked_count": t["blocked_count"]} if "work" in t else {})} for t in tasks]
         examples = [{k: (v[:300] + "…" if isinstance(v, str) and len(v) > 300 else v)
                      for k, v in item.items() if k in {"status", "code", "path", "unit", "candidate", "message"}}
                     for item in (tasks[0]["findings"][:5] if tasks else [])]
@@ -7018,31 +7267,6 @@ def knowledge_transition(root, p, document, reviewer, decision, requirements=Non
     transact(root, {base + "/knowledge.json": dump(index), event_path: dump(event)})
     baseline_index_refresh(root, p)
     return {"status": "PASS", "state": item["state"], "document": document, "meaning": event["meaning"]}
-
-
-def baseline_findings(root, p, scope=None):
-    if p["mode"] == "new" and not safe(root, p["paths"]["baseline"] + "/coverage.json").exists():
-        return []
-    coverage = read_json(safe(root, p["paths"]["baseline"] + "/coverage.json"), {"files": {}})
-    findings = []
-    current = inventory_files(root, p)
-    for relative in sorted(set(current) - set(coverage.get("files", {}))):
-        if is_behavior(relative, p) and (not scope or any(under(relative, prefix) for prefix in scope)) and any(under(relative, prefix) for prefix in p.get("source_paths", ["."])):
-            findings.append({"status": "PENDING", "code": "baseline-uninventoried", "message": f"No baseline inventory record for {relative}; inspect its origin and refresh scope."})
-    for relative, item in coverage.get("files", {}).items():
-        if scope and not any(under(relative, prefix) for prefix in scope):
-            continue
-        if not is_behavior(relative, p):
-            continue
-        detail = current.get(relative)
-        if not detail:
-            findings.append({"status": "PENDING", "code": "baseline-removed", "message": f"Historical behavior was removed at {relative}; record its compatibility decision before refreshing inventory."})
-            continue
-        document = item.get("document")
-        document_path = safe(root, document) if document else None
-        if item.get("status") != "reviewed" or item.get("sha256") != detail["sha256"] or not document_path or not document_path.is_file() or item.get("document_sha256") != digest(document_path.read_bytes()):
-            findings.append({"status": "PENDING", "code": "baseline-unverified", "message": f"Baseline needs source/document review: {relative}"})
-    return findings
 
 
 def change_directories(root, p, archived=False):

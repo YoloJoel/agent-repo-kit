@@ -942,12 +942,13 @@ def onboarding_status(root, p, record=False):
     behavior_review, _ = behavior_data(root, p)
     if behavior_review:
         expected.add(behavior_review["document"])
-    audited, topics, findings = set(), set(), []
+    audited, audited_sources, topics, findings = set(), set(), set(), []
     for item in audits["reports"]:
         report = current_reports.get(item["report"])
         if report is None:
             continue
         audited.update(item["artifacts"])
+        audited_sources.update(item["files"])
         checks = report.get("quality_checks", [])
         if not isinstance(checks, list):
             continue
@@ -956,6 +957,11 @@ def onboarding_status(root, p, record=False):
                     and isinstance(check.get("topic"), str)
                     and isinstance(check.get("checked"), str) and check["checked"].strip()):
                 topics.add(check["topic"])
+    production = set(capability_sources(root, p))
+    missing_sources = sorted(production - audited_sources)
+    if missing_sources:
+        findings.append({"status": "PENDING", "code": "onboarding-production-unaudited", "paths": missing_sources,
+                         "message": "Current source-first and recheck audit reports must account for every production input, not only the selected artifacts."})
     missing = sorted(expected - audited)
     if missing:
         findings.append({"status": "PENDING", "code": "onboarding-artifacts-unaudited", "paths": missing, "message": "Source audit must include project entry, capability map, explanations and current specs, not a token subset."})
@@ -981,7 +987,8 @@ def onboarding_status(root, p, record=False):
     overall_findings = list({dump(item): item for item in overall_findings}.values())
     result = {"status": overall(overall_findings, []), "completion": "COMPLETE_DECLARED" if not overall_findings else "PARTIAL", "source_cases": source_cases,
             "discovery": discovery, "readback": readback, "entry_status": entry["status"], "configuration_status": overall(configuration, []), "coverage": coverage, "behavior_review": behaviors, "specification_status": specs["specification_status"],
-            "audit_status": audits["status"], "artifact_link_status": overall(artifact_links, []), "verification_mapping_status": overall(verification + verification_targets, []),
+            "audit_status": audits["status"], "source_audit_coverage": {"production_files": len(production),
+                "audited_files": len(production & audited_sources), "pending_files": len(missing_sources)}, "artifact_link_status": overall(artifact_links, []), "verification_mapping_status": overall(verification + verification_targets, []),
             "verification_requirement_count": len(verification_records), "findings": overall_findings,
             "execution": "Not assessed by this quality declaration; cite actual build/test/external runs separately. Compilation is not business testing.",
             "verification_gaps": {"missing_mapping_count": len(verification), "missing_mapping_by_spec": {path: sum(item.get("path") == path for item in verification) for path in sorted({item.get("path", "") for item in verification})}},

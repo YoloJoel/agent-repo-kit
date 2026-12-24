@@ -123,6 +123,221 @@ class ArtifactQualityTests(RepositoryCase):
             'absent': 'Merged into present; its missing-key scenario in REQ-LOOKUP-001 now states the observable error.'}}))
         self.assertEqual(kit.coverage_record(self.root, p, path, 'reader')['status'], 'PASS')
 
+    def test_replacing_source_directory_with_file_keeps_current_review_counts_bounded(self):
+        self.write('worker/task.py', 'def run():\n    return 1\n')
+        p = self.initialize('existing')
+        p['source_paths'] = ['worker']
+        self.configure(p, [])
+        kit.baseline_inventory(self.root, p)
+        path = 'manual/capabilities.json'
+        cap = {'id': 'support', 'kind': 'supporting', 'purpose': 'Run worker.',
+               'sources': ['worker/task.py'], 'status': 'excluded', 'reason': 'No standalone business promise.'}
+        self.write(path, kit.dump({'capabilities': [cap]}))
+        kit.coverage_record(self.root, p, path, 'reader')
+        (self.root / 'worker/task.py').unlink()
+        (self.root / 'worker').rmdir()
+        self.write('worker', '#!/bin/sh\necho 1\n')
+        report = kit.coverage_status(self.root, p)
+        self.assertEqual((report['production_files'], report['source_review_pending'], report['reviewed_production_files']), (1, 1, 0))
+        self.assertEqual(report['status'], 'PENDING')
+        self.assertIn('worker/task.py', {f.get('path') for f in report['findings'] if f['code'] == 'baseline-removed'})
+        kit.baseline_inventory(self.root, p)
+        cap['sources'] = ['worker']
+        self.write(path, kit.dump({'capabilities': [cap]}))
+        kit.coverage_record(self.root, p, path, 'reader')
+        self.write('manual/module.md', '# Support\n## Purpose\nRun worker.\n## Flow\nPrint a value.\n'
+                   '## State and failure\nNo writes.\n## Evidence\nworker:L1-L2\n## Gaps\nNo runtime tested.\n')
+        kit.baseline_review(self.root, p, 'manual/module.md', ['worker'], 'reader')
+        report = kit.coverage_status(self.root, p)
+        self.assertEqual((report['production_files'], report['source_review_pending'], report['reviewed_production_files']), (1, 0, 1))
+        self.assertNotIn('baseline-removed', {f['code'] for f in report['findings']})
+
+    def test_rejected_module_review_never_advances_production_coverage(self):
+        p = self.prepare()
+        kit.baseline_inventory(self.root, p)
+        self.write('manual/map.json', kit.dump({'capabilities': [{'id': 'support', 'kind': 'supporting',
+            'purpose': 'Support configuration.', 'sources': ['app.py'], 'status': 'excluded',
+            'reason': 'No independent promise.'}]}))
+        kit.coverage_record(self.root, p, 'manual/map.json', 'reader')
+        self.write('manual/module.md', '# Support\n## Purpose\nExplain support.\n## Flow\nRead values.\n'
+                   '## State and failure\nMissing keys raise.\n## Evidence\napp.py:L1-L2\n## Gaps\nNo runtime tested.\n')
+        path = self.root / (p['paths']['baseline'] + '/coverage.json')
+        before = path.read_bytes()
+        for reviewer, files in (('', ['app.py']), ('reader', [])):
+            with self.assertRaises(kit.KitError):
+                kit.baseline_review(self.root, p, 'manual/module.md', files, reviewer)
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(kit.coverage_status(self.root, p)['status'], 'PENDING')
+            self.assertEqual(kit.knowledge_status(self.root, p)['documents'], [])
+        # A failed navigation publication may leave a valid knowledge receipt, but
+        # the production coverage row must remain pending until retry succeeds.
+        index = self.root / p['paths']['baseline'] / 'README.md'
+        original = index.read_bytes()
+        index.write_text(kit.BASELINE_INDEX_START)
+        with self.assertRaisesRegex(kit.KitError, 'Malformed Baseline'):
+            kit.baseline_review(self.root, p, 'manual/module.md', ['app.py'], 'reader')
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(kit.coverage_status(self.root, p)['status'], 'PENDING')
+        with self.assertRaisesRegex(kit.KitError, 'Malformed Baseline'):
+            kit.baseline_review(self.root, p, 'manual/module.md', ['app.py'], 'reader')
+        self.assertEqual(path.read_bytes(), before)
+        index.write_bytes(original)
+        # Model a legacy partially committed receipt with the rejected reviewer.
+        legacy = kit.read_json(path)
+        legacy['files']['app.py'].update(status='reviewed', reviewer='', document='manual/module.md',
+            document_sha256=kit.digest((self.root/'manual/module.md').read_bytes()))
+        path.write_text(kit.dump(legacy))
+        self.assertEqual(kit.coverage_status(self.root, p)['source_review_pending'], 1)
+        kit.baseline_review(self.root, p, 'manual/module.md', ['app.py'], 'reader')
+        self.assertEqual(kit.coverage_status(self.root, p)['status'], 'PASS')
+
+    def test_nonblank_legacy_review_needs_receipt_and_historical_batches_are_valid(self):
+        self.write('a.py', 'a = 1\n')
+        self.write('b.py', 'b = 2\n')
+        p = self.initialize('existing')
+        p['source_paths'] = ['a.py', 'b.py']
+        self.configure(p, [])
+        kit.baseline_inventory(self.root, p)
+        map_path = 'manual/map.json'
+        self.write(map_path, kit.dump({'capabilities': [{'id': 'support', 'kind': 'supporting',
+            'purpose': 'Support constants.', 'sources': ['a.py', 'b.py'], 'status': 'excluded',
+            'reason': 'Not standalone promises.'}]}))
+        kit.coverage_record(self.root, p, map_path, 'reader')
+        doc = 'manual/module.md'
+        self.write(doc, '# Support\n## Purpose\nExplain constants.\n## Flow\nRead values.\n'
+                   '## State and failure\nNo writes.\n## Evidence\na.py:L1\nb.py:L1\n## Gaps\nNo runtime tested.\n')
+        # Real legacy knowledge snapshots normalized newlines, including Windows CRLF.
+        (self.root/doc).write_bytes((self.root/doc).read_bytes().replace(b"\n", b"\r\n"))
+        # Legacy baseline_review wrote coverage before rejecting an excluded source.
+        coverage = self.root / p['paths']['baseline'] / 'coverage.json'
+        old = kit.read_json(coverage)
+        old['files']['a.py'].update(status='reviewed', reviewer='reader', document=doc,
+            document_sha256=kit.digest((self.root/doc).read_bytes()))
+        coverage.write_text(kit.dump(old))
+        before = coverage.read_bytes()
+        report = kit.coverage_status(self.root, p)
+        self.assertEqual((report['source_review_pending'], report['reviewed_production_files']), (2, 0))
+        self.assertEqual(coverage.read_bytes(), before)
+
+        # Valid separate calls using the same documentation produce two immutable receipts,
+        # while the latest knowledge.json index entry contains only the second source.
+        kit.baseline_review(self.root, p, doc, ['a.py'], 'first reader')
+        snapshot = kit.knowledge_status(self.root, p)['documents'][0]['snapshot']
+        kit.baseline_review(self.root, p, doc, ['b.py'], 'second reader')
+        self.assertEqual(kit.coverage_status(self.root, p)['status'], 'PASS')
+        archive = self.root / snapshot / 'document.md'
+        original = archive.read_bytes()
+        archive.write_bytes(b'changed historical snapshot')
+        report = kit.coverage_status(self.root, p)
+        self.assertEqual((report['source_review_pending'], report['reviewed_production_files']), (1, 1))
+        self.assertIn('a.py', {f.get('path') for f in report['findings']})
+        before = coverage.read_bytes()
+        with self.assertRaisesRegex(kit.KitError, 'invalid immutable module review receipt'):
+            kit.baseline_review(self.root, p, doc, ['a.py'], 'first reader')
+        self.assertEqual(coverage.read_bytes(), before)
+        archive.write_bytes(original)
+        self.assertEqual(kit.coverage_status(self.root, p)['status'], 'PASS')
+        # Another source cannot borrow an existing record from a different reviewer.
+        old = kit.read_json(coverage)
+        old['files']['a.py']['reviewer'] = 'not the original reviewer'
+        coverage.write_text(kit.dump(old))
+        self.assertEqual(kit.coverage_status(self.root, p)['source_review_pending'], 1)
+
+    def test_retired_module_review_needs_verified_retirement_and_matching_receipt(self):
+        p = self.prepare()
+        kit.baseline_inventory(self.root, p)
+        doc = 'manual/module.md'
+        self.write(doc, '# Module\n## Purpose\nReview lookup.\n## Flow\nRead values.\n'
+                   '## State and failure\nMissing keys raise.\n## Evidence\napp.py:L1-L2\n## Gaps\nNo runtime.\n')
+        kit.baseline_review(self.root, p, doc, ['app.py'], 'source reader')
+        self.write('manual/map.json', kit.dump({'capabilities': [{'id': 'support', 'kind': 'supporting',
+            'purpose': 'Support lookup.', 'sources': ['app.py'], 'status': 'excluded',
+            'reason': 'No standalone promise.'}]}))
+        kit.coverage_record(self.root, p, 'manual/map.json', 'reader')
+        decision = self.write('docs/adr/0001-retire.md', '# Retire\nStatus: Accepted\nKeep the original observation only.\n')
+        kit.knowledge_transition(self.root, p, doc, 'decision reviewer', 'docs/adr/0001-retire.md', obsolete=True)
+        self.assertEqual(kit.knowledge_status(self.root, p)['documents'][0]['state'], 'obsolete')
+        self.assertEqual(kit.coverage_status(self.root, p)['status'], 'PASS')
+        self.assertEqual(kit.knowledge_status(self.root, p)['documents'][0]['state'], 'obsolete')
+        transition, = (self.root / kit.evidence_root(p) / 'transitions').glob('*.json')
+        original = transition.read_bytes()
+        transition.unlink()
+        self.assertEqual(kit.coverage_status(self.root, p)['source_review_pending'], 1)
+        transition.write_bytes(original)
+        self.assertEqual(kit.coverage_status(self.root, p)['status'], 'PASS')
+        original_decision = decision.read_bytes()
+        decision.write_text('# Changed decision')
+        self.assertEqual(kit.coverage_status(self.root, p)['source_review_pending'], 1)
+        decision.write_bytes(original_decision)
+        self.assertEqual(kit.coverage_status(self.root, p)['status'], 'PASS')
+        self.write('app.py', 'def lookup(values, key):\n    return values.get(key)\n')
+        self.assertEqual(kit.coverage_status(self.root, p)['source_review_pending'], 1)
+
+    def test_retirement_cannot_launder_corrupted_current_origin_receipt(self):
+        self.write('a.py', 'a = 1\n')
+        self.write('b.py', 'b = 2\n')
+        p = self.initialize('existing')
+        p['source_paths'] = ['a.py', 'b.py']
+        self.configure(p, [])
+        kit.baseline_inventory(self.root, p)
+        doc = 'manual/module.md'
+        self.write(doc, '# Support\n## Purpose\nExplain constants.\n## Flow\nRead values.\n'
+                   '## State and failure\nNo effects.\n## Evidence\na.py:L1\nb.py:L1\n## Gaps\nNo runtime.\n')
+        for name in ('a.py', 'b.py'):
+            kit.baseline_review(self.root, p, doc, [name], name + ' reader')
+        self.write('manual/map.json', kit.dump({'capabilities': [{'id': 'support', 'kind': 'supporting',
+            'purpose': 'Support constants.', 'sources': ['a.py', 'b.py'], 'status': 'excluded',
+            'reason': 'Not standalone promises.'}]}))
+        kit.coverage_record(self.root, p, 'manual/map.json', 'reader')
+        registry = self.root / p['paths']['baseline'] / 'knowledge.json'
+        original = registry.read_bytes()
+        decision = 'docs/adr/0001-retire.md'
+        self.write(decision, '# Retire\nStatus: Accepted\nKeep original observations.\n')
+        for damage in ('reviewer', 'source'):
+            with self.subTest(damage=damage):
+                registry.write_bytes(original)
+                data = kit.read_json(registry)
+                row = data['documents'][doc]
+                if damage == 'reviewer':
+                    row['reviewer'] = 'unrelated reviewer'
+                else:
+                    row['sources']['b.py'] = '0' * 64
+                registry.write_text(kit.dump(data))
+                kit.knowledge_transition(self.root, p, doc, 'decision reviewer', decision, obsolete=True)
+                report = kit.coverage_status(self.root, p)
+                self.assertEqual((report['source_review_pending'], report['reviewed_production_files']), (2, 0))
+                self.assertEqual(kit.knowledge_status(self.root, p)['documents'][0]['state'], 'obsolete')
+        registry.write_bytes(original)
+        kit.knowledge_transition(self.root, p, doc, 'decision reviewer', decision, obsolete=True)
+        report = kit.coverage_status(self.root, p)
+        self.assertEqual((report['status'], report['source_review_pending'], report['reviewed_production_files']), ('PASS', 0, 2))
+        row = kit.knowledge_status(self.root, p)['documents'][0]
+        snapshot = self.root / row['snapshot'] / 'record.json'
+        old = snapshot.read_bytes()
+        snapshot.unlink()
+        self.assertEqual(kit.coverage_status(self.root, p)['source_review_pending'], 2)
+        snapshot.write_bytes(old)
+        self.assertEqual(kit.coverage_status(self.root, p)['status'], 'PASS')
+
+    def test_excluded_supporting_input_requires_actual_source_review(self):
+        p = self.prepare()
+        kit.baseline_inventory(self.root, p)
+        path = 'manual/capabilities.json'
+        self.write(path, kit.dump({'capabilities': [{'id': 'support', 'kind': 'supporting',
+            'purpose': 'Support configuration.', 'sources': ['app.py'], 'status': 'excluded',
+            'reason': 'Not a standalone business promise.'}]}))
+        report = kit.coverage_record(self.root, p, path, 'reader')
+        self.assertEqual(report['mapped_files'], report['production_files'])
+        self.assertEqual(report['status'], 'PENDING')
+        self.assertIn('baseline-unverified', {f['code'] for f in report['findings']})
+        nav = kit.baseline_next(self.root, p, compact=True)
+        discover = next(t for t in nav['remaining_stages'] if t['stage'] == 'discover')
+        self.assertEqual(discover['source_review_pending'], 1)
+        self.write('manual/module.md', '# Support\n## Purpose\nExplain support.\n## Flow\nRead values.\n'
+                   '## State and failure\nMissing keys raise.\n## Evidence\napp.py:L1-L2\n## Gaps\nNo runtime tested.\n')
+        kit.baseline_review(self.root, p, 'manual/module.md', ['app.py'], 'reader')
+        self.assertEqual(kit.coverage_status(self.root, p)['status'], 'PASS')
+
     def test_exclusions_require_rationale_and_do_not_hide_business_scope(self):
         p = self.prepare()
         item = {'id': 'lookup', 'kind': 'business', 'purpose': 'Lookup.', 'sources': ['app.py'], 'status': 'excluded'}
