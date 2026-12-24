@@ -1601,7 +1601,124 @@ def coverage_status(root, p, *, reviewed=None, current=None):
             "meaning": "Declared source/capability/current-requirement coverage; counts and mappings do not prove semantic completeness or assertion quality."}
 
 
+def verified_module_review_receipts(root, p, targets, document_hashes):
+    """Match current rows to immutable module receipts; historical batches may share a document."""
+    remaining = set(targets)
+    if not remaining:
+        return set()
+    review_root = evidence_root(p) + "/reviews"
+    try:
+        registry = read_json(fingerprint_file(root, p["paths"]["baseline"] + "/knowledge.json"),
+                             {"documents": {}})["documents"]
+    except (KitError, OSError, KeyError, TypeError):
+        return set()
+    if not isinstance(registry, dict):
+        return set()
+    checked = set()
 
+    def inspect(relative):
+        if not isinstance(relative, str) or relative in checked:
+            return
+        checked.add(relative)
+        if not re.fullmatch(re.escape(review_root) + r"/[0-9a-f]{64}", relative):
+            return
+        try:
+            receipt = read_json(fingerprint_file(root, relative + "/record.json"))
+            if not isinstance(receipt, dict):
+                return
+            document = receipt.get("document")
+            current = registry.get(document, {})
+            if (receipt.get("kind") != "module" or receipt.get("state") != "reviewed"
+                    or receipt.get("snapshot") != relative or not isinstance(current, dict)
+                    or current.get("kind") != "module" or current.get("state") == "obsolete"):
+                return
+            values = {key: value for key, value in receipt.items() if key not in {"snapshot", "source_ref"}}
+            if digest(dump(values).encode()) != relative.rsplit("/", 1)[-1]:
+                return
+            sources = receipt.get("sources")
+            reviewer, doc_sha = receipt.get("reviewer"), receipt.get("document_sha256")
+            if not isinstance(sources, dict) or not isinstance(reviewer, str) or not isinstance(doc_sha, str):
+                return
+            matches = {(path, source_sha, document, doc_sha, reviewer)
+                       for path, source_sha in sources.items() if isinstance(source_sha, str)} & remaining
+            if not matches:
+                return
+            # Older knowledge writers stored text with universal-newline conversion.
+            # The record binds the raw original doc SHA; accept the exact raw or its
+            # normalized UTF-8 document snapshot, not arbitrary replacement bytes.
+            snapshot = fingerprint_file(root, relative + "/document.md")
+            if not snapshot.is_file() or digest(snapshot.read_bytes()) not in document_hashes[document]:
+                return
+            remaining.difference_update(matches)
+        except (KitError, OSError, ValueError, KeyError, TypeError, AttributeError):
+            return
+
+    # The common case is one current snapshot per document. Only scan historical
+    # receipts once if a batch was superseded; do not walk the archive for each file.
+    for document in sorted({target[2] for target in remaining}):
+        item = registry.get(document)
+        if isinstance(item, dict):
+            inspect(item.get("snapshot"))
+    if remaining:
+        try:
+            if isinstance(root, LegacyFingerprintTree):
+                snapshots = (path.rsplit("/", 1)[0] for path in root.entries
+                             if re.fullmatch(re.escape(review_root) + r"/[0-9a-f]{64}/record.json", path))
+            else:
+                directory = safe(root, review_root)
+                snapshots = (review_root + "/" + path.name for path in directory.iterdir()
+                             if path.is_dir() and not path.is_symlink()) if directory.is_dir() else ()
+            for snapshot in snapshots:
+                inspect(snapshot)
+                if not remaining:
+                    break
+        except (KitError, OSError):
+            pass
+    return set(targets) - remaining
+
+
+def baseline_findings(root, p, scope=None):
+    if p["mode"] == "new" and not safe(root, p["paths"]["baseline"] + "/coverage.json").exists():
+        return []
+    coverage = read_json(safe(root, p["paths"]["baseline"] + "/coverage.json"), {"files": {}})
+    findings, targets, document_hashes = [], set(), {}
+    current = inventory_files(root, p)
+    for relative in sorted(set(current) - set(coverage.get("files", {}))):
+        if is_behavior(relative, p) and (not scope or any(under(relative, prefix) for prefix in scope)) and any(under(relative, prefix) for prefix in p.get("source_paths", ["."])):
+            findings.append({"status": "PENDING", "code": "baseline-uninventoried", "path": relative, "message": f"No baseline inventory record for {relative}; inspect its origin and refresh scope."})
+    for relative, item in coverage.get("files", {}).items():
+        if scope and not any(under(relative, prefix) for prefix in scope):
+            continue
+        if not is_behavior(relative, p):
+            continue
+        detail = current.get(relative)
+        if not detail:
+            findings.append({"status": "PENDING", "code": "baseline-removed", "path": relative, "message": f"Historical behavior was removed at {relative}; record its compatibility decision before refreshing inventory."})
+            continue
+        document, reviewer = item.get("document"), item.get("reviewer")
+        if isinstance(document, str) and document not in document_hashes:
+            document_path = fingerprint_file(root, document)
+            if document_path.is_file():
+                raw = document_path.read_bytes()
+                try:
+                    normalized = raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
+                except UnicodeError:
+                    normalized = raw
+                document_hashes[document] = (digest(raw), digest(normalized))
+            else:
+                document_hashes[document] = ()
+        hashes = document_hashes.get(document, ()) if isinstance(document, str) else ()
+        if (item.get("status") != "reviewed" or not isinstance(reviewer, str) or not reviewer.strip()
+                or item.get("sha256") != detail["sha256"] or not hashes
+                or item.get("document_sha256") != hashes[0]):
+            findings.append({"status": "PENDING", "code": "baseline-unverified", "path": relative, "message": f"Baseline needs source/document review: {relative}"})
+        else:
+            targets.add((relative, detail["sha256"], document, hashes[0], reviewer))
+    verified = verified_module_review_receipts(root, p, targets, document_hashes)
+    for relative, _, _, _, _ in sorted(targets - verified):
+        findings.append({"status": "PENDING", "code": "baseline-unverified", "path": relative,
+                         "message": f"Baseline needs a matching immutable module review receipt for {relative}; re-review without deleting historical evidence."})
+    return findings
 BEHAVIOR_DIMENSIONS = {"normal", "negative", "boundary", "recovery", "concurrency", "resources", "compatibility"}
 BEHAVIOR_SURFACES = {"api", "messages", "configuration", "lifecycle", "computation", "upgrade", "storage", "background",
                      "operations", "observability", "build"}
@@ -7070,126 +7187,6 @@ def knowledge_transition(root, p, document, reviewer, decision, requirements=Non
     transact(root, {base + "/knowledge.json": dump(index), event_path: dump(event)})
     baseline_index_refresh(root, p)
     return {"status": "PASS", "state": item["state"], "document": document, "meaning": event["meaning"]}
-
-
-def verified_module_review_receipts(root, p, targets, document_hashes):
-    """Match current rows to immutable module receipts; historical batches may share a document."""
-    remaining = set(targets)
-    if not remaining:
-        return set()
-    review_root = evidence_root(p) + "/reviews"
-    try:
-        registry = read_json(fingerprint_file(root, p["paths"]["baseline"] + "/knowledge.json"),
-                             {"documents": {}})["documents"]
-    except (KitError, OSError, KeyError, TypeError):
-        return set()
-    if not isinstance(registry, dict):
-        return set()
-    checked = set()
-
-    def inspect(relative):
-        if not isinstance(relative, str) or relative in checked:
-            return
-        checked.add(relative)
-        if not re.fullmatch(re.escape(review_root) + r"/[0-9a-f]{64}", relative):
-            return
-        try:
-            receipt = read_json(fingerprint_file(root, relative + "/record.json"))
-            if not isinstance(receipt, dict):
-                return
-            document = receipt.get("document")
-            current = registry.get(document, {})
-            if (receipt.get("kind") != "module" or receipt.get("state") != "reviewed"
-                    or receipt.get("snapshot") != relative or not isinstance(current, dict)
-                    or current.get("kind") != "module" or current.get("state") == "obsolete"):
-                return
-            values = {key: value for key, value in receipt.items() if key not in {"snapshot", "source_ref"}}
-            if digest(dump(values).encode()) != relative.rsplit("/", 1)[-1]:
-                return
-            sources = receipt.get("sources")
-            reviewer, doc_sha = receipt.get("reviewer"), receipt.get("document_sha256")
-            if not isinstance(sources, dict) or not isinstance(reviewer, str) or not isinstance(doc_sha, str):
-                return
-            matches = {(path, source_sha, document, doc_sha, reviewer)
-                       for path, source_sha in sources.items() if isinstance(source_sha, str)} & remaining
-            if not matches:
-                return
-            # Older knowledge writers stored text with universal-newline conversion.
-            # The record binds the raw original doc SHA; accept the exact raw or its
-            # normalized UTF-8 document snapshot, not arbitrary replacement bytes.
-            snapshot = fingerprint_file(root, relative + "/document.md")
-            if not snapshot.is_file() or digest(snapshot.read_bytes()) not in document_hashes[document]:
-                return
-            remaining.difference_update(matches)
-        except (KitError, OSError, ValueError, KeyError, TypeError, AttributeError):
-            return
-
-    # The common case is one current snapshot per document. Only scan historical
-    # receipts once if a batch was superseded; do not walk the archive for each file.
-    for document in sorted({target[2] for target in remaining}):
-        item = registry.get(document)
-        if isinstance(item, dict):
-            inspect(item.get("snapshot"))
-    if remaining:
-        try:
-            if isinstance(root, LegacyFingerprintTree):
-                snapshots = (path.rsplit("/", 1)[0] for path in root.entries
-                             if re.fullmatch(re.escape(review_root) + r"/[0-9a-f]{64}/record.json", path))
-            else:
-                directory = safe(root, review_root)
-                snapshots = (review_root + "/" + path.name for path in directory.iterdir()
-                             if path.is_dir() and not path.is_symlink()) if directory.is_dir() else ()
-            for snapshot in snapshots:
-                inspect(snapshot)
-                if not remaining:
-                    break
-        except (KitError, OSError):
-            pass
-    return set(targets) - remaining
-
-
-def baseline_findings(root, p, scope=None):
-    if p["mode"] == "new" and not safe(root, p["paths"]["baseline"] + "/coverage.json").exists():
-        return []
-    coverage = read_json(safe(root, p["paths"]["baseline"] + "/coverage.json"), {"files": {}})
-    findings, targets, document_hashes = [], set(), {}
-    current = inventory_files(root, p)
-    for relative in sorted(set(current) - set(coverage.get("files", {}))):
-        if is_behavior(relative, p) and (not scope or any(under(relative, prefix) for prefix in scope)) and any(under(relative, prefix) for prefix in p.get("source_paths", ["."])):
-            findings.append({"status": "PENDING", "code": "baseline-uninventoried", "path": relative, "message": f"No baseline inventory record for {relative}; inspect its origin and refresh scope."})
-    for relative, item in coverage.get("files", {}).items():
-        if scope and not any(under(relative, prefix) for prefix in scope):
-            continue
-        if not is_behavior(relative, p):
-            continue
-        detail = current.get(relative)
-        if not detail:
-            findings.append({"status": "PENDING", "code": "baseline-removed", "path": relative, "message": f"Historical behavior was removed at {relative}; record its compatibility decision before refreshing inventory."})
-            continue
-        document, reviewer = item.get("document"), item.get("reviewer")
-        if isinstance(document, str) and document not in document_hashes:
-            document_path = fingerprint_file(root, document)
-            if document_path.is_file():
-                raw = document_path.read_bytes()
-                try:
-                    normalized = raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
-                except UnicodeError:
-                    normalized = raw
-                document_hashes[document] = (digest(raw), digest(normalized))
-            else:
-                document_hashes[document] = ()
-        hashes = document_hashes.get(document, ()) if isinstance(document, str) else ()
-        if (item.get("status") != "reviewed" or not isinstance(reviewer, str) or not reviewer.strip()
-                or item.get("sha256") != detail["sha256"] or not hashes
-                or item.get("document_sha256") != hashes[0]):
-            findings.append({"status": "PENDING", "code": "baseline-unverified", "path": relative, "message": f"Baseline needs source/document review: {relative}"})
-        else:
-            targets.add((relative, detail["sha256"], document, hashes[0], reviewer))
-    verified = verified_module_review_receipts(root, p, targets, document_hashes)
-    for relative, _, _, _, _ in sorted(targets - verified):
-        findings.append({"status": "PENDING", "code": "baseline-unverified", "path": relative,
-                         "message": f"Baseline needs a matching immutable module review receipt for {relative}; re-review without deleting historical evidence."})
-    return findings
 
 
 def change_directories(root, p, archived=False):
