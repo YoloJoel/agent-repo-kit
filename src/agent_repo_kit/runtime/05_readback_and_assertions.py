@@ -517,17 +517,18 @@ def readback_status(root, p, identity=None):
             state, reason = "PENDING", "Invalid recorded readback stage: " + invalid
         elif not current:
             state, reason = "PENDING", "Frozen source/Spec inputs are no longer current."
-        elif source_map_invalid:
-            state, reason = "PENDING", "Current source cases are unavailable: " + source_map_invalid
         elif (not judgment or not prediction or judgment.get("predictions_sha256") != digest((directory / "predictions.json").read_bytes())
               or opened["reader_sha256"] != digest((directory / "reader.json").read_bytes())):
             state, reason = "PENDING", "Freeze predictions before recording complete source/textual adjudication."
         elif any(row["status"] == "contradicted" for row in judgment["answers"]):
             state, reason = "FAIL", "A frozen prediction contradicts the source."
+        elif any(row["status"] != "entailed" for row in judgment["answers"]):
+            state, reason = "PENDING", "Some questions lack sufficient Spec premises or source evidence."
+            allows_binding = not source_map_invalid
+        elif source_map_invalid:
+            state, reason = "PENDING", "Current source cases are unavailable: " + source_map_invalid
         else:
             allows_binding = True
-            if any(row["status"] != "entailed" for row in judgment["answers"]):
-                state, reason = "PENDING", "Some questions lack sufficient Spec premises or source evidence."
         runs.append({"id": directory.name, "status": state, "mode": opened.get("mode"), "reason": reason,
                      "questions": len(read_json(directory / "reader.json")["questions"]),
                      "prediction_frozen": bool(prediction), "adjudicated": bool(judgment), "allows_binding": allows_binding})
@@ -550,7 +551,11 @@ def readback_status(root, p, identity=None):
             findings.append({"status": "PENDING", "code": "readback-unasked-source-cases", "stimuli": missing,
                              "message": "The active round must ask all recorded source-case stimuli, not only the author's favorable cases."})
         for run in active_runs:
-            if run["status"] != "PASS":
+            # The explicit source-map-stale finding already describes this sole
+            # blocker. Still expose the non-bindable run state and retain any
+            # independent incomplete/contradicted judgment reason.
+            map_only = source_map_invalid and run["reason"] == "Current source cases are unavailable: " + source_map_invalid
+            if run["status"] != "PASS" and not map_only:
                 findings.append({"status": run["status"], "code": "readback-incomplete", "id": run["id"], "message": run["reason"]})
     return {"status": overall(findings, []), "active": active_id, "runs": runs, "findings": findings,
             "meaning": "Recorded order, input currency and reviewer adjudication; mode is attested, semantic truth and context isolation are not mechanically certified."}
