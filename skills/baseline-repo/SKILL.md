@@ -18,7 +18,7 @@ scoped evidence and out-of-scope gaps. Do not replace or shrink the frozen denom
 
 1. Run `ark baseline inventory` and `ark baseline discover`.
 2. Inspect all in-scope source roots across the 7 responsibility groups (`api/messages`, `configuration/lifecycle`, `computation/storage`, `upgrade/background`, `operations`, `observability`, `build`).
-3. Reconcile the independent source candidate inventory against those responsibilities before freezing; mapping a file or excluding a supporting capability does not review its production input. Record missing responsibilities as pending, not as broad coverage.
+3. Reconcile the independent source candidate inventory against those responsibilities before freezing; use `baseline coverage-status` → `source_denominator` to inspect exact production, pending, unmapped, outside-root and observed policy-excluded paths. Explain each exclusion in review; a policy match or mapping a file does not review its production input. Record missing responsibilities as pending, not as broad coverage.
 4. On a fresh run, record `<baseline>/capability-map.json` via `ark baseline coverage-record --document <map> --reviewer <id>` and freeze the denominator with `ark baseline behavior-tasks open`. For an existing queue, resume at Step 2; do not redo L1 or reopen the denominator as a routine step. Review genuine scope drift explicitly before extending the queue.
    *L1 + `entry refresh` + confirmed `policy.checks` enables daily local checks immediately; L2 advances per capability while remaining scope stays honestly `PARTIAL`/`PENDING`.*
 
@@ -32,8 +32,7 @@ Start the selected stage with `ark baseline behavior-tasks start --capability <I
 Save the work, finish with the returned `--attempt` token, then refresh the queue.
 A batch boundary does not stop remaining authorized work.
 
-- **source:** Run `ark baseline work-packet --capability <ID>`. Inspect `context.decision_hazards`
-  and callers/consumers using `references/authoring-core.md`. Persist owned draft units
+- **source:** Run `ark baseline work-packet --capability <ID>`. Inspect `context.source_review` before any Spec drafting, then `context.decision_hazards` and callers/consumers using `references/authoring-core.md`. Page unshown clues with `ark baseline discover --source <path> --offset <next_offset> --limit 64 --expected-index-sha256 <index_sha256>`; inspect actual source ranges, including caller and downstream result. For each distinct reachable decision capture contrasting source cases (precise initial state/input, deciding guard, ordered observable effects and failure) before writing clauses; group equivalent clues and justify non-applicable/unreachable ones without inventing behavior. Persist owned draft units
   (trigger, deciding condition, outcome, evidence anchors) in the existing reviewed behavior
   inventory, or `<baseline>/behavior-inventory.json` if no inventory is registered. Preserve
   native paths, unrelated rows and stable IDs. Record contrasting business `source_cases` in
@@ -48,7 +47,7 @@ A batch boundary does not stop remaining authorized work.
 ## 3. Per-Capability Challenge and L2 Exit
 
 - **challenge:** Run `ark baseline challenge-packet --capability <ID> --output .ai/runtime/challenge-<ID>.json`.
-  Give only that packet to a fresh challenger when available, otherwise disclose
+  Give only that packet to a fresh challenger when available; request independent contrasting cases from source clues, not only authored stimuli. Provide additional source windows for omitted paths/edges as needed, otherwise leave gaps pending. If no fresh challenger is available, disclose
   `same-agent-separate-pass`. Fix proven defects and recompile. Where mapped automated
   probes are available, run `ark baseline counterexamples` and
   `ark baseline verify --counterexamples` before finishing; missing runs remain `NOT_RUN`.

@@ -998,7 +998,19 @@ The toolkit SHALL detect stateful mutations, callback reentrancy, exception side
 
 #### Scenario: Assemble a source-isolated challenge packet
 - WHEN `baseline challenge-packet` bundles a scoped capability with drafted Specifications and source files
-- THEN it strips `Baseline:` links, author self-grades and `source_outcome` values, returns `READY` or `PENDING` honestly, and refuses to overwrite protected source or Specification paths
+- THEN it strips `Baseline:` links, author self-grades and `source_outcome` values, returns `READY` only with current excerpts for every required owned and identified adjacent source, otherwise `PENDING` with unresolved paths/edges (neither status is semantic approval), and refuses to overwrite protected source or Specification paths
+
+#### Scenario: Source-first decision navigation before Spec authoring
+- GIVEN an existing capability with late guards, return paths or an import edge to another production input
+- WHEN work or challenge packets are assembled
+- THEN bounded independent source clues and their exact references SHALL be exposed alongside per-source shown/omitted counts, candidate cross-source edges and explicit semantic limitations
+- AND the source-only discovery page SHALL permit reading the remaining clues by source and offset, reject changed or unbound continuation identities, and not record a review
+- AND identifiable adjacent caller/producer inputs SHALL have bounded contextual excerpts and source hashes or explicit unresolved navigation; import/include clues and source-case anchor overlaps remain non-semantic associations
+- AND no syntax token or import clue SHALL be counted as proven reachable behavior or semantic coverage
+
+#### Scenario: Explain observed denominator exclusions
+- WHEN coverage status is requested
+- THEN the current production paths, pending review paths, unmapped and outside-root paths, observed policy-excluded inputs and supporting capability exclusion rationale SHALL be distinguishable without treating a policy match as semantic approval
 
 ### Requirement: Compile compact behavior drafts without fabricating review (REQ-BEHAVIOR-COMPILE-001)
 

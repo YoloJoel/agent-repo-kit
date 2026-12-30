@@ -376,8 +376,8 @@ def baseline_audit_status(root, p, report=None, *, current_reports=None):
             "meaning": "Checks declared source-first/recheck coverage, dispositions and freshness; cannot prove rereading occurred or certify semantic correctness/zero defects."}
 
 
-def capability_sources(root, p):
-    return {name: item["sha256"] for name, item in inventory_files(root, p).items()
+def capability_sources(root, p, exclusion_report=None):
+    return {name: item["sha256"] for name, item in inventory_files(root, p, exclusion_report).items()
             if is_behavior(name, p) and any(under(name, prefix) for prefix in p["source_paths"])
             and not any(under(name, prefix) for prefix in p["test_paths"])}
 
@@ -484,7 +484,8 @@ def coverage_record(root, p, document, reviewer):
 
 def coverage_status(root, p, *, reviewed=None, current=None):
     record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
-    current_sources = capability_sources(root, p)
+    excluded_inputs = []
+    current_sources = capability_sources(root, p, excluded_inputs)
     findings, capabilities, mapped = source_scope_findings(root, p), [], set()
     if current is None:
         current = current_requirement_ids(root, p)
@@ -498,7 +499,8 @@ def coverage_status(root, p, *, reviewed=None, current=None):
         for item in data.get("capabilities", []):
             sources = set(item["sources"]) & set(current_sources)
             mapped |= sources
-            capabilities.append({"id": item["id"], "kind": item["kind"], "status": item["status"], "source_files": len(sources), "requirements": item.get("requirements", [])})
+            capabilities.append({"id": item["id"], "kind": item["kind"], "status": item["status"], "source_files": len(sources), "requirements": item.get("requirements", []),
+                                 **({"exclusion_reason": item.get("reason"), "excluded_capability_sources": sorted(sources)} if item["status"] == "excluded" else {})})
             if item["status"] == "pending" or item["status"] == "excluded" and item["kind"] == "business":
                 findings.append({"status": "PENDING", "code": "capability-incomplete", "message": f"Business scope is not fully specified: {item['id']}"})
             if item["kind"] == "business" and item["status"] == "specified" and (not item.get("requirements") or not set(item["requirements"]).issubset(current)):
@@ -515,6 +517,10 @@ def coverage_status(root, p, *, reviewed=None, current=None):
             "unmapped_files": len(missing), "source_review_pending": len(pending_current_sources),
             "reviewed_production_files": len(current_sources) - len(pending_current_sources),
             "capabilities": capabilities, "findings": findings,
+            "source_denominator": {"production_paths": sorted(current_sources), "pending_review_paths": sorted(pending_current_sources),
+                                   "unmapped_paths": missing, "policy_excluded_observed_inputs": excluded_inputs,
+                                   "outside_source_roots": sorted({path for f in findings if f["code"] == "capability-source-roots-narrowed" for path in f["paths"]}),
+                                   "meaning": "Observed Git-visible or filesystem-walk inputs; ignored untracked files and unsafe paths are not enumerated. Policy exclusion is not semantic approval. Excluded supporting capabilities still count their production inputs."},
             "meaning": "Declared source/capability/current-requirement coverage; counts and mappings do not prove semantic completeness or assertion quality."}
 
 

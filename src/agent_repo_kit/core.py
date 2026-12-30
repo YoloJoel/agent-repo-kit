@@ -567,7 +567,7 @@ def excluded(relative, p):
     return any(fnmatch.fnmatchcase(relative, pattern) or under(relative, pattern.rstrip("/")) for pattern in p.get("exclude", []))
 
 
-def inventory_files(root, p):
+def inventory_files(root, p, exclusion_report=None):
     """Prefer Git's ignore-aware inventory; never traverse symlinks."""
     listed = None if isinstance(root, LegacyFingerprintTree) else git(root, "ls-files", "-co", "--exclude-standard", "-z", optional=True)
     if isinstance(root, LegacyFingerprintTree):
@@ -582,6 +582,12 @@ def inventory_files(root, p):
     answer = {}
     for relative in sorted(set(candidates)):
         if excluded(relative, p):
+            if exclusion_report is not None:
+                # Describe only policy-matched paths; never read excluded bytes.
+                patterns = [pattern for pattern in p.get("exclude", [])
+                            if fnmatch.fnmatchcase(relative, pattern) or under(relative, pattern.rstrip("/"))]
+                if patterns and is_behavior(relative, p):
+                    exclusion_report.append({"path": relative, "policy_patterns": patterns})
             continue
         try:
             path = safe(root, relative)
@@ -1459,8 +1465,8 @@ def baseline_audit_status(root, p, report=None, *, current_reports=None):
             "meaning": "Checks declared source-first/recheck coverage, dispositions and freshness; cannot prove rereading occurred or certify semantic correctness/zero defects."}
 
 
-def capability_sources(root, p):
-    return {name: item["sha256"] for name, item in inventory_files(root, p).items()
+def capability_sources(root, p, exclusion_report=None):
+    return {name: item["sha256"] for name, item in inventory_files(root, p, exclusion_report).items()
             if is_behavior(name, p) and any(under(name, prefix) for prefix in p["source_paths"])
             and not any(under(name, prefix) for prefix in p["test_paths"])}
 
@@ -1567,7 +1573,8 @@ def coverage_record(root, p, document, reviewer):
 
 def coverage_status(root, p, *, reviewed=None, current=None):
     record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
-    current_sources = capability_sources(root, p)
+    excluded_inputs = []
+    current_sources = capability_sources(root, p, excluded_inputs)
     findings, capabilities, mapped = source_scope_findings(root, p), [], set()
     if current is None:
         current = current_requirement_ids(root, p)
@@ -1581,7 +1588,8 @@ def coverage_status(root, p, *, reviewed=None, current=None):
         for item in data.get("capabilities", []):
             sources = set(item["sources"]) & set(current_sources)
             mapped |= sources
-            capabilities.append({"id": item["id"], "kind": item["kind"], "status": item["status"], "source_files": len(sources), "requirements": item.get("requirements", [])})
+            capabilities.append({"id": item["id"], "kind": item["kind"], "status": item["status"], "source_files": len(sources), "requirements": item.get("requirements", []),
+                                 **({"exclusion_reason": item.get("reason"), "excluded_capability_sources": sorted(sources)} if item["status"] == "excluded" else {})})
             if item["status"] == "pending" or item["status"] == "excluded" and item["kind"] == "business":
                 findings.append({"status": "PENDING", "code": "capability-incomplete", "message": f"Business scope is not fully specified: {item['id']}"})
             if item["kind"] == "business" and item["status"] == "specified" and (not item.get("requirements") or not set(item["requirements"]).issubset(current)):
@@ -1598,6 +1606,10 @@ def coverage_status(root, p, *, reviewed=None, current=None):
             "unmapped_files": len(missing), "source_review_pending": len(pending_current_sources),
             "reviewed_production_files": len(current_sources) - len(pending_current_sources),
             "capabilities": capabilities, "findings": findings,
+            "source_denominator": {"production_paths": sorted(current_sources), "pending_review_paths": sorted(pending_current_sources),
+                                   "unmapped_paths": missing, "policy_excluded_observed_inputs": excluded_inputs,
+                                   "outside_source_roots": sorted({path for f in findings if f["code"] == "capability-source-roots-narrowed" for path in f["paths"]}),
+                                   "meaning": "Observed Git-visible or filesystem-walk inputs; ignored untracked files and unsafe paths are not enumerated. Policy exclusion is not semantic approval. Excluded supporting capabilities still count their production inputs."},
             "meaning": "Declared source/capability/current-requirement coverage; counts and mappings do not prove semantic completeness or assertion quality."}
 
 
@@ -3402,12 +3414,17 @@ def decision_hazards_for_source(path, text, source_sha256):
     return hazards
 
 
-def discovery_scan(root, p):
+def discovery_scan(root, p, paths=None):
     """Produce source-only candidates, without reading the author's Spec or inventory."""
-    sources = capability_sources(root, p)
+    all_sources = capability_sources(root, p)
+    sources = all_sources if paths is None else {name: all_sources[name] for name in paths if name in all_sources}
     candidates, imports, limitations, hazards = [], [], [], []
     for path in sorted(sources):
-        text = safe(root, path).read_text(encoding="utf-8", errors="replace")
+        content = safe(root, path).read_bytes()
+        if digest(content) != sources[path]:
+            limitations.append({"path": path, "reason": "Source changed during scan; rerun before reviewing clues."})
+            continue
+        text = content.decode("utf-8", errors="replace")
         hazards.extend(decision_hazards_for_source(path, text, sources[path]))
         counts = {}
         def add(kind, line, expression, owner=""):
@@ -3475,13 +3492,42 @@ def discovery_scan(root, p):
                     add("definition-needs-consumer", number, line.strip())
         if not any(item["path"] == path for item in candidates):
             add("source-review", 1, "Inspect observable effects/configuration and justify exclusions")
-    modules = {str(Path(path).with_suffix("")).replace("/", "."): path for path in sources if path.endswith(".py")}
+    modules = {str(Path(path).with_suffix("")).replace("/", "."): path for path in all_sources if path.endswith(".py")}
     edges = [{**item, "producer": modules[item["module"]], "kind": "import-candidate"}
              for item in imports if item["module"] in modules and modules[item["module"]] != item["consumer"]]
     return {"schema_version": 1, "status": "PENDING", "sources": sources, "candidates": candidates,
             "edges": edges, "limitations": limitations, "scope_findings": source_scope_findings(root, p),
             "decision_hazards": hazards,
             "meaning": "Source-only review candidates, not exhaustive behavior discovery or a verified call graph."}
+
+
+def discovery_page(root, p, source, offset, limit, expected_index_sha256=None):
+    """Page one stable source-only index; no review authority or unbounded clue expressions."""
+    if offset < 0 or not 1 <= limit <= 256:
+        raise KitError("Discovery page needs offset >= 0 and limit 1..256")
+    scan = discovery_scan(root, p, [source])
+    if source not in scan["sources"]:
+        raise KitError("Discovery source must be a current production input")
+    cues = sorted((source_review_cue(cue) for cue in scan["candidates"] + scan["decision_hazards"]),
+                  key=lambda cue: (cue["line"], cue["id"]))
+    production = capability_sources(root, p)
+    if production.get(source) != scan["sources"][source]:
+        raise KitError("Discovery source changed between clue and dependency scans; restart at offset 0")
+    edges, limitations, _ = source_review_dependency_index(root, production, [source])
+    relevant = [e for e in edges if e["consumer"] == source or source in e["candidate_producers"]]
+    for path in sorted({source} | {path for edge in relevant for path in [edge["consumer"], *edge["candidate_producers"]]}):
+        if not safe(root, path).is_file() or digest(safe(root, path).read_bytes()) != production.get(path):
+            raise KitError("Discovery source or dependency changed during page assembly; restart at offset 0")
+    for edge in relevant:
+        cues.append({"id": edge["id"], "kind": "cross-source-edge", "path": source, "edge": edge})
+    identity = digest(dump([scan["sources"], cues, scan["limitations"], limitations]).encode())
+    if (offset and not expected_index_sha256) or (expected_index_sha256 and identity != expected_index_sha256):
+        raise KitError("Discovery index changed or continuation lacks expected index SHA; restart at offset 0")
+    end = offset + limit
+    return {"schema_version": 1, "status": "PENDING", "source": source, "source_sha256": scan["sources"][source],
+            "index_sha256": identity, "cues": cues[offset:end], "total": len(cues), "offset": offset,
+            "next_offset": end if end < len(cues) else None, "cross_source_edge_count": len(relevant),
+            "limitations": scan["limitations"] + limitations, "meaning": "Source-only navigation, not semantic coverage or a discovery review receipt."}
 
 
 def discovery_status(root, p):
@@ -5164,6 +5210,195 @@ def onboarding_status(root, p, record=False):
     return finish_onboarding(root, p, result, record, initial_inputs)
 
 
+def source_review_dependency_index(root, sources, preferred=()):
+    """Conservative import/include navigation, including callers outside the selected capability."""
+    edges, limitations, line_counts = [], [], {}
+    def resolve(token, suffixes, consumer=None):
+        targets = [path for path in sources if any(path == token + ext or path.endswith("/" + token + ext) for ext in suffixes)]
+        if consumer:
+            relative = str(PurePosixPath(consumer).parent / token)
+            direct = [path for path in sources if any(path == relative + ext for ext in suffixes)]
+            if direct: targets = direct
+        return sorted(set(targets))
+    def add(consumer, line, token, targets, kind, call_lines=()):
+        targets = [path for path in targets if path != consumer]
+        if not targets: return  # External imports are not an inferred local dependency.
+        identity = "EDGE-" + digest(dump([consumer, line, token, kind, targets]).encode())[:20]
+        edges.append({"id": identity, "consumer": consumer, "reference": f"{consumer}:L{line}", "module": token,
+                      "kind": kind, "producer": targets[0] if len(targets) == 1 else None,
+                      "candidate_producers": targets, "call_references": [f"{consumer}:L{n}" for n in sorted(set(call_lines))[:8]],
+                      "unshown_call_count": max(0, len(set(call_lines)) - 8), "consumer_sha256": sources[consumer],
+                      "producer_hashes": {path: sources[path] for path in targets}})
+    preferred = set(preferred); scanned_bytes = 0
+    for path, sha in sorted(sources.items(), key=lambda item: (item[0] not in preferred, item[0])):
+        suffix = Path(path).suffix.lower()
+        if path not in preferred and suffix not in {".py", ".java"} and _hazard_language_for_suffix(suffix) != "c_cpp":
+            continue
+        try:
+            source = safe(root, path)
+            size = source.stat().st_size
+            if size > 1024 * 1024 or scanned_bytes + size > 24 * 1024 * 1024:
+                limitations.append({"path": path, "reason": "Dependency scan byte budget; inspect this path separately."})
+                continue
+            content = source.read_bytes(); scanned_bytes += len(content)
+            if digest(content) != sha or len(content) > 1024 * 1024 or b"\0" in content:
+                raise ValueError("changed, oversized or binary source")
+            raw = content.decode("utf-8")
+            line_counts[path] = len(raw.splitlines())
+        except (OSError, UnicodeError, ValueError, KitError):
+            limitations.append({"path": path, "reason": "Dependency clues unavailable (changed, oversized, unreadable or non-text input)."})
+            continue
+        if suffix == ".py":
+            try: tree = ast.parse(raw)
+            except SyntaxError:
+                limitations.append({"path": path, "reason": "Dependency clues unavailable: Python parse failed."}); continue
+            calls = [(n.lineno, ast.unparse(n.func)) for n in ast.walk(tree) if isinstance(n, ast.Call)]
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    items = [(a.name, a.asname or a.name, None) for a in node.names]
+                elif isinstance(node, ast.ImportFrom):
+                    prefix = node.module or ""
+                    if node.level:
+                        parent = PurePosixPath(path).parent
+                        for _ in range(node.level - 1): parent = parent.parent
+                        prefix = ".".join((*parent.parts, *(prefix.split(".") if prefix else [])))
+                    items = [(prefix, a.asname or a.name, a.name) for a in node.names]
+                else: continue
+                for module, alias, member in items:
+                    token = module.replace(".", "/")
+                    targets = resolve(token, (".py", "/__init__.py")) if token else []
+                    if member and member != "*":
+                        member_targets = resolve((token + "/" if token else "") + member, (".py", "/__init__.py"))
+                        if member_targets: targets = member_targets
+                    lines = [number for number, name in calls if name == alias or name.startswith(alias + ".")]
+                    add(path, node.lineno, module + ("." + member if member else ""), targets, "python-import-candidate", lines)
+        elif suffix == ".java":
+            for number, line in enumerate((assertion_code_mask(raw, suffix) or "").splitlines(), 1):
+                match = re.search(r"^\s*import\s+(?:static\s+)?([\w.]+)\s*;", line)
+                if match:
+                    parts = match.group(1).split("."); targets = resolve("/".join(parts), (".java",))
+                    if not targets and len(parts) > 1: targets = resolve("/".join(parts[:-1]), (".java",))
+                    add(path, number, match.group(1), targets, "java-import-candidate")
+        elif _hazard_language_for_suffix(suffix) == "c_cpp":
+            for number, line in enumerate(raw.splitlines(), 1):
+                match = re.match(r'^\s*#\s*include\s+"([^"\n]+)"', line)
+                if match: add(path, number, match.group(1), resolve(match.group(1), ("",), path), "c-include-candidate")
+    return sorted(edges, key=lambda e: (e["consumer"], e["reference"], e["id"])), limitations, line_counts
+
+
+def source_review_cue(cue, cases=()):
+    line = int(cue["reference"].rsplit(":L", 1)[1]); linked = []
+    for case in cases:
+        if case.get("path") != cue["path"]: continue
+        ranges = re.findall(re.escape(cue["path"]) + r":L(\d+)(?:-L?(\d+))?\b", case.get("reference", ""))
+        if any(int(a) <= line <= int(b or a) for a, b in ranges):
+            linked.append({"id": case["id"], "outcome_fields": case.get("outcome_fields", []),
+                           "association": "anchor-overlap-only-not-semantic-proof"})
+    expr = work_packet_text(cue["expression"], 160)
+    return {"id": cue["id"], "path": cue["path"], "reference": cue["reference"], "line": line,
+            "kind": cue["kind"], "owner": work_packet_text(cue.get("owner", ""), 160)["text"],
+            "source_sha256": cue["source_sha256"], "expression": expr["text"], "expression_complete": expr["complete"],
+            "expression_sha256": expr["sha256"], "linked_case_anchors": linked,
+            "contrast_status": "REVIEW_REQUIRED" if linked else "NO_LINKED_CASE_ANCHOR"}
+
+
+def source_review_plan(root, p, paths, cases=(), limit=64):
+    """Independent clues are navigation, never a denominator of reachable behaviors."""
+    production = capability_sources(root, p); owned = set(paths)
+    edges, dependency_limits, lines = source_review_dependency_index(root, production, owned)
+    relevant = [e for e in edges if e["consumer"] in owned or owned.intersection(e["candidate_producers"])]
+    neighbors = sorted({path for e in relevant for path in [e["consumer"], *e["candidate_producers"]]} - owned)
+    chosen = neighbors[:4]
+    scan = discovery_scan(root, p, sorted(owned.union(chosen)))
+    by_path = {path: [] for path in sorted(owned.union(chosen))}
+    for cue in scan["candidates"] + scan["decision_hazards"]:
+        by_path[cue["path"]].append(source_review_cue(cue, cases))
+    for rows in by_path.values():
+        rows.sort(key=lambda c: (c["kind"] in {"entry", "source-review"}, c["line"], c["id"]))
+    cues = []
+    for index in range(max((len(items) for items in by_path.values()), default=0)):
+        for path in sorted(by_path):
+            if index < len(by_path[path]): cues.append(by_path[path][index])
+            if len(cues) == limit: break
+        if len(cues) == limit: break
+    counts = {path: len(rows) for path, rows in by_path.items()}
+    shown = {path: sum(c["path"] == path for c in cues) for path in counts}
+    limitations = scan["limitations"] + dependency_limits
+    unavailable = sorted(set(by_path) - set(scan["sources"]))
+    return {"cues": cues, "source_hashes": scan["sources"], "owned_source_paths": sorted(owned),
+            "neighbor_sources": chosen, "unshown_neighbor_sources": neighbors[4:], "counts_by_path": counts,
+            "unshown_by_path": {path: counts[path] - shown[path] for path in counts}, "unavailable_paths": unavailable,
+            "line_counts": {path: lines.get(path, 0) for path in by_path}, "cross_source_edges": relevant[:64],
+            "cross_source_edge_count": len(relevant), "unshown_edge_count": max(0, len(relevant) - 64),
+            "limitations": limitations[:64], "limitation_count": len(limitations),
+            "unshown_limitation_paths": sorted({item["path"] for item in limitations[64:]}),
+            "dependency_scope": "Python imports, explicit Java imports, and quoted C/C++ includes only; other relationships and dynamic dispatch are not assessed.",
+            "cross_source_review": "PENDING" if relevant or limitations else "NOT_ASSESSED",
+            "semantic_completeness": "NOT_ASSESSED", "full_index": "ark baseline discover --source <path> --offset 0 --limit 64; use returned index_sha256 with --expected-index-sha256 for continuation",
+            "instructions": "Inspect source context and follow each distinct reachable decision, nearest contrasting input/state, caller and downstream observable result. An anchor overlap or same capability does not prove the case covers either branch. Group equivalent clues; justify irrelevant or unreachable clues. Imports/includes are not verified calls. Unshown, ambiguous and unavailable paths remain unresolved; never infer semantic coverage from cues."}
+
+
+def source_review_requests(plan):
+    """Choose bounded contextual windows; favor downstream/caller evidence and unlinked decisions."""
+    seen = set()
+    candidates = sorted(plan["cues"], key=lambda c: (c["path"] not in plan["neighbor_sources"],
+                        c["kind"] not in {"exception", "return", "condition-false", "condition-true"},
+                        bool(c["linked_case_anchors"]), c["path"], c["line"]))
+    for cue in candidates:
+        if cue["kind"] in {"entry", "source-review"}: continue
+        first, last = max(1, cue["line"] - 1), min(plan["line_counts"].get(cue["path"], 0), cue["line"] + 3)
+        if last < first: continue
+        key = (cue["path"], first, last)
+        if key not in seen:
+            seen.add(key)
+            yield {"path": cue["path"], "reference": f"{cue['path']}:L{first}-L{last}", "origin": "source-decision/" + cue["kind"]}
+
+
+def check_source_review_hashes(plan, hashes):
+    for edge in plan["cross_source_edges"]:
+        for path, sha in {edge["consumer"]: edge["consumer_sha256"], **edge["producer_hashes"]}.items():
+            if path in plan["source_hashes"] and plan["source_hashes"][path] != sha:
+                raise KitError("Source changed between dependency and clue scans; rerun before reviewing")
+    for path, sha in plan["source_hashes"].items():
+        if path in hashes and hashes[path] != sha:
+            raise KitError("Source changed during packet assembly; rerun before reviewing source clues")
+
+
+def source_review_order(requests, plan):
+    authored = [r for r in requests if r.get("reference")]; discovered = list(source_review_requests(plan)); result = []
+    # Alternate old evidence and independently selected context, so neither starves the other.
+    for i in range(max(len(authored), len(discovered))):
+        if i < len(discovered): result.append(discovered[i])
+        if i < len(authored): result.append(authored[i])
+    return result + [r for r in requests if not r.get("reference")]
+
+
+def challenge_source_requests(requests, plan):
+    """Give each required path an initial window before spending budget on repeats."""
+    required = sorted(set(plan["owned_source_paths"]) | set(plan["neighbor_sources"]))
+    ordered = source_review_order(requests, plan)
+    first = []
+    for path in required:
+        match = next((r for r in ordered if r["path"] == path), None)
+        first.append(match if match else {"path": path, "origin": "source-review-context"})
+    return first + ordered
+
+
+def challenge_packaging(plan, excerpts, hashes):
+    """READY introduces the input, not semantic coverage; unresolved navigation stays pending."""
+    required = sorted(set(plan["owned_source_paths"]) | set(plan["neighbor_sources"]))
+    observed = {item["path"] for item in excerpts["excerpts"] if hashes.get(item["path"]) == item["sha256"]}
+    missing = sorted(set(required) - observed)
+    ambiguous = [edge["id"] for edge in plan["cross_source_edges"] if edge["producer"] is None]
+    pending = bool(missing or ambiguous or plan["unshown_neighbor_sources"] or plan["unshown_edge_count"])
+    return {"status": "PENDING" if pending else "READY", "required_source_paths": required,
+            "excerpt_source_paths": sorted(observed), "missing_source_paths": missing,
+            "ambiguous_edge_ids": ambiguous, "unshown_neighbor_sources": plan["unshown_neighbor_sources"],
+            "unshown_edge_count": plan["unshown_edge_count"],
+            "next_source_paths": sorted(set(missing) | set(plan["unshown_neighbor_sources"])),
+            "meaning": "Packaging requires an exact current excerpt per identified source; it does not prove all decision paths or semantic coverage. Inspect omitted ranges or unresolved edges before completing review."}
+
+
 def work_packet_text(value, limit=600):
     """Bound authored prose explicitly; never offer a shortened value as a replacement."""
     raw = (value if isinstance(value, str) else dump(value)).encode("utf-8")
@@ -6554,6 +6789,9 @@ def baseline_work_packet(root, p, capability=None, max_source_bytes=12000, max_e
                     hashes[path],
                 )
             )
+    source_review = source_review_plan(root, p, task_paths, cases)
+    check_source_review_hashes(source_review, hashes)
+    requests = source_review_order(requests, source_review)
     context = work_packet_excerpts(root, requests, hashes, max_source_bytes, max_excerpts)
     dependencies = sorted({identity for unit in selected_units for identity in unit.get("depends_on", [])} - shown_ids)
     cards = [{"id": unit["id"], "pending": unit["id"] in unit_pending, "finding_codes": unit_findings[unit["id"]],
@@ -6612,7 +6850,7 @@ def baseline_work_packet(root, p, capability=None, max_source_bytes=12000, max_e
                      "draft": work_packet_draft(behavior_document, selected_id, shown_units[0] if shown_units else None) if selected else None},
             "context": {**context, "units": cards, "unshown_unit_ids": [unit["id"] for unit in selected_units if unit["id"] not in shown_ids],
                         "unshown_dependency_ids": dependencies, "unknown_dependency_ids": sorted(set(dependencies) - set(by_unit)),
-                        "decision_hazards": task_hazards[:24],
+                        "decision_hazards": task_hazards[:24], "source_review": source_review,
                         "unshown_decision_hazard_count": max(0, len(task_hazards) - 24),
                         "dependency_discovery": "NOT_ASSESSED: declared edges only; inspect callers, consumers and build variants."},
             "scope": scopes, "remaining_work": rows, "authority_issues": issues,
@@ -6648,6 +6886,7 @@ def baseline_challenge_packet(root, p, capability=None, max_source_bytes=24000, 
         selected_caps = [item for item in capabilities if isinstance(item, dict) and item.get("status") != "excluded"]
 
     if selected_caps:
+        declared_sources = sorted({src for item in selected_caps for src in item.get("sources", []) if isinstance(src, str)})
         scoped_sources = sorted({
             src
             for item in selected_caps
@@ -6656,6 +6895,7 @@ def baseline_challenge_packet(root, p, capability=None, max_source_bytes=24000, 
         })
     else:
         scoped_sources = sorted(capability_sources(root, p))
+        declared_sources = scoped_sources
 
     all_spec_hashes = spec_hashes(root, p)
     all_records = current_spec_records(root, p)
@@ -6721,8 +6961,13 @@ def baseline_challenge_packet(root, p, capability=None, max_source_bytes=24000, 
         {"path": h["path"], "reference": h["reference"], "origin": "hazard/" + h["kind"]}
         for h in hazards
     ]
+    source_review = source_review_plan(root, p, declared_sources, [case for item in selected_caps for case in item.get("source_cases", [])])
+    check_source_review_hashes(source_review, hashes)
+    hashes.update(source_review["source_hashes"])
     requests.extend({"path": path, "origin": "capability-source"} for path in scoped_sources)
+    requests = challenge_source_requests(requests, source_review)
     excerpts = work_packet_excerpts(root, requests, hashes, max_source_bytes, max_excerpts)
+    packaging = challenge_packaging(source_review, excerpts, hashes)
 
     stimuli = [
         {
@@ -6738,7 +6983,7 @@ def baseline_challenge_packet(root, p, capability=None, max_source_bytes=24000, 
 
     packet = {
         "schema_version": 1,
-        "status": "READY" if specs_map and scoped_sources else "PENDING",
+        "status": "READY" if specs_map and scoped_sources and packaging["status"] == "READY" else "PENDING",
         "capability": capability,
         "capabilities_in_scope": [
             {
@@ -6755,7 +7000,7 @@ def baseline_challenge_packet(root, p, capability=None, max_source_bytes=24000, 
         "stimuli": stimuli,
         "source_context": {
             **excerpts,
-            "decision_hazards": hazards,
+            "decision_hazards": hazards, "source_review": source_review, "packaging": packaging,
         },
         "inputs": {
             "sources": hashes,
@@ -6766,6 +7011,7 @@ def baseline_challenge_packet(root, p, capability=None, max_source_bytes=24000, 
             "rules": [
                 "Compare drafted Specification clauses directly against supplied source excerpts and decision_hazards.",
                 "Return concrete findings only; do NOT rewrite Specification prose or supply unverified defaults.",
+                "Select contrasting decisions independently from source_review, not only the author’s stimuli; cite cue ID, deciding condition, source anchor and missing observable result. Anchor overlap is not coverage. Trace caller and observable effects. Unshown source remains unreviewed, never certify from excerpts alone.",
                 "Vary one reachable deciding condition per claim (duplicate registration, callback reentrancy or self-removal, omitted versus explicit None, partial state commit before error) and report any divergence.",
             ],
             "output_schema": {
@@ -14105,7 +14351,11 @@ def parser():
     capability = baseline.add_parser("capability-index", help="Read the reviewed business capability index")
     capability.add_argument("--write", action="store_true", help="Refresh the adopted Markdown block")
     capability.add_argument("--base", help="Use an explicit Git comparison baseline for document input protection")
-    baseline.add_parser("discover")
+    discover_scan_parser = baseline.add_parser("discover")
+    discover_scan_parser.add_argument("--source", help="Page clues for one current production input")
+    discover_scan_parser.add_argument("--offset", type=int, default=0)
+    discover_scan_parser.add_argument("--limit", type=int, default=64)
+    discover_scan_parser.add_argument("--expected-index-sha256", help="Previous page identity; required for continuation")
     baseline.add_parser("counterexamples", help="Preview behavior challenge, assertion and native case mappings")
     baseline_verify_parser = baseline.add_parser("verify")
     baseline_verify_parser.add_argument("--counterexamples", action="store_true", help="Verify mapped counterexample cases and retain per-unit evidence")
@@ -14367,7 +14617,7 @@ def main(argv=None):
                     if args.operation == "inventory":
                         result = baseline_inventory(root, p)
                     elif args.operation == "discover":
-                        result = discovery_scan(root, p)
+                        result = discovery_page(root, p, args.source, args.offset, args.limit, args.expected_index_sha256) if args.source else discovery_scan(root, p)
                     elif args.operation == "next":
                         result = baseline_next(root, p, args.record, args.compact)
                     elif args.operation == "work-packet":

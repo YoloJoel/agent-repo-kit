@@ -229,6 +229,9 @@ def baseline_work_packet(root, p, capability=None, max_source_bytes=12000, max_e
                     hashes[path],
                 )
             )
+    source_review = source_review_plan(root, p, task_paths, cases)
+    check_source_review_hashes(source_review, hashes)
+    requests = source_review_order(requests, source_review)
     context = work_packet_excerpts(root, requests, hashes, max_source_bytes, max_excerpts)
     dependencies = sorted({identity for unit in selected_units for identity in unit.get("depends_on", [])} - shown_ids)
     cards = [{"id": unit["id"], "pending": unit["id"] in unit_pending, "finding_codes": unit_findings[unit["id"]],
@@ -287,7 +290,7 @@ def baseline_work_packet(root, p, capability=None, max_source_bytes=12000, max_e
                      "draft": work_packet_draft(behavior_document, selected_id, shown_units[0] if shown_units else None) if selected else None},
             "context": {**context, "units": cards, "unshown_unit_ids": [unit["id"] for unit in selected_units if unit["id"] not in shown_ids],
                         "unshown_dependency_ids": dependencies, "unknown_dependency_ids": sorted(set(dependencies) - set(by_unit)),
-                        "decision_hazards": task_hazards[:24],
+                        "decision_hazards": task_hazards[:24], "source_review": source_review,
                         "unshown_decision_hazard_count": max(0, len(task_hazards) - 24),
                         "dependency_discovery": "NOT_ASSESSED: declared edges only; inspect callers, consumers and build variants."},
             "scope": scopes, "remaining_work": rows, "authority_issues": issues,
@@ -323,6 +326,7 @@ def baseline_challenge_packet(root, p, capability=None, max_source_bytes=24000, 
         selected_caps = [item for item in capabilities if isinstance(item, dict) and item.get("status") != "excluded"]
 
     if selected_caps:
+        declared_sources = sorted({src for item in selected_caps for src in item.get("sources", []) if isinstance(src, str)})
         scoped_sources = sorted({
             src
             for item in selected_caps
@@ -331,6 +335,7 @@ def baseline_challenge_packet(root, p, capability=None, max_source_bytes=24000, 
         })
     else:
         scoped_sources = sorted(capability_sources(root, p))
+        declared_sources = scoped_sources
 
     all_spec_hashes = spec_hashes(root, p)
     all_records = current_spec_records(root, p)
@@ -396,8 +401,13 @@ def baseline_challenge_packet(root, p, capability=None, max_source_bytes=24000, 
         {"path": h["path"], "reference": h["reference"], "origin": "hazard/" + h["kind"]}
         for h in hazards
     ]
+    source_review = source_review_plan(root, p, declared_sources, [case for item in selected_caps for case in item.get("source_cases", [])])
+    check_source_review_hashes(source_review, hashes)
+    hashes.update(source_review["source_hashes"])
     requests.extend({"path": path, "origin": "capability-source"} for path in scoped_sources)
+    requests = challenge_source_requests(requests, source_review)
     excerpts = work_packet_excerpts(root, requests, hashes, max_source_bytes, max_excerpts)
+    packaging = challenge_packaging(source_review, excerpts, hashes)
 
     stimuli = [
         {
@@ -413,7 +423,7 @@ def baseline_challenge_packet(root, p, capability=None, max_source_bytes=24000, 
 
     packet = {
         "schema_version": 1,
-        "status": "READY" if specs_map and scoped_sources else "PENDING",
+        "status": "READY" if specs_map and scoped_sources and packaging["status"] == "READY" else "PENDING",
         "capability": capability,
         "capabilities_in_scope": [
             {
@@ -430,7 +440,7 @@ def baseline_challenge_packet(root, p, capability=None, max_source_bytes=24000, 
         "stimuli": stimuli,
         "source_context": {
             **excerpts,
-            "decision_hazards": hazards,
+            "decision_hazards": hazards, "source_review": source_review, "packaging": packaging,
         },
         "inputs": {
             "sources": hashes,
@@ -441,6 +451,7 @@ def baseline_challenge_packet(root, p, capability=None, max_source_bytes=24000, 
             "rules": [
                 "Compare drafted Specification clauses directly against supplied source excerpts and decision_hazards.",
                 "Return concrete findings only; do NOT rewrite Specification prose or supply unverified defaults.",
+                "Select contrasting decisions independently from source_review, not only the author’s stimuli; cite cue ID, deciding condition, source anchor and missing observable result. Anchor overlap is not coverage. Trace caller and observable effects. Unshown source remains unreviewed, never certify from excerpts alone.",
                 "Vary one reachable deciding condition per claim (duplicate registration, callback reentrancy or self-removal, omitted versus explicit None, partial state commit before error) and report any divergence.",
             ],
             "output_schema": {
