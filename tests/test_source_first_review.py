@@ -157,8 +157,20 @@ for q in r["questions"]:
  path,text=next(iter(r["specs"].items()))
  if q["stimulus"]=="dispatch(2)": quote="- THEN return 2, no exception, attempt count unchanged"; expected={"result":2,"exception":None,"attempt_delta":0}
  else: quote="- THEN raise ValueError without returning a value, after incrementing the attempt count by one"; expected={"result":None,"exception":"ValueError","attempt_delta":1}
- if quote in text: answers.append({"id":q["id"],"status":"predicted","expected":expected,"premises":[{"path":path,"quote":quote}]})
- else: answers.append({"id":q["id"],"status":"ambiguous","missing":"Decisive stimulus or observable outcomes absent from Spec"})
+ for section in text.split("#### Scenario: "):
+  lines=section.splitlines()
+  when=next((line for line in lines if line.startswith("- **WHEN** `")),None)
+  if when and json.loads(when.split("`")[1])==q["stimulus"]:
+   outcomes={}
+   premises=[{"path":path,"quote":when}]
+   for line in lines:
+    if line.startswith(("- **THEN** `","- **AND** `")):
+     pieces=line.split("`");outcomes[json.loads(pieces[1])]=json.loads(pieces[3]);premises.append({"path":path,"quote":line})
+   if set(outcomes)==set(q["outcome_fields"]):
+    answers.append({"id":q["id"],"status":"predicted","expected":outcomes,"premises":premises});break
+ else:
+  if quote in text: answers.append({"id":q["id"],"status":"predicted","expected":expected,"premises":[{"path":path,"quote":quote}]})
+  else: answers.append({"id":q["id"],"status":"ambiguous","missing":"Decisive stimulus or observable outcomes absent from Spec"})
 print(json.dumps({"answers":answers}))
 """
         def round_for(identity):
@@ -169,7 +181,27 @@ print(json.dumps({"answers":answers}))
             judges=[{'id':a['id'],'status':'entailed' if a['status']=='predicted' and a['expected']==actual[a['id']] else 'ambiguous','observed':actual[a['id']],'reason':'Compare frozen textual premise with independently executed oracle.','evidence':[{'path':'producer.py','reference':'producer.py:L4-L5','role':'effect','explains':'Observable increment and exception.'},{'path':'caller.py','reference':'caller.py:L3-L5','role':'branch','explains':'Exact condition and return path.'}]} for a in preds['answers']]
             self.write(opened['judgment_draft'],kit.dump({'answers':judges}));return kit.readback_record(self.root,p,identity,opened['judgment_draft'],'source-examiner',True)
         self.assertEqual(round_for('weak')['status'],'PENDING')
-        self.write(spec,weak+'#### Scenario: Failure\n'+contrast+'\n')
+        output=subprocess.run([sys.executable,"-B","hack/ai/ark.py","baseline","case-drafts","--capability","send"],
+                              cwd=self.root,text=True,capture_output=True)
+        self.assertEqual(output.returncode,2,output.stderr)
+        drafts=json.loads(output.stdout)["cases"]
+        corrected=weak.split("#### Scenario:")[0]+"".join(row["scenario_candidate"] for row in drafts)
+        self.write(spec,corrected)
+        parsed=kit.current_spec_records(self.root,p)
+        self.assertEqual({r["name"] for r in kit.spec_scenarios(parsed[0]["raw"])},{row["scenario"] for row in drafts})
+        units=[]
+        for row in drafts:
+            case=next(c for c in cap["source_cases"] if c["id"]==row["id"])
+            units.append({"id":"BEH-"+row["id"],"capability":"send","owner":"dispatch","surface":"api",
+                          "trigger":case["stimulus"],"condition":case["stimulus"],"outcome":kit.dump(case["source_outcome"]),
+                          "confidence":"verified","disposition":"current","requirement":"REQ-DISPATCH-001",
+                          "scenarios":[row["scenario"]],"readback_questions":[row["id"]],
+                          "anchors":[{"reference":"caller.py:L3-L5","role":"branch","explains":"Caller decision"},
+                                     {"reference":"producer.py:L4-L5","role":"effect","explains":"Downstream failure effect"}],
+                          "challenge":{"counterexample":"Alternate branch","alternative":"Ignore effects","result":"supported","reason":"Fixture executed both branches."}})
+        self.write("docs/baseline/transport-draft.json",kit.dump({"schema_version":1,"capability":"send","sources":["caller.py","producer.py"],"units":units}))
+        compile_result=kit.baseline_behavior_compile(self.root,p,"docs/baseline/transport-draft.json",write=True)
+        self.assertEqual(compile_result["status"],"PASS")
         self.assertEqual(round_for('corrected')['status'],'PASS')
         self.assertTrue((kit.readback_directory(self.root,p,'weak')/'judgment-receipt.json').is_file())
 
@@ -183,3 +215,141 @@ print(json.dumps({"answers":answers}))
         self.assertEqual(report['policy_excluded_observed_inputs'][-1],{'path':'vendor.py','policy_patterns':['vendor.py']})
         self.assertIn('outside.py',report['outside_source_roots'])
         self.assertEqual(report['pending_review_paths'],['app.py','worker.py'])
+
+    def test_contiguous_source_and_case_draft_transport(self):
+        from subprocess import run
+        self.write("build/launch.py", "def launch(limit):\n    if limit == 0:\n        return False\n    return limit\n")
+        self.write("tests/test_launch.py", "assert True\n")
+        p=self.initialize("existing");p["source_paths"]=["build"];self.configure(p,[])
+        def cli(*args):
+            result=run([sys.executable,"-B","hack/ai/ark.py","baseline",*args],
+                       cwd=self.root,text=True,capture_output=True)
+            self.assertEqual(result.returncode,2,result.stderr)
+            return json.loads(result.stdout)
+        inventory=cli("coverage-status")["source_denominator"]
+        self.assertEqual(inventory["production_paths"],["build/launch.py"])
+        self.assertIn("tests/test_launch.py",inventory["test_inputs"])
+        one=cli("source-slice","--source","build/launch.py","--lines","2")
+        two=cli("source-slice","--source","build/launch.py","--start",str(one["next_start"]),"--expected-sha256",one["source_sha256"])
+        self.assertEqual([r["text"] for r in one["lines"]+two["lines"]],(self.root/"build/launch.py").read_text().splitlines())
+        oracle=json.loads(run([sys.executable,"-B","-c","import json; from build.launch import launch; print(json.dumps([launch(2),launch(0)]))"],cwd=self.root,text=True,capture_output=True,check=True).stdout)
+        case=lambda name, stimulus, value, line: {"id":name,"stimulus":stimulus,"path":"build/launch.py","reference":f"build/launch.py:L{line}","outcome_fields":["result"],"source_outcome":{"result":value}}
+        cap={"id":"launch","kind":"business","status":"pending","purpose":"Launch at a limit.","sources":["build/launch.py"],"requirements":[],"source_cases":[case("normal","launch(2)",oracle[0],4)]}
+        path="docs/baseline/map.json";self.write(path,kit.dump({"capabilities":[cap]}));kit.coverage_record(self.root,p,path,"examiner")
+        first=cli("case-drafts","--capability","launch")
+        self.assertEqual([c["id"] for c in first["cases"]],["normal"])
+        # First loss is extraction: source execution has a contrast absent from the reviewed map.
+        self.assertIs(oracle[1],False)
+        cap["source_cases"].append(case("boundary","launch(0)",oracle[1],3))
+        self.write(path,kit.dump({"capabilities":[cap]}));kit.coverage_record(self.root,p,path,"examiner")
+        draft=cli("case-drafts","--capability","launch")
+        first_page=cli("case-drafts","--capability","launch","--limit","1")
+        second_page=cli("case-drafts","--capability","launch","--offset","1","--expected-index-sha256",first_page["index_sha256"])
+        self.assertEqual(first_page["cases"]+second_page["cases"],draft["cases"])
+        self.assertIsNone(second_page["next_offset"])
+        # Second loss is emission: a normal-only native spec has no boundary result.
+        spec="# Launch\n## Requirements\n### Requirement: REQ-LAUNCH-001 Launch\nThe launcher SHALL process the limit.\n"+draft["cases"][0]["scenario_candidate"]
+        self.assertNotIn("launch(0)",spec)
+        corrected=spec+draft["cases"][1]["scenario_candidate"]
+        # Deterministic fixture-only reader decodes emitted literal antecedent and observable field.
+        import re
+        observed={json.loads(stimulus):json.loads(value) for stimulus,value in re.findall(r'WHEN\*\* `([^`]+)`\n- \*\*THEN\*\* `"result"` is `([^`]+)`',corrected)}
+        self.assertEqual(observed,{"launch(2)":oracle[0],"launch(0)":oracle[1]})
+        self.assertIs(observed["launch(0)"],False)
+        self.assertEqual(draft["status"],"PENDING")
+
+
+    def test_visible_exclusions_and_explicit_output_policy(self):
+        self.write("build/setup.sh","echo setup\n")
+        self.write("target/generated.o","not a real binary\n")
+        self.write("dist/runtime.py","x=1\n")
+        self.write("vendor/node_modules/leaf.js","content\n")
+        subprocess.run(["git","init","-q"],cwd=self.root,check=True)
+        subprocess.run(["git","add","-f","build/setup.sh","target/generated.o","dist/runtime.py","vendor/node_modules/leaf.js"],cwd=self.root,check=True)
+        p=self.initialize("existing")
+        p["exclude"].append("target")
+        d=kit.coverage_status(self.root,p)["source_denominator"]
+        self.assertIn("build/setup.sh",d["production_paths"])
+        self.assertIn("dist/runtime.py",d["production_paths"])
+        self.assertIn({"path":"target/generated.o","policy_patterns":["target"]},d["policy_excluded_observed_inputs"])
+        self.assertIn({"path":"vendor/node_modules/leaf.js","policy_patterns":[],"builtin_reason":"builtin-directory:node_modules"},d["other_excluded_observed_inputs"])
+
+    def test_slice_physical_lines_and_no_repository_inventory(self):
+        self.write("app.py",'def route(n):\n    marker = "left\u2028right"\n    if n == 0:\n        return False\n    return n\n')
+        p=self.initialize("existing");p["source_paths"]=["app.py"];self.configure(p,[])
+        with patch.object(kit,"inventory_files",side_effect=AssertionError("must not rescan repo")):
+            sl=kit.baseline_source_slice(self.root,p,"app.py",1,3)
+            self.assertEqual(sl["total_lines"],5)
+            pair=next(row for row in sl["decision_hints"] if row["kind"]=="python-guard-pair")
+            self.assertEqual((pair["line"],pair["true_body"],pair["following_in_same_block"]),(3,[4,4],[5,5]))
+            page=kit.baseline_source_slice(self.root,p,"app.py",4,2,sl["source_sha256"])
+            self.assertEqual(page["lines"][0]["line"],4)
+        self.assertEqual(kit.document_check_paths({"also_on_paths":["build/setup.sh"],"type":"command"},self.root),frozenset({"build/setup.sh"}))
+
+    def test_case_continuation_is_bound_to_reviewed_source_snapshot(self):
+        p,caps=self.prepare()
+        caps[0]["source_cases"]=[{"id":str(i),"stimulus":f"dispatch({i})","path":"app.py","reference":"app.py:L4","outcome_fields":["result"],"source_outcome":{"result":i}} for i in (1,2)]
+        path="docs/baseline/native-capabilities.json"
+        self.write(path,kit.dump({"capabilities":caps}));kit.coverage_record(self.root,p,path,"reviewer")
+        first=kit.baseline_case_drafts(self.root,p,"alpha",limit=1)
+        self.write("app.py","def dispatch(value):\n    if value is None:\n        return False\n    return value+100\n")
+        kit.coverage_record(self.root,p,path,"reviewer")
+        with self.assertRaisesRegex(kit.KitError,"changed"):
+            kit.baseline_case_drafts(self.root,p,"alpha",offset=1,expected_index_sha256=first["index_sha256"])
+
+    def test_case_draft_oversize_is_explicit_not_a_silent_empty_page(self):
+        p,caps=self.prepare()
+        caps[0]["source_cases"]=[{"id":"large","stimulus":"dispatch("+("x"*35000)+")","path":"app.py",
+                                  "reference":"app.py:L4","outcome_fields":["result"],"source_outcome":{"result":False}}]
+        path="docs/baseline/native-capabilities.json"
+        self.write(path,kit.dump({"capabilities":caps}));kit.coverage_record(self.root,p,path,"reviewer")
+        with self.assertRaisesRegex(kit.KitError,"exceeds output budget"):
+            kit.baseline_case_drafts(self.root,p,"alpha")
+
+    def test_physical_source_anchor_and_packet_preserve_unicode_separator(self):
+        self.write("app.py",'def route(n):\n    marker = "left\u2028right"\n    return n\n')
+        p=self.initialize("existing");p["source_paths"]=["app.py"];self.configure(p,[])
+        content=(self.root/"app.py").read_bytes()
+        self.assertTrue(kit.source_reference_valid("app.py:L3","app.py",content))
+        self.assertFalse(kit.source_reference_valid("app.py:L4","app.py",content))
+        self.assertEqual(kit.physical_source_lines("a\r\nb\rc\n",True),["a\r\n","b\r","c\n"])
+        excerpts=kit.work_packet_excerpts(self.root,[{"path":"app.py","reference":"app.py:L3","origin":"fixture"}],{"app.py":kit.digest(content)},4096,4)
+        self.assertEqual(excerpts["excerpts"][0]["text"],"    return n\n")
+        self.assertEqual(excerpts["excerpts"][0]["file_lines"],3)
+
+    def test_case_draft_refuses_mutation_after_readback_snapshot(self):
+        p,caps=self.prepare()
+        caps[0]["source_cases"]=[{"id":"one","stimulus":"dispatch(1)","path":"app.py","reference":"app.py:L4",
+                                  "outcome_fields":["result"],"source_outcome":{"result":1}}]
+        path="docs/baseline/native-capabilities.json";self.write(path,kit.dump({"capabilities":caps}));kit.coverage_record(self.root,p,path,"reviewer")
+        original=kit.readback_source_questions
+        def drift(*args,**kwargs):
+            questions=original(*args,**kwargs)
+            self.write("app.py","def dispatch(value):\n    if value is None:\n        return False\n    return value + 100\n")
+            return questions
+        with patch.object(kit,"readback_source_questions",side_effect=drift):
+            with self.assertRaisesRegex(kit.KitError,"changed"):
+                kit.baseline_case_drafts(self.root,p,"alpha")
+
+    def test_legacy_phantom_case_receipt_is_retained_but_not_authoritative(self):
+        self.write("app.py",'def route(n):\n    marker = "left\u2028right"\n    return n\n')
+        p=self.initialize("existing");p["source_paths"]=["app.py"];self.configure(p,[])
+        cap={"id":"route","kind":"business","status":"pending","purpose":"Route.","sources":["app.py"],"requirements":[],
+             "source_cases":[{"id":"one","stimulus":"route(1)","path":"app.py","reference":"app.py:L4","outcome_fields":["result"],"source_outcome":{"result":1}}]}
+        path="docs/baseline/map.json";self.write(path,kit.dump({"capabilities":[cap]}))
+        # Reproduce rc.17's exact splitlines interpretation while generating the old receipt format.
+        with patch.object(kit,"physical_source_lines",side_effect=lambda text,keepends=False:text.splitlines(keepends)):
+            kit.coverage_record(self.root,p,path,"legacy-reviewer")
+        receipt=self.root/".ai/capability-coverage-review.json";before=receipt.read_bytes()
+        status=kit.coverage_status(self.root,p)
+        self.assertTrue(any(f["code"]=="capability-map-stale" and f.get("capability")=="route" for f in status["findings"]))
+        with self.assertRaisesRegex(kit.KitError,"Invalid capability source case anchor"):
+            kit.readback_source_questions(self.root,p)
+        with self.assertRaisesRegex(kit.KitError,"Invalid capability source case anchor"):
+            kit.baseline_case_drafts(self.root,p,"route")
+        self.assertEqual(receipt.read_bytes(),before)
+        # Fix the physical anchor while retaining the same declared stimulus and outcome.
+        cap["source_cases"][0]["reference"]="app.py:L3";self.write(path,kit.dump({"capabilities":[cap]}))
+        kit.coverage_record(self.root,p,path,"new-reviewer")
+        self.assertEqual(len(kit.readback_source_questions(self.root,p)),1)
+        self.assertEqual(len(kit.baseline_case_drafts(self.root,p,"route")["cases"]),1)

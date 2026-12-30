@@ -6,7 +6,7 @@ def inventory_files(root, p, exclusion_report=None):
     elif listed is None:
         candidates = []
         for parent, directories, files in os.walk(root, followlinks=False):
-            directories[:] = sorted(d for d in directories if d not in IGNORED_DIRS and not (Path(parent) / d).is_symlink())
+            directories[:] = sorted(d for d in directories if not builtin_exclusion((Path(parent) / d).relative_to(root).as_posix()) and not (Path(parent) / d).is_symlink())
             candidates.extend((Path(parent) / name).relative_to(root).as_posix() for name in files)
     else:
         candidates = [x.decode("utf-8", errors="strict") for x in listed.split(b"\0") if x]
@@ -17,8 +17,15 @@ def inventory_files(root, p, exclusion_report=None):
                 # Describe only policy-matched paths; never read excluded bytes.
                 patterns = [pattern for pattern in p.get("exclude", [])
                             if fnmatch.fnmatchcase(relative, pattern) or under(relative, pattern.rstrip("/"))]
-                if patterns and is_behavior(relative, p):
-                    exclusion_report.append({"path": relative, "policy_patterns": patterns})
+                if is_behavior(relative, p):
+                    builtin = builtin_exclusion(relative)
+                    layout = [key for key in ("baseline", "changes", "templates", "evidence")
+                              if under(relative, p.get("paths", {}).get(key, "@none"))]
+                    if patterns:
+                        exclusion_report.append({"path": relative, "policy_patterns": patterns})
+                    elif builtin or layout:
+                        exclusion_report.append({"path": relative, "policy_patterns": [],
+                                                 "builtin_reason": builtin or "managed-layout:" + ",".join(layout)})
             continue
         try:
             path = safe(root, relative)

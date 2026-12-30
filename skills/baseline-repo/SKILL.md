@@ -18,7 +18,7 @@ scoped evidence and out-of-scope gaps. Do not replace or shrink the frozen denom
 
 1. Run `ark baseline inventory` and `ark baseline discover`.
 2. Inspect all in-scope source roots across the 7 responsibility groups (`api/messages`, `configuration/lifecycle`, `computation/storage`, `upgrade/background`, `operations`, `observability`, `build`).
-3. Reconcile the independent source candidate inventory against those responsibilities before freezing; use `baseline coverage-status` → `source_denominator` to inspect exact production, pending, unmapped, outside-root and observed policy-excluded paths. Explain each exclusion in review; a policy match or mapping a file does not review its production input. Record missing responsibilities as pending, not as broad coverage.
+3. Reconcile the independent source candidate inventory against those responsibilities before freezing; use `baseline coverage-status` → `source_denominator` to inspect exact production, pending, unmapped, outside-root and observed policy-excluded paths. Review conventional build/target/dist paths as inputs when Git-visible; explicit exclusions need justification. Inspect other_excluded_observed_inputs and test_inputs separately (test inventory is not assertion review). Explain each exclusion in review; a policy match or mapping a file does not review its production input. Record missing responsibilities as pending, not as broad coverage.
 4. On a fresh run, record `<baseline>/capability-map.json` via `ark baseline coverage-record --document <map> --reviewer <id>` and freeze the denominator with `ark baseline behavior-tasks open`. For an existing queue, resume at Step 2; do not redo L1 or reopen the denominator as a routine step. Review genuine scope drift explicitly before extending the queue.
    *L1 + `entry refresh` + confirmed `policy.checks` enables daily local checks immediately; L2 advances per capability while remaining scope stays honestly `PARTIAL`/`PENDING`.*
 
@@ -32,14 +32,23 @@ Start the selected stage with `ark baseline behavior-tasks start --capability <I
 Save the work, finish with the returned `--attempt` token, then refresh the queue.
 A batch boundary does not stop remaining authorized work.
 
-- **source:** Run `ark baseline work-packet --capability <ID>`. Inspect `context.source_review` before any Spec drafting, then `context.decision_hazards` and callers/consumers using `references/authoring-core.md`. Page unshown clues with `ark baseline discover --source <path> --offset <next_offset> --limit 64 --expected-index-sha256 <index_sha256>`; inspect actual source ranges, including caller and downstream result. For each distinct reachable decision capture contrasting source cases (precise initial state/input, deciding guard, ordered observable effects and failure) before writing clauses; group equivalent clues and justify non-applicable/unreachable ones without inventing behavior. Persist owned draft units
+- **source:** Run `ark baseline work-packet --capability <ID>`. Inspect `context.source_review` before any Spec drafting, then `context.decision_hazards` and callers/consumers using `references/authoring-core.md`. Page unshown clues with `ark baseline discover --source <path> --offset <next_offset> --limit 64 --expected-index-sha256 <index_sha256>`; inspect actual source ranges, including caller and downstream result. Read each owned production input end to end, not only its indexed clues: use
+  `ark baseline source-slice --source <path>` and continue with
+  `--start <next_start> --expected-sha256 <source_sha256>` for long files, or read the
+  complete local file directly. Resolve oversized lines/encoding directly. Trace the
+  entry-to-return/effect chain, including caller and sink, before grouping. For each distinct reachable decision capture contrasting source cases (precise initial state/input, deciding guard, ordered observable effects and failure) before writing clauses; group equivalent clues and justify non-applicable/unreachable ones without inventing behavior. Persist owned draft units
   (trigger, deciding condition, outcome, evidence anchors) in the existing reviewed behavior
   inventory, or `<baseline>/behavior-inventory.json` if no inventory is registered. Preserve
   native paths, unrelated rows and stable IDs. Record contrasting business `source_cases` in
   the existing reviewed capability map and re-register changed map evidence with
   `coverage-record --document <map> --reviewer <id>`. Do not reopen the queue or run global
   readback/audit merely to save stage outputs. Run a safe read-only probe where useful.
-- **spec:** Write the self-contained current Spec and compact `draft-<ID>.json`. Run
+- **spec:** Run `ark baseline case-drafts --capability <ID>` against the current registered
+  source map; if a legacy line reference is invalid, reconcile the physical anchor and re-record the map without deleting old receipts; page all cases using next_offset and --expected-index-sha256 <index_sha256>. If a case exceeds the output budget, inspect the precise registered case directly before continuing. Use its exact typed source-side candidate scenarios as the starting text,
+  not as verification. Carry every distinct decisive stimulus and observable field into
+  the owning Requirement/Scenario; merge equivalent cases only when all conditions and
+  results stay explicit. Keep unknown or unsupported cases pending. Do not pass these
+  source-side drafts to the Spec-only reader. Write the self-contained current Spec and compact `draft-<ID>.json`. Run
   `ark baseline behavior-compile --draft <draft> --write`; do not hand-write scenario hashes
   or duplicate evidence catalogs. If authoring or later repairs invalidate an earlier stage,
   use the queue's first stale stage instead of forcing completion.

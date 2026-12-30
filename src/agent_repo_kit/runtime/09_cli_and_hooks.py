@@ -473,6 +473,16 @@ def parser():
     challenge_pkt.add_argument("--max-source-bytes", type=int, default=24000)
     challenge_pkt.add_argument("--max-excerpts", type=int, default=16)
     challenge_pkt.add_argument("--output", help="Optional repo-relative path to write the self-contained challenge packet JSON")
+    source_slice = baseline.add_parser("source-slice")
+    source_slice.add_argument("--source", required=True)
+    source_slice.add_argument("--start", type=int, default=1)
+    source_slice.add_argument("--lines", type=int, default=80)
+    source_slice.add_argument("--expected-sha256")
+    case_drafts = baseline.add_parser("case-drafts")
+    case_drafts.add_argument("--capability", required=True)
+    case_drafts.add_argument("--offset", type=int, default=0)
+    case_drafts.add_argument("--limit", type=int, default=32)
+    case_drafts.add_argument("--expected-index-sha256")
     baseline.add_parser("discovery-status")
     baseline.add_parser("readback-questions").add_argument("--document", help="Optional additional Scenario questions; copies source-case stimuli from the recorded map")
     readback = baseline.add_parser("readback-open")
@@ -709,6 +719,10 @@ def main(argv=None):
                         result = baseline_inventory(root, p)
                     elif args.operation == "discover":
                         result = discovery_page(root, p, args.source, args.offset, args.limit, args.expected_index_sha256) if args.source else discovery_scan(root, p)
+                    elif args.operation == "source-slice":
+                        result = baseline_source_slice(root, p, args.source, args.start, args.lines, args.expected_sha256)
+                    elif args.operation == "case-drafts":
+                        result = baseline_case_drafts(root, p, args.capability, args.offset, args.limit, args.expected_index_sha256)
                     elif args.operation == "next":
                         result = baseline_next(root, p, args.record, args.compact)
                     elif args.operation == "work-packet":

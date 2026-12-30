@@ -19,12 +19,17 @@ def baseline_inventory(root, p):
     return {"status": "PENDING", "files": len(reviewed), "reviewed": sum(x["status"] == "reviewed" for x in reviewed.values()), "coverage": path, "meaning": "Inventory is evidence navigation, not semantic approval."}
 
 
-def source_reference_valid(text, relative, content):
-    text = html.unescape(text)
+def source_line_count(content):
     try:
-        lines = len(content.decode("utf-8").splitlines()) if b"\0" not in content else 0
+        return len(physical_source_lines(content.decode("utf-8"))) if b"\0" not in content else 0
     except UnicodeError:
-        lines = 0
+        return 0
+
+
+def source_reference_valid(text, relative, content, lines=None):
+    text = html.unescape(text)
+    if lines is None:
+        lines = source_line_count(content)
     if not lines:
         return bool(re.search(r"(?<![\w./-])" + re.escape(relative + "@sha256:" + digest(content)) + r"(?![a-f0-9])", text))
     refs = re.findall(r"(?<![\w./-])" + re.escape(relative) + r":L(\d+)(?:-L?(\d+))?\b", text)
@@ -395,13 +400,14 @@ def source_scope_findings(root, p):
             if outside else [])
 
 
-def validate_source_cases(root, item, production_sources):
+def validate_source_cases(root, item, production_sources, source_cache=None):
     cases = item.get("source_cases", [])
     if not isinstance(cases, list):
         raise KitError("Capability source cases must be a list")
     if not isinstance(item.get("source_case_dispositions", {}), dict):
         raise KitError("source_case_dispositions must map case IDs to reasons")
     ids, stimuli = set(), set()
+    source_cache = {} if source_cache is None else source_cache
     for case in cases:
         if not isinstance(case, dict) or not all(isinstance(case.get(k), str) and case[k].strip()
                                                 for k in ("id", "stimulus", "path", "reference")) or "source_outcome" not in case:
@@ -413,16 +419,36 @@ def validate_source_cases(root, item, production_sources):
             check_readback_outcome_fields(case, case["source_outcome"], "source_outcome")
         ids.add(case["id"])
         stimuli.add(case["stimulus"])
-        if case["path"] not in production_sources or case["path"] not in item["sources"] or not source_reference_valid(
-                case["reference"], case["path"], safe(root, case["path"]).read_bytes()):
+        path = case["path"]
+        if path not in production_sources or path not in item["sources"]:
             raise KitError(f"Invalid capability source case anchor: {case['id']}")
+        if path not in source_cache:
+            raw = safe(root, path).read_bytes()
+            if digest(raw) != production_sources[path]:
+                raise KitError(f"Source changed while validating capability cases: {path}")
+            source_cache[path] = (raw, source_line_count(raw))
+        raw, lines = source_cache[path]
+        if not source_reference_valid(case["reference"], path, raw, lines):
+            raise KitError(f"Invalid capability source case anchor: {case['id']}")
+
+
+def source_case_map_findings(root, items, production_sources):
+    """Legacy source receipts keep their bytes, but invalid current anchors cannot be reused."""
+    findings, cache = [], {}
+    for item in items:
+        try:
+            validate_source_cases(root, item, production_sources, cache)
+        except (KitError, OSError, TypeError, ValueError, KeyError) as exc:
+            findings.append({"status": "PENDING", "code": "capability-map-stale",
+                             "capability": item.get("id"), "message": "Reconcile and re-record source cases: " + str(exc)})
+    return findings
 
 
 def coverage_record(root, p, document, reviewer):
     data = read_json(safe(root, document))
     if not reviewer.strip() or not isinstance(data, dict) or not isinstance(data.get("capabilities"), list) or not data["capabilities"]:
         raise KitError("Map actual business/supporting capabilities with a reviewer before recording coverage")
-    identities = set()
+    identities, source_cache = set(), {}
     inputs = capability_sources(root, p)
     for item in data["capabilities"]:
         if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not item["id"].strip() or item["id"] in identities:
@@ -439,7 +465,7 @@ def coverage_record(root, p, document, reviewer):
             raise KitError("Exclusions need a concrete scope/supporting/generated/vendor rationale")
         if not isinstance(item.get("requirements", []), list) or any(not isinstance(identity, str) for identity in item.get("requirements", [])):
             raise KitError("Requirements must be actual declared IDs/titles")
-        validate_source_cases(root, item, inputs)
+        validate_source_cases(root, item, inputs, source_cache)
     ledger = ".ai/capability-coverage-review.json"
     previous = read_json(safe(root, ledger), {})
     if previous:
@@ -496,6 +522,8 @@ def coverage_status(root, p, *, reviewed=None, current=None):
         if not path.is_file() or digest(path.read_bytes()) != record["sha256"] or record["sources"] != current_sources:
             findings.append({"status": "PENDING", "code": "capability-map-stale", "message": "Map or production-source inventory changed; reconcile scope before re-recording."})
         data = (read_json(path, {"capabilities": []}) if path.is_file() else {}) if reviewed is None else reviewed
+        if not any(f["code"] == "capability-map-stale" for f in findings):
+            findings += source_case_map_findings(root, data.get("capabilities", []), current_sources)
         for item in data.get("capabilities", []):
             sources = set(item["sources"]) & set(current_sources)
             mapped |= sources
@@ -518,9 +546,13 @@ def coverage_status(root, p, *, reviewed=None, current=None):
             "reviewed_production_files": len(current_sources) - len(pending_current_sources),
             "capabilities": capabilities, "findings": findings,
             "source_denominator": {"production_paths": sorted(current_sources), "pending_review_paths": sorted(pending_current_sources),
-                                   "unmapped_paths": missing, "policy_excluded_observed_inputs": excluded_inputs,
+                                   "unmapped_paths": missing, "policy_excluded_observed_inputs": [item for item in excluded_inputs if item["policy_patterns"]],
+                                   "other_excluded_observed_inputs": [item for item in excluded_inputs if not item["policy_patterns"]],
+                                   "test_inputs": sorted(name for name in inventory_files(root, p)
+                                                         if any(under(name, prefix) for prefix in p["test_paths"])),
+                                   "test_input_meaning": "Inventory only; directory membership is not assertion review or execution.",
                                    "outside_source_roots": sorted({path for f in findings if f["code"] == "capability-source-roots-narrowed" for path in f["paths"]}),
-                                   "meaning": "Observed Git-visible or filesystem-walk inputs; ignored untracked files and unsafe paths are not enumerated. Policy exclusion is not semantic approval. Excluded supporting capabilities still count their production inputs."},
+                                   "meaning": "Observed Git-visible or filesystem-walk inputs; ignored untracked files, pruned built-in directories in filesystem mode and unsafe paths are not enumerated. Conventional build/target/dist names require Git ignore or explicit policy exclusion. Policy exclusion is not semantic approval. Excluded supporting capabilities still count their production inputs."},
             "meaning": "Declared source/capability/current-requirement coverage; counts and mappings do not prove semantic completeness or assertion quality."}
 
 

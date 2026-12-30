@@ -98,6 +98,14 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def physical_source_lines(text, keepends=False):
+    """Split only CR/LF and preserve original line endings when requested."""
+    rows = re.findall(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$", text)
+    if keepends:
+        return rows
+    return [row.removesuffix("\n").removesuffix("\r") for row in rows]
+
+
 def repository_path(relative):
     if not isinstance(relative, str) or not relative or "\\" in relative:
         raise KitError(f"Expected a repository-relative POSIX path: {relative!r}")
@@ -430,7 +438,7 @@ def document_check_paths(check, root=None):
         except (KitError, ValueError) as exc:
             raise KitError(f"Invalid also_on_paths file: {exc}") from exc
         if (part.as_posix() != path or re.search(r"[\x00-\x1f\x7f*?\[\]{}]", path)
-                or IGNORED_DIRS.intersection(part.parts) or under(path, ".ai/runtime")):
+                or builtin_exclusion(path) or under(path, ".ai/runtime")):
             raise KitError(f"also_on_paths requires an exact non-cache repository file: {path!r}")
         if target is not None and target.exists() and not target.is_file():
             raise KitError(f"also_on_paths requires a file, not a directory: {path}")
@@ -554,13 +562,22 @@ def change_includes_path(metadata, path):
     return in_scope(path, metadata["scope"], metadata.get("scope_exclusions", ()))
 
 
-def excluded(relative, p):
+def builtin_exclusion(relative):
     parts = PurePosixPath(relative).parts
-    if any(part in IGNORED_DIRS for part in parts):
-        return True
+    # Conventional output names are not evidence of generated content. Git's
+    # ignore rules or explicit project policy exclude those directories instead.
+    ignored = sorted(set(parts) & (IGNORED_DIRS - {"build", "target", "dist"}))
+    if ignored:
+        return "builtin-directory:" + ",".join(ignored)
     if any(part.endswith(".egg-info") for part in parts):
-        return True
+        return "builtin-package-metadata"
     if parts[-1] == ".env" or parts[-1].endswith((".p12", ".pfx", ".pyc")):
+        return "builtin-sensitive-or-bytecode"
+    return None
+
+
+def excluded(relative, p):
+    if builtin_exclusion(relative):
         return True
     if any(under(relative, p.get("paths", {}).get(key, "@none")) for key in ("baseline", "changes", "templates", "evidence")):
         return True
@@ -575,7 +592,7 @@ def inventory_files(root, p, exclusion_report=None):
     elif listed is None:
         candidates = []
         for parent, directories, files in os.walk(root, followlinks=False):
-            directories[:] = sorted(d for d in directories if d not in IGNORED_DIRS and not (Path(parent) / d).is_symlink())
+            directories[:] = sorted(d for d in directories if not builtin_exclusion((Path(parent) / d).relative_to(root).as_posix()) and not (Path(parent) / d).is_symlink())
             candidates.extend((Path(parent) / name).relative_to(root).as_posix() for name in files)
     else:
         candidates = [x.decode("utf-8", errors="strict") for x in listed.split(b"\0") if x]
@@ -586,8 +603,15 @@ def inventory_files(root, p, exclusion_report=None):
                 # Describe only policy-matched paths; never read excluded bytes.
                 patterns = [pattern for pattern in p.get("exclude", [])
                             if fnmatch.fnmatchcase(relative, pattern) or under(relative, pattern.rstrip("/"))]
-                if patterns and is_behavior(relative, p):
-                    exclusion_report.append({"path": relative, "policy_patterns": patterns})
+                if is_behavior(relative, p):
+                    builtin = builtin_exclusion(relative)
+                    layout = [key for key in ("baseline", "changes", "templates", "evidence")
+                              if under(relative, p.get("paths", {}).get(key, "@none"))]
+                    if patterns:
+                        exclusion_report.append({"path": relative, "policy_patterns": patterns})
+                    elif builtin or layout:
+                        exclusion_report.append({"path": relative, "policy_patterns": [],
+                                                 "builtin_reason": builtin or "managed-layout:" + ",".join(layout)})
             continue
         try:
             path = safe(root, relative)
@@ -1108,12 +1132,17 @@ def baseline_inventory(root, p):
     return {"status": "PENDING", "files": len(reviewed), "reviewed": sum(x["status"] == "reviewed" for x in reviewed.values()), "coverage": path, "meaning": "Inventory is evidence navigation, not semantic approval."}
 
 
-def source_reference_valid(text, relative, content):
-    text = html.unescape(text)
+def source_line_count(content):
     try:
-        lines = len(content.decode("utf-8").splitlines()) if b"\0" not in content else 0
+        return len(physical_source_lines(content.decode("utf-8"))) if b"\0" not in content else 0
     except UnicodeError:
-        lines = 0
+        return 0
+
+
+def source_reference_valid(text, relative, content, lines=None):
+    text = html.unescape(text)
+    if lines is None:
+        lines = source_line_count(content)
     if not lines:
         return bool(re.search(r"(?<![\w./-])" + re.escape(relative + "@sha256:" + digest(content)) + r"(?![a-f0-9])", text))
     refs = re.findall(r"(?<![\w./-])" + re.escape(relative) + r":L(\d+)(?:-L?(\d+))?\b", text)
@@ -1484,13 +1513,14 @@ def source_scope_findings(root, p):
             if outside else [])
 
 
-def validate_source_cases(root, item, production_sources):
+def validate_source_cases(root, item, production_sources, source_cache=None):
     cases = item.get("source_cases", [])
     if not isinstance(cases, list):
         raise KitError("Capability source cases must be a list")
     if not isinstance(item.get("source_case_dispositions", {}), dict):
         raise KitError("source_case_dispositions must map case IDs to reasons")
     ids, stimuli = set(), set()
+    source_cache = {} if source_cache is None else source_cache
     for case in cases:
         if not isinstance(case, dict) or not all(isinstance(case.get(k), str) and case[k].strip()
                                                 for k in ("id", "stimulus", "path", "reference")) or "source_outcome" not in case:
@@ -1502,16 +1532,36 @@ def validate_source_cases(root, item, production_sources):
             check_readback_outcome_fields(case, case["source_outcome"], "source_outcome")
         ids.add(case["id"])
         stimuli.add(case["stimulus"])
-        if case["path"] not in production_sources or case["path"] not in item["sources"] or not source_reference_valid(
-                case["reference"], case["path"], safe(root, case["path"]).read_bytes()):
+        path = case["path"]
+        if path not in production_sources or path not in item["sources"]:
             raise KitError(f"Invalid capability source case anchor: {case['id']}")
+        if path not in source_cache:
+            raw = safe(root, path).read_bytes()
+            if digest(raw) != production_sources[path]:
+                raise KitError(f"Source changed while validating capability cases: {path}")
+            source_cache[path] = (raw, source_line_count(raw))
+        raw, lines = source_cache[path]
+        if not source_reference_valid(case["reference"], path, raw, lines):
+            raise KitError(f"Invalid capability source case anchor: {case['id']}")
+
+
+def source_case_map_findings(root, items, production_sources):
+    """Legacy source receipts keep their bytes, but invalid current anchors cannot be reused."""
+    findings, cache = [], {}
+    for item in items:
+        try:
+            validate_source_cases(root, item, production_sources, cache)
+        except (KitError, OSError, TypeError, ValueError, KeyError) as exc:
+            findings.append({"status": "PENDING", "code": "capability-map-stale",
+                             "capability": item.get("id"), "message": "Reconcile and re-record source cases: " + str(exc)})
+    return findings
 
 
 def coverage_record(root, p, document, reviewer):
     data = read_json(safe(root, document))
     if not reviewer.strip() or not isinstance(data, dict) or not isinstance(data.get("capabilities"), list) or not data["capabilities"]:
         raise KitError("Map actual business/supporting capabilities with a reviewer before recording coverage")
-    identities = set()
+    identities, source_cache = set(), {}
     inputs = capability_sources(root, p)
     for item in data["capabilities"]:
         if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not item["id"].strip() or item["id"] in identities:
@@ -1528,7 +1578,7 @@ def coverage_record(root, p, document, reviewer):
             raise KitError("Exclusions need a concrete scope/supporting/generated/vendor rationale")
         if not isinstance(item.get("requirements", []), list) or any(not isinstance(identity, str) for identity in item.get("requirements", [])):
             raise KitError("Requirements must be actual declared IDs/titles")
-        validate_source_cases(root, item, inputs)
+        validate_source_cases(root, item, inputs, source_cache)
     ledger = ".ai/capability-coverage-review.json"
     previous = read_json(safe(root, ledger), {})
     if previous:
@@ -1585,6 +1635,8 @@ def coverage_status(root, p, *, reviewed=None, current=None):
         if not path.is_file() or digest(path.read_bytes()) != record["sha256"] or record["sources"] != current_sources:
             findings.append({"status": "PENDING", "code": "capability-map-stale", "message": "Map or production-source inventory changed; reconcile scope before re-recording."})
         data = (read_json(path, {"capabilities": []}) if path.is_file() else {}) if reviewed is None else reviewed
+        if not any(f["code"] == "capability-map-stale" for f in findings):
+            findings += source_case_map_findings(root, data.get("capabilities", []), current_sources)
         for item in data.get("capabilities", []):
             sources = set(item["sources"]) & set(current_sources)
             mapped |= sources
@@ -1607,9 +1659,13 @@ def coverage_status(root, p, *, reviewed=None, current=None):
             "reviewed_production_files": len(current_sources) - len(pending_current_sources),
             "capabilities": capabilities, "findings": findings,
             "source_denominator": {"production_paths": sorted(current_sources), "pending_review_paths": sorted(pending_current_sources),
-                                   "unmapped_paths": missing, "policy_excluded_observed_inputs": excluded_inputs,
+                                   "unmapped_paths": missing, "policy_excluded_observed_inputs": [item for item in excluded_inputs if item["policy_patterns"]],
+                                   "other_excluded_observed_inputs": [item for item in excluded_inputs if not item["policy_patterns"]],
+                                   "test_inputs": sorted(name for name in inventory_files(root, p)
+                                                         if any(under(name, prefix) for prefix in p["test_paths"])),
+                                   "test_input_meaning": "Inventory only; directory membership is not assertion review or execution.",
                                    "outside_source_roots": sorted({path for f in findings if f["code"] == "capability-source-roots-narrowed" for path in f["paths"]}),
-                                   "meaning": "Observed Git-visible or filesystem-walk inputs; ignored untracked files and unsafe paths are not enumerated. Policy exclusion is not semantic approval. Excluded supporting capabilities still count their production inputs."},
+                                   "meaning": "Observed Git-visible or filesystem-walk inputs; ignored untracked files, pruned built-in directories in filesystem mode and unsafe paths are not enumerated. Conventional build/target/dist names require Git ignore or explicit policy exclusion. Policy exclusion is not semantic approval. Excluded supporting capabilities still count their production inputs."},
             "meaning": "Declared source/capability/current-requirement coverage; counts and mappings do not prove semantic completeness or assertion quality."}
 
 
@@ -3018,7 +3074,7 @@ _CB_PARAM_CALL_FMT = {
 
 
 def _scan_structured_brace_hazards(lang, text, masked, record):
-    lines = masked.splitlines()
+    lines = physical_source_lines(masked)
     c_static_vars, go_pkg_vars, java_class_fields = _prescan_declarations(lang, lines)
     scopes = []
     depth = 0
@@ -3481,7 +3537,7 @@ def discovery_scan(root, p, paths=None):
                 limitations.append({"path": path, "reason": "Lexical candidates and structured lexical decision_hazards only; inspect runtime enablement, dynamic dispatch and omitted constructs independently."})
             else:
                 limitations.append({"path": path, "reason": "Lexical candidates only; structured decision_hazards are not implemented for this language — inspect runtime enablement, dynamic dispatch and omitted constructs independently."})
-            for number, line in enumerate((masked or "").splitlines(), 1):
+            for number, line in enumerate(physical_source_lines(masked or ""), 1):
                 if re.search(r"\b(?:if|switch|case|return|throw|catch|register\w*|subscribe\w*|signal)\b", line):
                     add("lexical-path", number, line.strip())
                 if re.search(r"^\s*#\s*(?:if|ifdef|ifndef|elif)\b", line):
@@ -3530,6 +3586,175 @@ def discovery_page(root, p, source, offset, limit, expected_index_sha256=None):
             "limitations": scan["limitations"] + limitations, "meaning": "Source-only navigation, not semantic coverage or a discovery review receipt."}
 
 
+def source_slice_path(root, p, source):
+    path = safe(root, source)
+    if (repository_path(source).as_posix() != source or excluded(source, p) or not is_behavior(source, p)
+            or not any(under(source, prefix) for prefix in p["source_paths"])
+            or any(under(source, prefix) for prefix in p["test_paths"]) or not path.is_file()):
+        raise KitError("Source slice must name a current production input")
+    if not isinstance(root, LegacyFingerprintTree):
+        listing = git(root, "ls-files", "-co", "--exclude-standard", "-z", "--", ":(literal)" + source, optional=True)
+        if listing is None and git(root, "rev-parse", "--is-inside-work-tree", optional=True):
+            raise KitError("Could not establish Git visibility for source slice")
+        if listing is not None and source.encode("utf-8") not in listing.split(b"\0"):
+            raise KitError("Source slice must name a Git-visible production input")
+    return path
+
+
+def source_slice_branches(source, text, start, end):
+    """Pair syntactic alternatives without claiming dynamic reachability."""
+    rows = []
+    limitations = []
+    if source.endswith(".py") and len(text.encode("utf-8")) <= 262144:
+        try:
+            tree = ast.parse(text)
+        except (SyntaxError, RecursionError):
+            tree = None
+            limitations.append("Python AST unavailable; inspect source directly.")
+        if tree is not None:
+            for owner in ast.walk(tree):
+                for label, statements in ast.iter_fields(owner):
+                    if not isinstance(statements, list) or not all(isinstance(stmt, ast.stmt) for stmt in statements):
+                        continue
+                    for index, stmt in enumerate(statements):
+                        if not isinstance(stmt, ast.If) or not start <= stmt.lineno <= end:
+                            continue
+                        def span(block):
+                            return [block[0].lineno, block[-1].end_lineno] if block else None
+                        guard = ast.get_source_segment(text, stmt.test) or ast.unparse(stmt.test)
+                        rows.append({"kind": "python-guard-pair", "line": stmt.lineno,
+                                     "guard": work_packet_text(guard, 256),
+                                     "true_body": span(stmt.body), "false_body": span(stmt.orelse),
+                                     "following_in_same_block": span(statements[index+1:index+2]),
+                                     "meaning": "Syntactic ranges only; trace both alternatives, returns, raises, calls and effects, then record distinct reachable cases."})
+    else:
+        limitations.append("Lexical branch clues only; trace braces, build selection, callers and effects manually.")
+    # These are strictly local textual navigation cues, not inferred branch outcomes.
+    physical = physical_source_lines(text)
+    for number in range(start, end + 1):
+        line = physical[number-1]
+        if re.search(r"\b(?:if|else|switch|case|return|raise|throw|catch|except|finally|for|while)\b", line):
+            rows.append({"kind": "lexical-control", "line": number, "expression": work_packet_text(line, 256)})
+    return sorted(rows, key=lambda row: (row["line"], row["kind"])), limitations
+
+
+def baseline_source_slice(root, p, source, start=1, lines=80, expected_sha256=None):
+    """Contiguous source-first walkthrough; no full-inventory rescan per page."""
+    if start < 1 or not 1 <= lines <= 200:
+        raise KitError("Source slice needs start >= 1 and lines 1..200")
+    path = source_slice_path(root, p, source)
+    data = path.read_bytes()
+    identity = digest(data)
+    if (start > 1 and not expected_sha256) or (expected_sha256 and identity != expected_sha256):
+        raise KitError("Source changed or continuation lacks SHA; restart from line 1")
+    try:
+        if b"\0" in data: raise ValueError("binary")
+        text = data.decode("utf-8")
+    except (UnicodeDecodeError, ValueError):
+        raise KitError("Source is not UTF-8; inspect with the appropriate local encoding")
+    rows = physical_source_lines(text)
+    if start > max(1, len(rows)):
+        raise KitError("Source slice starts beyond EOF")
+    selected = []
+    budget = 32768
+    for line in rows[start - 1:start - 1 + lines]:
+        size = len(json.dumps(line, ensure_ascii=True).encode("utf-8")) + 64
+        if size > budget:
+            break
+        selected.append(line)
+        budget -= size
+    end = start + len(selected) - 1
+    hints, limitations = source_slice_branches(source, text, start, end)
+    if digest(source_slice_path(root, p, source).read_bytes()) != identity:
+        raise KitError("Source changed while assembling slice; restart from line 1")
+    blocked = not selected and start <= len(rows)
+    return {"status": "PENDING", "source": source, "source_sha256": identity,
+            "start": start, "end": end, "total_lines": len(rows),
+            "lines": [{"line": start + i, "text": value} for i, value in enumerate(selected)],
+            "next_start": end + 1 if end < len(rows) and not blocked else None,
+            "oversized_line": start if blocked else None,
+            "decision_hints": hints[:64], "unshown_hint_count": max(0, len(hints) - 64),
+            "limitations": limitations,
+            "meaning": "Contiguous authoring context, not a review receipt. Compare each reachable guard and alternative; trace call/return and state changes before extracting a concrete case. If a line exceeds budget inspect it directly."}
+
+
+def baseline_case_drafts(root, p, capability, offset=0, limit=32, expected_index_sha256=None):
+    """Losslessly expose recorded source stimuli/outcomes as editable Scenario candidates."""
+    if offset < 0 or not 1 <= limit <= 64:
+        raise KitError("Case drafts need offset >= 0 and limit 1..64")
+    record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
+    # Require the same current reviewed map authority as frozen reader questions.
+    questions = {q["id"]: q for q in readback_source_questions(root, p)}
+    if not record:
+        raise KitError("Record the current capability map before drafting cases")
+    raw = safe(root, record["document"]).read_bytes()
+    identity = digest(raw)
+    index_identity = digest(dump([record, capability]).encode())
+    if (identity != record.get("sha256") or (offset and not expected_index_sha256)
+            or (expected_index_sha256 and expected_index_sha256 != index_identity)):
+        raise KitError("Case draft map changed or continuation lacks SHA; restart at offset 0")
+    items = json.loads(raw)["capabilities"]
+    item = next((row for row in items if row["id"] == capability), None)
+    if item is None:
+        raise KitError("Unknown capability ID")
+    def literal(value):
+        # JSON strings keep explicit null/false/zero, empty and whitespace fields.
+        # A backtick in an input cannot close the enclosing Markdown code span.
+        return json.dumps(value, ensure_ascii=True, sort_keys=True).replace(chr(96), r"\u0060")
+    result = []
+    cases = item.get("source_cases", [])
+    budget = 32768
+    for case in cases[offset:offset+limit]:
+        qid = "source-" + digest(dump([capability, case["id"]]).encode())[:24]
+        question = questions[qid]
+        fields = question.get("outcome_fields")
+        if not fields:
+            row = {"id": case["id"], "question": qid, "status": "SEMANTIC_REVIEW_REQUIRED",
+                   "reason": "Legacy case: inspect this recorded map case and separate observable fields before drafting."}
+            cost = len(json.dumps(row, ensure_ascii=True).encode()) + 32
+            if cost > budget:
+                break
+            result.append(row)
+            budget -= cost
+            continue
+        outcome = case["source_outcome"]
+        check_readback_outcome_fields(question, outcome, "source_outcome")
+        scenario = "Source case " + qid.removeprefix("source-")
+        # Candidates are not emitted into native files or considered independently reviewed.
+        body = [f"#### Scenario: {scenario}", f"- **WHEN** `{literal(question['stimulus'])}`"]
+        for index, field in enumerate(fields):
+            body.append(f"- **{'THEN' if index == 0 else 'AND'}** `{literal(field)}` is `{literal(outcome[field])}`")
+        row = {"id": case["id"], "question": qid, "status": "AUTHOR_REVIEW_REQUIRED",
+               "scenario": scenario, "scenario_candidate": "\n".join(body) + "\n",
+               "source_reference": case["reference"]}
+        cost = len(json.dumps(row, ensure_ascii=True).encode()) + 32
+        if cost > budget:
+            if not result:
+                raise KitError(f"Case draft at offset {offset} exceeds output budget; inspect the registered case directly")
+            break
+        budget -= cost
+        result.append(row)
+    # The readback-question validation precedes rendering; recheck the independent
+    # production snapshot as well as receipt and map after assembling this page.
+    final_sources = capability_sources(root, p)
+    if (final_sources != record.get("sources")
+            or read_json(safe(root, ".ai/capability-coverage-review.json"), {}) != record
+            or digest(safe(root, record["document"]).read_bytes()) != identity):
+        raise KitError("Case draft source, review or map changed during assembly; restart at offset 0")
+    end = offset + len(result)
+    if not result and offset < len(cases):
+        raise KitError(f"Case draft at offset {offset} exceeds output budget; inspect the registered case directly")
+    requirements = item.get("requirements", [])
+    response = {"status": "PENDING", "capability": capability, "requirements": requirements[:32],
+            "unshown_requirement_count": max(0,len(requirements)-32),
+            "map_sha256": identity, "index_sha256": index_identity, "offset": offset, "total": len(cases),
+            "next_offset": end if end < len(cases) else None, "cases": result,
+            "meaning": "Source-side authoring candidates, not inferred truth or semantic coverage. Preserve every decisive premise and observable field in the owning Spec; generalize only with separately checked source evidence. Do not give this output to the blind reader."}
+    if len(dump(response).encode("utf-8")) > 65536:
+        raise KitError("Case draft response exceeds total output budget; lower limit or inspect the registered capability map directly")
+    return response
+
+
 def discovery_status(root, p):
     scan = discovery_scan(root, p)
     record = read_json(safe(root, ".ai/discovery-review.json"), {})
@@ -3542,6 +3767,10 @@ def discovery_status(root, p):
     current_map = bool(map_path and map_path.is_file() and digest(map_path.read_bytes()) == coverage.get("sha256")
                        and coverage.get("sources") == scan["sources"])
     capabilities = read_json(map_path, {}).get("capabilities", []) if current_map else []
+    invalid_cases = source_case_map_findings(root, capabilities, scan["sources"])
+    if invalid_cases:
+        findings.extend(invalid_cases)
+        capabilities = []
     for candidate in scan["candidates"]:
         item = entries.get(candidate["id"], {})
         disposition = item.get("disposition")
@@ -3662,11 +3891,16 @@ def readback_source_questions(root, p):
     record = read_json(safe(root, ".ai/capability-coverage-review.json"), {})
     if not record: return []
     path = safe(root, record["document"])
+    sources = capability_sources(root, p)
     if (not path.is_file() or digest(path.read_bytes()) != record.get("sha256")
-            or record.get("sources") != capability_sources(root, p)):
+            or record.get("sources") != sources):
         raise KitError("Reconcile and record the current capability map before preparing readback questions")
+    capabilities = read_json(path)["capabilities"]
+    problems = source_case_map_findings(root, capabilities, sources)
+    if problems:
+        raise KitError(problems[0]["message"])
     questions = []
-    for capability in read_json(path)["capabilities"]:
+    for capability in capabilities:
         for case in capability.get("source_cases", []):
             identity = digest(dump([capability["id"], case["id"]]).encode())[:24]
             question = {"id": "source-" + identity, "stimulus": case["stimulus"]}
@@ -4015,6 +4249,12 @@ def readback_status(root, p, identity=None):
     active_id = identity or read_json(safe(root, ".ai/readback-active.json"), {}).get("id")
     directories = [readback_directory(root, p, identity)] if identity else sorted(path.parent for path in base.glob("*/open.json"))
     runs, findings = [], []
+    source_questions, source_map_invalid = [], None
+    if directories:
+        try:
+            source_questions = readback_source_questions(root, p)
+        except (KitError, OSError, ValueError, TypeError, KeyError) as exc:
+            source_map_invalid = str(exc)
     for directory in directories:
         opened = read_json(directory / "open.json")
         prediction, judgment, invalid = {}, {}, None
@@ -4034,6 +4274,8 @@ def readback_status(root, p, identity=None):
             state, reason = "PENDING", "Invalid recorded readback stage: " + invalid
         elif not current:
             state, reason = "PENDING", "Frozen source/Spec inputs are no longer current."
+        elif source_map_invalid:
+            state, reason = "PENDING", "Current source cases are unavailable: " + source_map_invalid
         elif (not judgment or not prediction or judgment.get("predictions_sha256") != digest((directory / "predictions.json").read_bytes())
               or opened["reader_sha256"] != digest((directory / "reader.json").read_bytes())):
             state, reason = "PENDING", "Freeze predictions before recording complete source/textual adjudication."
@@ -4053,11 +4295,11 @@ def readback_status(root, p, identity=None):
         reader = read_json(readback_directory(root, p, active_id) / "reader.json")
         opened = read_json(readback_directory(root, p, active_id) / "open.json")
         missing = list(opened.get("unasked_source_stimuli", []))
-        try:
-            current_missing = readback_missing_questions(readback_source_questions(root, p), reader["questions"])
+        if source_map_invalid:
+            findings.append({"status": "PENDING", "code": "readback-source-map-stale", "message": source_map_invalid})
+        else:
+            current_missing = readback_missing_questions(source_questions, reader["questions"])
             missing = sorted((Counter(missing) | Counter(current_missing)).elements())
-        except (KitError, OSError, ValueError, TypeError, KeyError) as exc:
-            findings.append({"status": "PENDING", "code": "readback-source-map-stale", "message": str(exc)})
         if opened.get("l2_incomplete_at_open"):
             findings.append({"status": "PENDING", "code": "readback-partial-l2",
                              "message": "This diagnostic predates L2 completion; open a new full round after the queue drains."})
@@ -4112,7 +4354,7 @@ def assertion_code_mask(text, suffix):
     """Mark literal/comment positions without interpreting assertion semantics."""
     masked = list(text)
     offsets = [0]
-    for line in text.splitlines(keepends=True):
+    for line in physical_source_lines(text, keepends=True):
         offsets.append(offsets[-1] + len(line))
     def hide(start, end):
         for index in range(start, end):
@@ -4122,7 +4364,7 @@ def assertion_code_mask(text, suffix):
         ignored = {tokenize.COMMENT, tokenize.STRING}
         ignored.update(getattr(tokenize, name, -1) for name in ("FSTRING_START", "FSTRING_MIDDLE", "FSTRING_END"))
         try:
-            for token in tokenize.generate_tokens(io.StringIO(text).readline):
+            for token in tokenize.generate_tokens(io.StringIO(text, newline=None).readline):
                 if token.type in ignored:
                     hide(offsets[token.start[0] - 1] + token.start[1],
                          offsets[token.end[0] - 1] + token.end[1])
@@ -5244,7 +5486,7 @@ def source_review_dependency_index(root, sources, preferred=()):
             if digest(content) != sha or len(content) > 1024 * 1024 or b"\0" in content:
                 raise ValueError("changed, oversized or binary source")
             raw = content.decode("utf-8")
-            line_counts[path] = len(raw.splitlines())
+            line_counts[path] = len(physical_source_lines(raw))
         except (OSError, UnicodeError, ValueError, KitError):
             limitations.append({"path": path, "reason": "Dependency clues unavailable (changed, oversized, unreadable or non-text input)."})
             continue
@@ -5273,14 +5515,14 @@ def source_review_dependency_index(root, sources, preferred=()):
                     lines = [number for number, name in calls if name == alias or name.startswith(alias + ".")]
                     add(path, node.lineno, module + ("." + member if member else ""), targets, "python-import-candidate", lines)
         elif suffix == ".java":
-            for number, line in enumerate((assertion_code_mask(raw, suffix) or "").splitlines(), 1):
+            for number, line in enumerate(physical_source_lines(assertion_code_mask(raw, suffix) or ""), 1):
                 match = re.search(r"^\s*import\s+(?:static\s+)?([\w.]+)\s*;", line)
                 if match:
                     parts = match.group(1).split("."); targets = resolve("/".join(parts), (".java",))
                     if not targets and len(parts) > 1: targets = resolve("/".join(parts[:-1]), (".java",))
                     add(path, number, match.group(1), targets, "java-import-candidate")
         elif _hazard_language_for_suffix(suffix) == "c_cpp":
-            for number, line in enumerate(raw.splitlines(), 1):
+            for number, line in enumerate(physical_source_lines(raw), 1):
                 match = re.match(r'^\s*#\s*include\s+"([^"\n]+)"', line)
                 if match: add(path, number, match.group(1), resolve(match.group(1), ("",), path), "c-include-candidate")
     return sorted(edges, key=lambda e: (e["consumer"], e["reference"], e["id"])), limitations, line_counts
@@ -5428,7 +5670,7 @@ def work_packet_excerpts(root, requests, hashes, max_bytes, max_excerpts):
             if digest(content) != hashes[name]: failure = "input-changed-during-packet"
             try:
                 if b"\0" in content: raise ValueError("binary")
-                lines = content.decode("utf-8").splitlines(keepends=True)
+                lines = physical_source_lines(content.decode("utf-8"), keepends=True)
             except (UnicodeError, ValueError):
                 lines, failure = [], failure or "non-text-source"
             loaded[name] = (len(content), lines, failure)
@@ -6667,6 +6909,11 @@ def baseline_work_packet(root, p, capability=None, max_source_bytes=12000, max_e
     hashes = {name: digest(safe(root, name).read_bytes()) if safe(root, name).is_file() else None for name in sorted(paths)}
     signature = digest(dump({"files": hashes, "policy": p}).encode())
     map_stale = not map_review or hashes.get(map_document) != map_review.get("sha256") or production != map_review.get("sources")
+    if not map_stale:
+        invalid_cases = source_case_map_findings(root, capabilities, production)
+        if invalid_cases:
+            map_stale = True
+            issues.extend(invalid_cases)
     if map_stale: issues.append({"code": "capability-map-missing-or-stale", "path": map_document})
     try:
         behaviors = behavior_status(root, p)
@@ -13286,7 +13533,7 @@ def counterexample_plan_for_units(root, p, document, units):
                     match = re.fullmatch(re.escape(name) + r":L([1-9][0-9]*)", case)
                     mapped = bool(python_probe_supported(check["argv"]) and match and name.endswith(".py") and case == test.get("reference")
                                   and test["assertion"].strip().startswith("assert ")
-                                  and safe(root, name).read_text(encoding="utf-8").splitlines()[int(match[1])-1].strip()
+                                  and physical_source_lines(safe(root, name).read_text(encoding="utf-8"))[int(match[1])-1].strip()
                                   == test["assertion"].strip())
                 rows.append({"unit": identity, "requirement": unit.get("requirement"), "challenge": challenge,
                              "test": name, "reference": test.get("reference"), "test_file_exists": exists,
@@ -14382,6 +14629,16 @@ def parser():
     challenge_pkt.add_argument("--max-source-bytes", type=int, default=24000)
     challenge_pkt.add_argument("--max-excerpts", type=int, default=16)
     challenge_pkt.add_argument("--output", help="Optional repo-relative path to write the self-contained challenge packet JSON")
+    source_slice = baseline.add_parser("source-slice")
+    source_slice.add_argument("--source", required=True)
+    source_slice.add_argument("--start", type=int, default=1)
+    source_slice.add_argument("--lines", type=int, default=80)
+    source_slice.add_argument("--expected-sha256")
+    case_drafts = baseline.add_parser("case-drafts")
+    case_drafts.add_argument("--capability", required=True)
+    case_drafts.add_argument("--offset", type=int, default=0)
+    case_drafts.add_argument("--limit", type=int, default=32)
+    case_drafts.add_argument("--expected-index-sha256")
     baseline.add_parser("discovery-status")
     baseline.add_parser("readback-questions").add_argument("--document", help="Optional additional Scenario questions; copies source-case stimuli from the recorded map")
     readback = baseline.add_parser("readback-open")
@@ -14618,6 +14875,10 @@ def main(argv=None):
                         result = baseline_inventory(root, p)
                     elif args.operation == "discover":
                         result = discovery_page(root, p, args.source, args.offset, args.limit, args.expected_index_sha256) if args.source else discovery_scan(root, p)
+                    elif args.operation == "source-slice":
+                        result = baseline_source_slice(root, p, args.source, args.start, args.lines, args.expected_sha256)
+                    elif args.operation == "case-drafts":
+                        result = baseline_case_drafts(root, p, args.capability, args.offset, args.limit, args.expected_index_sha256)
                     elif args.operation == "next":
                         result = baseline_next(root, p, args.record, args.compact)
                     elif args.operation == "work-packet":
