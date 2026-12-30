@@ -96,6 +96,8 @@ class ReadbackAuthoringTests(RepositoryCase):
         state = kit.readback_status(self.root, p, 'partial')
         self.assertEqual(state['status'], 'PENDING')
         self.assertEqual({f['code'] for f in state['findings']}, {'readback-source-map-stale', 'readback-unasked-source-cases'})
+        self.assertFalse(state['runs'][0]['allows_binding'])
+        self.assertEqual(state['runs'][0]['status'], 'PENDING')
         with self.assertRaisesRegex(kit.KitError, 'current capability'): kit.readback_questions(self.root, p)
 
     def test_same_stimuli_in_distinct_capabilities_preserve_multiplicity(self):

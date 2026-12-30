@@ -861,7 +861,7 @@ def counterexample_plan_for_units(root, p, document, units):
                     match = re.fullmatch(re.escape(name) + r":L([1-9][0-9]*)", case)
                     mapped = bool(python_probe_supported(check["argv"]) and match and name.endswith(".py") and case == test.get("reference")
                                   and test["assertion"].strip().startswith("assert ")
-                                  and safe(root, name).read_text(encoding="utf-8").splitlines()[int(match[1])-1].strip()
+                                  and physical_source_lines(safe(root, name).read_text(encoding="utf-8"))[int(match[1])-1].strip()
                                   == test["assertion"].strip())
                 rows.append({"unit": identity, "requirement": unit.get("requirement"), "challenge": challenge,
                              "test": name, "reference": test.get("reference"), "test_file_exists": exists,

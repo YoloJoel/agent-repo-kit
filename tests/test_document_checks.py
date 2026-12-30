@@ -182,7 +182,7 @@ raise SystemExit(0 if a.is_file() and b.is_file() and a.read_bytes() == b.read_b
     def test_invalid_paths_and_command_types_are_rejected(self):
         for paths, options in ((['../outside'], {}), (['/etc/example'], {}), (['manual/*.md'], {}),
                                (['manual/./events.md'], {}), (['manual'], {}), (['.ai/runtime/result.json'], {}),
-                               (['build/file.md'], {}), ([self.paths[0]] * 2, {}),
+                               (['node_modules/file.md'], {}), ([self.paths[0]] * 2, {}),
                                (self.paths, {'type': 'manual'}), (self.paths, {'phases': ['ready']})):
             with self.subTest(paths=paths, options=options):
                 self.register(paths, **options)

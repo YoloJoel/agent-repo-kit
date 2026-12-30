@@ -98,6 +98,14 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def physical_source_lines(text, keepends=False):
+    """Split only CR/LF and preserve original line endings when requested."""
+    rows = re.findall(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$", text)
+    if keepends:
+        return rows
+    return [row.removesuffix("\n").removesuffix("\r") for row in rows]
+
+
 def repository_path(relative):
     if not isinstance(relative, str) or not relative or "\\" in relative:
         raise KitError(f"Expected a repository-relative POSIX path: {relative!r}")
@@ -430,7 +438,7 @@ def document_check_paths(check, root=None):
         except (KitError, ValueError) as exc:
             raise KitError(f"Invalid also_on_paths file: {exc}") from exc
         if (part.as_posix() != path or re.search(r"[\x00-\x1f\x7f*?\[\]{}]", path)
-                or IGNORED_DIRS.intersection(part.parts) or under(path, ".ai/runtime")):
+                or builtin_exclusion(path) or under(path, ".ai/runtime")):
             raise KitError(f"also_on_paths requires an exact non-cache repository file: {path!r}")
         if target is not None and target.exists() and not target.is_file():
             raise KitError(f"also_on_paths requires a file, not a directory: {path}")
@@ -554,13 +562,22 @@ def change_includes_path(metadata, path):
     return in_scope(path, metadata["scope"], metadata.get("scope_exclusions", ()))
 
 
-def excluded(relative, p):
+def builtin_exclusion(relative):
     parts = PurePosixPath(relative).parts
-    if any(part in IGNORED_DIRS for part in parts):
-        return True
+    # Conventional output names are not evidence of generated content. Git's
+    # ignore rules or explicit project policy exclude those directories instead.
+    ignored = sorted(set(parts) & (IGNORED_DIRS - {"build", "target", "dist"}))
+    if ignored:
+        return "builtin-directory:" + ",".join(ignored)
     if any(part.endswith(".egg-info") for part in parts):
-        return True
+        return "builtin-package-metadata"
     if parts[-1] == ".env" or parts[-1].endswith((".p12", ".pfx", ".pyc")):
+        return "builtin-sensitive-or-bytecode"
+    return None
+
+
+def excluded(relative, p):
+    if builtin_exclusion(relative):
         return True
     if any(under(relative, p.get("paths", {}).get(key, "@none")) for key in ("baseline", "changes", "templates", "evidence")):
         return True

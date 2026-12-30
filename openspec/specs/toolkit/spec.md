@@ -1008,6 +1008,27 @@ The toolkit SHALL detect stateful mutations, callback reentrancy, exception side
 - AND identifiable adjacent caller/producer inputs SHALL have bounded contextual excerpts and source hashes or explicit unresolved navigation; import/include clues and source-case anchor overlaps remain non-semantic associations
 - AND no syntax token or import clue SHALL be counted as proven reachable behavior or semantic coverage
 
+#### Scenario: Contiguous source walkthrough and typed case transport
+
+- **WHEN** an author reviews a production file before extracting behavioral cases
+- **THEN** the toolkit SHALL provide bounded contiguous physical source slices with line numbers and a stable source hash without rescanning other repository files, rather than treating navigator excerpts as complete review
+- **AND** a continuation with a changed source or missing expected hash SHALL be refused
+- **AND** an oversized or undecodable source fragment SHALL remain explicit inspection work
+- **WHEN** an author drafts a Spec from a current registered source case map
+- **THEN** the toolkit SHALL expose editable candidate Scenario text preserving the stimulus and each exact typed observable result, with stable case identity and paged map plus reviewed source snapshot provenance and explicit output bounds
+- **AND** legacy untyped cases SHALL remain author review work, and candidates SHALL NOT modify native Specs or assert independent semantic approval
+- **AND** the source-side case draft SHALL NOT be given to the blind Spec-only reader
+- **WHEN** a historical source case cites a nonexistent physical source line
+- **THEN** current coverage and readback SHALL remain pending until the case is reconciled and re-recorded; immutable historical evidence SHALL be preserved
+
+#### Scenario: Conventional directory names and separate test inventory
+
+- **WHEN** independently inventoried files live under conventional build, target or dist directory names
+- **THEN** the directory name alone SHALL NOT exclude those inputs; Git ignore or explicit policy may exclude generated outputs
+- **AND** observed built-in and managed-layout exclusions SHALL be identified separately from policy matches without reading excluded bytes
+- **AND** the visible test input list SHALL be separate from production scope and SHALL NOT imply case review, assertion quality or test execution
+
+
 #### Scenario: Explain observed denominator exclusions
 - WHEN coverage status is requested
 - THEN the current production paths, pending review paths, unmapped and outside-root paths, observed policy-excluded inputs and supporting capability exclusion rationale SHALL be distinguishable without treating a policy match as semantic approval

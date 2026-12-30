@@ -1033,7 +1033,7 @@ def source_review_dependency_index(root, sources, preferred=()):
             if digest(content) != sha or len(content) > 1024 * 1024 or b"\0" in content:
                 raise ValueError("changed, oversized or binary source")
             raw = content.decode("utf-8")
-            line_counts[path] = len(raw.splitlines())
+            line_counts[path] = len(physical_source_lines(raw))
         except (OSError, UnicodeError, ValueError, KitError):
             limitations.append({"path": path, "reason": "Dependency clues unavailable (changed, oversized, unreadable or non-text input)."})
             continue
@@ -1062,14 +1062,14 @@ def source_review_dependency_index(root, sources, preferred=()):
                     lines = [number for number, name in calls if name == alias or name.startswith(alias + ".")]
                     add(path, node.lineno, module + ("." + member if member else ""), targets, "python-import-candidate", lines)
         elif suffix == ".java":
-            for number, line in enumerate((assertion_code_mask(raw, suffix) or "").splitlines(), 1):
+            for number, line in enumerate(physical_source_lines(assertion_code_mask(raw, suffix) or ""), 1):
                 match = re.search(r"^\s*import\s+(?:static\s+)?([\w.]+)\s*;", line)
                 if match:
                     parts = match.group(1).split("."); targets = resolve("/".join(parts), (".java",))
                     if not targets and len(parts) > 1: targets = resolve("/".join(parts[:-1]), (".java",))
                     add(path, number, match.group(1), targets, "java-import-candidate")
         elif _hazard_language_for_suffix(suffix) == "c_cpp":
-            for number, line in enumerate(raw.splitlines(), 1):
+            for number, line in enumerate(physical_source_lines(raw), 1):
                 match = re.match(r'^\s*#\s*include\s+"([^"\n]+)"', line)
                 if match: add(path, number, match.group(1), resolve(match.group(1), ("",), path), "c-include-candidate")
     return sorted(edges, key=lambda e: (e["consumer"], e["reference"], e["id"])), limitations, line_counts
@@ -1217,7 +1217,7 @@ def work_packet_excerpts(root, requests, hashes, max_bytes, max_excerpts):
             if digest(content) != hashes[name]: failure = "input-changed-during-packet"
             try:
                 if b"\0" in content: raise ValueError("binary")
-                lines = content.decode("utf-8").splitlines(keepends=True)
+                lines = physical_source_lines(content.decode("utf-8"), keepends=True)
             except (UnicodeError, ValueError):
                 lines, failure = [], failure or "non-text-source"
             loaded[name] = (len(content), lines, failure)

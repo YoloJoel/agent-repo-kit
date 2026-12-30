@@ -107,6 +107,11 @@ def baseline_work_packet(root, p, capability=None, max_source_bytes=12000, max_e
     hashes = {name: digest(safe(root, name).read_bytes()) if safe(root, name).is_file() else None for name in sorted(paths)}
     signature = digest(dump({"files": hashes, "policy": p}).encode())
     map_stale = not map_review or hashes.get(map_document) != map_review.get("sha256") or production != map_review.get("sources")
+    if not map_stale:
+        invalid_cases = source_case_map_findings(root, capabilities, production)
+        if invalid_cases:
+            map_stale = True
+            issues.extend(invalid_cases)
     if map_stale: issues.append({"code": "capability-map-missing-or-stale", "path": map_document})
     try:
         behaviors = behavior_status(root, p)
