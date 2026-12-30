@@ -4,7 +4,7 @@
 
 ---
 
-Claude Marketplace 当前固定到 [`0.4.0-rc.16` 生产输入与审阅证据对账评估候选](https://github.com/YoloJoel/agent-repo-kit/commit/b821eff1a5b1c849ed1214e854a46663fd6fd36b)。历史 [`v0.4.0-rc.14` 源码评估预发布](https://github.com/YoloJoel/agent-repo-kit/releases/tag/v0.4.0-rc.14)及其证据保留。候选修复不代表生产验收通过；详见[维护交接](HANDOVER.md)和[质量状态](docs/quality-status.md)。
+本源码版本为 `0.4.0-rc.17`，源码优先的行为决策导航评估候选（[#144](https://github.com/YoloJoel/agent-repo-kit/pull/144)）。Claude Marketplace 实际可安装版本与不可变源码 SHA 以 [main 分支公开索引](https://github.com/YoloJoel/agent-repo-kit/blob/main/.claude-plugin/marketplace.json) 为准；固定源码快照内的索引是历史目录，不等于该快照的插件或运行内核版本。历史 [`v0.4.0-rc.14` 源码评估预发布](https://github.com/YoloJoel/agent-repo-kit/releases/tag/v0.4.0-rc.14)及其证据保留。候选修复不代表生产验收通过；旧版证据见[历史维护交接](HANDOVER.md)和[质量状态](docs/quality-status.md)，当前候选变化见 [Changelog](CHANGELOG.md)。
 
 ## 为什么需要 agent-repo-kit
 
@@ -45,7 +45,7 @@ flowchart LR
 1. **一次接入（`initialize-repo`）**：识别新仓、普通存量仓或已有治理资产的仓库，保留原人工规则、OpenSpec 原生结构、编号与脏文件；写入简洁的 `AGENTS.md` / `CLAUDE.md` 入口、路径与验证命令映射（`.ai/policy.json`）及自包含运行内核（`hack/ai/ark.py`）。
 2. **行为基线与独立回读（`baseline-repo`）**：
    - **L1（全仓薄导航）**：建立全仓能力覆盖地图、七段入口与真实 `policy.checks`，立即支撑日常变更影响分析。
-   - **L2（能力级深度自足 Spec）**：通过 `work-packet`（含 `decision_hazards` 风险线索）→ `spec.md` 与精简 `draft.json` → `behavior-compile` 编译补全 → `challenge-packet` 只读质询 → `baseline verify --counterexamples` 反例实跑 → 隔离 `readback` 盲读裁定，逐批沉淀可独立验收的规格。
+   - **L2（能力级深度自足 Spec）**：通过 `work-packet`（先看 `source_review`、`decision_hazards` 和上下游源码，抽取对照条件及可观察结果）→ `spec.md` 与精简 `draft.json` → `behavior-compile` 编译补全 → `challenge-packet` 只读质询 → `baseline verify --counterexamples` 反例实跑 → 隔离 `readback` 盲读裁定，逐批沉淀可独立验收的规格。
 3. **日常开发与本地守门**：开发者和 Agent 沿用自己喜欢的工具推进 Change，归档交由原生工具完成；本地 `python hack/ai/ark.py check --base <ref>` 持续校验受影响 Spec 同步、真实测试执行与证据新鲜度。
 
 ---
@@ -71,7 +71,7 @@ claude plugin update agent-repo-kit@agent-repo-kit
 claude plugin list --json
 ```
 
-核对插件版本为 `0.4.0-rc.16`，固定源码提交见 [.claude-plugin/marketplace.json](.claude-plugin/marketplace.json)。如按项目或本地范围安装，在 `claude plugin update` 上补相应的 `--scope project` 或 `--scope local`。更新后开启新会话或执行 `/reload-plugins`。插件更新不会覆盖业务仓里的 `hack/ai/ark.py`；在已接入业务仓另行调用 `initialize-repo`，令其使用随插件的初始化助手及 `--upgrade` 显式升级，并保留原 L1、Spec、冻结队列和 attempt 收据。检查 `python hack/ai/ark.py --version` 及 `python hack/ai/ark.py baseline behavior-tasks status`；再按 `baseline-repo` 从现有队列续跑。当仍有未完成任务时，返回 PENDING 是正确的。草稿队列 `DRAFTS_COMPLETE` 不代表源码覆盖完成；同时检查 `baseline coverage-status`，缺少匹配不可变收据的旧审查行须择项重新审查，不删除历史证据。
+核对插件版本与 [main 分支公开索引](https://github.com/YoloJoel/agent-repo-kit/blob/main/.claude-plugin/marketplace.json) 一致；本源码评估候选为 `0.4.0-rc.17`。固定快照内的历史目录版本不是实际安装版本。如按项目或本地范围安装，在 `claude plugin update` 上补相应的 `--scope project` 或 `--scope local`。更新后开启新会话或执行 `/reload-plugins`。插件更新不会覆盖业务仓里的 `hack/ai/ark.py`；在已接入业务仓另行调用 `initialize-repo`，令其使用随插件的初始化助手及 `--upgrade` 显式升级，并保留原 L1、Spec、冻结队列和 attempt 收据。检查 `python hack/ai/ark.py --version` 及 `python hack/ai/ark.py baseline behavior-tasks status`；再按 `baseline-repo` 从现有队列续跑。当仍有未完成任务时，返回 PENDING 是正确的。草稿队列 `DRAFTS_COMPLETE` 不代表源码覆盖完成；同时检查 `baseline coverage-status`，缺少匹配不可变收据的旧审查行须择项重新审查，不删除历史证据。
 
 复测主线能力时，从要验证的 Git 提交安装 Skill，或在隔离业务副本调用该提交的初始化助手。已接入的副本使用该助手的 `--upgrade`。核对消费端 `hack/ai/ark.py` 的 SHA-256 后运行：
 
@@ -96,7 +96,7 @@ npx skills@1.8.1 add <已检出的工具仓目录> --skill "*" -a codex --copy -
 
 安装后在业务仓调用 `$initialize-repo`（OpenCode 使用 `-a opencode` 并调用 `initialize-repo`）。
 
-> 主线 Skill 包含 `initialize-repo`、`baseline-repo` 和专项入口 `optimize-performance`。上方 Claude Marketplace 固定到 `0.4.0-rc.16` 质量加固评估候选，同样提供这三个入口。初始化助手与运行内核随 Skill 打包，仅需 **Python 3.11+ 标准库**。
+> 主线 Skill 包含 `initialize-repo`、`baseline-repo` 和专项入口 `optimize-performance`。本源码评估候选为 `0.4.0-rc.17`，同样提供这三个入口。Marketplace 安装版本以 main 分支索引为准。初始化助手与运行内核随 Skill 打包，仅需 **Python 3.11+ 标准库**。
 
 ---
 
@@ -132,13 +132,13 @@ python hack/ai/ark.py check --base <提交或分支>
 
 | 渠道 / 基线 | 当前状态 | 说明与边界 |
 | --- | --- | --- |
-| **Claude Marketplace** | [公开索引](.claude-plugin/marketplace.json)固定 `0.4.0-rc.16`（源码 `b821eff`） | [#142](https://github.com/YoloJoel/agent-repo-kit/pull/142) 加固生产输入覆盖与不可变审阅证据；云端 Linux 使用 Claude Code 2.1.322 与临时候选索引实装 `rc.15` → `rc.16`，合成消费仓保留旧资产、阻断无有效审阅收据的旧假 PASS。历史 [#140](https://github.com/YoloJoel/agent-repo-kit/pull/140) 的接续修复保留。非 Windows 实机验证或生产验收。 |
+| **Claude Marketplace** | [main 公开索引](https://github.com/YoloJoel/agent-repo-kit/blob/main/.claude-plugin/marketplace.json)指向不可变源码；本源码版本 `0.4.0-rc.17` | [#144](https://github.com/YoloJoel/agent-repo-kit/pull/144) 增强源码优先决策导航、对照行为和上下游证据。独立复审及公开合成夹具验证通过，不能等同于模型生成语义或生产验收。 |
 | **历史 GitHub 评估预发布** | [`v0.4.0-rc.14`](https://github.com/YoloJoel/agent-repo-kit/releases/tag/v0.4.0-rc.14) 仅发布标签源码 | Linux 全量 673/673；Mac 公开夹具 I4/I5 为 `SIM_PASS`，正式 I4/I5 未执行，本轮不再安排。 |
 | **已接入业务仓** | 以仓内 `hack/ai/ark.py` 为准 | 版本字符串相同的内核也可能来自不同提交。按实际文件计算 SHA-256，显式升级后复核。 |
 | **主线实现** | `optimize-performance` 和普通 Change 的性能约束已合入 | Linux 的实际 Skill 和 wheel 安装已实跑固定旧版升级、绝对预算、相对配对和缺源控制。[#73 绝对预算](docs/evidence/i5-marketplace-upgrade.json) · [#74 相对预算与缺源](docs/evidence/i5-marketplace-relative.json) |
-| **生成质量门禁** | **`FAIL_DO_NOT_PROMOTE`** | 外部 `schedule` 24 题的两份冻结裁定为 `23/24 FAIL`；已启封的 `circuitbreaker` 两份为 `23/24 PASS`、`24/24 PASS`。原 `schedule` 双副本 ≥121/134、内网模型与模块 M 各按独立口径验收。 |
+| **生成质量门禁** | **`FAIL_DO_NOT_PROMOTE`** | 确定性结构、证据或公开合成夹具通过，不等于独立真实消费者语义评估通过；仍需同范围复验。 |
 
-实测范围、原始证据与未验项目见[当前能力与质量状态](docs/quality-status.md)、[质量评测协议](docs/evaluation.md)和[兼容范围](docs/compatibility.md)。历史范围和退出条件见[迭代设计](docs/iterations/engineering-evolution.md)。
+rc.17 当前候选变化见 [Changelog](CHANGELOG.md)；此前实测范围、原始证据与未验项目见[历史能力与质量状态](docs/quality-status.md)、[质量评测协议](docs/evaluation.md)和[兼容范围](docs/compatibility.md)。历史范围和退出条件见[迭代设计](docs/iterations/engineering-evolution.md)。
 
 ---
 
