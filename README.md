@@ -4,7 +4,7 @@
 
 ---
 
-本源码版本为 `0.4.0-rc.17`，源码优先的行为决策导航评估候选（[#144](https://github.com/YoloJoel/agent-repo-kit/pull/144)）。Claude Marketplace 实际可安装版本与不可变源码 SHA 以 [main 分支公开索引](https://github.com/YoloJoel/agent-repo-kit/blob/main/.claude-plugin/marketplace.json) 为准；固定源码快照内的索引是历史目录，不等于该快照的插件或运行内核版本。历史 [`v0.4.0-rc.14` 源码评估预发布](https://github.com/YoloJoel/agent-repo-kit/releases/tag/v0.4.0-rc.14)及其证据保留。候选修复不代表生产验收通过；旧版证据见[历史维护交接](HANDOVER.md)和[质量状态](docs/quality-status.md)，当前候选变化见 [Changelog](CHANGELOG.md)。
+本源码版本为 `0.4.0-rc.18`，连续源码审查与精确行为案例传递评估候选。Claude Marketplace 实际可安装版本与不可变源码 SHA 以 [main 分支公开索引](https://github.com/YoloJoel/agent-repo-kit/blob/main/.claude-plugin/marketplace.json) 为准；固定源码快照内的索引是历史目录，不等于该快照的插件或运行内核版本。历史 [`v0.4.0-rc.14` 源码评估预发布](https://github.com/YoloJoel/agent-repo-kit/releases/tag/v0.4.0-rc.14)及其证据保留。候选修复不代表生产验收通过；旧版证据见[历史维护交接](HANDOVER.md)和[质量状态](docs/quality-status.md)，当前候选变化见 [Changelog](CHANGELOG.md)。
 
 ## 为什么需要 agent-repo-kit
 
@@ -71,7 +71,7 @@ claude plugin update agent-repo-kit@agent-repo-kit
 claude plugin list --json
 ```
 
-核对插件版本与 [main 分支公开索引](https://github.com/YoloJoel/agent-repo-kit/blob/main/.claude-plugin/marketplace.json) 一致；本源码评估候选为 `0.4.0-rc.17`。固定快照内的历史目录版本不是实际安装版本。如按项目或本地范围安装，在 `claude plugin update` 上补相应的 `--scope project` 或 `--scope local`。更新后开启新会话或执行 `/reload-plugins`。插件更新不会覆盖业务仓里的 `hack/ai/ark.py`；在已接入业务仓另行调用 `initialize-repo`，令其使用随插件的初始化助手及 `--upgrade` 显式升级，并保留原 L1、Spec、冻结队列和 attempt 收据。检查 `python hack/ai/ark.py --version` 及 `python hack/ai/ark.py baseline behavior-tasks status`；再按 `baseline-repo` 从现有队列续跑。当仍有未完成任务时，返回 PENDING 是正确的。草稿队列 `DRAFTS_COMPLETE` 不代表源码覆盖完成；同时检查 `baseline coverage-status`，缺少匹配不可变收据的旧审查行须择项重新审查，不删除历史证据。
+核对插件版本与 [main 分支公开索引](https://github.com/YoloJoel/agent-repo-kit/blob/main/.claude-plugin/marketplace.json) 一致；本源码评估候选为 `0.4.0-rc.18`。固定快照内的历史目录版本不是实际安装版本。如按项目或本地范围安装，在 `claude plugin update` 上补相应的 `--scope project` 或 `--scope local`。更新后开启新会话或执行 `/reload-plugins`。插件更新不会覆盖业务仓里的 `hack/ai/ark.py`；在已接入业务仓另行调用 `initialize-repo`，令其使用随插件的初始化助手及 `--upgrade` 显式升级，并保留原 L1、Spec、冻结队列和 attempt 收据。检查 `python hack/ai/ark.py --version` 及 `python hack/ai/ark.py baseline behavior-tasks status`；再按 `baseline-repo` 从现有队列续跑。当仍有未完成任务时，返回 PENDING 是正确的。草稿队列 `DRAFTS_COMPLETE` 不代表源码覆盖完成；同时检查 `baseline coverage-status`，缺少匹配不可变收据的旧审查行须择项重新审查，不删除历史证据。
 
 复测主线能力时，从要验证的 Git 提交安装 Skill，或在隔离业务副本调用该提交的初始化助手。已接入的副本使用该助手的 `--upgrade`。核对消费端 `hack/ai/ark.py` 的 SHA-256 后运行：
 
@@ -96,7 +96,7 @@ npx skills@1.8.1 add <已检出的工具仓目录> --skill "*" -a codex --copy -
 
 安装后在业务仓调用 `$initialize-repo`（OpenCode 使用 `-a opencode` 并调用 `initialize-repo`）。
 
-> 主线 Skill 包含 `initialize-repo`、`baseline-repo` 和专项入口 `optimize-performance`。本源码评估候选为 `0.4.0-rc.17`，同样提供这三个入口。Marketplace 安装版本以 main 分支索引为准。初始化助手与运行内核随 Skill 打包，仅需 **Python 3.11+ 标准库**。
+> 主线 Skill 包含 `initialize-repo`、`baseline-repo` 和专项入口 `optimize-performance`。本源码评估候选为 `0.4.0-rc.18`，同样提供这三个入口。Marketplace 安装版本以 main 分支索引为准。初始化助手与运行内核随 Skill 打包，仅需 **Python 3.11+ 标准库**。
 
 ---
 
@@ -132,7 +132,7 @@ python hack/ai/ark.py check --base <提交或分支>
 
 | 渠道 / 基线 | 当前状态 | 说明与边界 |
 | --- | --- | --- |
-| **Claude Marketplace** | [main 公开索引](https://github.com/YoloJoel/agent-repo-kit/blob/main/.claude-plugin/marketplace.json)指向不可变源码；本源码版本 `0.4.0-rc.17` | [#144](https://github.com/YoloJoel/agent-repo-kit/pull/144) 增强源码优先决策导航、对照行为和上下游证据。独立复审及公开合成夹具验证通过，不能等同于模型生成语义或生产验收。 |
+| **Claude Marketplace** | [main 公开索引](https://github.com/YoloJoel/agent-repo-kit/blob/main/.claude-plugin/marketplace.json)指向不可变源码；本源码版本 `0.4.0-rc.18` | 连续源码审查、类型化案例候选、明确构建输入及历史锚点复验。公开合成夹具仅验证机制，不等同于任意模型语义生成或生产验收。 |
 | **历史 GitHub 评估预发布** | [`v0.4.0-rc.14`](https://github.com/YoloJoel/agent-repo-kit/releases/tag/v0.4.0-rc.14) 仅发布标签源码 | Linux 全量 673/673；Mac 公开夹具 I4/I5 为 `SIM_PASS`，正式 I4/I5 未执行，本轮不再安排。 |
 | **已接入业务仓** | 以仓内 `hack/ai/ark.py` 为准 | 版本字符串相同的内核也可能来自不同提交。按实际文件计算 SHA-256，显式升级后复核。 |
 | **主线实现** | `optimize-performance` 和普通 Change 的性能约束已合入 | Linux 的实际 Skill 和 wheel 安装已实跑固定旧版升级、绝对预算、相对配对和缺源控制。[#73 绝对预算](docs/evidence/i5-marketplace-upgrade.json) · [#74 相对预算与缺源](docs/evidence/i5-marketplace-relative.json) |
