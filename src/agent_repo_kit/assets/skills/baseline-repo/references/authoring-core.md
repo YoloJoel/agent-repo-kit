@@ -27,6 +27,32 @@ Re-read `openspec/specs/<capability>/spec.md` with source hidden. A blind Spec-o
 - Return dictionary/value shapes, side effects, and propagated exception types.
 - Keep file/line citations out of Spec prose; use `Baseline: docs/baseline/contracts/<cap>.md` (or mapped contract path) for provenance.
 
+### Canonical current Requirement structure
+
+Use the native format and a real registered Baseline contract path (write and register the
+contract with `ark baseline register --kind contract --document <path> --files <sources> --reviewer <id>`
+before linking; never use the example path as a placeholder). After writing the real
+Requirements, use `ark baseline promote --document <path> --requirements <IDs> --decision <preservation-record> --reviewer <id>`
+to record the selected current promises. The only native Verification values are automated, manual, and external.
+Describe the intended method; missing actual evidence stays PENDING/NOT_RUN rather than
+inventing a passing label or switching method. Use the same Requirement ID in the registered
+contract/promotion and compiled units. For example:
+
+```markdown
+### Requirement: REQ-DISP-001 Register and dispatch handlers
+Verification: automated
+Baseline: docs/baseline/contracts/task-dispatch.md
+Registration SHALL append a new entry for each valid registration, and dispatch SHALL invoke each active entry independently.
+#### Scenario: Duplicate registration
+- WHEN the same callable is registered twice on jobs and dispatch("jobs", "a") is called
+- THEN active_count is 2 and call_count is 2
+- AND delivered is ["v:1", "v:2"]
+```
+
+For each actual Scenario, bind its exact name to the relevant source-case question in the
+compact draft. Compilation is not the independent comparison: preserve PENDING until the
+frozen Spec-only reader and judge have been bound using behavior-bind-readback.
+
 ## 3. Compact Authoring Templates
 
 ### A. Capability Map (`docs/baseline/capability-map.json`)

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0-rc.18 — source-case authoring transport (evaluation candidate)
+
+- Walk physical source lines without rehashing unrelated repository files on each page; expose syntactic branch pairs and explicit unresolved navigation.
+- Draft bounded editable Scenarios directly from registered typed source cases, carrying concrete stimuli and independently observable results without granting semantic approval. Bind paged drafts to current source and map receipts.
+- Keep conventional build/target/dist inputs visible unless Git ignore or explicit policy excludes them; show visible exclusions and test inventories separately. Revalidate historical anchors without overwriting old evidence.
+- Clarify the standard source/spec handoff, canonical Requirement metadata, mapping and independent readback. Compiler success is not structure, semantic, test or production acceptance.
+
 ## 0.4.0-rc.17 — source-first decision navigation (evaluation candidate)
 
 - Expose current production-input denominator, pending and policy-excluded paths with provenance.

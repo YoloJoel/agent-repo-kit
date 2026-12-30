@@ -37,8 +37,10 @@ A batch boundary does not stop remaining authorized work.
   `--start <next_start> --expected-sha256 <source_sha256>` for long files, or read the
   complete local file directly. Resolve oversized lines/encoding directly. Trace the
   entry-to-return/effect chain, including caller and sink, before grouping. For each distinct reachable decision capture contrasting source cases (precise initial state/input, deciding guard, ordered observable effects and failure) before writing clauses; group equivalent clues and justify non-applicable/unreachable ones without inventing behavior. Persist owned draft units
-  (trigger, deciding condition, outcome, evidence anchors) in the existing reviewed behavior
-  inventory, or `<baseline>/behavior-inventory.json` if no inventory is registered. Preserve
+  (stable id, capability, owner, trigger, deciding condition, outcome, evidence objects
+  with path/reference/role/explains, depends_on including [] when none, and contract_facts
+  if present) in the existing reviewed behavior inventory, using the same explicit values
+  that the compact Spec draft will compile, or `<baseline>/behavior-inventory.json` if no inventory is registered. Preserve
   native paths, unrelated rows and stable IDs. Record contrasting business `source_cases` in
   the existing reviewed capability map and re-register changed map evidence with
   `coverage-record --document <map> --reviewer <id>`. Do not reopen the queue or run global
@@ -49,9 +51,17 @@ A batch boundary does not stop remaining authorized work.
   the owning Requirement/Scenario; merge equivalent cases only when all conditions and
   results stay explicit. Keep unknown or unsupported cases pending. Do not pass these
   source-side drafts to the Spec-only reader. Write the self-contained current Spec and compact `draft-<ID>.json`. Run
-  `ark baseline behavior-compile --draft <draft> --write`; do not hand-write scenario hashes
-  or duplicate evidence catalogs. If authoring or later repairs invalidate an earlier stage,
-  use the queue's first stale stage instead of forcing completion.
+  `ark baseline behavior-compile --draft <draft> --write` (when reusing a registered nondefault
+  inventory, explicitly pass `--output <existing-inventory>`); do not hand-write scenario hashes
+  or duplicate evidence catalogs. Compiler PASS means the authoring transformation worked;
+  it does not certify structure, scenario coverage, independently compared acceptance cases
+  or test evidence. Run `ark spec validate` for structure and `ark baseline spec-status` (only
+  the latter accepts --scope for a limited contract source/document scope) and fix actual structural defects and missing registered provenance. A Scenario
+  binding must include its readback question and the full observable conditions/result;
+  compared acceptance cases remain PENDING until the independent Step 4 readback and
+  behavior-bind-readback. Refresh the queue; if compilation or repair changed any earlier
+  source facts, use the first stale stage and re-record its actual reviewed outputs before
+  finishing the Spec stage.
 
 ## 3. Per-Capability Challenge and L2 Exit
 
