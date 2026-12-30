@@ -442,7 +442,11 @@ def parser():
     capability = baseline.add_parser("capability-index", help="Read the reviewed business capability index")
     capability.add_argument("--write", action="store_true", help="Refresh the adopted Markdown block")
     capability.add_argument("--base", help="Use an explicit Git comparison baseline for document input protection")
-    baseline.add_parser("discover")
+    discover_scan_parser = baseline.add_parser("discover")
+    discover_scan_parser.add_argument("--source", help="Page clues for one current production input")
+    discover_scan_parser.add_argument("--offset", type=int, default=0)
+    discover_scan_parser.add_argument("--limit", type=int, default=64)
+    discover_scan_parser.add_argument("--expected-index-sha256", help="Previous page identity; required for continuation")
     baseline.add_parser("counterexamples", help="Preview behavior challenge, assertion and native case mappings")
     baseline_verify_parser = baseline.add_parser("verify")
     baseline_verify_parser.add_argument("--counterexamples", action="store_true", help="Verify mapped counterexample cases and retain per-unit evidence")
@@ -704,7 +708,7 @@ def main(argv=None):
                     if args.operation == "inventory":
                         result = baseline_inventory(root, p)
                     elif args.operation == "discover":
-                        result = discovery_scan(root, p)
+                        result = discovery_page(root, p, args.source, args.offset, args.limit, args.expected_index_sha256) if args.source else discovery_scan(root, p)
                     elif args.operation == "next":
                         result = baseline_next(root, p, args.record, args.compact)
                     elif args.operation == "work-packet":

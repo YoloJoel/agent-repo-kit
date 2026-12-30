@@ -1,4 +1,4 @@
-def inventory_files(root, p):
+def inventory_files(root, p, exclusion_report=None):
     """Prefer Git's ignore-aware inventory; never traverse symlinks."""
     listed = None if isinstance(root, LegacyFingerprintTree) else git(root, "ls-files", "-co", "--exclude-standard", "-z", optional=True)
     if isinstance(root, LegacyFingerprintTree):
@@ -13,6 +13,12 @@ def inventory_files(root, p):
     answer = {}
     for relative in sorted(set(candidates)):
         if excluded(relative, p):
+            if exclusion_report is not None:
+                # Describe only policy-matched paths; never read excluded bytes.
+                patterns = [pattern for pattern in p.get("exclude", [])
+                            if fnmatch.fnmatchcase(relative, pattern) or under(relative, pattern.rstrip("/"))]
+                if patterns and is_behavior(relative, p):
+                    exclusion_report.append({"path": relative, "policy_patterns": patterns})
             continue
         try:
             path = safe(root, relative)

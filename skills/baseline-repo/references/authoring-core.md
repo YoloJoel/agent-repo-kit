@@ -14,6 +14,10 @@ Pair every `decision_hazards` clue from `baseline discover` or `baseline work-pa
 
 6. **Business-generic high-risk checks:** Trace exact status/error codes, missing/null inputs, equality thresholds, length/capacity limits, ordering of validation and effects, state transitions and rollback, concurrent ownership/retry/recovery, and effective runtime build/configuration precedence. Compare a normal input with its nearest contrasting input from the real source; write independently observable fields (return, error, state, outgoing effect, persistence) for each applicable path. Do not mark an uninspected variant N/A.
 
+### Source-first extraction loop (before prose)
+
+Use the packet cue index to seek distinct reachable decisions, not to mechanically generate one clause per syntax token. Inspect the unshown ranges and page the full indexed clues per file. Retain unresolved dispatch, build selection and external consumers as gaps. For each relevant entry, identify a normal and nearest contrasting reachable input or prior state; trace early rejection, downstream failures and effects (including unchanged state), and distinguish the exact caller-visible return/error from internal results. For example, a guard may accept a value at the threshold but its downstream sink may throw after a counter changes: the Spec must describe the threshold, failure, counter state and propagated result, not just acceptance. Record these stimuli and typed outcome fields with source anchors as source cases before the Spec draft; merge related cases into coherent behavior groups. A cue without a reachable observable effect may be excluded only after inspecting its context and recording a reason. Neither syntax nor file counts establish independent behavioral coverage.
+
 ## 2. Spec Self-Containment Gate (Preventing `ambiguous` Blind Readback)
 
 Re-read `openspec/specs/<capability>/spec.md` with source hidden. A blind Spec-only reader MUST be able to derive every observable outcome without guessing; carry the contrasting cases into frozen readback and keep hypotheses or unsupported outcomes pending:

@@ -693,12 +693,17 @@ def decision_hazards_for_source(path, text, source_sha256):
     return hazards
 
 
-def discovery_scan(root, p):
+def discovery_scan(root, p, paths=None):
     """Produce source-only candidates, without reading the author's Spec or inventory."""
-    sources = capability_sources(root, p)
+    all_sources = capability_sources(root, p)
+    sources = all_sources if paths is None else {name: all_sources[name] for name in paths if name in all_sources}
     candidates, imports, limitations, hazards = [], [], [], []
     for path in sorted(sources):
-        text = safe(root, path).read_text(encoding="utf-8", errors="replace")
+        content = safe(root, path).read_bytes()
+        if digest(content) != sources[path]:
+            limitations.append({"path": path, "reason": "Source changed during scan; rerun before reviewing clues."})
+            continue
+        text = content.decode("utf-8", errors="replace")
         hazards.extend(decision_hazards_for_source(path, text, sources[path]))
         counts = {}
         def add(kind, line, expression, owner=""):
@@ -766,13 +771,42 @@ def discovery_scan(root, p):
                     add("definition-needs-consumer", number, line.strip())
         if not any(item["path"] == path for item in candidates):
             add("source-review", 1, "Inspect observable effects/configuration and justify exclusions")
-    modules = {str(Path(path).with_suffix("")).replace("/", "."): path for path in sources if path.endswith(".py")}
+    modules = {str(Path(path).with_suffix("")).replace("/", "."): path for path in all_sources if path.endswith(".py")}
     edges = [{**item, "producer": modules[item["module"]], "kind": "import-candidate"}
              for item in imports if item["module"] in modules and modules[item["module"]] != item["consumer"]]
     return {"schema_version": 1, "status": "PENDING", "sources": sources, "candidates": candidates,
             "edges": edges, "limitations": limitations, "scope_findings": source_scope_findings(root, p),
             "decision_hazards": hazards,
             "meaning": "Source-only review candidates, not exhaustive behavior discovery or a verified call graph."}
+
+
+def discovery_page(root, p, source, offset, limit, expected_index_sha256=None):
+    """Page one stable source-only index; no review authority or unbounded clue expressions."""
+    if offset < 0 or not 1 <= limit <= 256:
+        raise KitError("Discovery page needs offset >= 0 and limit 1..256")
+    scan = discovery_scan(root, p, [source])
+    if source not in scan["sources"]:
+        raise KitError("Discovery source must be a current production input")
+    cues = sorted((source_review_cue(cue) for cue in scan["candidates"] + scan["decision_hazards"]),
+                  key=lambda cue: (cue["line"], cue["id"]))
+    production = capability_sources(root, p)
+    if production.get(source) != scan["sources"][source]:
+        raise KitError("Discovery source changed between clue and dependency scans; restart at offset 0")
+    edges, limitations, _ = source_review_dependency_index(root, production, [source])
+    relevant = [e for e in edges if e["consumer"] == source or source in e["candidate_producers"]]
+    for path in sorted({source} | {path for edge in relevant for path in [edge["consumer"], *edge["candidate_producers"]]}):
+        if not safe(root, path).is_file() or digest(safe(root, path).read_bytes()) != production.get(path):
+            raise KitError("Discovery source or dependency changed during page assembly; restart at offset 0")
+    for edge in relevant:
+        cues.append({"id": edge["id"], "kind": "cross-source-edge", "path": source, "edge": edge})
+    identity = digest(dump([scan["sources"], cues, scan["limitations"], limitations]).encode())
+    if (offset and not expected_index_sha256) or (expected_index_sha256 and identity != expected_index_sha256):
+        raise KitError("Discovery index changed or continuation lacks expected index SHA; restart at offset 0")
+    end = offset + limit
+    return {"schema_version": 1, "status": "PENDING", "source": source, "source_sha256": scan["sources"][source],
+            "index_sha256": identity, "cues": cues[offset:end], "total": len(cues), "offset": offset,
+            "next_offset": end if end < len(cues) else None, "cross_source_edge_count": len(relevant),
+            "limitations": scan["limitations"] + limitations, "meaning": "Source-only navigation, not semantic coverage or a discovery review receipt."}
 
 
 def discovery_status(root, p):

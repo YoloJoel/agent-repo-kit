@@ -999,6 +999,195 @@ def onboarding_status(root, p, record=False):
     return finish_onboarding(root, p, result, record, initial_inputs)
 
 
+def source_review_dependency_index(root, sources, preferred=()):
+    """Conservative import/include navigation, including callers outside the selected capability."""
+    edges, limitations, line_counts = [], [], {}
+    def resolve(token, suffixes, consumer=None):
+        targets = [path for path in sources if any(path == token + ext or path.endswith("/" + token + ext) for ext in suffixes)]
+        if consumer:
+            relative = str(PurePosixPath(consumer).parent / token)
+            direct = [path for path in sources if any(path == relative + ext for ext in suffixes)]
+            if direct: targets = direct
+        return sorted(set(targets))
+    def add(consumer, line, token, targets, kind, call_lines=()):
+        targets = [path for path in targets if path != consumer]
+        if not targets: return  # External imports are not an inferred local dependency.
+        identity = "EDGE-" + digest(dump([consumer, line, token, kind, targets]).encode())[:20]
+        edges.append({"id": identity, "consumer": consumer, "reference": f"{consumer}:L{line}", "module": token,
+                      "kind": kind, "producer": targets[0] if len(targets) == 1 else None,
+                      "candidate_producers": targets, "call_references": [f"{consumer}:L{n}" for n in sorted(set(call_lines))[:8]],
+                      "unshown_call_count": max(0, len(set(call_lines)) - 8), "consumer_sha256": sources[consumer],
+                      "producer_hashes": {path: sources[path] for path in targets}})
+    preferred = set(preferred); scanned_bytes = 0
+    for path, sha in sorted(sources.items(), key=lambda item: (item[0] not in preferred, item[0])):
+        suffix = Path(path).suffix.lower()
+        if path not in preferred and suffix not in {".py", ".java"} and _hazard_language_for_suffix(suffix) != "c_cpp":
+            continue
+        try:
+            source = safe(root, path)
+            size = source.stat().st_size
+            if size > 1024 * 1024 or scanned_bytes + size > 24 * 1024 * 1024:
+                limitations.append({"path": path, "reason": "Dependency scan byte budget; inspect this path separately."})
+                continue
+            content = source.read_bytes(); scanned_bytes += len(content)
+            if digest(content) != sha or len(content) > 1024 * 1024 or b"\0" in content:
+                raise ValueError("changed, oversized or binary source")
+            raw = content.decode("utf-8")
+            line_counts[path] = len(raw.splitlines())
+        except (OSError, UnicodeError, ValueError, KitError):
+            limitations.append({"path": path, "reason": "Dependency clues unavailable (changed, oversized, unreadable or non-text input)."})
+            continue
+        if suffix == ".py":
+            try: tree = ast.parse(raw)
+            except SyntaxError:
+                limitations.append({"path": path, "reason": "Dependency clues unavailable: Python parse failed."}); continue
+            calls = [(n.lineno, ast.unparse(n.func)) for n in ast.walk(tree) if isinstance(n, ast.Call)]
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    items = [(a.name, a.asname or a.name, None) for a in node.names]
+                elif isinstance(node, ast.ImportFrom):
+                    prefix = node.module or ""
+                    if node.level:
+                        parent = PurePosixPath(path).parent
+                        for _ in range(node.level - 1): parent = parent.parent
+                        prefix = ".".join((*parent.parts, *(prefix.split(".") if prefix else [])))
+                    items = [(prefix, a.asname or a.name, a.name) for a in node.names]
+                else: continue
+                for module, alias, member in items:
+                    token = module.replace(".", "/")
+                    targets = resolve(token, (".py", "/__init__.py")) if token else []
+                    if member and member != "*":
+                        member_targets = resolve((token + "/" if token else "") + member, (".py", "/__init__.py"))
+                        if member_targets: targets = member_targets
+                    lines = [number for number, name in calls if name == alias or name.startswith(alias + ".")]
+                    add(path, node.lineno, module + ("." + member if member else ""), targets, "python-import-candidate", lines)
+        elif suffix == ".java":
+            for number, line in enumerate((assertion_code_mask(raw, suffix) or "").splitlines(), 1):
+                match = re.search(r"^\s*import\s+(?:static\s+)?([\w.]+)\s*;", line)
+                if match:
+                    parts = match.group(1).split("."); targets = resolve("/".join(parts), (".java",))
+                    if not targets and len(parts) > 1: targets = resolve("/".join(parts[:-1]), (".java",))
+                    add(path, number, match.group(1), targets, "java-import-candidate")
+        elif _hazard_language_for_suffix(suffix) == "c_cpp":
+            for number, line in enumerate(raw.splitlines(), 1):
+                match = re.match(r'^\s*#\s*include\s+"([^"\n]+)"', line)
+                if match: add(path, number, match.group(1), resolve(match.group(1), ("",), path), "c-include-candidate")
+    return sorted(edges, key=lambda e: (e["consumer"], e["reference"], e["id"])), limitations, line_counts
+
+
+def source_review_cue(cue, cases=()):
+    line = int(cue["reference"].rsplit(":L", 1)[1]); linked = []
+    for case in cases:
+        if case.get("path") != cue["path"]: continue
+        ranges = re.findall(re.escape(cue["path"]) + r":L(\d+)(?:-L?(\d+))?\b", case.get("reference", ""))
+        if any(int(a) <= line <= int(b or a) for a, b in ranges):
+            linked.append({"id": case["id"], "outcome_fields": case.get("outcome_fields", []),
+                           "association": "anchor-overlap-only-not-semantic-proof"})
+    expr = work_packet_text(cue["expression"], 160)
+    return {"id": cue["id"], "path": cue["path"], "reference": cue["reference"], "line": line,
+            "kind": cue["kind"], "owner": work_packet_text(cue.get("owner", ""), 160)["text"],
+            "source_sha256": cue["source_sha256"], "expression": expr["text"], "expression_complete": expr["complete"],
+            "expression_sha256": expr["sha256"], "linked_case_anchors": linked,
+            "contrast_status": "REVIEW_REQUIRED" if linked else "NO_LINKED_CASE_ANCHOR"}
+
+
+def source_review_plan(root, p, paths, cases=(), limit=64):
+    """Independent clues are navigation, never a denominator of reachable behaviors."""
+    production = capability_sources(root, p); owned = set(paths)
+    edges, dependency_limits, lines = source_review_dependency_index(root, production, owned)
+    relevant = [e for e in edges if e["consumer"] in owned or owned.intersection(e["candidate_producers"])]
+    neighbors = sorted({path for e in relevant for path in [e["consumer"], *e["candidate_producers"]]} - owned)
+    chosen = neighbors[:4]
+    scan = discovery_scan(root, p, sorted(owned.union(chosen)))
+    by_path = {path: [] for path in sorted(owned.union(chosen))}
+    for cue in scan["candidates"] + scan["decision_hazards"]:
+        by_path[cue["path"]].append(source_review_cue(cue, cases))
+    for rows in by_path.values():
+        rows.sort(key=lambda c: (c["kind"] in {"entry", "source-review"}, c["line"], c["id"]))
+    cues = []
+    for index in range(max((len(items) for items in by_path.values()), default=0)):
+        for path in sorted(by_path):
+            if index < len(by_path[path]): cues.append(by_path[path][index])
+            if len(cues) == limit: break
+        if len(cues) == limit: break
+    counts = {path: len(rows) for path, rows in by_path.items()}
+    shown = {path: sum(c["path"] == path for c in cues) for path in counts}
+    limitations = scan["limitations"] + dependency_limits
+    unavailable = sorted(set(by_path) - set(scan["sources"]))
+    return {"cues": cues, "source_hashes": scan["sources"], "owned_source_paths": sorted(owned),
+            "neighbor_sources": chosen, "unshown_neighbor_sources": neighbors[4:], "counts_by_path": counts,
+            "unshown_by_path": {path: counts[path] - shown[path] for path in counts}, "unavailable_paths": unavailable,
+            "line_counts": {path: lines.get(path, 0) for path in by_path}, "cross_source_edges": relevant[:64],
+            "cross_source_edge_count": len(relevant), "unshown_edge_count": max(0, len(relevant) - 64),
+            "limitations": limitations[:64], "limitation_count": len(limitations),
+            "unshown_limitation_paths": sorted({item["path"] for item in limitations[64:]}),
+            "dependency_scope": "Python imports, explicit Java imports, and quoted C/C++ includes only; other relationships and dynamic dispatch are not assessed.",
+            "cross_source_review": "PENDING" if relevant or limitations else "NOT_ASSESSED",
+            "semantic_completeness": "NOT_ASSESSED", "full_index": "ark baseline discover --source <path> --offset 0 --limit 64; use returned index_sha256 with --expected-index-sha256 for continuation",
+            "instructions": "Inspect source context and follow each distinct reachable decision, nearest contrasting input/state, caller and downstream observable result. An anchor overlap or same capability does not prove the case covers either branch. Group equivalent clues; justify irrelevant or unreachable clues. Imports/includes are not verified calls. Unshown, ambiguous and unavailable paths remain unresolved; never infer semantic coverage from cues."}
+
+
+def source_review_requests(plan):
+    """Choose bounded contextual windows; favor downstream/caller evidence and unlinked decisions."""
+    seen = set()
+    candidates = sorted(plan["cues"], key=lambda c: (c["path"] not in plan["neighbor_sources"],
+                        c["kind"] not in {"exception", "return", "condition-false", "condition-true"},
+                        bool(c["linked_case_anchors"]), c["path"], c["line"]))
+    for cue in candidates:
+        if cue["kind"] in {"entry", "source-review"}: continue
+        first, last = max(1, cue["line"] - 1), min(plan["line_counts"].get(cue["path"], 0), cue["line"] + 3)
+        if last < first: continue
+        key = (cue["path"], first, last)
+        if key not in seen:
+            seen.add(key)
+            yield {"path": cue["path"], "reference": f"{cue['path']}:L{first}-L{last}", "origin": "source-decision/" + cue["kind"]}
+
+
+def check_source_review_hashes(plan, hashes):
+    for edge in plan["cross_source_edges"]:
+        for path, sha in {edge["consumer"]: edge["consumer_sha256"], **edge["producer_hashes"]}.items():
+            if path in plan["source_hashes"] and plan["source_hashes"][path] != sha:
+                raise KitError("Source changed between dependency and clue scans; rerun before reviewing")
+    for path, sha in plan["source_hashes"].items():
+        if path in hashes and hashes[path] != sha:
+            raise KitError("Source changed during packet assembly; rerun before reviewing source clues")
+
+
+def source_review_order(requests, plan):
+    authored = [r for r in requests if r.get("reference")]; discovered = list(source_review_requests(plan)); result = []
+    # Alternate old evidence and independently selected context, so neither starves the other.
+    for i in range(max(len(authored), len(discovered))):
+        if i < len(discovered): result.append(discovered[i])
+        if i < len(authored): result.append(authored[i])
+    return result + [r for r in requests if not r.get("reference")]
+
+
+def challenge_source_requests(requests, plan):
+    """Give each required path an initial window before spending budget on repeats."""
+    required = sorted(set(plan["owned_source_paths"]) | set(plan["neighbor_sources"]))
+    ordered = source_review_order(requests, plan)
+    first = []
+    for path in required:
+        match = next((r for r in ordered if r["path"] == path), None)
+        first.append(match if match else {"path": path, "origin": "source-review-context"})
+    return first + ordered
+
+
+def challenge_packaging(plan, excerpts, hashes):
+    """READY introduces the input, not semantic coverage; unresolved navigation stays pending."""
+    required = sorted(set(plan["owned_source_paths"]) | set(plan["neighbor_sources"]))
+    observed = {item["path"] for item in excerpts["excerpts"] if hashes.get(item["path"]) == item["sha256"]}
+    missing = sorted(set(required) - observed)
+    ambiguous = [edge["id"] for edge in plan["cross_source_edges"] if edge["producer"] is None]
+    pending = bool(missing or ambiguous or plan["unshown_neighbor_sources"] or plan["unshown_edge_count"])
+    return {"status": "PENDING" if pending else "READY", "required_source_paths": required,
+            "excerpt_source_paths": sorted(observed), "missing_source_paths": missing,
+            "ambiguous_edge_ids": ambiguous, "unshown_neighbor_sources": plan["unshown_neighbor_sources"],
+            "unshown_edge_count": plan["unshown_edge_count"],
+            "next_source_paths": sorted(set(missing) | set(plan["unshown_neighbor_sources"])),
+            "meaning": "Packaging requires an exact current excerpt per identified source; it does not prove all decision paths or semantic coverage. Inspect omitted ranges or unresolved edges before completing review."}
+
+
 def work_packet_text(value, limit=600):
     """Bound authored prose explicitly; never offer a shortened value as a replacement."""
     raw = (value if isinstance(value, str) else dump(value)).encode("utf-8")
