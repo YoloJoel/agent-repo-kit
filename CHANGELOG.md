@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0-rc.17 — source-first decision navigation (evaluation candidate)
+
+- Expose current production-input denominator, pending and policy-excluded paths with provenance.
+- Derive bounded independent source decision clues before Spec drafting; page by immutable identity, navigate conservative inbound/outbound source edges, and show contextual excerpts and missing paths.
+- Separate packet readiness and source-case anchor overlap from semantic coverage. Extract contrasting reachable decisions and exact observable outcomes before authoring; challenge with independent source cases.
+- Public synthetic weak-to-corrected readback demonstrates the mechanism, not real-model generation quality. Existing receipts and upgrade paths remain compatible. This is an evaluation candidate, not production acceptance.
+
 ## 0.4.0-rc.16 — production-source coverage and evidence reconciliation
 
 - Reconcile current production-source review coverage against actual inventory and capability scope; keep missing or stale evidence pending even when draft tasks finish.
